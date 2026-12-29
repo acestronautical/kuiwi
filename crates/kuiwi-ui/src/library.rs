@@ -15,8 +15,21 @@ use crate::update::{self, Update};
 use crate::widgets::{self, List, Scroll};
 use crate::{BookInfo, Host, Input, Offer, Status, Way, icons};
 
-const SORTS: [(Sort, &str); 4] =
-    [(Sort::Recent, "Most recent"), (Sort::Title, "Title"), (Sort::Author, "Author"), (Sort::Published, "Publication date")];
+const SORTS: [(Sort, &str); 5] = [
+    (Sort::Recent, "Most recent"),
+    (Sort::Title, "Title"),
+    (Sort::Author, "Author"),
+    (Sort::Series, "Series"),
+    (Sort::Published, "Publication date"),
+];
+/// Files of the same book.
+#[derive(Default)]
+struct Copies {
+    books: Vec<usize>,
+    /// Someone said so.
+    joined: bool,
+}
+
 /// Covers kept in memory. A Kindle has little to spare.
 const COVERS: usize = 40;
 
@@ -32,6 +45,8 @@ enum Panel {
     /// The kinds of file there are of a book.
     Formats(usize),
     DeleteFormat(usize),
+    /// Which other book this one is too.
+    Join(usize),
     /// Finding a cover and details for a book.
     Update,
     /// Typing what to look for.
@@ -46,6 +61,10 @@ enum Action {
     Finish(usize, bool),
     Delete(usize),
     DeleteFormat(usize),
+    /// These two are the same book.
+    Join(usize, usize),
+    Separate(usize),
+    Series(usize),
     Update(usize),
     Scroll(Scroll),
     ScrollAbout(Scroll),
@@ -75,6 +94,9 @@ pub enum Wish {
     Delete(usize),
     /// Only this file, and none of its copies.
     DeleteFormat(usize),
+    /// Two books are the same one, or a book and what it was joined with are not.
+    Join(usize, usize),
+    Separate(usize),
     /// Look for covers inside the book, or for everything online.
     FindDetails(usize, bool),
     /// Use these, or the book's own.
@@ -140,7 +162,7 @@ fn folder(book: &BookInfo) -> String {
 
 /// Whether every word of the query starts a word of the title or author.
 fn matches(book: &BookInfo, query: &str) -> bool {
-    let text = format!("{} {}", book.title, book.author).to_lowercase();
+    let text = format!("{} {} {}", book.title, book.author, book.series).to_lowercase();
     let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric()).collect();
     query
         .to_lowercase()
@@ -172,32 +194,90 @@ impl Library {
         (0..self.books.len()).filter(|index| self.books[*index].opened > 0).max_by_key(|index| self.books[*index].opened)
     }
 
-    /// Books that are here as another kind of file too, by title and author. Several of the same kind are editions, and stay.
-    fn copies(&self) -> HashMap<(String, String), Vec<usize>> {
-        let mut copies: HashMap<_, Vec<usize>> = HashMap::new();
-        for (index, book) in self.books.iter().enumerate().filter(|(_, book)| !book.author.is_empty()) {
-            let words = |text: &str| text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
-            copies.entry((words(&book.title), words(&book.author))).or_default().push(index);
+    /// Books that are here more than once: as another kind of file, by title and author, or joined by someone.
+    fn copies(&self) -> Vec<Copies> {
+        let words = |text: &str| text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
+        let mut groups: Vec<Copies> = Vec::new();
+        let (mut named, mut joined): (HashMap<_, usize>, HashMap<&str, usize>) = Default::default();
+        for (index, book) in self.books.iter().enumerate() {
+            let name = (!book.author.is_empty()).then(|| (words(&book.title), words(&book.author)));
+            let by_name = name.as_ref().and_then(|name| named.get(name)).copied();
+            let by_hand = joined.get(book.joined.as_str()).copied().filter(|_| !book.joined.is_empty());
+            let at = by_name.or(by_hand).unwrap_or(groups.len());
+            if at == groups.len() {
+                groups.push(Copies::default());
+            }
+            groups[at].books.push(index);
+            groups[at].joined |= !book.joined.is_empty();
+            // This one shows that two groups are the same book.
+            if let Some(other) = by_hand.filter(|other| *other != at) {
+                let moved = std::mem::take(&mut groups[other]);
+                groups[at].books.extend(moved.books);
+                named.values_mut().chain(joined.values_mut()).filter(|group| **group == other).for_each(|group| *group = at);
+            }
+            if let Some(name) = name {
+                named.insert(name, at);
+            }
+            if !book.joined.is_empty() {
+                joined.insert(&book.joined, at);
+            }
         }
-        copies.retain(|_, same| same.iter().any(|index| rank(&self.books[*index]) != rank(&self.books[same[0]])));
-        copies
+        // Several of the same kind are editions, and stay.
+        groups.retain(|same| same.books.len() > 1 && (same.joined || same.books.iter().any(|index| rank(&self.books[*index]) != rank(&self.books[same.books[0]]))));
+        groups
+    }
+
+    fn copies_of(&self, index: usize) -> Option<Copies> {
+        self.copies().into_iter().find(|same| same.books.contains(&index))
     }
 
     /// Those left out because the same book is shown already: the kind being read, or else the best one.
     fn hidden(&self) -> HashSet<usize> {
         let mut hidden = HashSet::new();
-        for same in self.copies().into_values() {
-            let best = same.iter().min_by_key(|index| (Reverse(self.books[**index].opened), rank(&self.books[**index])));
-            let kind = best.map(|index| rank(&self.books[*index]));
-            hidden.extend(same.into_iter().filter(|index| Some(rank(&self.books[*index])) != kind));
+        for same in self.copies() {
+            let best = same.books.iter().copied().min_by_key(|index| (Reverse(self.books[*index].opened), rank(&self.books[*index]), *index));
+            let Some(best) = best else { continue };
+            let shown = |index: usize| if same.joined { index == best } else { rank(&self.books[index]) == rank(&self.books[best]) };
+            hidden.extend(same.books.iter().copied().filter(|index| !shown(*index)));
         }
         hidden
+    }
+
+    /// The series each book is in, and which one it is. A copy may know what the others do not.
+    fn series(&self) -> Vec<Option<(String, f32)>> {
+        let own = |book: &BookInfo| (!book.series.is_empty()).then(|| (book.series.clone(), book.number));
+        let mut series: Vec<_> = self.books.iter().map(own).collect();
+        for same in self.copies() {
+            if let Some(known) = same.books.iter().find_map(|index| series[*index].clone()) {
+                for index in same.books {
+                    series[index].get_or_insert_with(|| known.clone());
+                }
+            }
+        }
+        series
+    }
+
+    /// Other books that may be this one under another name, the likeliest first.
+    fn like(&self, index: usize) -> Vec<usize> {
+        let words = |text: &str| -> HashSet<String> {
+            text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|word| word.chars().count() > 2 && !["the", "and"].contains(word)).map(str::to_string).collect()
+        };
+        let (book, hidden, own) = (&self.books[index], self.hidden(), self.with_copies(index));
+        let (title, author) = (words(&book.title), words(&book.author));
+        let score = |other: &BookInfo| words(&other.title).intersection(&title).count() * 3 + words(&other.author).intersection(&author).count();
+        let mut like: Vec<(usize, usize)> = (0..self.books.len())
+            .filter(|other| !hidden.contains(other) && !own.contains(other))
+            .map(|other| (score(&self.books[other]), other))
+            .filter(|(score, _)| *score > 0)
+            .collect();
+        like.sort_by_key(|(score, other)| (Reverse(*score), *other));
+        like.into_iter().map(|(_, other)| other).collect()
     }
 
     /// A book and all that are hidden behind it.
     pub fn with_copies(&self, index: usize) -> Vec<usize> {
         let hidden = self.hidden();
-        let same = self.copies().into_values().find(|same| same.contains(&index)).unwrap_or_default();
+        let same = self.copies_of(index).unwrap_or_default().books;
         std::iter::once(index).chain(same.into_iter().filter(|other| *other != index && hidden.contains(other))).collect()
     }
 
@@ -207,14 +287,14 @@ impl Library {
         if !hidden.contains(&index) {
             return None;
         }
-        let same = self.copies().into_values().find(|same| same.contains(&index))?;
+        let same = self.copies_of(index)?.books;
         same.into_iter().filter(|other| !hidden.contains(other)).max_by_key(|other| self.books[*other].opened)
     }
 
     /// The copy that will be shown once this one is gone, if none is yet.
     pub fn next_format(&self, index: usize) -> Option<usize> {
         let hidden = self.hidden();
-        let same = self.copies().into_values().find(|same| same.contains(&index))?;
+        let same = self.copies_of(index)?.books;
         let mut others = same.into_iter().filter(|other| *other != index);
         if others.clone().any(|other| !hidden.contains(&other)) { None } else { others.by_ref().min_by_key(|other| rank(&self.books[*other])) }
     }
@@ -233,10 +313,17 @@ impl Library {
     /// The books to show, in order.
     fn order(&self, shelf: &Shelf) -> Vec<usize> {
         let hidden = self.hidden();
+        let series = self.series();
+        let query = self.query.trim().to_lowercase();
+        // Looking for a series by its name shows that and nothing else.
+        let only = self.found && series.iter().flatten().any(|(name, _)| name.to_lowercase() == query);
         let mut order: Vec<usize> = (0..self.books.len())
             .filter(|index| !hidden.contains(index))
             .filter(|index| {
                 let book = &self.books[*index];
+                if only {
+                    return series[*index].as_ref().is_some_and(|(name, _)| name.to_lowercase() == query);
+                }
                 if self.found {
                     return matches(book, &self.query);
                 }
@@ -250,9 +337,21 @@ impl Library {
                 Sort::Title => sort_title(&a.title).cmp(&sort_title(&b.title)),
                 Sort::Author => surname(&a.author).cmp(&surname(&b.author)).then_with(|| sort_title(&a.title).cmp(&sort_title(&b.title))),
                 Sort::Published => a.published.cmp(&b.published),
+                // Below, as copies can know it.
+                Sort::Series => Ordering::Equal,
             }
         };
+        let place = |index: usize| series[index].as_ref().map(|(name, number)| (sort_title(name), *number));
         order.sort_by(|a, b| {
+            if only || shelf.sort == Sort::Series {
+                let way = match (place(*a), place(*b)) {
+                    // Numbers always go up inside a series.
+                    (Some(a), Some(b)) => (if shelf.descending && !only { b.0.cmp(&a.0) } else { a.0.cmp(&b.0) }).then(a.1.total_cmp(&b.1)),
+                    // Books on their own come last.
+                    (a, b) => b.is_some().cmp(&a.is_some()),
+                };
+                return way.then_with(|| sort_title(&self.books[*a].title).cmp(&sort_title(&self.books[*b].title)));
+            }
             let (a, b) = (&self.books[*a], &self.books[*b]);
             let way = if shelf.descending { compare(b, a) } else { compare(a, b) };
             way.then_with(|| a.path.cmp(&b.path))
@@ -273,7 +372,7 @@ impl Library {
 
     /// Whether something is open that counts on the books staying in their order.
     pub fn is_busy(&self) -> bool {
-        matches!(self.panel, Panel::Book(_) | Panel::Delete(_) | Panel::Formats(_) | Panel::DeleteFormat(_) | Panel::Update)
+        matches!(self.panel, Panel::Book(_) | Panel::Delete(_) | Panel::Formats(_) | Panel::Join(_) | Panel::DeleteFormat(_) | Panel::Update)
     }
 
     /// Its pictures take up memory.
@@ -370,7 +469,7 @@ impl Library {
                     (Panel::None, Way::Down) if from.1 / s < 200.0 => Wish::Quick,
                     (Panel::None, _) => self.act(settings, Action::Scroll(Scroll::Page(matches!(way, Way::Up | Way::Left))), 0.0),
                     (Panel::Book(_), Way::Up | Way::Down) if self.about.scroll(Scroll::Page(way == Way::Up), 0.0) => Wish::Redraw,
-                    (Panel::Sort | Panel::Filters | Panel::Book(_) | Panel::Formats(_), Way::Down) => self.act(settings, Action::Show(Panel::None), 0.0),
+                    (Panel::Sort | Panel::Filters | Panel::Book(_) | Panel::Formats(_) | Panel::Join(_), Way::Down) => self.act(settings, Action::Show(Panel::None), 0.0),
                     _ => Wish::Nothing,
                 }
             }
@@ -417,6 +516,19 @@ impl Library {
             Action::Delete(index) => {
                 self.panel = Panel::None;
                 return Wish::Delete(index);
+            }
+            Action::Join(index, other) => {
+                self.panel = Panel::None;
+                return Wish::Join(index, other);
+            }
+            Action::Separate(index) => {
+                self.panel = Panel::None;
+                return Wish::Separate(index);
+            }
+            Action::Series(index) => {
+                self.query = self.series()[index].clone().map(|(name, _)| name).unwrap_or_default();
+                (self.found, self.panel) = (true, Panel::None);
+                self.start_over();
             }
             Action::DeleteFormat(index) => {
                 self.panel = Panel::None;
@@ -531,6 +643,7 @@ impl Library {
             Panel::Filters => self.draw_filters(c, &settings.shelf),
             Panel::Book(index) => self.draw_book(c, index),
             Panel::Formats(index) => self.draw_formats(c, index),
+            Panel::Join(index) => self.draw_join(c, index),
             Panel::DeleteFormat(index) => {
                 let format = self.books[index].format();
                 let text = "The book stays in the library in its other format, and so does your place. Highlights and notes made in \
@@ -813,8 +926,17 @@ impl Library {
     }
 
     fn draw_book(&mut self, c: &mut Canvas, index: usize) {
-        let book = &self.books[index];
+        let mut book = self.books[index].clone();
         let mut actions = Vec::new();
+        let all = self.series();
+        if let Some((name, number)) = all[index].clone() {
+            (book.series, book.number) = (name, number);
+        }
+        let hidden = self.hidden();
+        let others = all.iter().enumerate().filter(|(other, series)| !hidden.contains(other) && series.as_ref().is_some_and(|(name, _)| *name == book.series));
+        if !book.series.is_empty() && others.count() > 1 {
+            actions.push(("See the Whole Series", Action::Series(index)));
+        }
         // One that is being read can go either way.
         if !book.finished {
             actions.push(("Mark as Read", Action::Finish(index, true)));
@@ -824,15 +946,20 @@ impl Library {
         }
         actions.push(("Update Covers and Metadata", Action::Update(index)));
         let formats = self.formats(index);
-        let names = formats.iter().map(|index| self.books[*index].format()).collect::<Vec<_>>().join(", ");
+        let mut names: Vec<String> = formats.iter().map(|index| self.books[*index].format()).collect();
+        names.dedup();
+        let names = names.join(", ");
         let several = format!("Formats: {names}");
         if formats.len() > 1 {
             actions.push((&several, Action::Show(Panel::Formats(index))));
         }
+        if !self.like(index).is_empty() {
+            actions.push(("Same Book as Another…", Action::Show(Panel::Join(index))));
+        }
         actions.push(("Delete", Action::Show(Panel::Delete(index))));
         let names: Vec<&str> = actions.iter().map(|(name, _)| *name).collect();
         let mut list = self.about;
-        let about = widgets::about(c, book, self.cover(book), &names, &mut list);
+        let about = widgets::about(c, &book, self.cover(&book), &names, &mut list);
         self.about = list;
         self.cover_all(c, about.frame);
         self.touch.push((about.frame, Action::ScrollAbout(Scroll::Page(true))));
@@ -846,23 +973,58 @@ impl Library {
         const ROW: f32 = 136.0;
         let w = c.width();
         let formats = self.formats(index);
-        let height = HEAD + ROW * formats.len() as f32;
+        let joined = self.copies_of(index).is_some_and(|same| same.joined);
+        let height = HEAD + ROW * formats.len() as f32 + if joined { ROW } else { 0.0 };
         let top = widgets::sheet(c, height);
         self.cover_all(c, Rect::new(0.0, top, w, height));
         self.touch.push((Rect::new(0.0, top, w, 100.0), Action::Show(Panel::None)));
         c.text(52.0, top + 126.0, "Formats", bold(38.0), Align::Left);
         let hint = "Tap one to read it from the same place. Highlights and notes stay with the format they were made in.";
         c.paragraph(52.0, top + 178.0, w - 104.0, 40.0, 2, hint, plain(27.0), None);
+        if joined {
+            let y = top + HEAD + ROW * formats.len() as f32;
+            c.fill(Rect::new(0.0, y - 2.0, w, 2.0), BLACK);
+            c.text(52.0, y + 80.0, "These Are Different Books", plain(33.0), Align::Left);
+            self.touch.push((Rect::new(0.0, y, w, ROW), Action::Separate(index)));
+        }
         for (row, copy) in formats.into_iter().enumerate() {
             let (y, book) = (top + HEAD + ROW * row as f32, &self.books[copy]);
             c.fill(Rect::new(0.0, y - 2.0, w, 2.0), BLACK);
             icons::radio(c, 75.0, y + ROW / 2.0, copy == index);
-            c.text(130.0, y + 58.0, &book.format(), bold(33.0), Align::Left);
+            let name = if joined { format!("{}: {}", book.format(), book.title) } else { book.format() };
+            let name = c.fit(&name, bold(33.0), w - 330.0);
+            c.text(130.0, y + 58.0, &name, bold(33.0), Align::Left);
             let about = c.fit(&format!("{} in {}", size(book.size), folder(book)), plain(27.0), w - 330.0);
             c.text(130.0, y + 102.0, &about, plain(27.0), Align::Left);
             icons::bin(c, w - 85.0, y + ROW / 2.0);
             self.touch.push((Rect::new(0.0, y, w - 170.0, ROW), Action::Read(copy)));
             self.touch.push((Rect::new(w - 170.0, y, 170.0, ROW), Action::Show(Panel::DeleteFormat(copy))));
+        }
+    }
+
+    fn draw_join(&mut self, c: &mut Canvas, index: usize) {
+        const HEAD: f32 = 262.0;
+        const ROW: f32 = 136.0;
+        let (w, h) = (c.width(), c.height());
+        let like = self.like(index);
+        let fits = (((h * 0.85 - HEAD) / ROW) as usize).min(like.len());
+        let height = HEAD + ROW * fits as f32;
+        let top = widgets::sheet(c, height);
+        self.cover_all(c, Rect::new(0.0, top, w, height));
+        self.touch.push((Rect::new(0.0, top, w, 100.0), Action::Show(Panel::None)));
+        let title = c.fit(&format!("Which one is also {}?", self.books[index].title), bold(38.0), w - 104.0);
+        c.text(52.0, top + 126.0, &title, bold(38.0), Align::Left);
+        let hint = "They then show as one book, and you can choose which to read. Nothing is deleted, and you can undo it from Formats.";
+        c.paragraph(52.0, top + 178.0, w - 104.0, 40.0, 2, hint, plain(27.0), None);
+        for (row, other) in like.into_iter().take(fits).enumerate() {
+            let (y, book) = (top + HEAD + ROW * row as f32, &self.books[other]);
+            c.fill(Rect::new(0.0, y - 2.0, w, 2.0), BLACK);
+            let title = c.fit(&book.title, bold(33.0), w - 200.0);
+            c.text(52.0, y + 58.0, &title, bold(33.0), Align::Left);
+            let author = c.fit(&book.author, plain(27.0), w - 200.0);
+            c.text(52.0, y + 102.0, &author, plain(27.0), Align::Left);
+            icons::chevron(c, w - 85.0, y + ROW / 2.0, 20.0);
+            self.touch.push((Rect::new(0.0, y, w, ROW), Action::Join(index, other)));
         }
     }
 
@@ -964,6 +1126,35 @@ mod tests {
         assert_eq!((library.formats(1), library.formats(2)), (vec![1, 0], vec![2]), "one format is nothing to choose from");
         assert_eq!((library.shown_for(0), library.shown_for(1)), (Some(1), None));
         assert_eq!((library.next_format(1), library.next_format(0), library.next_format(2)), (Some(0), None, None));
+    }
+
+    #[test]
+    fn joined_books_are_shown_once() {
+        let file = |title: &str, path: &str, joined: &str| BookInfo { path: path.into(), joined: joined.into(), ..book(title, "James Hunter", 0) };
+        // Each is here twice, and only one file of each was marked.
+        let books = vec![file("Dan", "a.epub", "x"), file("Dan", "a.mobi", ""), file("Dan 1: Dan", "b.epub", ""), file("Dan 1: Dan", "b.mobi", "x"), file("Kiosk", "c.epub", "")];
+        let mut library = Library::new(books);
+        assert_eq!(titles(&library, &Shelf { descending: false, ..Shelf::default() }).len(), 2);
+        assert_eq!(library.with_copies(0).len(), 4);
+        library.books.iter_mut().for_each(|book| book.joined.clear());
+        assert_eq!(titles(&library, &Shelf::default()).len(), 3);
+        assert_eq!(library.like(0)[0], 2, "the likeliest comes first");
+    }
+
+    #[test]
+    fn a_series_is_in_order_and_copies_share_it() {
+        let file = |title: &str, path: &str, series: &str, number: f32| BookInfo { path: path.into(), series: series.into(), number, ..book(title, "James Hunter", 0) };
+        let mut library = Library::new(vec![
+            file("Kiosk", "k.epub", "", 0.0),
+            file("Kiosk", "k.mobi", "Dan", 10.0),
+            file("Alone", "a.epub", "", 0.0),
+            file("Cul-de-sac", "c.epub", "Dan", 2.0),
+            file("First", "f.epub", "Dan", 1.0),
+        ]);
+        let shelf = Shelf { sort: Sort::Series, descending: false, ..Shelf::default() };
+        assert_eq!(titles(&library, &shelf), ["First", "Cul-de-sac", "Kiosk", "Alone"]);
+        (library.query, library.found) = ("dan".into(), true);
+        assert_eq!(titles(&library, &Shelf::default()), ["First", "Cul-de-sac", "Kiosk"]);
     }
 
     #[test]

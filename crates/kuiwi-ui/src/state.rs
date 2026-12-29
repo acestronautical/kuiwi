@@ -196,6 +196,7 @@ pub enum Sort {
     Recent,
     Title,
     Author,
+    Series,
     Published,
 }
 

@@ -23,6 +23,11 @@ pub struct BookInfo {
     pub description: String,
     /// Two letters, when the book says it and Kuiwi knows it.
     pub language: String,
+    /// The series it is part of, or nothing, and which one it is there. 0 is unknown.
+    pub series: String,
+    pub number: f32,
+    /// Books that someone joined share this. Empty for others.
+    pub joined: String,
     /// Plain text rather than a published book.
     pub document: bool,
     /// Seconds since 1970, or 0 for never.
@@ -165,6 +170,8 @@ pub struct Status {
     pub charging: bool,
     /// Whether a cable is in, which may lead to a computer. It is there even when the battery is full.
     pub plugged: bool,
+    /// Whether SSH is on, where there is something to turn it on with.
+    pub ssh: Option<bool>,
     pub airplane: bool,
     /// Whether there is a network to search online with.
     pub online: bool,
@@ -362,6 +369,8 @@ pub trait Host {
     fn open(&mut self, book: &BookInfo, settings: &Settings) -> Result<Reader>;
     fn delete(&mut self, book: &BookInfo) -> Result<()>;
     fn set_finished(&mut self, book: &BookInfo, finished: bool) -> Result<()>;
+    /// Makes these copies of one book, or separate books again.
+    fn join_books(&mut self, books: &[BookInfo], together: bool) -> Result<()>;
 
     /// Saves someone's notes as a file they can take with them. Returns where it is, in words.
     fn export(&mut self, title: &str, text: &str) -> Result<String>;

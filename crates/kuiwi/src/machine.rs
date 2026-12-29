@@ -282,6 +282,10 @@ impl<D: Hardware> Host for Machine<D> {
         self.shelf.save(&book.path, &state)
     }
 
+    fn join_books(&mut self, books: &[BookInfo], together: bool) -> Result<()> {
+        self.shelf.join(books, together)
+    }
+
     fn save_settings(&mut self, settings: &Settings) -> Result<()> {
         self.shelf.store.save_settings(settings)
     }

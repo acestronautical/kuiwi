@@ -50,6 +50,8 @@ pub enum PowerChoice {
     Connect,
     /// Back to Amazon's interface, until the next restart.
     Amazon,
+    /// Turn on SSH, for people who work on Kuiwi.
+    Ssh,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -598,12 +600,24 @@ impl<H: Host> Shell<H> {
             if let (Input::Tap { x, y }, Some(Question::Power)) = (input, &message.question)
                 && let Some(chosen) = widgets::hit(&message.choices, x / s, y / s)
             {
+                self.message = None;
+                let status = self.host.status();
                 match chosen {
+                    Some(PowerChoice::Ssh) if status.ssh == Some(true) => {
+                        self.say("SSH is on", "Restart the Kindle to turn it off.".into());
+                    }
+                    Some(PowerChoice::Ssh) if status.plugged => {
+                        self.say("Unplug the cable first", "SSH can only be turned on without it. Then choose this again.".into());
+                    }
+                    Some(PowerChoice::Ssh) => {
+                        self.power = chosen;
+                        let text = "Wait ten seconds, then plug in the cable. The Kindle is at 192.168.15.244, unless you changed that. Until you restart, a cable makes a network and not a drive.";
+                        self.say("Turning on SSH", text.into());
+                    }
                     // As when someone agrees to it once the cable goes in.
                     Some(PowerChoice::Connect) => self.leaving = true,
                     chosen => self.power = chosen,
                 }
-                self.message = None;
                 return Ok(true);
             }
             let closed = match input {
@@ -742,6 +756,18 @@ impl<H: Host> Shell<H> {
                 self.look_again();
             }
             library::Wish::DeleteFormat(index) => self.delete_format(index),
+            library::Wish::Join(..) | library::Wish::Separate(_) => {
+                let (indexes, together) = match wish {
+                    library::Wish::Join(index, other) => ([self.library.with_copies(index), self.library.with_copies(other)].concat(), true),
+                    library::Wish::Separate(index) => (self.library.with_copies(index), false),
+                    _ => return Ok(false),
+                };
+                let books: Vec<BookInfo> = indexes.into_iter().map(|index| self.library.books[index].clone()).collect();
+                if let Err(e) = self.host.join_books(&books, together) {
+                    self.say("That could not be saved", format!("{e:#}."));
+                }
+                self.look_again();
+            }
             library::Wish::Quick => self.quick = Some(Vec::new()),
             library::Wish::Web => self.open_web(),
             library::Wish::Settings => self.settings_screen = Some(SettingsScreen::new()),
@@ -822,9 +848,14 @@ impl<H: Host> Shell<H> {
                 (Some(PowerChoice::ScreenOff), "Screen Off", ""),
                 (Some(PowerChoice::Connect), "Connect to Computer", "Add or remove books with the cable."),
                 (Some(PowerChoice::Amazon), "Amazon’s Interface", "Kuiwi comes back at the next restart."),
+                (Some(PowerChoice::Ssh), "SSH", if status.ssh == Some(true) { "It is on until the next restart." } else { "For working on Kuiwi. Off again after a restart." }),
                 (None, "Cancel", ""),
             ];
-            rows.retain(|(choice, ..)| status.plugged || *choice != Some(PowerChoice::Connect));
+            rows.retain(|(choice, ..)| match choice {
+                Some(PowerChoice::Connect) => status.plugged && status.ssh != Some(true),
+                Some(PowerChoice::Ssh) => status.ssh.is_some(),
+                _ => true,
+            });
             let words: Vec<(&str, &str)> = rows.iter().map(|(_, name, about)| (*name, *about)).collect();
             let places = widgets::choices(c, "Power", &words);
             if let Some(message) = &mut self.message {

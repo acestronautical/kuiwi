@@ -99,6 +99,11 @@ impl Store {
         write_json(&self.folder.join("library.json"), index)
     }
 
+    /// What Calibre said about books it sent over Wi-Fi. See `calibre.rs`.
+    pub fn calibre_file(&self) -> PathBuf {
+        self.folder.join("calibre.json")
+    }
+
     /// Replaces the notes saved before for the same book.
     pub fn export(&self, title: &str, text: &str) -> Result<PathBuf> {
         let folder = self.folder.join("notes");

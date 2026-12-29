@@ -5,7 +5,7 @@
 use std::{
     fs,
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
         Arc, Mutex, MutexGuard,
@@ -21,6 +21,8 @@ use kuiwi_ui::{Clock, Lights, Link, Status, Wireless};
 use super::hash;
 use crate::machine::Hardware;
 
+/// USBNetLite's switch between a drive and a network.
+const USBNET: &str = "/mnt/us/usbnetlite/bin/usbnetwork";
 const POWER: &str = "com.lab126.powerd";
 const WIFI: &str = "com.lab126.wifid";
 const RADIOS: &str = "com.lab126.cmd";
@@ -379,6 +381,22 @@ impl Kindle {
         [read("pluggedin"), read("online")].into_iter().flatten().any(|value| value.trim() == "1")
     }
 
+    /// Whether a cable makes a network instead of a drive.
+    pub fn has_ssh() -> bool {
+        Path::new("/sys/module/g_ether").exists()
+    }
+
+    /// Turns on SSH over the cable, with what the jailbreak brought for it. This must not be done while a cable is in. Turning
+    /// it off can crash an Oasis, so that is left to a restart.
+    pub fn start_ssh(&self) {
+        // It asks volumd to do it, which Unkindle has paused. After that, volumd has nothing to do with cables any more.
+        let command = format!("killall -CONT volumd; /bin/sh {USBNET}; killall -STOP volumd");
+        std::thread::spawn(move || {
+            let done = std::process::Command::new("/bin/sh").args(["-c", &command]).status();
+            println!("SSH: {done:?}, on: {}", Self::has_ssh());
+        });
+    }
+
     pub fn sleep(&self) {
         self.ask(Job::Sleep);
     }
@@ -404,6 +422,7 @@ impl Hardware for Kindle {
             battery: self.level.0,
             charging: self.level.1,
             plugged: self.has_cable(),
+            ssh: Path::new(USBNET).exists().then(|| Self::has_ssh()),
             airplane: notes.wireless.airplane,
             online: self.online,
             lights: notes.lights,

@@ -414,6 +414,7 @@ mod app {
                     let_go = None;
                     app.shell.host.device.sleep();
                 }
+                Some(PowerChoice::Ssh) => app.shell.host.device.start_ssh(),
                 Some(choice) => app.leave(choice)?,
                 None => {}
             }
@@ -444,7 +445,7 @@ mod app {
                 let turned = app.screen.is_turned_over() != app.turned_over;
                 if has_cable != cable {
                     cable = has_cable;
-                    if cable {
+                    if cable && !Kindle::has_ssh() {
                         app.shell.offer_to_share();
                         app.draw(false)?;
                     } else if app.shell.stop_offering() {

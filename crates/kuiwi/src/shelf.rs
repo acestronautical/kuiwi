@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use kuiwi_book::{Page, cover, details, fit_cover, is_book, is_document};
 use kuiwi_ui::{BookInfo, Offer};
 use kuiwi_ui::state::BookState;
@@ -26,7 +26,17 @@ struct Entry {
     published: String,
     description: String,
     language: String,
+    #[serde(default)]
+    series: String,
+    #[serde(default)]
+    number: f32,
+    /// Which `READING` this was read with.
+    #[serde(default)]
+    reading: u32,
 }
+
+/// Goes up when more is read from books, so that those read before are read again.
+const READING: u32 = 1;
 
 /// Details chosen by the reader, used instead of the book's own. Empty where the book's own stay.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +46,60 @@ pub struct Chosen {
     author: String,
     published: String,
     description: String,
+    /// See `BookInfo`.
+    joined: String,
+}
+
+/// Series as Calibre knows them, by where the book is. Books it sent as MOBI do not say it themselves.
+#[derive(Default)]
+struct Series {
+    /// When each of its two files changed, to read them only then.
+    seen: [Option<(u64, u64)>; 2],
+    books: HashMap<PathBuf, (String, f32)>,
+}
+
+/// What Calibre writes about a book, of which there is much more.
+#[derive(Deserialize)]
+struct Told {
+    #[serde(default)]
+    lpath: String,
+    #[serde(default)]
+    series: Option<String>,
+    #[serde(default)]
+    series_index: Option<f32>,
+}
+
+#[derive(Deserialize)]
+struct Memory {
+    #[serde(default)]
+    books: HashMap<String, Told>,
+}
+
+impl Series {
+    /// `folder` is where books are. Calibre's own list is beside it, and `memory` is from its wireless connection.
+    fn refresh(&mut self, folder: &Path, memory: &Path) {
+        let drive = folder.parent().unwrap_or(folder);
+        let list = drive.join("metadata.calibre");
+        let now = [stamp(&list), stamp(memory)];
+        if now == self.seen {
+            return;
+        }
+        self.seen = now;
+        self.books.clear();
+        let mut take = |path: PathBuf, told: Told| {
+            if let Some(name) = told.series.filter(|name| !name.trim().is_empty()) {
+                self.books.insert(path, (name.trim().into(), told.series_index.unwrap_or(0.0)));
+            }
+        };
+        let listed: Vec<Told> = fs::read(list).ok().and_then(|file| serde_json::from_slice(&file).ok()).unwrap_or_default();
+        for told in listed {
+            take(drive.join(&told.lpath), told);
+        }
+        let sent: Option<Memory> = fs::read(memory).ok().and_then(|file| serde_json::from_slice(&file).ok());
+        for (path, told) in sent.map(|sent| sent.books).unwrap_or_default() {
+            take(folder.join(path), told);
+        }
+    }
 }
 
 /// How far a book has been read.
@@ -59,6 +123,7 @@ pub struct Shelf {
     index: HashMap<PathBuf, Entry>,
     progress: HashMap<String, Progress>,
     chosen: HashMap<String, Chosen>,
+    series: Series,
     /// Every book there was last time.
     seen: Vec<PathBuf>,
 }
@@ -97,7 +162,7 @@ fn find(folder: &Path, books: &mut Vec<PathBuf>) {
 
 impl Shelf {
     pub fn new(roots: Vec<PathBuf>, store: Store) -> Self {
-        Self { roots, index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new() }
+        Self { roots, index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), series: Series::default(), seen: Vec::new() }
     }
 
     fn info(&mut self, path: &Path, modified: u64, entry: Option<&Entry>) -> BookInfo {
@@ -105,7 +170,7 @@ impl Shelf {
         let mut info = BookInfo { path: path.into(), title: name, added: modified, document: is_document(path), ..BookInfo::default() };
         if let Some(entry) = entry {
             let progress = *self.progress.entry(entry.id.clone()).or_insert_with(|| Progress::from(&self.store.book(&entry.id)));
-            info.known = true;
+            info.known = entry.reading == READING;
             info.size = entry.size;
             if !entry.title.is_empty() {
                 info.title.clone_from(&entry.title);
@@ -114,15 +179,21 @@ impl Shelf {
             info.published.clone_from(&entry.published);
             info.description.clone_from(&entry.description);
             info.language.clone_from(&entry.language);
+            (info.series, info.number) = (entry.series.clone(), entry.number);
             (info.opened, info.percent, info.finished) = (progress.opened, progress.percent, progress.finished);
             let chosen = self.chosen.entry(entry.id.clone()).or_insert_with(|| self.store.chosen(&entry.id));
-            info.updated = *chosen != Chosen::default() || self.store.has_picked_cover(&entry.id);
+            info.joined.clone_from(&chosen.joined);
+            let own = Chosen { joined: chosen.joined.clone(), ..Chosen::default() };
+            info.updated = *chosen != own || self.store.has_picked_cover(&entry.id);
             let own = [&mut info.title, &mut info.author, &mut info.published, &mut info.description];
             for (own, chosen) in own.into_iter().zip([&chosen.title, &chosen.author, &chosen.published, &chosen.description]) {
                 if !chosen.is_empty() {
                     own.clone_from(chosen);
                 }
             }
+        }
+        if let Some((name, number)) = self.series.books.get(path).filter(|_| info.series.is_empty()) {
+            (info.series, info.number) = (name.clone(), *number);
         }
         info
     }
@@ -156,6 +227,7 @@ impl Shelf {
     pub fn books(&mut self) -> Vec<BookInfo> {
         let paths = self.look();
         self.seen.clone_from(&paths);
+        self.series.refresh(&self.folder().to_path_buf(), &self.store.calibre_file());
         let mut books = Vec::new();
         for path in paths {
             let Some((size, modified)) = stamp(&path) else { continue };
@@ -181,6 +253,9 @@ impl Shelf {
             published: found.published.unwrap_or_default(),
             description: found.description.unwrap_or_default(),
             language: found.language.as_deref().and_then(kuiwi_dict::language::code).unwrap_or_default().into(),
+            series: found.series.as_ref().map(|(name, _)| name.clone()).unwrap_or_default(),
+            number: found.series.map_or(0.0, |(_, number)| number),
+            reading: READING,
         };
         self.index.insert(path.into(), entry.clone());
         if let Err(e) = self.store.save_index(&self.index) {
@@ -212,10 +287,11 @@ impl Shelf {
 
     pub fn change_details(&mut self, path: &Path, new: Option<&Offer>) -> Result<()> {
         let id = self.id(path)?;
-        let mut chosen = Chosen::default();
+        let before = self.store.chosen(&id);
+        let mut chosen = Chosen { joined: before.joined.clone(), ..Chosen::default() };
         if let Some(new) = new {
             // Whatever was chosen before stays, unless there is something newer.
-            chosen = self.store.chosen(&id);
+            chosen = before;
             let fields = [&mut chosen.title, &mut chosen.author, &mut chosen.published, &mut chosen.description];
             for (field, new) in fields.into_iter().zip([&new.title, &new.author, &new.published, &new.description]) {
                 if !new.is_empty() {
@@ -228,6 +304,24 @@ impl Shelf {
         }
         self.store.save_chosen(&id, &chosen)?;
         self.chosen.insert(id, chosen);
+        Ok(())
+    }
+
+    pub fn join(&mut self, books: &[BookInfo], together: bool) -> Result<()> {
+        let mut joined = String::new();
+        if together {
+            // Whatever some of them are joined to already comes along.
+            joined = match books.iter().find(|book| !book.joined.is_empty()) {
+                Some(book) => book.joined.clone(),
+                None => self.id(&books.first().context("there is nothing to join")?.path)?,
+            };
+        }
+        for book in books {
+            let id = self.id(&book.path)?;
+            let chosen = Chosen { joined: joined.clone(), ..self.store.chosen(&id) };
+            self.store.save_chosen(&id, &chosen)?;
+            self.chosen.insert(id, chosen);
+        }
         Ok(())
     }
 

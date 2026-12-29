@@ -19,6 +19,16 @@ On an Oasis 3:
 - [ ] Sending a book with BookDrop, from start to finish
 - [ ] Covers appearing in the library without scrolling first
 
+New since 1.0:
+
+- [ ] The power menu, and that the Kindle stays awake while it is open
+- [ ] The pictures shown while connecting to a computer, and once connected
+- [ ] SSH from the power menu
+- [ ] Calibre over Wi-Fi
+- [ ] Sending books from a phone
+- [ ] Series, and joining books that are the same
+- [ ] An update from About, including going back when the new version does not start
+
 ## Releases and updates
 
 - [ ] Releases built by GitHub from a tag, instead of on one computer
@@ -63,8 +73,7 @@ Each family of screens needs its own drawing code, a look at its touchscreen and
 ## Library
 
 - [ ] Highlights and notes that move along when switching formats
-- [ ] Joining books by hand that are the same but have different titles
-- [ ] Series, in order
+- [ ] The next book of a series, offered at the end of one
 - [ ] Collections, and Calibre's tags
 - [ ] Choosing many books at once, to delete or mark as read
 - [ ] Importing highlights from `My Clippings.txt`
@@ -108,7 +117,7 @@ Each family of screens needs its own drawing code, a look at its touchscreen and
 
 ## Extras
 
-- [ ] A switch for SSH, off unless wanted, for people who work on Kuiwi
+- [ ] SSH without USBNetLite, which today has to be installed first and is only tried on the Oasis 3
 - [ ] A folder for programs of your own, listed under Extras
 - [ ] Notes, a clock and a calculator
 - [ ] Chess, sudoku and crosswords

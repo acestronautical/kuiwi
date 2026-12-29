@@ -21,6 +21,8 @@ pub struct Details {
     pub description: Option<String>,
     /// As in "en" or "en-GB".
     pub language: Option<String>,
+    /// The series it is part of, and which one it is there.
+    pub series: Option<(String, f32)>,
 }
 
 fn kind(path: &Path) -> String {
@@ -67,6 +69,24 @@ fn element<'a>(package: &'a roxmltree::Document, name: &str) -> Option<&'a str> 
     package.descendants().find(|node| node.tag_name().name() == name)?.text()
 }
 
+/// The series in an EPUB's package file, as Calibre writes it or as EPUB 3 does.
+fn series(package: &roxmltree::Document) -> Option<(String, f32)> {
+    let metas = || package.descendants().filter(|node| node.tag_name().name() == "meta");
+    let named = |name: &str| metas().find(|node| node.attribute("name") == Some(name))?.attribute("content");
+    let number = |text: Option<&str>| text.and_then(|text| text.trim().parse().ok()).unwrap_or(0.0);
+    if let Some(name) = named("calibre:series").map(str::trim).filter(|name| !name.is_empty()) {
+        return Some((name.into(), number(named("calibre:series_index"))));
+    }
+    let property = |node: &roxmltree::Node, name: &str| node.attribute("property") == Some(name);
+    metas().filter(|node| property(node, "belongs-to-collection")).find_map(|node| {
+        let about = format!("#{}", node.attribute("id").unwrap_or_default());
+        let said = |name: &str| metas().find(|node| property(node, name) && node.attribute("refines") == Some(&about))?.text();
+        let name = node.text()?.trim();
+        // The other kind is a set, such as all of a publisher's classics.
+        (said("collection-type").is_none_or(|kind| kind.trim() == "series") && !name.is_empty()).then(|| (name.into(), number(said("group-position"))))
+    })
+}
+
 pub fn details(path: &Path) -> Result<Details> {
     let mut found = if is_mobi(path) {
         let header = Pdb::open(path)?.mobi_header()?;
@@ -79,13 +99,15 @@ pub fn details(path: &Path) -> Result<Details> {
             published: header.metadata(106),
             description: header.metadata(103),
             language: header.metadata(524),
+            series: None,
         }
     } else if kind(path) == "epub" {
         let book = EpubBook::open(path)?;
         let package = book.resource(&book.opf_path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
         let package = package.as_deref().and_then(|text| roxmltree::Document::parse(text).ok());
         let published = package.as_ref().and_then(|package| element(package, "date")).map(str::to_string);
-        Details { title: book.title, author: book.creator, published, description: book.description, language: book.language }
+        let series = package.as_ref().and_then(series);
+        Details { title: book.title, author: book.creator, published, description: book.description, language: book.language, series }
     } else {
         Details::default()
     };
@@ -203,6 +225,17 @@ mod tests {
     use image::{GrayImage, Luma};
 
     use super::{fill, unmarked};
+
+    #[test]
+    fn series_are_read_in_both_ways() {
+        let read = |inside: &str| super::series(&roxmltree::Document::parse(&format!("<package><metadata>{inside}</metadata></package>")).unwrap());
+        assert_eq!(read(r#"<meta name="calibre:series" content="Discworld"/><meta name="calibre:series_index" content="4.5"/>"#), Some(("Discworld".into(), 4.5)));
+        let new = r##"<meta property="belongs-to-collection" id="a">Best Of</meta><meta refines="#a" property="collection-type">set</meta>
+            <meta property="belongs-to-collection" id="b">Discworld</meta><meta refines="#b" property="collection-type">series</meta>
+            <meta refines="#b" property="group-position">7</meta>"##;
+        assert_eq!(read(new), Some(("Discworld".into(), 7.0)));
+        assert_eq!(read("<title>Emma</title>"), None);
+    }
 
     #[test]
     fn covers_of_any_shape_fill_the_same_space() {
