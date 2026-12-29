@@ -35,7 +35,7 @@ Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, HTML, TXT and MD.
 
 ## Calibre
 
-There today: sending books over a cable, and over Wi-Fi from Settings, Extras, Calibre.
+There today: sending books over a cable or Wi-Fi, and browsing your library from the Kindle.
 
 - [ ] Sending EPUB over a cable without changing Calibre's settings first, with Calibre knowing Kuiwi by name
 - [ ] Several formats of a book, and ones deleted in Kuiwi, showing up correctly in Calibre
@@ -55,7 +55,8 @@ In a book's own menu, so that the library stays as it is.
       things above and below. It works both ways: books in a chosen cloud folder come to the Kindle, and books added on the
       Kindle go there. Deleting a book from the Kindle leaves it in the cloud, unless someone asks for both, and it does not
       come back by itself.
-- [ ] Book servers: trying it with Calibre's Content server, Calibre-Web and Kavita, and passwords the way Calibre asks for them
+- [ ] A name and password for Calibre's Content server, for those who have set one
+- [ ] Other book servers, such as Calibre-Web and Kavita, if people ask for them
 - [ ] Sending from a phone where there is no Wi-Fi, by the Kindle making a network of its own, if its Wi-Fi can do that
 - [ ] BookDrop without going through the browser
 - [ ] Later: sending a book from one Kuiwi to another on the same network, from the book's own menu. The other one has to be on its
@@ -90,7 +91,7 @@ More can be downloaded in Settings, and your own added over USB or from a phone.
 
 In Settings, under Extras, beside Calibre and sending from a phone:
 
-- [ ] Setting up cloud storage, book servers and syncing places, from the parts above
+- [ ] Setting up cloud storage, Calibre and syncing places, from the parts above
 - [ ] A display lab, as in folio-os, for trying the screen's ways of refreshing and seeing what traces they leave. It also helps
       with getting Kuiwi to work on other Kindles.
 

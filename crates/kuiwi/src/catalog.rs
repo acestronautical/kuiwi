@@ -53,10 +53,17 @@ fn text(node: Node) -> String {
     node.descendants().filter(Node::is_text).filter_map(|node| node.text()).collect()
 }
 
+/// Whether this is a line such as "TAGS: Fantasy", which Calibre puts before what a book is about.
+fn is_label(node: &Node) -> bool {
+    let name = node.text().and_then(|text| text.trim().split_once(": ")).map_or("", |(name, _)| name);
+    let ends = node.next_sibling().is_some_and(|next| next.tag_name().name() == "br");
+    ends && !name.is_empty() && !name.contains(char::is_lowercase)
+}
+
 /// What a book is about, without markup.
 fn about(entry: Node) -> String {
     let Some(content) = child(entry, "content").or_else(|| child(entry, "summary")) else { return String::new() };
-    let mut whole = text(content);
+    let mut whole: String = content.descendants().filter(|node| node.is_text() && !is_label(node)).filter_map(|node| node.text()).collect();
     if content.attribute("type") == Some("html") {
         let mut inside = false;
         whole.retain(|letter| {
@@ -422,7 +429,7 @@ mod tests {
         assert_eq!((book.title.as_str(), book.author.as_str()), ("Moby Dick", "Herman Melville & Someone"));
         assert_eq!(book.files.iter().map(|file| file.kind.as_str()).collect::<Vec<_>>(), ["epub", "mobi"]);
         assert_eq!(book.cover.as_deref(), Some("http://192.168.0.5:8080/get/thumb/7/x"));
-        assert!(book.about.ends_with("A whale."));
+        assert_eq!(book.about, "A whale.");
         assert!(read("<html><body/></html>", &Url::parse("http://a.b").unwrap()).is_err());
     }
 

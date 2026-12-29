@@ -42,6 +42,7 @@ enum Page {
     /// Things besides reading.
     More,
     Calibre,
+    FromCalibre,
     /// Sending files from a phone.
     Receive,
     Help,
@@ -77,6 +78,7 @@ impl Page {
             Page::Offered(ExtraKind::Dictionary) => "Download dictionaries",
             Page::More => "Extras",
             Page::Calibre => "Calibre",
+            Page::FromCalibre => "Send from Calibre",
             Page::Receive => "Send from a phone",
             Page::Help => "Help",
             Page::Topic(topic) => TOPICS[topic].0,
@@ -92,7 +94,8 @@ enum Action {
     Close,
     Quick,
     Web,
-    Catalog,
+    Gutenberg,
+    Library,
     LookForUpdate,
     GetUpdate,
     Power,
@@ -151,8 +154,10 @@ pub enum Wish {
     Close,
     Quick,
     Web,
-    /// Books to download.
-    Catalog,
+    /// Books of Project Gutenberg.
+    Gutenberg,
+    /// Books in someone's own Calibre.
+    Library,
     LookForUpdate,
     GetUpdate,
     /// The menu to restart from.
@@ -321,7 +326,7 @@ impl SettingsScreen {
     }
 
     pub fn is_calibre(&self) -> bool {
-        self.page() == Page::Calibre
+        self.page() == Page::FromCalibre
     }
 
     /// Whether what is on show depends on an update.
@@ -371,7 +376,8 @@ impl SettingsScreen {
             Action::Close => return Wish::Close,
             Action::Quick => return Wish::Quick,
             Action::Web => return Wish::Web,
-            Action::Catalog => return Wish::Catalog,
+            Action::Gutenberg => return Wish::Gutenberg,
+            Action::Library => return Wish::Library,
             Action::LookForUpdate => return Wish::LookForUpdate,
             Action::GetUpdate => return Wish::GetUpdate,
             Action::Power => return Wish::Power,
@@ -430,18 +436,29 @@ impl SettingsScreen {
             ],
             Page::More => {
                 let row = |icon: icons::Icon, name, detail, action| Row { icon: Some(icon), ..Row::more(name, detail, "", action) };
-                let mut rows = vec![row(icons::globe, "Web browser", "", Action::Web)];
-                if !status.has_web {
-                    rows.retain(|_| status.demo);
-                    rows.iter_mut().for_each(|row| (row.value, row.detail) = (Value::Missing, "Not in this demo"));
+                let missing = |row: Row| Row { value: Value::Missing, detail: "Not in this demo", ..row };
+                let books = row(icons::download, "Project Gutenberg", "", Action::Gutenberg);
+                let mut rows = vec![
+                    if status.demo { missing(books) } else { books },
+                    row(icons::wireless, "Calibre", "", Action::Open(Page::Calibre)),
+                    row(icons::phone, "Send from a phone", "", Action::Open(Page::Receive)),
+                ];
+                let web = row(icons::globe, "Web browser", "", Action::Web);
+                if status.has_web {
+                    rows.push(web);
+                } else if status.demo {
+                    rows.push(missing(web));
                 }
-                let books = row(icons::download, "Get books", "", Action::Catalog);
-                rows.insert(0, if status.demo { Row { value: Value::Missing, detail: "Not in this demo", ..books } } else { books });
-                rows.push(row(icons::phone, "Send from a phone", "", Action::Open(Page::Receive)));
-                rows.push(row(icons::wireless, "Calibre over Wi-Fi", "", Action::Open(Page::Calibre)));
                 rows
             }
-            Page::Calibre | Page::Receive => Vec::new(),
+            Page::Calibre => {
+                let library = Row::more("Browse your library", "", "", Action::Library);
+                vec![
+                    Row::more("Send from Calibre", "", "", Action::Open(Page::FromCalibre)),
+                    if status.demo { Row { value: Value::Missing, detail: "Not in this demo", ..library } } else { library },
+                ]
+            }
+            Page::FromCalibre | Page::Receive => Vec::new(),
             Page::Device => vec![
                 Row::more("Date and time", "", &status.time, Action::Open(Page::Time)),
                 Row::more("Storage", "", "", Action::Open(Page::Storage)),
@@ -690,7 +707,7 @@ impl SettingsScreen {
         }
         match page {
             Page::Buttons => Self::draw_buttons(c, y + 90.0, settings.upper_goes_back),
-            Page::Calibre => self.draw_calibre(c),
+            Page::FromCalibre => self.draw_calibre(c),
             Page::Receive => self.draw_receive(c),
             Page::About => self.draw_about(c),
             Page::Topic(topic) => help::draw(c, topic, 216.0),

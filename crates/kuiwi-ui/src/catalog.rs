@@ -1,20 +1,23 @@
-//! Books to download, from Project Gutenberg and servers people add.
+//! Books to download, from Project Gutenberg and someone's own Calibre.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use kuiwi_book::Page;
 
-use crate::canvas::{Align, Canvas, LIGHT, Rect, WHITE, bold, plain};
+use crate::canvas::{Align, BLACK, Canvas, LIGHT, Rect, WHITE, bold, plain};
 use crate::keyboard::{self, Key, Keyboard};
-use crate::state::{Settings, Site};
+use crate::state::Settings;
 use crate::widgets::{self, List, Scroll};
 use crate::{BookInfo, Input, Status, Way, icons};
 
-const GUTENBERG: (&str, &str) = ("Project Gutenberg", "https://www.gutenberg.org/ebooks.opds/");
+const GUTENBERG: &str = "https://www.gutenberg.org/ebooks.opds/";
+const ABOUT_GUTENBERG: &str = "Project Gutenberg is a library of more than 75,000 free ebooks, made by volunteers since 1971. Most are older books that are no longer under copyright in the United States. Elsewhere, check the law where you live.";
 /// Where everything below the title starts.
 const TOP: f32 = 216.0;
 const ROW: f32 = 117.0;
+/// How much the search takes on the first page.
+const SEARCH: f32 = 149.0;
 /// Covers across, their size, and how far apart they are.
 const ACROSS: usize = 4;
 const COVER: (f32, f32) = (262.0, 404.0);
@@ -77,10 +80,8 @@ enum Action {
     Back,
     Close,
     Quick,
-    /// One of the servers, of which Project Gutenberg is the first.
-    Server(usize),
-    Forget(usize),
-    Add,
+    /// Asks for the address of Calibre again.
+    Address,
     Entry(usize),
     Search,
     Key(Key),
@@ -133,12 +134,14 @@ struct Open {
 #[derive(Clone, Copy, PartialEq)]
 enum Typing {
     Search,
-    Server,
+    Address,
 }
 
 #[derive(Default)]
 pub struct Catalog {
-    /// Lists that lead to the one on show, which is last. Without any, the servers are.
+    /// It shows someone's own Calibre.
+    own: bool,
+    /// Lists that lead to the one on show, which is last. Without any, the address is still to be typed.
     places: Vec<Place>,
     covers: HashMap<String, Option<Page>>,
     asked: HashSet<String>,
@@ -176,13 +179,6 @@ fn address(typed: &str) -> Option<String> {
     Some(format!("{}://{typed}", if is_near { "http" } else { "https" }))
 }
 
-/// What to call a server: its address, without a password that may be in it.
-fn name(url: &str) -> String {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let host = rest.split(['/', '?']).next().unwrap_or(rest);
-    host.rsplit_once('@').map_or(host, |(_, host)| host).trim_start_matches("www.").into()
-}
-
 fn words(text: &str) -> Vec<String> {
     let mut words: Vec<String> = text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_string).collect();
     words.sort();
@@ -196,6 +192,22 @@ fn owned<'a>(entry: &Entry, books: &'a [BookInfo]) -> Option<&'a BookInfo> {
 }
 
 impl Catalog {
+    pub fn gutenberg() -> Self {
+        let mut catalog = Self::default();
+        catalog.enter("Project Gutenberg".into(), GUTENBERG.into());
+        catalog
+    }
+
+    /// The library in Calibre, or where to type its address the first time.
+    pub fn calibre(settings: &Settings) -> Self {
+        let mut catalog = Self { own: true, ..Self::default() };
+        match address(&settings.calibre) {
+            Some(url) => catalog.enter("Calibre".into(), url),
+            None => catalog.typing = Some(Typing::Address),
+        }
+        catalog
+    }
+
     /// What it wants to know, to be asked of the host.
     pub fn asks(&mut self) -> Vec<Ask> {
         std::mem::take(&mut self.asks)
@@ -204,6 +216,11 @@ impl Catalog {
     fn enter(&mut self, title: String, url: String) {
         self.asks.push(Ask::List { url: url.clone() });
         self.places.push(Place { url, title, feed: None, failed: None, list: List::default(), more: false });
+    }
+
+    /// Whether this is where it began, with the search in plain sight.
+    fn is_first(&self) -> bool {
+        self.places.len() == 1
     }
 
     fn feed(&self) -> Option<&Feed> {
@@ -300,24 +317,18 @@ impl Catalog {
             Action::Quick => return Wish::Quick,
             Action::Back => {
                 self.asked.clear();
-                if self.places.pop().is_none() {
+                self.places.pop();
+                if self.places.is_empty() {
                     return Wish::Close;
                 }
             }
-            Action::Server(0) => self.enter(GUTENBERG.0.into(), GUTENBERG.1.into()),
-            Action::Server(index) => {
-                if let Some(server) = settings.servers.get(index - 1) {
-                    self.enter(server.name.clone(), server.url.clone());
-                }
-            }
-            Action::Forget(index) => {
-                settings.servers.remove(index);
-            }
-            Action::Add | Action::Search => {
-                self.typing = Some(if action == Action::Add { Typing::Server } else { Typing::Search });
-                self.typed.clear();
+            Action::Search | Action::Address => {
+                let is_search = action == Action::Search;
+                self.typing = Some(if is_search { Typing::Search } else { Typing::Address });
+                self.typed = if is_search { String::new() } else { settings.calibre.clone() };
                 self.keyboard = Keyboard::default();
             }
+            Action::StopTyping if self.places.is_empty() => return Wish::Close,
             Action::StopTyping => self.typing = None,
             Action::Key(key) => {
                 if self.keyboard.press(key, &mut self.typed) {
@@ -326,12 +337,11 @@ impl Catalog {
                             let Some(url) = self.search().map(|search| search.replace("{searchTerms}", &encode(&self.typed))) else { return Wish::Nothing };
                             self.enter(self.typed.trim().into(), url);
                         }
-                        Some(Typing::Server) => {
+                        Some(Typing::Address) => {
                             let Some(url) = address(&self.typed) else { return Wish::Nothing };
-                            if !settings.servers.iter().any(|server| server.url == url) {
-                                settings.servers.push(Site { name: name(&url), url: url.clone() });
-                            }
-                            self.enter(name(&url), url);
+                            settings.calibre = self.typed.trim().into();
+                            self.places.clear();
+                            self.enter("Calibre".into(), url);
                         }
                         _ => return Wish::Nothing,
                     }
@@ -394,7 +404,7 @@ impl Catalog {
         Wish::Redraw
     }
 
-    pub fn draw(&mut self, c: &mut Canvas, settings: &Settings, books: &[BookInfo], status: &Status) {
+    pub fn draw(&mut self, c: &mut Canvas, books: &[BookInfo], status: &Status) {
         let (w, h) = (c.width(), c.height());
         self.touch.clear();
         c.fill(Rect::new(0.0, 0.0, w, h), WHITE);
@@ -405,10 +415,11 @@ impl Catalog {
         }
         icons::back(c, 58.0, 158.0);
         self.touch.push((Rect::new(0.0, 97.0, 500.0, 115.0), Action::Back));
-        let title = self.places.last().map_or("Get books", |place| place.title.as_str()).to_string();
+        let title = self.places.last().map(|place| place.title.clone()).unwrap_or_default();
         let title = c.fit(&title, bold(36.0), w - 137.0 - 260.0);
         c.text(137.0, 169.0, &title, bold(36.0), Align::Left);
-        if self.search().is_some() {
+        let on_top = self.is_first() && self.search().is_some();
+        if !on_top && self.search().is_some() {
             icons::search(c, w - 160.0, 158.0, 40.0);
             self.touch.push((Rect::new(w - 220.0, 97.0, 100.0, 115.0), Action::Search));
         }
@@ -417,11 +428,15 @@ impl Catalog {
         c.fill(Rect::new(0.0, 212.0, w, 4.0), LIGHT);
 
         match self.places.last() {
-            None => self.draw_servers(c, settings),
+            None => {}
             Some(Place { failed: Some(why), .. }) => {
                 let (lines, _) = c.paragraph(65.0, 330.0, w - 130.0, 50.0, 4, why, plain(36.0), None);
                 let again = widgets::pill(c, 65.0, 330.0 + lines as f32 * 50.0, 44.0, "Try Again", None, true, true);
                 self.touch.push((again, Action::Again));
+                if self.own && self.is_first() {
+                    let change = widgets::pill(c, again.x + again.w + 30.0, again.y, 44.0, "Change Address", None, false, true);
+                    self.touch.push((change, Action::Address));
+                }
             }
             Some(Place { feed: None, .. }) => {
                 c.text(w / 2.0, 420.0, "Loading…", plain(38.0), Align::Center);
@@ -429,30 +444,21 @@ impl Catalog {
             Some(Place { feed: Some(feed), .. }) if feed.entries.is_empty() => {
                 c.text(w / 2.0, 420.0, "Nothing found.", plain(38.0), Align::Center);
             }
-            Some(_) => self.draw_entries(c),
+            Some(_) => self.draw_entries(c, if on_top { TOP + SEARCH } else { TOP }),
+        }
+        if on_top {
+            let r = Rect::new(37.0, TOP + 25.0, w - 74.0, 99.0);
+            c.panel(r, 49.0, 3.0, BLACK, WHITE);
+            icons::search(c, 112.0, r.y + 49.0, 40.0);
+            let hint = if self.own { "Search your library" } else { "Search Project Gutenberg" };
+            c.text(162.0, r.y + 61.0, hint, bold(34.0), Align::Left);
+            self.touch.push((r, Action::Search));
+            if !self.own {
+                let y = TOP + SEARCH + self.feed().map_or(0, |feed| feed.entries.len()) as f32 * ROW + 80.0;
+                c.paragraph(65.0, y, w - 130.0, 48.0, 6, ABOUT_GUTENBERG, plain(33.0), None);
+            }
         }
         self.draw_open(c, books);
-    }
-
-    fn draw_servers(&mut self, c: &mut Canvas, settings: &Settings) {
-        let w = c.width();
-        let names = std::iter::once(GUTENBERG.0).chain(settings.servers.iter().map(|server| server.name.as_str())).map(str::to_string);
-        let mut y = TOP;
-        for (n, name) in names.enumerate() {
-            let name = c.fit(&name, bold(33.0), w - 330.0);
-            c.text(65.0, y + 70.0, &name, bold(33.0), Align::Left);
-            self.touch.push((Rect::new(0.0, y, w, ROW), Action::Server(n)));
-            icons::chevron(c, w - 86.0, y + ROW / 2.0, 20.0);
-            if n > 0 {
-                icons::bin(c, w - 190.0, y + ROW / 2.0);
-                self.touch.push((Rect::new(w - 250.0, y, 120.0, ROW), Action::Forget(n - 1)));
-            }
-            y += ROW;
-            c.fill(Rect::new(36.0, y - 1.0, w - 72.0, 2.0), LIGHT);
-        }
-        c.text(65.0, y + 70.0, "Add a server", plain(33.0), Align::Left);
-        icons::plus(c, w - 86.0, y + ROW / 2.0);
-        self.touch.push((Rect::new(0.0, y, w, ROW), Action::Add));
     }
 
     fn draw_typing(&mut self, c: &mut Canvas, typing: Typing) {
@@ -460,8 +466,8 @@ impl Catalog {
         let (_, go, close) = widgets::search_field(c, &self.typed, hint, true);
         self.touch.push((close, Action::StopTyping));
         self.touch.push((go, Action::Key(Key::Enter)));
-        if typing == Typing::Server {
-            let text = "For Calibre, start its Content server under Connect/share, and type the address it shows there. Calibre-Web, Kavita and others that have OPDS work too.";
+        if typing == Typing::Address {
+            let text = "In Calibre, choose Connect/share, then Start Content server. That menu then shows an address, such as 192.168.0.5:8080. Type it here.";
             c.paragraph(65.0, 300.0, c.width() - 130.0, 46.0, 4, text, plain(31.0), None);
         }
         debug_assert!(keyboard::HEIGHT < c.height());
@@ -470,31 +476,33 @@ impl Catalog {
     }
 
     /// Books as covers, or else lists as rows. Where there are both, the books are what matters.
-    fn draw_entries(&mut self, c: &mut Canvas) {
+    fn draw_entries(&mut self, c: &mut Canvas, top: f32) {
         let (w, h) = (c.width(), c.height());
         let Some(place) = self.places.last_mut() else { return };
         let Some(feed) = &place.feed else { return };
         let books: Vec<usize> = (0..feed.entries.len()).filter(|index| feed.entries[*index].is_book).collect();
         if books.is_empty() {
-            let rows = ((h - TOP - 20.0) / ROW) as usize;
+            let rows = ((h - top - 20.0) / ROW) as usize;
             place.list.begin(rows, feed.entries.len());
+            // Room for the scroll bar, if there will be one.
+            let right = if feed.entries.len() > rows { w - 114.0 } else { w - 36.0 };
             for (n, (index, entry)) in feed.entries.iter().enumerate().skip(place.list.top).take(rows).enumerate() {
-                let y = TOP + n as f32 * ROW;
-                let name = c.fit(&entry.title, bold(33.0), w - 280.0);
+                let y = top + n as f32 * ROW;
+                let name = c.fit(&entry.title, bold(33.0), right - 166.0);
                 c.text(65.0, y + 70.0, &name, bold(33.0), Align::Left);
-                icons::chevron(c, w - 150.0, y + ROW / 2.0, 20.0);
-                c.fill(Rect::new(36.0, y + ROW - 1.0, w - 150.0, 2.0), LIGHT);
-                self.touch.push((Rect::new(0.0, y, w - 120.0, ROW), Action::Entry(index)));
+                icons::chevron(c, right - 50.0, y + ROW / 2.0, 20.0);
+                c.fill(Rect::new(36.0, y + ROW - 1.0, right - 36.0, 2.0), LIGHT);
+                self.touch.push((Rect::new(0.0, y, right, ROW), Action::Entry(index)));
             }
         } else {
             let across = (((w - LEFT - 100.0 + GAP) / (COVER.0 + GAP)) as usize).max(ACROSS);
-            let rows = (((h - TOP - 24.0 + GAP) / (COVER.1 + GAP)) as usize).max(1);
+            let rows = (((h - top - 24.0 + GAP) / (COVER.1 + GAP)) as usize).max(1);
             place.list.begin(rows, books.len().div_ceil(across));
             let (from, count) = (place.list.top * across, rows * across);
             let s = c.scale();
             for (n, index) in books.iter().skip(from).take(count).enumerate() {
                 let entry = &feed.entries[*index];
-                let r = Rect::new(LEFT + (n % across) as f32 * (COVER.0 + GAP), TOP + 24.0 + (n / across) as f32 * (COVER.1 + GAP), COVER.0, COVER.1);
+                let r = Rect::new(LEFT + (n % across) as f32 * (COVER.0 + GAP), top + 24.0 + (n / across) as f32 * (COVER.1 + GAP), COVER.0, COVER.1);
                 let cover = entry.cover.as_ref().and_then(|url| self.covers.get(url)?.as_ref());
                 let info = BookInfo { title: entry.title.clone(), author: entry.author.clone(), ..BookInfo::default() };
                 widgets::cover(c, &info, cover, r);
@@ -515,7 +523,7 @@ impl Catalog {
                 self.asks.push(Ask::List { url: next.clone() });
             }
         }
-        let bar = place.list.bar(c, w - 58.0, 256.0, h - 300.0);
+        let bar = place.list.bar(c, w - 58.0, top + 40.0, h - top - 84.0);
         self.touch.extend(bar.into_iter().map(|(place, scroll)| (place, Action::Scroll(scroll))));
     }
 
@@ -560,7 +568,20 @@ mod tests {
         is("me:pw@192.168.0.5:8080", "http://me:pw@192.168.0.5:8080");
         is("HTTP://a.b", "HTTP://a.b");
         assert_eq!((address(""), address("two words")), (None, None));
-        assert_eq!(name("http://me:pw@192.168.0.5:8080/opds"), "192.168.0.5:8080");
+    }
+
+    #[test]
+    fn calibre_asks_for_its_address_once() {
+        let mut settings = Settings::default();
+        let mut catalog = Catalog::calibre(&settings);
+        let c = Canvas::new(1264, 1680, 300);
+        for letter in "192.168.0.5:8080".chars() {
+            catalog.input(&c, &mut settings, &[], Input::Key(Key::Char(letter)));
+        }
+        catalog.input(&c, &mut settings, &[], Input::Key(Key::Enter));
+        let asked = vec![Ask::List { url: "http://192.168.0.5:8080".into() }];
+        assert_eq!(catalog.asks(), asked);
+        assert_eq!(Catalog::calibre(&settings).asks(), asked);
     }
 
     #[test]

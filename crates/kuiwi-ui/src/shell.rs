@@ -600,9 +600,11 @@ impl<H: Host> Shell<H> {
                 settings::Wish::Power => self.show_power_menu(),
                 settings::Wish::LookForUpdate => self.host.look_for_update(),
                 settings::Wish::GetUpdate => self.host.get_update(),
-                settings::Wish::Catalog => {
+                settings::Wish::Gutenberg | settings::Wish::Library => {
                     if self.has_network() {
-                        self.catalog = Some(Catalog::default());
+                        let is_library = wish == settings::Wish::Library;
+                        self.catalog = Some(if is_library { Catalog::calibre(self.settings()) } else { Catalog::gutenberg() });
+                        self.ask_for_catalog();
                     }
                 }
                 settings::Wish::Web => {
@@ -776,7 +778,7 @@ impl<H: Host> Shell<H> {
             return Ok(());
         }
         if let Some(catalog) = &mut self.catalog {
-            catalog.draw(c, &settings, &self.library.books, &status);
+            catalog.draw(c, &self.library.books, &status);
             self.ask_for_catalog();
         } else if let Some(screen) = &mut self.settings_screen {
             screen.extras = self.host.extras();
