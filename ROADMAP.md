@@ -6,6 +6,9 @@ Finished things are taken off.
 The aim: turn on a Kindle and see your books. Pick one, and it opens where you left off, with sharp text and pages that turn at
 once. Calibre still works. Nothing needs an Amazon account or talks to Amazon, and others can use it on their own Kindles.
 
+The library and the page stay as they are. Most of what is below belongs in the settings menus, off or out of the way until
+someone wants it.
+
 ## Now, for 1.1
 
 - [ ] Holding the power button does not bring up the power menu on the Oasis 3
@@ -21,14 +24,17 @@ once. Calibre still works. Nothing needs an Amazon account or talks to Amazon, a
 - [ ] Changing the font, size or margins without a wait
 - [ ] Moving into the next chapter without a pause
 - [ ] Sharper bold text
+- [ ] Choosing how often the page flashes to clear away traces of earlier ones, in Settings
+- [ ] A display lab in Settings, as in folio-os, for trying the screen's ways of refreshing and seeing what traces they leave.
+      It also helps with getting Kuiwi to work on other Kindles.
 - [ ] Comparing text and pictures side by side with Amazon's reader, and closing any gap
 
 ## Formats
 
 Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, TXT and MD.
 
-- [ ] PDF, with cropping and zoom
-- [ ] Comics: CBZ and CBR
+- [ ] PDF, with cropping and zoom, and one column at a time for pages with two
+- [ ] Comics: CBZ and CBR, panel by panel for those who like it, and right to left for manga
 - [ ] DOCX, HTML and RTF
 - [ ] KFX without DRM, if there is a good way to read it
 - [ ] Books with messy formatting, as many downloaded ones have
@@ -36,10 +42,18 @@ Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, TXT and MD.
 ## Getting books onto it
 
 - [ ] Cloud storage: Dropbox, Google Drive and others. Off until someone sets it up.
-- [ ] Finding and downloading public-domain books from the library, such as Project Gutenberg and Standard Ebooks
+- [ ] Book servers (OPDS), to browse and download from: Project Gutenberg and other public-domain books, Calibre-Web, Kavita
+      and people's own
+- [ ] Sending from a phone where there is no Wi-Fi, by the Kindle making a network of its own, if its Wi-Fi can do that
 - [ ] BookDrop without going through the browser
 - [ ] Calibre sending EPUB over a cable without changing its settings first
 - [ ] A password for Calibre's wireless connection
+
+## Sync
+
+- [ ] Keeping the place in a book the same on other devices, through KOReader's sync server or one of your own
+- [ ] A Sync button in the quick settings, once there is something to sync. It would do all that is set up at once: places, cloud
+      storage and Calibre, and look for a new version of Kuiwi.
 
 ## Fonts and dictionaries
 
@@ -54,9 +68,14 @@ Your own can be added over USB or from a phone, and deleted in Settings.
 - [ ] Paperwhite 4
 - [ ] Older ones: Paperwhite 2 and 3, Voyage, and the first Oasis
 - [ ] Newer ones: Paperwhite 5 and later, the Basic from 2022 on, and Scribe
-- [ ] The power menu on each of them, and SSH that does not depend on USBNetLite
+- [ ] The power menu on each of them
 - [ ] Letting only Kuiwi online on Kindles where Unkindle now keeps everything offline
 - [ ] Installing from the Kindle's own browser, also for those that do not show up as a USB drive
+
+## Settings
+
+- [ ] A passcode. Unkindle cannot start while Amazon's is on, so today there is none.
+- [ ] SSH over Wi-Fi without USBNetLite, off unless wanted, showing the address and password to use
 
 ## Web browser
 
@@ -73,7 +92,6 @@ Your own can be added over USB or from a phone, and deleted in Settings.
 - [ ] Stopping more of Amazon's software, a part at a time
 - [ ] Keeping it off the internet from the first moment of a start, not only once Unkindle runs
 - [ ] Our own Wi-Fi and power management instead of Amazon's
-- [ ] In the long run, only the kernel and what the screen needs, on models where that can be undone
 
 ## The project
 
@@ -89,9 +107,16 @@ Your own can be added over USB or from a phone, and deleted in Settings.
       buttons go from frame to frame. It plays animations at the speed the screen can keep up with, and saves them as GIFs.
 - [ ] A few games
 
+## Last: starting without Amazon's software at all
+
+- [ ] Only Amazon's kernel and hardware setup, and then Kuiwi, with Wi-Fi, power, sleep and USB of our own.
+      [Inkwell](https://github.com/pragyaangaur/inkwell) (MIT) does this on the Paperwhite 3 and 4, and is ready about 16 seconds
+      after the kernel starts. It needs one file added to the Kindle's own startup, so it waits until all else works well, and
+      has to go back to Amazon's interface by itself when a start fails.
+
 ## Not planned
 
 - Collections, series and tags
-- More for notes and highlights
+- More for notes and highlights, and reading statistics
+- To-do lists, habit trackers, calculators, chatbots and an app store
 - Goodreads, or any account with Amazon
-- Changing the Kindle's own startup files, which is a risk for little gain
