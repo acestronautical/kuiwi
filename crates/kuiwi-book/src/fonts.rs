@@ -96,8 +96,14 @@ mod tests {
     fn loose_files_are_put_together_by_the_names_inside_them() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts");
         let ours = families(std::slice::from_ref(&assets));
-        assert_eq!(ours.len(), 8);
-        assert!(ours.iter().all(|family| family.files.len() == 4 && family.files[0].ends_with("Regular.ttf")), "{ours:?}");
+        // Each has a folder of its own, named after it. Those with every weight in one file need fewer files.
+        let folders = fs::read_dir(&assets).unwrap().flatten().filter(|entry| entry.path().is_dir()).count();
+        assert_eq!(ours.len(), folders);
+        for family in &ours {
+            let plain = &family.files[0];
+            assert!(plain.starts_with(assets.join(&family.name)), "{family:?}");
+            assert!(["Regular", "Upright"].contains(&plain.file_stem().unwrap().to_str().unwrap()), "{family:?}");
+        }
 
         let folder = std::env::temp_dir().join(format!("kuiwi-fonts-{}", std::process::id()));
         fs::create_dir_all(folder.join("inside")).unwrap();
