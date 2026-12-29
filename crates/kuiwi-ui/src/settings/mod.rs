@@ -8,7 +8,7 @@ use crate::widgets::{self, List, Scroll};
 use crate::device::{Extra, ExtraKind, Part};
 use crate::help::{self, TOPICS};
 use crate::keyboard::{Key, Keyboard};
-use crate::{Calibre, Clock, Input, Status, Update, Way, Wireless, icons};
+use crate::{Calibre, Clock, Input, Receiving, Status, Update, Way, Wireless, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
 
@@ -38,6 +38,8 @@ enum Page {
     /// Things besides reading.
     More,
     Calibre,
+    /// Sending files from a phone.
+    Receive,
     Help,
     Topic(usize),
     About,
@@ -67,6 +69,7 @@ impl Page {
             Page::Extra(ExtraKind::Dictionary) => "Dictionaries",
             Page::More => "Extras",
             Page::Calibre => "Calibre",
+            Page::Receive => "Send from a phone",
             Page::Help => "Help",
             Page::Topic(topic) => TOPICS[topic].0,
             Page::About => "About Kuiwi",
@@ -85,6 +88,7 @@ enum Action {
     GetUpdate,
     Power,
     Calibre(bool),
+    Receive,
     Scroll(Scroll),
     Dark(bool),
     Sleep(u32),
@@ -138,6 +142,8 @@ pub enum Wish {
     Power,
     /// Connects, or ends the connection.
     Calibre(bool),
+    /// Starts taking in files.
+    Receive,
     SetClock(Clock),
     /// One of the extras.
     Delete(usize),
@@ -217,6 +223,7 @@ pub struct SettingsScreen {
     /// Nothing where Kuiwi cannot update itself.
     pub update: Option<Update>,
     pub calibre: Calibre,
+    pub receiving: Receiving,
     /// The network or device on show.
     network: String,
     device: String,
@@ -236,6 +243,7 @@ impl SettingsScreen {
             wireless: Wireless::default(),
             update: None,
             calibre: Calibre::Off,
+            receiving: Receiving::Off,
             network: String::new(),
             device: String::new(),
             typed: String::new(),
@@ -264,6 +272,10 @@ impl SettingsScreen {
     /// Whether what is on show depends on Wi-Fi or Bluetooth.
     pub fn is_wireless(&self) -> bool {
         matches!(self.page(), Page::Wireless | Page::Wifi | Page::Network | Page::Bluetooth | Page::OneDevice)
+    }
+
+    pub fn is_receiving(&self) -> bool {
+        self.page() == Page::Receive
     }
 
     pub fn is_calibre(&self) -> bool {
@@ -303,6 +315,9 @@ impl SettingsScreen {
                 if page == Page::Wifi {
                     return Wish::Scan;
                 }
+                if page == Page::Receive {
+                    return Wish::Receive;
+                }
             }
             Action::Back => {
                 self.pages.pop();
@@ -318,6 +333,7 @@ impl SettingsScreen {
             Action::GetUpdate => return Wish::GetUpdate,
             Action::Power => return Wish::Power,
             Action::Calibre(on) => return Wish::Calibre(on),
+            Action::Receive => return Wish::Receive,
             Action::Scroll(scroll) => return if self.list.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
             Action::Dark(dark) => settings.dark = dark,
             Action::Sleep(minutes) => settings.sleep_after = minutes,
@@ -369,10 +385,11 @@ impl SettingsScreen {
                 let row = |icon: icons::Icon, name, detail, action| Row { icon: Some(icon), ..Row::more(name, detail, "", action) };
                 let mut rows = vec![row(icons::globe, "Web browser", "Read web pages, and download books to your library.", Action::Web)];
                 rows.retain(|_| status.has_web);
+                rows.push(row(icons::phone, "Send from a phone", "Send books from a phone or computer on the same Wi-Fi.", Action::Open(Page::Receive)));
                 rows.push(row(icons::wireless, "Calibre", "Get books from Calibre on your computer, over Wi-Fi.", Action::Open(Page::Calibre)));
                 rows
             }
-            Page::Calibre => Vec::new(),
+            Page::Calibre | Page::Receive => Vec::new(),
             Page::Device => vec![
                 Row::more("Date and time", "Set the date and time.", &status.time, Action::Open(Page::Time)),
                 Row::more("Storage", "See how much room there is for books.", "", Action::Open(Page::Storage)),
@@ -578,6 +595,7 @@ impl SettingsScreen {
         match page {
             Page::Buttons => Self::draw_buttons(c, y + 90.0, settings.reverse_buttons),
             Page::Calibre => self.draw_calibre(c),
+            Page::Receive => self.draw_receive(c),
             Page::About => self.draw_about(c),
             Page::Topic(topic) => help::draw(c, topic, 216.0),
             Page::Extra(kind) => {
@@ -665,6 +683,40 @@ impl SettingsScreen {
         for (name, from) in names.into_iter().zip([105.0, 175.0]) {
             c.panel(Rect::new(x + 254.0, y + from, 9.0, 50.0), 4.0, 4.0, WHITE, WHITE);
             c.text(x + 312.0, y + from + 36.0, name, bold(29.0), Align::Left);
+        }
+    }
+
+    fn draw_receive(&mut self, c: &mut Canvas) {
+        let w = c.width();
+        let Receiving::On { address, received, now } = &self.receiving else {
+            let (title, text) = match &self.receiving {
+                Receiving::Failed(why) => ("That did not work", why.as_str()),
+                _ => ("Not receiving", "Files can only be sent while this page is open and the Kindle is awake."),
+            };
+            c.text(65.0, 320.0, title, bold(44.0), Align::Left);
+            let (lines, _) = c.paragraph(65.0, 392.0, w - 130.0, 50.0, 4, text, plain(33.0), None);
+            let place = widgets::pill(c, 65.0, 392.0 + lines as f32 * 50.0, 44.0, "Start", None, true, true);
+            self.touch.push((place, Action::Receive));
+            return;
+        };
+        c.text(w / 2.0, 310.0, "Scan this with your phone’s camera", bold(40.0), Align::Center);
+        let side = 480.0;
+        widgets::qr_code(c, address, Rect::new((w - side) / 2.0, 350.0, side, side));
+        let shown = address.trim_start_matches("http://");
+        c.text(w / 2.0, 890.0, "or open this address in a web browser:", plain(31.0), Align::Center);
+        c.text(w / 2.0, 950.0, shown, bold(44.0), Align::Center);
+        c.text(w / 2.0, 1010.0, "Both must be on the same Wi-Fi. Leaving this page ends it.", plain(29.0), Align::Center);
+        c.fill(Rect::new(65.0, 1056.0, w - 130.0, 2.0), LIGHT);
+        let mut y = 1116.0;
+        let coming = now.as_ref().map(|name| format!("Receiving {name}…"));
+        let here = received.iter().rev().map(|name| format!("{name} is here."));
+        for text in coming.into_iter().chain(here) {
+            if y > c.height() - 40.0 {
+                break;
+            }
+            let text = c.fit(&text, plain(31.0), w - 130.0);
+            c.text(65.0, y, &text, plain(31.0), Align::Left);
+            y += 58.0;
         }
     }
 

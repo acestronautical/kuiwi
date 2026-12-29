@@ -7,7 +7,6 @@ Nothing here is promised.
 
 On an Oasis 3:
 
-- [ ] Starting by itself when the Kindle is switched on
 - [ ] Connecting to a computer from Kuiwi, copying books, ejecting, and coming back
 - [ ] Calibre: both formats of a book, deleting one in Kuiwi, and connecting again
 - [ ] Installing Kuiwi from the Unkindle setup page, on a Kindle without it
@@ -74,7 +73,6 @@ Each family of screens needs its own drawing code, a look at its touchscreen and
 ## Getting books
 
 - [ ] A password for Calibre's wireless connection, and Calibre knowing Kuiwi by name on a cable too
-- [ ] Sending books from a phone or a computer on the same Wi-Fi, with a code shown on the Kindle
 - [ ] OPDS catalogues, such as Calibre's own server and Standard Ebooks
 - [ ] Project Gutenberg in the library, to search and download
 - [ ] Downloading fonts and dictionaries from Settings
@@ -110,6 +108,7 @@ Each family of screens needs its own drawing code, a look at its touchscreen and
 
 ## Extras
 
+- [ ] A switch for SSH, off unless wanted, for people who work on Kuiwi
 - [ ] A folder for programs of your own, listed under Extras
 - [ ] Notes, a clock and a calculator
 - [ ] Chess, sudoku and crosswords

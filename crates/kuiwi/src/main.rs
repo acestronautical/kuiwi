@@ -10,6 +10,7 @@
 //! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  move:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  size:N  wait:MS  shot:FILE.pgm
 
 mod calibre;
+mod door;
 mod extras;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod gestures;
@@ -17,6 +18,7 @@ mod gestures;
 mod kindle;
 mod lookup;
 mod machine;
+mod receive;
 mod shelf;
 mod store;
 mod update;
@@ -198,7 +200,7 @@ impl App {
 
     /// Puts a file someone gave Kuiwi where it belongs. It shows up after a "refresh" step.
     fn add(&mut self, name: &str, file: &mut impl std::io::Read) -> Result<()> {
-        let to = self.shell.host.extras.place(name, self.shell.host.shelf.folder())?;
+        let to = self.shell.host.extras.folders(self.shell.host.shelf.folder()).place(name)?;
         if to.exists() {
             bail!("there is one with that name already");
         }

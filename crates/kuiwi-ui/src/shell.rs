@@ -10,7 +10,7 @@ use crate::quick;
 use crate::settings::{self, SettingsScreen};
 use crate::state::Settings;
 use crate::web::{self, Browser};
-use crate::{BookInfo, Host, Input, Key, Lights, Outcome, Reader, Status, Update, Way, widgets};
+use crate::{BookInfo, Host, Input, Key, Lights, Outcome, Reader, Receiving, Status, Update, Way, widgets};
 
 struct Message {
     title: String,
@@ -270,6 +270,16 @@ impl<H: Host> Shell<H> {
         }
     }
 
+    /// Says so if there is no network.
+    fn has_network(&mut self) -> bool {
+        let status = self.host.status();
+        if !status.online {
+            let first = if status.airplane { "Turn off airplane mode" } else { "Connect to Wi-Fi" };
+            self.say("There is no network", format!("{first} in Settings first."));
+        }
+        status.online
+    }
+
     /// What holding the power button brings up.
     pub fn show_power_menu(&mut self) {
         self.say("Power", String::new());
@@ -479,6 +489,10 @@ impl<H: Host> Shell<H> {
         }
         self.follow_the_night();
         self.restarting = self.host.update() == Some(Update::Restart);
+        // Nobody can see the code any more.
+        if !self.settings_screen.as_ref().is_some_and(SettingsScreen::is_receiving) && self.host.receiving() != Receiving::Off {
+            self.host.receive(false);
+        }
         if self.library.is_searching()
             && let Some(found) = self.host.found_details()
         {
@@ -518,6 +532,7 @@ impl<H: Host> Shell<H> {
         let wireless = self.quick.is_none() && self.message.is_none();
         let news = match &self.settings_screen {
             Some(screen) if wireless && screen.is_wireless() => screen.wireless != self.host.wireless(),
+            Some(screen) if wireless && screen.is_receiving() => screen.receiving != self.host.receiving(),
             Some(screen) if wireless && screen.is_calibre() => screen.calibre != self.host.calibre(),
             Some(screen) if wireless && screen.is_about() => screen.update != self.host.update(),
             _ => false,
@@ -621,15 +636,9 @@ impl<H: Host> Shell<H> {
                 settings::Wish::DeviceLink { id, on } => self.host.link_device(&id, on),
                 settings::Wish::ForgetDevice(id) => self.host.forget_device(&id),
                 settings::Wish::Quick => self.quick = Some(Vec::new()),
-                settings::Wish::Calibre(on) => {
-                    let status = self.host.status();
-                    if on && !status.online {
-                        let first = if status.airplane { "Turn off airplane mode" } else { "Connect to Wi-Fi" };
-                        self.say("There is no network", format!("{first} in Settings first."));
-                    } else {
-                        self.host.connect_calibre(on);
-                    }
-                }
+                settings::Wish::Calibre(on) if !on || self.has_network() => self.host.connect_calibre(on),
+                settings::Wish::Receive if self.has_network() => self.host.receive(true),
+                settings::Wish::Calibre(_) | settings::Wish::Receive => {}
                 settings::Wish::Power => self.show_power_menu(),
                 settings::Wish::LookForUpdate => self.host.look_for_update(),
                 settings::Wish::GetUpdate => self.host.get_update(),
@@ -794,6 +803,7 @@ impl<H: Host> Shell<H> {
             screen.wireless = self.host.wireless();
             screen.update = self.host.update();
             screen.calibre = self.host.calibre();
+            screen.receiving = self.host.receiving();
             screen.draw(c, &settings, &status);
         } else if let Some(web) = &mut self.web {
             web.draw(c, &settings, &status);

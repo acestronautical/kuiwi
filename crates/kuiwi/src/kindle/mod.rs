@@ -23,7 +23,7 @@ mod app {
 
     use anyhow::{Context, Result};
     use kuiwi_book::PageStyle;
-    use kuiwi_ui::{Calibre, Canvas, Host, Input, Place, PowerChoice, Shell};
+    use kuiwi_ui::{Calibre, Canvas, Host, Input, Place, PowerChoice, Receiving, Shell};
 
     use super::frame::{Area, Turn};
     use super::hardware::Kindle;
@@ -199,6 +199,7 @@ mod app {
 
         fn sleep(&mut self) -> Result<()> {
             self.shell.save()?;
+            self.shell.host.receive(false);
             self.shell.draw_asleep(&mut self.canvas);
             self.turn_picture(false);
             self.screen.show(&self.panel, self.foot, |_| How::Flash)?;
@@ -454,7 +455,9 @@ mod app {
                     app.draw(false)?;
                 }
                 // Sleep would cut off a book on its way.
-                if matches!(app.shell.host.calibre(), Calibre::Connected { now: Some(_), .. }) {
+                if matches!(app.shell.host.calibre(), Calibre::Connected { now: Some(_), .. })
+                    || matches!(app.shell.host.receiving(), Receiving::On { now: Some(_), .. })
+                {
                     touched = now;
                 }
                 let limit = Duration::from_secs(60 * u64::from(app.shell.settings().sleep_after));

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Send to Kuiwi</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 18px/1.5 system-ui, sans-serif; max-width: 32rem; margin: 0 auto; padding: 1.5rem; }
+  h1 { font-size: 1.7rem; margin: 0 0 .5rem; }
+  label { display: block; margin: 1.5rem 0; padding: 2.5rem 1rem; border: 3px dashed; border-radius: 1rem; text-align: center; font-weight: bold; cursor: pointer; }
+  label.over, label:focus-within { background: #8883; }
+  input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  ul { list-style: none; padding: 0; }
+  li { padding: .7rem 0; border-top: 1px solid #8886; overflow-wrap: anywhere; }
+  li span { display: block; opacity: .75; font-size: .9em; }
+  li.bad span { opacity: 1; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>Send to Kuiwi</h1>
+<p>Books go to your library: EPUB, MOBI, AZW3, FB2 and plain text. You can send fonts and dictionaries too.</p>
+<label id="drop"><input type="file" id="files" multiple>Choose files</label>
+<ul id="list" aria-live="polite"></ul>
+<p>Keep this page and the one on the Kindle open until everything has arrived.</p>
+<script>
+const list = document.getElementById("list"), files = document.getElementById("files"), drop = document.getElementById("drop");
+let line = Promise.resolve();
+
+function send(file) {
+  const row = document.createElement("li"), note = document.createElement("span");
+  row.append(file.name, note);
+  list.prepend(row);
+  note.textContent = "Waiting";
+  line = line.then(() => new Promise((done) => {
+    const say = (text, bad) => { note.textContent = text; row.classList.toggle("bad", !!bad); };
+    const request = new XMLHttpRequest();
+    request.open("POST", location.pathname + "?name=" + encodeURIComponent(file.name));
+    request.upload.onprogress = (e) => e.lengthComputable && say(`Sending, ${Math.round(e.loaded * 100 / e.total)}%`);
+    request.onload = () => { say(request.status === 200 ? request.responseText : `Not sent: ${request.responseText}`, request.status !== 200); done(); };
+    request.onerror = () => { say("Not sent. Is the page on the Kindle still open?", true); done(); };
+    request.send(file);
+  }));
+}
+
+files.onchange = () => { [...files.files].forEach(send); files.value = ""; };
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); [...e.dataTransfer.files].forEach(send); };
+</script>
+</body>
+</html>

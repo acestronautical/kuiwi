@@ -165,6 +165,12 @@ pub fn half_moon(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     c.shape(&arc, ink);
 }
 
+pub fn phone(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    let paper = if ink == WHITE { BLACK } else { WHITE };
+    c.panel(Rect::new(x - 12.0, y - 20.0, 24.0, 40.0), 5.0, 3.5, ink, paper);
+    c.fill(Rect::new(x - 4.0, y + 11.0, 8.0, 3.0), ink);
+}
+
 /// The world, for the web.
 pub fn globe(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     const R: f32 = 19.0;

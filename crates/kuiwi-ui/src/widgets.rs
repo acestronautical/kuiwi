@@ -151,6 +151,20 @@ pub fn dialog(c: &mut Canvas, title: &str, text: &str, buttons: &[&str]) -> (Rec
     (r, places)
 }
 
+/// An address for the camera of a phone.
+pub fn qr_code(c: &mut Canvas, text: &str, r: Rect) {
+    let Ok(code) = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium) else { return };
+    // Whole pixels, so that every square is the same size.
+    let count = code.size();
+    let step = ((r.w * c.scale()) / count as f32).floor().max(1.0) / c.scale();
+    let (left, top) = (r.x + (r.w - step * count as f32) / 2.0, r.y + (r.h - step * count as f32) / 2.0);
+    for y in 0..count {
+        for x in (0..count).filter(|x| code.get_module(*x, y)) {
+            c.fill(Rect::new(left + x as f32 * step, top + y as f32 * step, step, step), BLACK);
+        }
+    }
+}
+
 /// A list to choose from in the middle of the screen: names, with a few words about each or none. Returns where each is.
 pub fn choices(c: &mut Canvas, title: &str, rows: &[(&str, &str)]) -> Vec<Rect> {
     const HEAD: f32 = 140.0;

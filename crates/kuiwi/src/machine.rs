@@ -7,9 +7,9 @@ use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_dict::Dictionaries;
 use kuiwi_ui::state::{BookState, Settings};
 use kuiwi_ui::web::{Ask, News};
-use kuiwi_ui::{BookInfo, Calibre, Clock, Extra, Host, Lights, Offer, Reader, Status, Update, Wireless};
+use kuiwi_ui::{BookInfo, Calibre, Clock, Extra, Host, Lights, Offer, Reader, Receiving, Status, Update, Wireless};
 
-use crate::{calibre::Link, extras::Extras, lookup, shelf, shelf::Shelf, store::Store, update::Updater, web::Web};
+use crate::{calibre::Link, extras::Extras, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, update::Updater, web::Web};
 
 pub trait Hardware {
     /// Without the storage.
@@ -59,6 +59,7 @@ pub struct Machine<D> {
     web: Option<Web>,
     pub updater: Option<Updater>,
     calibre: Link,
+    receiver: Receiver,
 }
 
 impl<D> Machine<D> {
@@ -67,7 +68,7 @@ impl<D> Machine<D> {
         let shelf = Shelf::new(places.books.clone(), Store::open(&places.data)?);
         let calibre = Link::new(shelf.folder(), &places.data);
         let web = places.fonts.first().and_then(|fonts| Web::find(&places.web, &places.data.join("web"), &shelf.folder().join("Downloads"), fonts));
-        Ok(Self { device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras), calibre })
+        Ok(Self { device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras), calibre, receiver: Receiver::default() })
     }
 }
 
@@ -97,6 +98,18 @@ impl<D: Hardware> Host for Machine<D> {
             self.calibre.connect();
         } else {
             self.calibre.disconnect();
+        }
+    }
+
+    fn receiving(&self) -> Receiving {
+        self.receiver.state()
+    }
+
+    fn receive(&mut self, on: bool) {
+        if on {
+            self.receiver.start(self.extras.folders(self.shelf.folder()));
+        } else {
+            self.receiver.stop();
         }
     }
 

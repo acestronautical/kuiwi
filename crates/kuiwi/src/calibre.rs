@@ -9,7 +9,6 @@ use std::{
     io::{ErrorKind, Read, Write},
     net::{Ipv4Addr, SocketAddr, TcpStream, UdpSocket},
     path::{Component, Path, PathBuf},
-    process::{Command, Stdio},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -22,6 +21,8 @@ use anyhow::{Context, Result, bail, ensure};
 use kuiwi_ui::{BookInfo, Calibre};
 use ring::digest;
 use serde_json::{Map, Value, json};
+
+use crate::door::Door;
 
 /// Where Calibre listens for devices that look for it.
 const CALIBRE_PORTS: [u16; 5] = [54982, 48123, 39001, 44044, 59678];
@@ -124,34 +125,10 @@ impl Link {
     }
 }
 
-/// Lets answers in while looking. Kindles drop them otherwise, as they come from another address than the one asked.
-struct Door(bool);
-
-impl Door {
-    fn rule(what: &str) -> bool {
-        let port = OUR_PORT.to_string();
-        let args = [what, "INPUT", "-p", "udp", "--dport", &port, "-j", "ACCEPT"];
-        let mut command = Command::new("iptables");
-        command.args(args).stdout(Stdio::null()).stderr(Stdio::null());
-        cfg!(target_os = "linux") && command.status().is_ok_and(|status| status.success())
-    }
-
-    fn open() -> Self {
-        Self(Self::rule("-I"))
-    }
-}
-
-impl Drop for Door {
-    fn drop(&mut self) {
-        if self.0 {
-            Self::rule("-D");
-        }
-    }
-}
-
 /// Where Calibre is, and the name of its computer.
 fn find(stop: &AtomicBool) -> Result<(SocketAddr, String)> {
-    let _door = Door::open();
+    // Its answers come from another address than the one asked.
+    let _door = Door::open("udp", OUR_PORT);
     let any = Ipv4Addr::UNSPECIFIED;
     let socket = UdpSocket::bind((any, OUR_PORT)).or_else(|_| UdpSocket::bind((any, 0)))?;
     socket.set_broadcast(true)?;

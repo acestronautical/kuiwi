@@ -111,17 +111,32 @@ impl Extras {
         Ok(())
     }
 
-    /// Where a file that is given to Kuiwi belongs. Books go to `books`.
-    pub fn place(&self, name: &str, books: &Path) -> Result<PathBuf> {
+    /// Where files that are given to Kuiwi belong. Books go to `books`.
+    pub fn folders(&self, books: &Path) -> Folders {
+        Folders { fonts: self.font_folders.last().cloned(), dictionaries: self.dictionary_folder.clone(), books: books.into() }
+    }
+}
+
+/// Where each kind of file belongs.
+#[derive(Clone)]
+pub struct Folders {
+    pub fonts: Option<PathBuf>,
+    pub dictionaries: PathBuf,
+    pub books: PathBuf,
+}
+
+impl Folders {
+    /// Where a file with this name goes. Any folders in the name are left out.
+    pub fn place(&self, name: &str) -> Result<PathBuf> {
         let name = Path::new(name).file_name().and_then(|name| name.to_str()).filter(|name| !name.starts_with('.')).context("it has no name")?;
         let lower = name.to_ascii_lowercase();
         let is = |endings: &[&str]| endings.iter().any(|ending| lower.ends_with(ending));
         let folder = if is(&[".ttf", ".otf", ".ttc"]) {
-            self.font_folders.last().context("there is no folder for fonts")?
+            self.fonts.as_ref().context("there is no folder for fonts")?
         } else if is(&[".ifo", ".idx", ".idx.gz", ".dict", ".dict.dz", ".syn"]) {
-            &self.dictionary_folder
+            &self.dictionaries
         } else if is_book(Path::new(&lower)) {
-            books
+            &self.books
         } else if is(&[".zip", ".gz", ".xz", ".bz2", ".7z", ".rar"]) {
             bail!("unpack it first, and drop what is inside")
         } else {
@@ -144,7 +159,7 @@ mod tests {
         let mut extras = Extras::new(Vec::new(), assets.join("dictionary/english.dict"), &folder, &folder).unwrap();
         assert!(extras.families.is_empty());
         let books = folder.join("books");
-        let to = extras.place("Some Font.TTF", &books).unwrap();
+        let to = extras.folders(&books).place("Some Font.TTF").unwrap();
         assert_eq!(to, folder.join("fonts/Some Font.TTF"));
         fs::copy(assets.join("fonts/Charis/Regular.ttf"), to).unwrap();
         extras.refresh();
@@ -153,10 +168,10 @@ mod tests {
         assert!(charis.added && extras.list().iter().any(|extra| !extra.added));
         extras.delete(&charis).unwrap();
         assert!(extras.families.is_empty() && !extras.has_news());
-        assert_eq!(extras.place("de.dict.dz", &books).unwrap(), folder.join("dictionaries/de.dict.dz"));
-        assert_eq!(extras.place("../../sneaky.epub", &books).unwrap(), books.join("sneaky.epub"));
-        assert!(extras.place("de.tar.xz", &books).unwrap_err().to_string().contains("unpack"));
-        assert!(extras.place("COPYING", &books).is_err() && extras.place(".hidden.ttf", &books).is_err());
+        assert_eq!(extras.folders(&books).place("de.dict.dz").unwrap(), folder.join("dictionaries/de.dict.dz"));
+        assert_eq!(extras.folders(&books).place("../../sneaky.epub").unwrap(), books.join("sneaky.epub"));
+        assert!(extras.folders(&books).place("de.tar.xz").unwrap_err().to_string().contains("unpack"));
+        assert!(extras.folders(&books).place("COPYING").is_err() && extras.folders(&books).place(".hidden.ttf").is_err());
         fs::remove_dir_all(&folder).unwrap();
     }
 }

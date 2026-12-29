@@ -250,6 +250,22 @@ pub enum Calibre {
     Failed(String),
 }
 
+/// Taking in files from a phone or a computer on the same network.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Receiving {
+    #[default]
+    Off,
+    On {
+        /// Where to send them, as a web address.
+        address: String,
+        /// Names of files that are here.
+        received: Vec<String>,
+        /// One that is on its way.
+        now: Option<String>,
+    },
+    Failed(String),
+}
+
 /// How getting a newer Kuiwi is going.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Update {
@@ -303,6 +319,9 @@ pub trait Host {
 
     fn calibre(&self) -> Calibre;
     fn connect_calibre(&mut self, on: bool);
+
+    fn receiving(&self) -> Receiving;
+    fn receive(&mut self, on: bool);
 
     /// Nothing where Kuiwi cannot update itself.
     fn update(&self) -> Option<Update>;
