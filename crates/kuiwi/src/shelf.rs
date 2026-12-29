@@ -139,8 +139,13 @@ impl Shelf {
 
     /// Bytes free where the books are, and in all.
     pub fn storage(&self) -> Option<(u64, u64)> {
-        let about = rustix::fs::statvfs(self.roots.first()?).ok()?;
-        Some((about.f_bavail * about.f_frsize, about.f_blocks * about.f_frsize))
+        #[cfg(target_os = "wasi")]
+        return None;
+        #[cfg(not(target_os = "wasi"))]
+        {
+            let about = rustix::fs::statvfs(self.roots.first()?).ok()?;
+            Some((about.f_bavail * about.f_frsize, about.f_blocks * about.f_frsize))
+        }
     }
 
     fn look(&self) -> Vec<PathBuf> {

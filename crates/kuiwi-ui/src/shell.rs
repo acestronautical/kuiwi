@@ -555,8 +555,8 @@ impl<H: Host> Shell<H> {
 
     pub fn input(&mut self, c: &Canvas, input: Input) -> Result<bool> {
         let input = match input {
-            Input::Forward if self.settings().reverse_buttons => Input::Back,
-            Input::Back if self.settings().reverse_buttons => Input::Forward,
+            Input::Forward if self.settings().upper_goes_back => Input::Back,
+            Input::Back if self.settings().upper_goes_back => Input::Forward,
             other => other,
         };
         match input {

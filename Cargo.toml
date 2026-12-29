@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/kuiwi", "crates/kuiwi-book", "crates/kuiwi-dict", "crates/kuiwi-ui"]
+members = ["crates/kuiwi", "crates/kuiwi-book", "crates/kuiwi-demo", "crates/kuiwi-dict", "crates/kuiwi-ui"]
 default-members = ["crates/kuiwi"]
 exclude = ["vendor"]
 
@@ -39,3 +39,10 @@ strip = false
 lto = false
 codegen-units = 16
 incremental = true
+
+# For the demo, which has to be downloaded each time.
+[profile.demo]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+panic = "abort"

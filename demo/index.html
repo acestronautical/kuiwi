@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kuiwi: try the reading app for jailbroken Kindles</title>
+  <meta name="description" content="Try Kuiwi in your browser: an open-source reading app and interface for jailbroken Kindles, without Amazon. Open a book, change the font, and turn the pages.">
+  <link rel="canonical" href="https://acestronautical.github.io/kuiwi/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://acestronautical.github.io/kuiwi/">
+  <meta property="og:title" content="Try Kuiwi in your browser">
+  <meta property="og:description" content="An open-source reading app for jailbroken Kindles, without Amazon.">
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="page.css">
+</head>
+<body>
+  <header>
+    <img src="icon.svg" alt="" width="36" height="36">
+    <h1>Kuiwi <span>Demo</span></h1>
+  </header>
+  <main>
+    <div id="device">
+      <button id="power" aria-label="Power button" title="Power: press to sleep or wake, hold for the menu"></button>
+      <div id="glass">
+        <canvas id="screen" width="1264" height="1680" aria-label="Kuiwi's screen"></canvas>
+        <div id="warmth"></div>
+        <p id="says" role="status">Getting Kuiwi and a few books…</p>
+      </div>
+      <div id="buttons">
+        <button id="upper" aria-label="Upper page button" title="Page button"></button>
+        <button id="lower" aria-label="Lower page button" title="Page button"></button>
+      </div>
+    </div>
+  </main>
+  <footer>
+    <p><a class="main" href="https://acestronautical.github.io/unkindle/">Put it on a Kindle</a>
+      <label>Try a book of your own<input id="files" type="file" accept=".epub,.mobi,.azw,.azw3,.prc,.fb2,.txt,.md" multiple></label>
+      <a href="https://github.com/acestronautical/kuiwi">Source</a></p>
+    <p class="soft">Tap or swipe as on an e-reader. Arrow keys turn pages. Books you add stay in your browser, and nothing is kept once
+      you close the page. Books from <a href="https://www.gutenberg.org">Project Gutenberg</a>. Not affiliated with Amazon.</p>
+    <noscript><p>The demo needs JavaScript.</p></noscript>
+  </footer>
+  <script type="module" src="page.js"></script>
+</body>
+</html>

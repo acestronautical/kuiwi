@@ -1,0 +1,22 @@
+[package]
+name = "kuiwi-demo"
+description = "Kuiwi on a web page, for trying it without a Kindle."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+# Its files are tested where they come from.
+test = false
+
+[dependencies]
+anyhow.workspace = true
+kuiwi-book = { path = "../kuiwi-book" }
+kuiwi-dict = { path = "../kuiwi-dict" }
+kuiwi-ui = { path = "../kuiwi-ui" }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+rustix = { version = "1", features = ["fs"] }

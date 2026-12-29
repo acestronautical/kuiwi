@@ -224,6 +224,17 @@ impl Document {
         let pass = ChunkLayoutPass::new(self.layout_context(self.sources.len()));
         let total = indices.len();
         let (sender, receiver) = std::sync::mpsc::channel();
+        // Without threads, `drain_background_layouts` does a chunk each time it is asked.
+        #[cfg(target_family = "wasm")]
+        let work: Option<Box<dyn FnMut() -> bool>> = {
+            let _ = cancel_source;
+            let mut indices = indices.into_iter();
+            Some(Box::new(move || {
+                let layout = indices.next().and_then(|index| Some((index, pass.layout_pages(index).ok()?)));
+                layout.is_some_and(|layout| sender.send(layout).is_ok())
+            }))
+        };
+        #[cfg(not(target_family = "wasm"))]
         std::thread::spawn(move || {
             for &index in &indices {
                 if cancel_source.load(std::sync::atomic::Ordering::SeqCst) != 0 {
@@ -242,6 +253,8 @@ impl Document {
             done: 0,
             receiver,
             cancel,
+            #[cfg(target_family = "wasm")]
+            work,
         });
     }
 
@@ -258,6 +271,10 @@ impl Document {
             let LayoutPhase::Completing(job) = &mut self.phase else {
                 return false;
             };
+            #[cfg(target_family = "wasm")]
+            if job.work.as_mut().is_some_and(|work| !work()) {
+                job.work = None;
+            }
             loop {
                 match job.receiver.try_recv() {
                     Ok(item) => received.push(item),

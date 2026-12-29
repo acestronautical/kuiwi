@@ -2,7 +2,7 @@
 
 mod wireless;
 
-use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, WHITE, bold, plain};
+use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
 use crate::state::Settings;
 use crate::widgets::{self, List, Scroll};
 use crate::device::{Extra, ExtraKind, Part};
@@ -92,7 +92,7 @@ enum Action {
     Scroll(Scroll),
     Dark(bool),
     Sleep(u32),
-    Reverse(bool),
+    UpperBack(bool),
     CoverWhenAsleep,
     FullRefresh,
     WholeDay,
@@ -169,6 +169,8 @@ enum Value {
     Fact(String),
     /// Something that can be deleted.
     Bin(Action),
+    /// Something that is not in the demo.
+    Missing,
 }
 
 struct Row {
@@ -337,7 +339,7 @@ impl SettingsScreen {
             Action::Scroll(scroll) => return if self.list.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
             Action::Dark(dark) => settings.dark = dark,
             Action::Sleep(minutes) => settings.sleep_after = minutes,
-            Action::Reverse(reverse) => settings.reverse_buttons = reverse,
+            Action::UpperBack(back) => settings.upper_goes_back = back,
             Action::CoverWhenAsleep => settings.cover_when_asleep = !settings.cover_when_asleep,
             Action::FullRefresh => settings.full_refresh = !settings.full_refresh,
             Action::WholeDay => settings.whole_day_clock = !settings.whole_day_clock,
@@ -384,7 +386,10 @@ impl SettingsScreen {
             Page::More => {
                 let row = |icon: icons::Icon, name, detail, action| Row { icon: Some(icon), ..Row::more(name, detail, "", action) };
                 let mut rows = vec![row(icons::globe, "Web browser", "Read web pages, and download books to your library.", Action::Web)];
-                rows.retain(|_| status.has_web);
+                if !status.has_web {
+                    rows.retain(|_| status.demo);
+                    rows.iter_mut().for_each(|row| (row.value, row.detail) = (Value::Missing, "Read web pages and download books. Not in this demo."));
+                }
                 rows.push(row(icons::phone, "Send from a phone", "Send books from a phone or computer on the same Wi-Fi.", Action::Open(Page::Receive)));
                 rows.push(row(icons::wireless, "Calibre", "Get books from Calibre on your computer, over Wi-Fi.", Action::Open(Page::Calibre)));
                 rows
@@ -467,7 +472,7 @@ impl SettingsScreen {
                 let mut rows =
                     vec![Row::switch("Page refresh", "Refresh the display with every page turn.", settings.full_refresh, Action::FullRefresh)];
                 if status.buttons {
-                    let now = if settings.reverse_buttons { "Reverse" } else { "Default" };
+                    let now = if settings.upper_goes_back { "Top goes back" } else { "Top goes forward" };
                     rows.push(Row::more("Page-turn buttons", "Configure page-turn buttons at the side of the screen.", now, Action::Open(Page::Buttons)));
                 }
                 rows.push(Row::more("Fonts and dictionaries", "See which there are, and delete those you added.", "", Action::Open(Page::Extras)));
@@ -491,8 +496,8 @@ impl SettingsScreen {
             Page::Help => TOPICS.iter().enumerate().map(|(n, (name, _))| Row::more(name, "", "", Action::Open(Page::Topic(n)))).collect(),
             Page::Topic(_) => Vec::new(),
             Page::Buttons => vec![
-                Row::choice("Default", !settings.reverse_buttons, Action::Reverse(false)),
-                Row::choice("Reverse", settings.reverse_buttons, Action::Reverse(true)),
+                Row::choice("Top goes back", settings.upper_goes_back, Action::UpperBack(true)),
+                Row::choice("Top goes forward", !settings.upper_goes_back, Action::UpperBack(false)),
             ],
             Page::About => Vec::new(),
             page => self.wireless_rows(page),
@@ -540,8 +545,9 @@ impl SettingsScreen {
             }
             let middle = y + tall / 2.0;
             let mut left = 65.0;
+            let ink = if matches!(row.value, Value::Missing) { GRAY } else { BLACK };
             if let Some(icon) = row.icon {
-                icon(c, 86.0, middle, BLACK);
+                icon(c, 86.0, middle, ink);
                 left = 137.0;
             }
             match &row.value {
@@ -549,14 +555,14 @@ impl SettingsScreen {
                     icons::chevron(c, right - 50.0, middle, 20.0);
                     c.text(right - 100.0, middle + 10.0, value, plain(29.0), Align::Right);
                 }
-                Value::Steps(..) | Value::Fact(_) | Value::Bin(_) => {}
+                Value::Steps(..) | Value::Fact(_) | Value::Bin(_) | Value::Missing => {}
                 Value::Switch(on) => icons::switch(c, Rect::new(right - 113.0, middle - 26.0, 97.0, 52.0), *on),
                 Value::Choice(on) => {
                     icons::radio(c, 86.0, middle, *on);
                     left = 137.0;
                 }
             }
-            let name = if matches!(row.value, Value::Choice(_)) { plain(34.0) } else { bold(33.0) };
+            let name = Type { gray: ink, ..if matches!(row.value, Value::Choice(_)) { plain(34.0) } else { bold(33.0) } };
             if row.detail.is_empty() {
                 let taken = match &row.value {
                     Value::Fact(value) if value.is_empty() => 40.0,
@@ -568,7 +574,7 @@ impl SettingsScreen {
                 c.text(left, middle + 12.0, &text, name, Align::Left);
             } else {
                 c.text(left, middle - 9.0, &row.name, name, Align::Left);
-                c.text(left, middle + 30.0, row.detail, plain(29.0), Align::Left);
+                c.text(left, middle + 30.0, row.detail, Type { gray: ink, ..plain(29.0) }, Align::Left);
             }
             match &row.value {
                 Value::Fact(value) => {
@@ -588,12 +594,13 @@ impl SettingsScreen {
                     icons::bin(c, right - 60.0, middle);
                     self.touch.push((Rect::new(right - 130.0, y, 140.0, tall), *action));
                 }
+                Value::Missing => {}
                 _ => self.touch.push((Rect::new(0.0, y, right, tall), row.action)),
             }
             y += tall;
         }
         match page {
-            Page::Buttons => Self::draw_buttons(c, y + 90.0, settings.reverse_buttons),
+            Page::Buttons => Self::draw_buttons(c, y + 90.0, settings.upper_goes_back),
             Page::Calibre => self.draw_calibre(c),
             Page::Receive => self.draw_receive(c),
             Page::About => self.draw_about(c),
@@ -672,14 +679,14 @@ impl SettingsScreen {
     }
 
     /// A Kindle, with what each button does.
-    fn draw_buttons(c: &mut Canvas, y: f32, reverse: bool) {
+    fn draw_buttons(c: &mut Canvas, y: f32, upper_goes_back: bool) {
         let x = c.width() / 2.0 - 200.0;
         c.panel(Rect::new(x, y, 280.0, 330.0), 16.0, 40.0, 70, WHITE);
         c.fill(Rect::new(x + 235.0, y + 30.0, 45.0, 270.0), 70);
         for line in 0..9 {
             c.fill(Rect::new(x + 56.0, y + 62.0 + line as f32 * 24.0, 150.0, 5.0), LIGHT);
         }
-        let names = if reverse { ["Back", "Forward"] } else { ["Forward", "Back"] };
+        let names = if upper_goes_back { ["Back", "Forward"] } else { ["Forward", "Back"] };
         for (name, from) in names.into_iter().zip([105.0, 175.0]) {
             c.panel(Rect::new(x + 254.0, y + from, 9.0, 50.0), 4.0, 4.0, WHITE, WHITE);
             c.text(x + 312.0, y + from + 36.0, name, bold(29.0), Align::Left);
@@ -844,6 +851,6 @@ mod tests {
         assert_eq!(tap(58.0, 158.0), (Wish::Redraw, Page::Reading));
         assert_eq!(tap(58.0, 158.0), (Wish::Redraw, Page::Main));
         assert_eq!(tap(1207.0, 158.0).0, Wish::Close);
-        assert!(settings.reverse_buttons);
+        assert!(!settings.upper_goes_back);
     }
 }

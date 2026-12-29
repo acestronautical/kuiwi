@@ -20,6 +20,7 @@ mod lookup;
 mod machine;
 mod receive;
 mod shelf;
+mod steps;
 mod store;
 mod update;
 mod view;
@@ -30,9 +31,8 @@ use std::{io::Write, path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Datelike, Local, TimeDelta, TimeZone, Timelike};
-use gestures::finger;
 use kuiwi_book::PageStyle;
-use kuiwi_ui::{Canvas, Clock, Input, Key, Lights, Shell, Status, Wireless};
+use kuiwi_ui::{Canvas, Clock, Lights, Shell, Status, Wireless};
 use machine::{Hardware, Machine, Places};
 use wireless::Pretend;
 
@@ -219,35 +219,19 @@ impl App {
 
     /// Does one step. Returns whether the screen should be drawn again.
     fn step(&mut self, step: &str) -> Result<bool> {
-        let (what, rest) = step.split_once(':').unwrap_or((step, ""));
-        let numbers: Vec<f32> = rest.split(',').filter_map(|n| n.parse().ok()).collect();
-        let input = match (what, &numbers[..]) {
-            ("tap", [x, y]) => Input::Tap { x: *x, y: *y },
-            ("swipe", [x, y, to_x, to_y]) => finger((*x, *y), (*to_x, *to_y)),
-            ("move", [x, y, to_x, to_y]) => Input::Move { from: (*x, *y), to: (*to_x, *to_y) },
-            ("hold", [x, y]) => Input::Hold { x: *x, y: *y },
-            ("drag", [x, y]) => Input::Drag { x: *x, y: *y },
-            ("drop", _) => Input::Drop,
-            ("scroll", _) => Input::Scroll(rest == "down"),
-            ("key", _) => Input::Key(match rest {
-                "enter" => Key::Enter,
-                "backspace" => Key::Backspace,
-                _ => bail!("unknown key {rest:?}"),
-            }),
-            ("type", _) => {
-                let mut redraw = false;
-                for letter in rest.chars() {
-                    redraw |= self.shell.input(&self.canvas, Input::Key(Key::Char(letter)))?;
-                }
-                return Ok(redraw);
+        if let Some(inputs) = steps::inputs(step)? {
+            let mut redraw = false;
+            for input in inputs {
+                redraw |= self.shell.input(&self.canvas, input)?;
             }
-            ("next", _) => Input::Forward,
-            ("back", _) => Input::Back,
+            return Ok(redraw);
+        }
+        let (what, rest) = step.split_once(':').unwrap_or((step, ""));
+        match (what, &steps::numbers(rest)[..]) {
             ("power", _) if rest == "hold" => {
                 self.shell.show_power_menu();
                 return Ok(true);
             }
-            ("power", _) => Input::Power,
             ("refresh", _) => {
                 self.shell.look_again();
                 return Ok(true);
@@ -284,8 +268,7 @@ impl App {
                 return Ok(false);
             }
             _ => bail!("unknown step {step:?}"),
-        };
-        self.shell.input(&self.canvas, input)
+        }
     }
 
     /// Waits until everything has been drawn.

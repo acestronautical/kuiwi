@@ -44,7 +44,7 @@ pub enum Input {
     Hold { x: f32, y: f32 },
     Drag { x: f32, y: f32 },
     Drop,
-    /// The page buttons.
+    /// The upper page button and the lower one. The settings say which of them goes back.
     Forward,
     Back,
     Power,

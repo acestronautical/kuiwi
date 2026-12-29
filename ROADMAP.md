@@ -17,13 +17,6 @@ someone wants it.
       and updating from About
 - [ ] Releasing 1.1
 
-## Next: a demo on a web page
-
-- [ ] Kuiwi itself in a browser, on GitHub Pages, with a few public-domain books to open and read. Nothing to install, and nothing
-      is sent anywhere.
-- [ ] The book engine uses threads and files, so it needs a version that works without them
-- [ ] Linked from both READMEs, and from Unkindle's setup page beside the choice of app
-
 ## Sharp and fast
 
 - [ ] Opening any book at once. One that is not ready takes 1 to 3 seconds.

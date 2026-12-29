@@ -674,6 +674,9 @@ struct BackgroundLayout {
     /// Shared with the worker: set to non-zero by [`LayoutPhase::stop`], and
     /// checked before each chunk.
     cancel: Arc<std::sync::atomic::AtomicU64>,
+    /// Lays out one more chunk. Returns false once there are none left.
+    #[cfg(target_family = "wasm")]
+    pub(crate) work: Option<Box<dyn FnMut() -> bool>>,
 }
 
 impl Drop for Document {

@@ -269,25 +269,29 @@ pub fn plus(c: &mut Canvas, x: f32, y: f32) {
     c.fill(Rect::new(x - 1.5, y - 16.0, 3.0, 33.0), BLACK);
 }
 
-/// Two buttons: flip through pages one at a time, or look at many at once.
+/// Two buttons: go through pages one at a time, or look at many at once.
 pub fn views(c: &mut Canvas, r: Rect, flipping: bool, grid: bool) {
-    let half = Rect::new(r.x, r.y, r.w / 2.0, r.h);
-    let other = Rect::new(r.x + r.w / 2.0 - 4.0, r.y, r.w / 2.0 + 4.0, r.h);
-    let colours = |on: bool| if on { (WHITE, BLACK) } else { (BLACK, WHITE) };
+    let wide = (r.w - 28.0) / 2.0;
+    let button = |c: &mut Canvas, x: f32, on: bool| {
+        let (ink, paper) = if on { (WHITE, BLACK) } else { (BLACK, WHITE) };
+        c.panel(Rect::new(x, r.y, wide, r.h), r.h / 2.0, 3.0, BLACK, paper);
+        (x + wide / 2.0, r.y + r.h / 2.0, ink, paper)
+    };
 
-    let (ink, paper) = colours(flipping);
-    c.panel(half, 4.0, 4.0, BLACK, paper);
-    let (x, y) = (half.x + half.w / 2.0, r.y + r.h / 2.0);
-    c.fill(Rect::new(x - 11.0, y - 15.0, 22.0, 30.0), ink);
-    for side in [-20.0, 14.0] {
-        c.fill(Rect::new(x + side, y - 15.0, 6.0, 30.0), ink);
+    // A page with an arrow on each side.
+    let (x, y, ink, paper) = button(c, r.x, flipping);
+    c.panel(Rect::new(x - 12.0, y - 17.0, 24.0, 34.0), 4.0, 3.5, ink, paper);
+    for line in [-7.0, 0.0, 7.0] {
+        c.fill(Rect::new(x - 5.0, y + line - 1.0, 10.0, 2.0), ink);
+    }
+    for side in [-1.0, 1.0] {
+        c.lines(&[(x + side * 24.0, y - 9.0), (x + side * 33.0, y), (x + side * 24.0, y + 9.0)], 4.0, ink);
     }
 
-    let (ink, paper) = colours(grid);
-    c.panel(other, 4.0, 4.0, BLACK, paper);
-    let x = other.x + other.w / 2.0;
-    for n in 0..9 {
-        c.fill(Rect::new(x - 15.0 + (n % 3) as f32 * 11.0, y - 15.0 + (n / 3) as f32 * 11.0, 9.0, 9.0), ink);
+    // Four small pages.
+    let (x, y, ink, paper) = button(c, r.x + r.w - wide, grid);
+    for (left, top) in [(-17.0, -20.0), (3.0, -20.0), (-17.0, 2.0), (3.0, 2.0)] {
+        c.panel(Rect::new(x + left, y + top, 14.0, 18.0), 3.0, 3.0, ink, paper);
     }
 }
 

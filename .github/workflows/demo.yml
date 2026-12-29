@@ -1,0 +1,47 @@
+name: Demo
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/demo.yml", "Cargo.*", "assets/**", "crates/**", "demo/**", "tools/demo/**", "vendor/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: demo
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get Rust
+        run: rustup toolchain install 1.99.1 --profile minimal --target wasm32-wasip1 && rustup default 1.99.1
+      - name: Get wasm-opt
+        run: |
+          curl -fsSL -o binaryen.tar.gz https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-x86_64-linux.tar.gz
+          echo "1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd  binaryen.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/binaryen" && tar -xzf binaryen.tar.gz -C "$RUNNER_TEMP/binaryen" --strip-components 1 && rm binaryen.tar.gz
+          echo "$RUNNER_TEMP/binaryen/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: demo-${{ hashFiles('Cargo.lock') }}
+      - name: Build
+        run: tools/demo/build.sh
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: target/page
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

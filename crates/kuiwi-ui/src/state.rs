@@ -117,8 +117,8 @@ pub struct Settings {
     pub about: bool,
     /// Offer choices after selecting several words, instead of highlighting them at once.
     pub annotation_menu: bool,
-    /// The upper page button goes back.
-    pub reverse_buttons: bool,
+    /// The upper page button goes back and the lower one forward, or the other way around.
+    pub upper_goes_back: bool,
     /// Clear the screen with every page turn, which removes traces of the last page.
     pub full_refresh: bool,
     /// While asleep, show the cover of the book being read.
@@ -247,7 +247,7 @@ impl Default for Settings {
             dark: false,
             about: false,
             annotation_menu: true,
-            reverse_buttons: false,
+            upper_goes_back: true,
             full_refresh: false,
             cover_when_asleep: true,
             sleep_after: 10,

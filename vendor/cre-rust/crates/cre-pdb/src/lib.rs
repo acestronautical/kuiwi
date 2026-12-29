@@ -78,6 +78,7 @@ impl ResourceBacking {
     /// first page that paints a picture faults it back in from the page cache.
     /// Measured on a 43 MB AZW3: 25 MB of resident file pages drop to none.
     pub fn drop_pages(&self) {
+        #[cfg(unix)]
         if let Self::Mapped(mapped) = self {
             // Resource reads are individual records, so readahead and
             // fault-around would drag neighbouring pictures into RSS for

@@ -590,9 +590,13 @@ impl Library {
             Panel::None | Panel::Search => {}
             Panel::Menu => {
                 let mut items = vec![("Settings", Action::Settings), ("Web browser", Action::Web), ("Help", Action::Help)];
-                items.retain(|(_, action)| *action != Action::Web || status.has_web);
+                items.retain(|(_, action)| *action != Action::Web || status.has_web || status.demo);
+                let gray = items.iter().position(|(_, action)| *action == Action::Web && !status.has_web);
+                if let Some(gray) = gray {
+                    items[gray].1 = Action::Nothing;
+                }
                 let names: Vec<&str> = items.iter().map(|(name, _)| *name).collect();
-                let (r, places) = widgets::menu(c, w - 37.0, 222.0, &names);
+                let (r, places) = widgets::menu_with_gray(c, w - 37.0, 222.0, &names, gray);
                 self.cover_all(c, r);
                 self.touch.extend(places.into_iter().zip(items.into_iter().map(|(_, action)| action)));
             }

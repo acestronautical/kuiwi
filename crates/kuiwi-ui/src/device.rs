@@ -179,6 +179,8 @@ pub struct Status {
     pub storage: Option<(u64, u64)>,
     /// Whether there is a web browser.
     pub has_web: bool,
+    /// Kuiwi on a web page, where some things can only be seen to exist.
+    pub demo: bool,
 }
 
 /// A Wi-Fi network in reach, or a saved one.

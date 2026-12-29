@@ -1490,6 +1490,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kuiwi-demo"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "kuiwi-book",
+ "kuiwi-dict",
+ "kuiwi-ui",
+ "rustix",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "kuiwi-dict"
 version = "1.0.0"
 dependencies = [

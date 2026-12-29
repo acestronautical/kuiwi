@@ -28,6 +28,8 @@ tests need those fixtures and fail here.
   `Document::prepare_after` gets the next one ready. (`cre-lib/src/document/layout_pass.rs`)
 - **Plain layers are drawn straight onto the page** instead of being copied there. (`cre-paint/src/raster.rs`)
 - **Text searches** use `memchr`. (`cre-book/src/html.rs`, `images.rs`, `fonts.rs`, `cre-lib/src/pagination/chunk.rs`)
+- **It works as WebAssembly**, where files cannot be mapped into memory and there are no threads: the rest of a book is laid out a
+  chunk at a time instead. (`cre-pdb/src/lib.rs`, `cre-lib/src/document/lifecycle.rs`)
 
 # Changes to parley_web
 

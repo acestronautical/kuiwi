@@ -8,6 +8,8 @@ interface, opens EPUB, MOBI and AZW3, and works with Calibre.
 It runs under [Unkindle](https://github.com/acestronautical/unkindle), which shuts down Amazon's software and starts a
 reading app in its place.
 
+### [Try it in your browser →](https://acestronautical.github.io/kuiwi/)
+
 <p>
   <img src="docs/library.png" width="32%" alt="Kuiwi's library: covers of public-domain books, some with how far they have been read">
   <img src="docs/reading.png" width="32%" alt="A page of Pride and Prejudice in Kuiwi">
@@ -42,7 +44,7 @@ If anything goes wrong, press the power button seven times to bring back Amazon'
 
 The rest of what is planned is in the [roadmap](ROADMAP.md).
 
-To build it yourself, see [tools/kindle/build.sh](tools/kindle/build.sh).
+To build it yourself, see [tools/kindle/build.sh](tools/kindle/build.sh), or [tools/demo/build.sh](tools/demo/build.sh) for the demo.
 
 ## Trying it on a computer
 

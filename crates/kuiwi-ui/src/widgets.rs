@@ -110,6 +110,11 @@ pub fn pill(c: &mut Canvas, x: f32, y: f32, pad: f32, text: &str, icon: Option<i
 
 /// A menu hanging from the top right corner at `right` and `top`. Returns where each item is.
 pub fn menu(c: &mut Canvas, right: f32, top: f32, items: &[&str]) -> (Rect, Vec<Rect>) {
+    menu_with_gray(c, right, top, items, None)
+}
+
+/// The same with one item that is there but cannot be chosen.
+pub fn menu_with_gray(c: &mut Canvas, right: f32, top: f32, items: &[&str], gray: Option<usize>) -> (Rect, Vec<Rect>) {
     let t = plain(36.0);
     let wide = items.iter().map(|item| c.text_width(item, t)).fold(320.0, f32::max) + 124.0;
     let step = 105.0;
@@ -118,6 +123,7 @@ pub fn menu(c: &mut Canvas, right: f32, top: f32, items: &[&str]) -> (Rect, Vec<
     c.fill(Rect::new(r.x + 5.0, r.y + 5.0, r.w - 10.0, r.h - 10.0), WHITE);
     let places = items.iter().enumerate().map(|(n, item)| {
         let y = r.y + 23.0 + n as f32 * step;
+        let t = if gray == Some(n) { Type { gray: GRAY, ..t } } else { t };
         c.text(r.x + 63.0, y + 65.0, item, t, Align::Left);
         Rect::new(r.x, y, r.w, step)
     });
