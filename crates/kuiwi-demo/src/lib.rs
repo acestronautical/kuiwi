@@ -228,10 +228,6 @@ impl Host for Demo {
         self.shelf.save(&book.path, &state)
     }
 
-    fn join_books(&mut self, books: &[BookInfo], together: bool) -> Result<()> {
-        self.shelf.join(books, together)
-    }
-
     fn export(&mut self, _title: &str, _text: &str) -> Result<String> {
         bail!("the demo keeps no files")
     }

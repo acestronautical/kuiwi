@@ -480,7 +480,7 @@ impl Hardware for Kindle {
     }
 
     fn shares_files(&self) -> bool {
-        // Unkindle closes Kuiwi before a computer gets the drive.
-        false
+        // Unkindle closes Kuiwi before a computer gets the drive, but SSH leaves it open.
+        Self::has_ssh()
     }
 }

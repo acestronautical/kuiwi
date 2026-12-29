@@ -29,7 +29,7 @@ pub trait Hardware {
     fn link_device(&mut self, _id: &str, _on: bool) {}
     fn forget_device(&mut self, _id: &str) {}
 
-    /// Whether files can come and go while Kuiwi runs.
+    /// Whether files can come and go while Kuiwi runs, other than over Wi-Fi.
     fn shares_files(&self) -> bool {
         true
     }
@@ -60,6 +60,8 @@ pub struct Machine<D> {
     pub updater: Option<Updater>,
     calibre: Link,
     receiver: Receiver,
+    /// Files could come or go over Wi-Fi the last time anyone asked.
+    open: bool,
 }
 
 impl<D> Machine<D> {
@@ -68,7 +70,7 @@ impl<D> Machine<D> {
         let shelf = Shelf::new(places.books.clone(), Store::open(&places.data)?);
         let calibre = Link::new(shelf.folder(), &places.data);
         let web = places.fonts.first().and_then(|fonts| Web::find(&places.web, &places.data.join("web"), &shelf.folder().join("Downloads"), fonts));
-        Ok(Self { device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras), calibre, receiver: Receiver::default() })
+        Ok(Self { device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras), calibre, receiver: Receiver::default(), open: false })
     }
 }
 
@@ -196,7 +198,10 @@ impl<D: Hardware> Host for Machine<D> {
     }
 
     fn has_news(&mut self) -> bool {
-        self.device.shares_files() && (self.shelf.has_news() || self.extras.has_news())
+        let open = self.calibre.state() != Calibre::Off || self.receiver.state() != Receiving::Off;
+        // Once more after it has ended, for what came last.
+        let look = std::mem::replace(&mut self.open, open) || open || self.device.shares_files();
+        look && (self.shelf.has_news() || self.extras.has_news())
     }
 
     fn export(&mut self, title: &str, text: &str) -> Result<String> {
@@ -282,15 +287,67 @@ impl<D: Hardware> Host for Machine<D> {
         self.shelf.save(&book.path, &state)
     }
 
-    fn join_books(&mut self, books: &[BookInfo], together: bool) -> Result<()> {
-        self.shelf.join(books, together)
-    }
-
     fn save_settings(&mut self, settings: &Settings) -> Result<()> {
         self.shelf.store.save_settings(settings)
     }
 
     fn save_book(&mut self, book: &BookInfo, state: &BookState) -> Result<()> {
         self.shelf.save(&book.path, state)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use kuiwi_book::PageStyle;
+    use kuiwi_ui::{Clock, Host, Lights, Status, Wireless};
+
+    use super::{Hardware, Machine, Places};
+
+    /// Like a Kindle, where Kuiwi is closed before a computer gets at its files.
+    struct Alone;
+
+    impl Hardware for Alone {
+        fn status(&self) -> Status {
+            Status::default()
+        }
+        fn set_lights(&mut self, _: Lights) {}
+        fn set_airplane(&mut self, _: bool) {}
+        fn set_clock(&mut self, _: Clock) -> anyhow::Result<()> {
+            Ok(())
+        }
+        fn wireless(&mut self) -> Wireless {
+            Wireless::default()
+        }
+        fn scan(&mut self) {}
+        fn join(&mut self, _: &str, _: Option<&str>) {}
+        fn forget_network(&mut self, _: &str) {}
+        fn shares_files(&self) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn books_that_come_over_wifi_are_noticed() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-machine-{}", std::process::id()));
+        let books = folder.join("documents");
+        fs::create_dir_all(&books).unwrap();
+        let none = folder.join("none");
+        let places = Places { books: vec![books.clone()], data: folder.join("data"), extras: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
+        let mut machine = Machine::new(Alone, &places, PageStyle::new(600, 800, 150), None).unwrap();
+        machine.books();
+
+        fs::write(books.join("One.txt"), "One").unwrap();
+        assert!(!machine.has_news(), "nothing could have come");
+        machine.receive(true);
+        assert!(machine.has_news());
+        machine.books();
+        fs::write(books.join("Two.txt"), "Two").unwrap();
+        machine.receive(false);
+        assert!(machine.has_news(), "it came just before the end");
+        machine.books();
+        assert!(!machine.has_news());
+        fs::remove_dir_all(&folder).unwrap();
     }
 }

@@ -11,9 +11,8 @@ someone wants it.
 
 ## Now, for 1.1
 
-- [ ] Trying on the Oasis 3: "Connected" only once a computer has answered, and coming back when none ever does
-- [ ] Trying on the Oasis 3: sending from a phone, joining books that are the same, SSH from the power menu,
-      and updating from About
+- [ ] Trying on the Oasis 3: coming back when a computer never answers
+- [ ] Trying on the Oasis 3: SSH from the power menu, and updating from About
 - [ ] Releasing 1.1
 
 ## Sharp and fast
@@ -37,12 +36,11 @@ Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, TXT and MD.
 
 ## Calibre
 
-There today: sending books over a cable, and over Wi-Fi from Settings, Extras, Calibre. Wi-Fi is not tried on a Kindle yet.
+There today: sending books over a cable, and over Wi-Fi from Settings, Extras, Calibre.
 
-- [ ] Trying it over Wi-Fi on the Oasis 3, for 1.1: sending, deleting, and connecting again
 - [ ] Sending EPUB over a cable without changing Calibre's settings first, with Calibre knowing Kuiwi by name
 - [ ] A password for the wireless connection
-- [ ] Several formats of a book, and ones joined or deleted in Kuiwi, showing up correctly in Calibre
+- [ ] Several formats of a book, and ones deleted in Kuiwi, showing up correctly in Calibre
 - [ ] Saving a cover and details that were changed in Kuiwi into an EPUB itself, for those who want Calibre to see them too
 - [ ] Part of the Sync button, once there is one
 
@@ -139,7 +137,7 @@ In Settings, under Extras, beside Calibre and sending from a phone:
 
 ## Not planned
 
-- Collections, series and tags
+- Collections, series and tags, and joining books by hand
 - More for notes and highlights, and reading statistics
 - To-do lists, habit trackers, calculators, chatbots and an app store
 - Converting books to other formats, as Kuiwi opens them as they are and Calibre does it better

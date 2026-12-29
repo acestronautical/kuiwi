@@ -169,7 +169,7 @@ impl Desk {
         match method {
             "GET" => reply(stream, "200 OK", "text/html", PAGE),
             "POST" => match self.take(&decoded(name), length, &mut from) {
-                Ok(()) => reply(stream, "200 OK", "text/plain", "On the Kindle"),
+                Ok(()) => reply(stream, "200 OK", "text/plain", "Sent"),
                 Err(e) => {
                     self.show(|_, now| *now = None);
                     reply(stream, "400 Bad Request", "text/plain", &format!("{e:#}"))
@@ -189,7 +189,7 @@ impl Desk {
     fn take(&self, name: &str, length: Option<u64>, from: &mut impl Read) -> Result<()> {
         let length = length.context("the browser did not say how big it is")?;
         let to = self.folders.place(name)?;
-        ensure!(!to.exists(), "it is already on the Kindle");
+        ensure!(!to.exists(), "it was already on the Kindle");
         let folder = to.parent().context("it has no folder")?;
         fs::create_dir_all(folder)?;
         ensure!(length + SPARE < free(folder), "there is not enough room on the Kindle");

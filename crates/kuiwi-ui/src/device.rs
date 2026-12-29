@@ -23,8 +23,6 @@ pub struct BookInfo {
     pub description: String,
     /// Two letters, when the book says it and Kuiwi knows it.
     pub language: String,
-    /// Books that someone joined share this. Empty for others.
-    pub joined: String,
     /// Plain text rather than a published book.
     pub document: bool,
     /// Seconds since 1970, or 0 for never.
@@ -368,8 +366,6 @@ pub trait Host {
     fn open(&mut self, book: &BookInfo, settings: &Settings) -> Result<Reader>;
     fn delete(&mut self, book: &BookInfo) -> Result<()>;
     fn set_finished(&mut self, book: &BookInfo, finished: bool) -> Result<()>;
-    /// Makes these copies of one book, or separate books again.
-    fn join_books(&mut self, books: &[BookInfo], together: bool) -> Result<()>;
 
     /// Saves someone's notes as a file they can take with them. Returns where it is, in words.
     fn export(&mut self, title: &str, text: &str) -> Result<String>;

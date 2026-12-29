@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use kuiwi_book::{Page, cover, details, fit_cover, is_book, is_document};
 use kuiwi_ui::{BookInfo, Offer};
 use kuiwi_ui::state::BookState;
@@ -36,8 +36,6 @@ pub struct Chosen {
     author: String,
     published: String,
     description: String,
-    /// See `BookInfo`.
-    joined: String,
 }
 
 /// How far a book has been read.
@@ -118,9 +116,7 @@ impl Shelf {
             info.language.clone_from(&entry.language);
             (info.opened, info.percent, info.finished) = (progress.opened, progress.percent, progress.finished);
             let chosen = self.chosen.entry(entry.id.clone()).or_insert_with(|| self.store.chosen(&entry.id));
-            info.joined.clone_from(&chosen.joined);
-            let own = Chosen { joined: chosen.joined.clone(), ..Chosen::default() };
-            info.updated = *chosen != own || self.store.has_picked_cover(&entry.id);
+            info.updated = *chosen != Chosen::default() || self.store.has_picked_cover(&entry.id);
             let own = [&mut info.title, &mut info.author, &mut info.published, &mut info.description];
             for (own, chosen) in own.into_iter().zip([&chosen.title, &chosen.author, &chosen.published, &chosen.description]) {
                 if !chosen.is_empty() {
@@ -221,11 +217,10 @@ impl Shelf {
 
     pub fn change_details(&mut self, path: &Path, new: Option<&Offer>) -> Result<()> {
         let id = self.id(path)?;
-        let before = self.store.chosen(&id);
-        let mut chosen = Chosen { joined: before.joined.clone(), ..Chosen::default() };
+        let mut chosen = Chosen::default();
         if let Some(new) = new {
             // Whatever was chosen before stays, unless there is something newer.
-            chosen = before;
+            chosen = self.store.chosen(&id);
             let fields = [&mut chosen.title, &mut chosen.author, &mut chosen.published, &mut chosen.description];
             for (field, new) in fields.into_iter().zip([&new.title, &new.author, &new.published, &new.description]) {
                 if !new.is_empty() {
@@ -238,24 +233,6 @@ impl Shelf {
         }
         self.store.save_chosen(&id, &chosen)?;
         self.chosen.insert(id, chosen);
-        Ok(())
-    }
-
-    pub fn join(&mut self, books: &[BookInfo], together: bool) -> Result<()> {
-        let mut joined = String::new();
-        if together {
-            // Whatever some of them are joined to already comes along.
-            joined = match books.iter().find(|book| !book.joined.is_empty()) {
-                Some(book) => book.joined.clone(),
-                None => self.id(&books.first().context("there is nothing to join")?.path)?,
-            };
-        }
-        for book in books {
-            let id = self.id(&book.path)?;
-            let chosen = Chosen { joined: joined.clone(), ..self.store.chosen(&id) };
-            self.store.save_chosen(&id, &chosen)?;
-            self.chosen.insert(id, chosen);
-        }
         Ok(())
     }
 

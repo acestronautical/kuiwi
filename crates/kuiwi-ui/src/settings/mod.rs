@@ -713,8 +713,11 @@ impl SettingsScreen {
         c.text(w / 2.0, 890.0, "or open this address in a web browser:", plain(31.0), Align::Center);
         c.text(w / 2.0, 950.0, shown, bold(44.0), Align::Center);
         c.text(w / 2.0, 1010.0, "Both must be on the same Wi-Fi. Leaving this page ends it.", plain(29.0), Align::Center);
-        c.fill(Rect::new(65.0, 1056.0, w - 130.0, 2.0), LIGHT);
-        let mut y = 1116.0;
+        let warning = "Your phone may warn that this page is not secure. It is safe to go on: your files go straight to the Kindle.";
+        let (lines, _) = c.paragraph(105.0, 1066.0, w - 210.0, 42.0, 2, warning, plain(29.0), None);
+        let line = 1066.0 + lines as f32 * 42.0;
+        c.fill(Rect::new(65.0, line, w - 130.0, 2.0), LIGHT);
+        let mut y = line + 60.0;
         let coming = now.as_ref().map(|name| format!("Receiving {name}…"));
         let here = received.iter().rev().map(|name| format!("{name} is here."));
         for text in coming.into_iter().chain(here) {
