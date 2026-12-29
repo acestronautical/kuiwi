@@ -17,6 +17,13 @@ someone wants it.
       and updating from About
 - [ ] Releasing 1.1
 
+## Next: a demo on a web page
+
+- [ ] Kuiwi itself in a browser, on GitHub Pages, with a few public-domain books to open and read. Nothing to install, and nothing
+      is sent anywhere.
+- [ ] The book engine uses threads and files, so it needs a version that works without them
+- [ ] Linked from both READMEs, and from Unkindle's setup page beside the choice of app
+
 ## Sharp and fast
 
 - [ ] Opening any book at once. One that is not ready takes 1 to 3 seconds.
@@ -108,8 +115,6 @@ In Settings, under Extras, beside Calibre and sending from a phone:
 
 ## The project
 
-- [ ] A demo on a web page, linked from the README and the setup page. The book engine uses threads and files, so it needs a version
-      without them.
 - [ ] Dictionaries and public-domain books to choose in Unkindle's setup page
 - [ ] Releases built by GitHub, and a list of the licences of everything built in
 
