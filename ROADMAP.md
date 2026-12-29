@@ -125,6 +125,12 @@ In Settings, under Extras, beside Calibre and sending from a phone:
 - [ ] Dictionaries and public-domain books to choose in Unkindle's setup page
 - [ ] Releases built by GitHub, and a list of the licences of everything built in
 
+## Plugins
+
+- [ ] A way for people to add features of their own without changing Kuiwi. What it looks like is still open: what a plugin may
+      do, what it is written in, and how Kuiwi stays fast, private and uncluttered with some installed. They would be kept under
+      Extras.
+
 ## For fun, also under Extras
 
 - [ ] A flipbook animation program, in the spirit of [Animanatee](https://www.gamebrew.org/wiki/Animanatee) for the Nintendo DS:
