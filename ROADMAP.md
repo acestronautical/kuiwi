@@ -11,7 +11,6 @@ someone wants it.
 
 ## Now, for 1.1
 
-- [ ] Holding the power button does not bring up the power menu on the Oasis 3
 - [ ] Coming back when a computer never takes the drive. A fix is written, but not tried on a Kindle.
 - [ ] Not saying "Connected" before the computer really has the drive
 - [ ] Trying on the Oasis 3: Calibre over Wi-Fi, sending from a phone, joining books that are the same, SSH from the power menu,
