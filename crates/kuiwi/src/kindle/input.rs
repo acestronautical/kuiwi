@@ -22,6 +22,7 @@ const TRACKING_ID: u16 = 0x39;
 const WAY_UP: u16 = 0x18;
 const PAGE_UP: u16 = 104;
 const PAGE_DOWN: u16 = 109;
+const POWER: u16 = 116;
 
 /// `struct input_event` on a 32-bit Kindle.
 #[repr(C)]
@@ -103,6 +104,8 @@ pub enum Hand {
     Up,
     /// The upper page button, when the Kindle is held upright, or the lower one.
     Button { upper: bool },
+    /// The power button, going down or up. The Kindle hears it too, and sleeps or wakes.
+    Power { down: bool },
     /// Held another way: upside down or not, from upright or from sideways with the buttons at the bottom.
     Held { sideways: bool, flipped: bool },
 }
@@ -164,6 +167,7 @@ pub struct Hands {
     screen: Device,
     buttons: Option<Device>,
     motion: Option<Device>,
+    power: Vec<Device>,
     touch: Touch,
     /// The least and most of each axis.
     range: ((i32, i32), (i32, i32)),
@@ -172,7 +176,7 @@ pub struct Hands {
 
 impl Hands {
     pub fn open(size: (usize, usize)) -> Result<Self> {
-        let (mut screen, mut buttons, mut motion) = (None, None, None);
+        let (mut screen, mut buttons, mut motion, mut power) = (None, None, None, Vec::new());
         for entry in read_dir("/dev/input").context("cannot look for the touchscreen")?.flatten() {
             if !entry.file_name().to_string_lossy().starts_with("event") {
                 continue;
@@ -186,6 +190,9 @@ impl Hands {
                 buttons = Some(device);
             } else if device.has(EV_ABS, WAY_UP) && device.name() == "bma_interrupt" {
                 motion = Some(device);
+            } else if device.has(EV_KEY, POWER) {
+                // Never grabbed: the Kindle and Unkindle need it as well.
+                power.push(device);
             }
         }
         let screen = screen.context("cannot find the touchscreen")?;
@@ -195,8 +202,8 @@ impl Hands {
         }
         let ((_, left, right), (_, top, bottom)) = (screen.axis(X), screen.axis(Y));
         println!("touch: {}, {left} to {right} and {top} to {bottom}", screen.name());
-        println!("page buttons: {}, motion: {}", buttons.is_some(), motion.is_some());
-        Ok(Self { screen, buttons, motion, touch: Touch::default(), range: ((left, right), (top, bottom)), size })
+        println!("page buttons: {}, motion: {}, power buttons: {}", buttons.is_some(), motion.is_some(), power.len());
+        Ok(Self { screen, buttons, motion, power, touch: Touch::default(), range: ((left, right), (top, bottom)), size })
     }
 
     pub fn has_buttons(&self) -> bool {
@@ -204,7 +211,8 @@ impl Hands {
     }
 
     pub fn files(&self) -> Vec<RawFd> {
-        [Some(&self.screen), self.buttons.as_ref(), self.motion.as_ref()].into_iter().flatten().map(|device| device.file.as_raw_fd()).collect()
+        let devices = [Some(&self.screen), self.buttons.as_ref(), self.motion.as_ref()].into_iter().flatten();
+        devices.chain(&self.power).map(|device| device.file.as_raw_fd()).collect()
     }
 
     /// Whether it is upside down now.
@@ -228,6 +236,10 @@ impl Hands {
                 PAGE_DOWN => Some(Hand::Button { upper: false }),
                 _ => None,
             }));
+        }
+        for device in &mut self.power {
+            let pressed = device.read()?.into_iter().filter(|event| (event.kind, event.code) == (EV_KEY, POWER) && event.value != 2);
+            hands.extend(pressed.map(|event| Hand::Power { down: event.value == 1 }));
         }
         if let Some(motion) = &mut self.motion {
             let turned = motion.read()?.into_iter().filter(|event| (event.kind, event.code) == (EV_ABS, WAY_UP));

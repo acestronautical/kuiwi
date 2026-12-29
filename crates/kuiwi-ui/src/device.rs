@@ -163,6 +163,8 @@ pub struct Status {
     pub time: String,
     pub battery: u8,
     pub charging: bool,
+    /// Whether a cable is in, which may lead to a computer. It is there even when the battery is full.
+    pub plugged: bool,
     pub airplane: bool,
     /// Whether there is a network to search online with.
     pub online: bool,

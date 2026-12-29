@@ -41,7 +41,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 8] = [
         &[
             ("Which books work", "EPUB, MOBI and AZW3 without DRM, FB2, and plain text. Books in Amazon’s KFX format and books locked with DRM do not open."),
             ("From Calibre over Wi-Fi", "Open Settings, then Extras, then Calibre, and follow the steps there."),
-            ("With a cable", "Connect to a computer and copy them, by hand or with Calibre. They show up in the library by themselves."),
+            ("With a cable", "Connect to a computer, tap Connect, and copy them by hand or with Calibre. They show up in the library by themselves. If Kuiwi does not ask, hold the power button for a second and tap Connect to Computer."),
         ],
     ),
     (
@@ -64,6 +64,8 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 8] = [
     (
         "If something goes wrong",
         &[
+            ("Going back to Amazon’s interface", "Hold the power button for a second, then tap Amazon’s Interface. Or press the power button seven times quickly, which works even if Kuiwi is stuck. Kuiwi comes back at the next restart."),
+            ("Restarting", "Hold the power button for a second, then tap Restart. If nothing responds, hold it for about 40 seconds instead."),
             ("Updating Kuiwi", "Open Settings, then About Kuiwi, and tap Check for Updates. If a new version does not start, Kuiwi goes back to the one before by itself."),
             ("A book will not open", "It may be damaged, or locked with DRM. Try converting it to EPUB with Calibre."),
             ("Reporting a problem", "Tell us what you did and what happened at github.com/acestronautical/kuiwi/issues."),

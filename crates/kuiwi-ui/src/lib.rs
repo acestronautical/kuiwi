@@ -22,7 +22,7 @@ pub use canvas::Canvas;
 pub use device::{Bluetooth, BookInfo, Calibre, Clock, Device, Extra, ExtraKind, Host, Lights, Link, Network, Offer, Radio, Status, Update, Wireless};
 pub use keyboard::Key;
 pub use reader::Reader;
-pub use shell::{Place, Shell};
+pub use shell::{Place, PowerChoice, Shell};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {

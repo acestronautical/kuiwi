@@ -83,6 +83,7 @@ enum Action {
     Web,
     LookForUpdate,
     GetUpdate,
+    Power,
     Calibre(bool),
     Scroll(Scroll),
     Dark(bool),
@@ -133,6 +134,8 @@ pub enum Wish {
     Web,
     LookForUpdate,
     GetUpdate,
+    /// The menu to restart from.
+    Power,
     /// Connects, or ends the connection.
     Calibre(bool),
     SetClock(Clock),
@@ -313,6 +316,7 @@ impl SettingsScreen {
             Action::Web => return Wish::Web,
             Action::LookForUpdate => return Wish::LookForUpdate,
             Action::GetUpdate => return Wish::GetUpdate,
+            Action::Power => return Wish::Power,
             Action::Calibre(on) => return Wish::Calibre(on),
             Action::Scroll(scroll) => return if self.list.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
             Action::Dark(dark) => settings.dark = dark,
@@ -378,6 +382,7 @@ impl SettingsScreen {
                 &minutes(settings.sleep_after),
                 Action::Open(Page::Sleep),
             ),
+                Row::more("Restart or leave", "You can also hold the power button for a second.", "", Action::Power),
             ],
             Page::Time => vec![Row::switch("24-hour clock", "Show 21:00 instead of 9:00 PM.", settings.whole_day_clock, Action::WholeDay)],
             Page::Storage => {

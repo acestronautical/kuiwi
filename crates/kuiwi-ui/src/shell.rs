@@ -19,6 +19,8 @@ struct Message {
     /// What agreeing does, for a question, and where to agree.
     question: Option<Question>,
     yes: Rect,
+    /// Where each choice of the power menu is. Nothing is for closing it.
+    choices: Vec<(Rect, Option<PowerChoice>)>,
 }
 
 enum Question {
@@ -26,6 +28,8 @@ enum Question {
     Share,
     /// Whether to open a book.
     Read(std::path::PathBuf),
+    /// The power menu.
+    Power,
 }
 
 impl Question {
@@ -33,8 +37,19 @@ impl Question {
         match self {
             Self::Share => &["NOT NOW", "CONNECT"],
             Self::Read(_) => &["LATER", "READ NOW"],
+            Self::Power => &[],
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PowerChoice {
+    Restart,
+    ScreenOff,
+    /// Give the drive to a computer.
+    Connect,
+    /// Back to Amazon's interface, until the next restart.
+    Amazon,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +86,8 @@ pub struct Shell<H: Host> {
     pub leaving: bool,
     /// A new version is ready to take over.
     pub restarting: bool,
+    /// What someone chose from the power menu.
+    pub power: Option<PowerChoice>,
     /// Where a finger is being held down.
     held: Option<(f32, f32)>,
     /// When it last looked for new books.
@@ -82,7 +99,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(3);
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, held: None, looked: Instant::now() }
+        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now() }
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -241,7 +258,7 @@ impl<H: Host> Shell<H> {
     }
 
     fn say(&mut self, title: &str, text: String) {
-        self.message = Some(Message { title: title.into(), text, close: Rect::new(0.0, 0.0, 0.0, 0.0), question: None, yes: Rect::new(0.0, 0.0, 0.0, 0.0) });
+        self.message = Some(Message { title: title.into(), text, close: Rect::new(0.0, 0.0, 0.0, 0.0), question: None, yes: Rect::new(0.0, 0.0, 0.0, 0.0), choices: Vec::new() });
     }
 
     /// Asks whether to give the drive to a computer. If so, `leaving` turns true.
@@ -251,6 +268,18 @@ impl<H: Host> Shell<H> {
         if let Some(message) = &mut self.message {
             message.question = Some(Question::Share);
         }
+    }
+
+    /// What holding the power button brings up.
+    pub fn show_power_menu(&mut self) {
+        self.say("Power", String::new());
+        if let Some(message) = &mut self.message {
+            message.question = Some(Question::Power);
+        }
+    }
+
+    pub fn has_power_menu(&self) -> bool {
+        self.message.as_ref().is_some_and(|message| matches!(message.question, Some(Question::Power)))
     }
 
     /// Takes the question back, as when the cable has gone.
@@ -387,6 +416,25 @@ impl<H: Host> Shell<H> {
 
     /// What the screen shows while Kuiwi is closed for a computer, before that has the drive and after.
     pub fn draw_sharing(&mut self, c: &mut Canvas, connected: bool) {
+        if connected {
+            let lines = ["Add or remove books on the drive called Kindle.", "Eject it there when you are done, and you are back to reading."];
+            self.draw_notice(c, "Connected to your computer", lines);
+        } else {
+            self.draw_notice(c, "Connecting to your computer…", ["This takes a few seconds.", ""]);
+        }
+    }
+
+    /// What the screen shows after a choice that closes Kuiwi.
+    pub fn draw_leaving(&mut self, c: &mut Canvas, choice: PowerChoice) {
+        if choice == PowerChoice::Amazon {
+            self.draw_notice(c, "Opening Amazon’s interface…", ["This takes a minute or two.", "Restart the Kindle to come back to Kuiwi."]);
+        } else {
+            self.draw_notice(c, "Restarting…", ["Amazon’s startup screens show first.", "Kuiwi is back in a minute or two."]);
+        }
+    }
+
+    /// Something to look at while Kuiwi is closed.
+    fn draw_notice(&mut self, c: &mut Canvas, title: &str, lines: [&str; 2]) {
         c.set_landscape(false);
         c.dark = false;
         let (w, h) = (c.width(), c.height());
@@ -396,12 +444,6 @@ impl<H: Host> Shell<H> {
             c.place(&icon, w * 0.3, h * 0.24);
         }
         let top = h * 0.24 + w * 0.4 + 130.0;
-        let (title, lines) = if connected {
-            let lines = ["Add or remove books on the drive called Kindle.", "Eject it there when you are done, and you are back to reading."];
-            ("Connected to your computer", lines)
-        } else {
-            ("Connecting to your computer…", ["This takes a few seconds.", ""])
-        };
         c.text(w / 2.0, top, title, bold(48.0), Align::Center);
         c.text(w / 2.0, top + 76.0, lines[0], plain(34.0), Align::Center);
         c.text(w / 2.0, top + 126.0, lines[1], plain(34.0), Align::Center);
@@ -532,9 +574,21 @@ impl<H: Host> Shell<H> {
             {
                 match self.message.take().and_then(|message| message.question) {
                     Some(Question::Share) => self.leaving = true,
+                    Some(Question::Power) => {}
                     Some(Question::Read(path)) => self.read_from_web(&path)?,
                     None => {}
                 }
+                return Ok(true);
+            }
+            if let (Input::Tap { x, y }, Some(Question::Power)) = (input, &message.question)
+                && let Some(chosen) = widgets::hit(&message.choices, x / s, y / s)
+            {
+                match chosen {
+                    // As when someone agrees to it once the cable goes in.
+                    Some(PowerChoice::Connect) => self.leaving = true,
+                    chosen => self.power = chosen,
+                }
+                self.message = None;
                 return Ok(true);
             }
             let closed = match input {
@@ -576,6 +630,7 @@ impl<H: Host> Shell<H> {
                         self.host.connect_calibre(on);
                     }
                 }
+                settings::Wish::Power => self.show_power_menu(),
                 settings::Wish::LookForUpdate => self.host.look_for_update(),
                 settings::Wish::GetUpdate => self.host.get_update(),
                 settings::Wish::Web => {
@@ -750,7 +805,22 @@ impl<H: Host> Shell<H> {
         if let Some(touch) = &mut self.quick {
             *touch = quick::draw(c, &settings, &status);
         }
-        if let Some(message) = &mut self.message {
+        if self.has_power_menu() {
+            let restart = if status.plugged { "Unplug the cable first, or Kuiwi may not start." } else { "Takes a minute or two." };
+            let mut rows = vec![
+                (Some(PowerChoice::Restart), "Restart", restart),
+                (Some(PowerChoice::ScreenOff), "Screen Off", ""),
+                (Some(PowerChoice::Connect), "Connect to Computer", "Add or remove books with the cable."),
+                (Some(PowerChoice::Amazon), "Amazon’s Interface", "Kuiwi comes back at the next restart."),
+                (None, "Cancel", ""),
+            ];
+            rows.retain(|(choice, ..)| status.plugged || *choice != Some(PowerChoice::Connect));
+            let words: Vec<(&str, &str)> = rows.iter().map(|(_, name, about)| (*name, *about)).collect();
+            let places = widgets::choices(c, "Power", &words);
+            if let Some(message) = &mut self.message {
+                message.choices = places.into_iter().zip(rows.iter().map(|(choice, ..)| *choice)).collect();
+            }
+        } else if let Some(message) = &mut self.message {
             let buttons = message.question.as_ref().map_or(&["OK"][..], Question::buttons);
             let (_, places) = widgets::dialog(c, &message.title, &message.text, buttons);
             message.close = places[0];

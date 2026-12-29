@@ -23,7 +23,7 @@ mod app {
 
     use anyhow::{Context, Result};
     use kuiwi_book::PageStyle;
-    use kuiwi_ui::{Calibre, Canvas, Host, Input, Place, Shell};
+    use kuiwi_ui::{Calibre, Canvas, Host, Input, Place, PowerChoice, Shell};
 
     use super::frame::{Area, Turn};
     use super::hardware::Kindle;
@@ -39,6 +39,11 @@ mod app {
     const TICK: Duration = Duration::from_secs(1);
     /// How long the Kindle must be held another way before the page turns.
     const DWELL: Duration = Duration::from_millis(500);
+
+    /// How long to hold the power button for its menu.
+    const HOLD: Duration = Duration::from_secs(1);
+    /// The Kindle may take letting go after a hold for a press, and go to sleep. It does so within this time.
+    const AFTER_HOLD: Duration = Duration::from_millis(1500);
 
     /// Hears when the Kindle goes to sleep and wakes.
     struct Power {
@@ -222,8 +227,30 @@ mod app {
             Ok(())
         }
 
+        /// Restarts the Kindle, or leaves it to Amazon's interface.
+        fn leave(&mut self, choice: PowerChoice) -> Result<()> {
+            self.shell.save()?;
+            self.shell.draw_leaving(&mut self.canvas, choice);
+            self.turn_picture(false);
+            self.screen.show(&self.panel, self.foot, |_| How::Flash)?;
+            self.screen.wait();
+            println!("{choice:?} from the power menu");
+            let command = if choice == PowerChoice::Amazon {
+                // As seven presses of the power button do. Unkindle then closes Kuiwi.
+                let _ = std::fs::write("/var/tmp/unkindle/drawn", "");
+                "sync; kill -TERM $(cat /var/tmp/unkindle/pid)"
+            } else {
+                "sync; reboot || shutdown -r now"
+            };
+            let done = Command::new("/bin/sh").args(["-c", command]).status();
+            anyhow::ensure!(done.is_ok_and(|status| status.success()), "{choice:?} did not work");
+            // It is on its way down. Ending here would only have Kuiwi started again.
+            std::thread::sleep(Duration::from_secs(60));
+            Ok(())
+        }
+
         fn wake(&mut self) -> Result<()> {
-            if self.shell.is_touch_off() {
+            if self.shell.is_touch_off() && !self.shell.has_power_menu() {
                 self.shell.input(&self.canvas, Input::Power)?;
             }
             self.screen.forget();
@@ -279,15 +306,23 @@ mod app {
         // Which way it is now held, since then.
         let mut turning: Option<(bool, Instant)> = None;
         let mut pause = Some(Duration::ZERO);
+        // Since when the power button is down, whether that has brought up the menu, and when it was let go after that.
+        let (mut pressed, mut holding, mut let_go): (Option<Instant>, bool, Option<Instant>) = (None, false, None);
         // A new version is kept once it has run for a while.
         let mut unproven = Some(Instant::now());
         loop {
             let mut files = hands.files();
             files.push(power.file());
-            wait(&files, if asleep { None } else { pause });
+            let hold = pressed.map(|since: Instant| HOLD.saturating_sub(since.elapsed()));
+            wait(&files, [hold, pause.filter(|_| !asleep)].into_iter().flatten().min());
             let now = Instant::now();
 
             match power.read()? {
+                Some(true) if !asleep && (holding || let_go.is_some_and(|at| at.elapsed() < AFTER_HOLD)) => {
+                    println!("waking up again, for the power menu");
+                    asleep = true;
+                    app.shell.host.device.sleep();
+                }
                 Some(true) if !asleep => {
                     println!("going to sleep");
                     asleep = true;
@@ -310,6 +345,13 @@ mod app {
                     turning = (sideways == (w > h) && flipped != app.flipped).then_some((flipped, now));
                     continue;
                 }
+                if let Hand::Power { down } = hand {
+                    pressed = down.then_some(now);
+                    if !down && std::mem::take(&mut holding) {
+                        let_go = Some(now);
+                    }
+                    continue;
+                }
                 if asleep {
                     continue;
                 }
@@ -320,7 +362,19 @@ mod app {
                     Hand::Up => inputs.extend(gestures.up()),
                     // Upside down, the lower button is the upper one.
                     Hand::Button { upper } => inputs.push(if upper != app.flipped { Input::Forward } else { Input::Back }),
-                    Hand::Held { .. } => {}
+                    Hand::Held { .. } | Hand::Power { .. } => {}
+                }
+            }
+            if pressed.take_if(|since| now.duration_since(*since) >= HOLD).is_some() {
+                println!("the power button is held");
+                (holding, touched) = (true, now);
+                gestures.clear();
+                app.shell.show_power_menu();
+                if asleep {
+                    // This is the button too, so it wakes, and then draws the menu.
+                    app.shell.host.device.sleep();
+                } else {
+                    app.draw(false)?;
                 }
             }
             if asleep {
@@ -353,6 +407,14 @@ mod app {
                 println!("starting again as a new version");
                 // Unkindle starts it again, and does not count this as a crash.
                 std::process::exit(143);
+            }
+            match app.shell.power.take() {
+                Some(PowerChoice::ScreenOff) => {
+                    let_go = None;
+                    app.shell.host.device.sleep();
+                }
+                Some(choice) => app.leave(choice)?,
+                None => {}
             }
             if app.shell.leaving {
                 app.shell.save()?;

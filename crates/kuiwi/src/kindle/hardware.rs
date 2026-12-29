@@ -403,6 +403,7 @@ impl Hardware for Kindle {
             clock: crate::clock(Utc::now().with_timezone(&self.zone)),
             battery: self.level.0,
             charging: self.level.1,
+            plugged: self.has_cable(),
             airplane: notes.wireless.airplane,
             online: self.online,
             lights: notes.lights,

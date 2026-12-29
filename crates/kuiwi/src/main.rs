@@ -106,6 +106,7 @@ impl Hardware for Desktop {
             online: self.wireless.is_online(),
             lights: self.lights,
             buttons: true,
+            plugged: true,
             ..Status::default()
         }
     }
@@ -240,6 +241,10 @@ impl App {
             }
             ("next", _) => Input::Forward,
             ("back", _) => Input::Back,
+            ("power", _) if rest == "hold" => {
+                self.shell.show_power_menu();
+                return Ok(true);
+            }
             ("power", _) => Input::Power,
             ("refresh", _) => {
                 self.shell.look_again();
