@@ -116,7 +116,7 @@ In Settings, under Extras, beside Calibre and sending from a phone:
 ## The project
 
 - [ ] Dictionaries and public-domain books to choose in Unkindle's setup page
-- [ ] Releases built by GitHub, and a list of the licences of everything built in
+- [ ] A list of the licences of everything built in
 
 ## Plugins
 

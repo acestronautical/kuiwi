@@ -1,0 +1,73 @@
+name: Release
+# A tag such as v1.1.0 builds and signs that version, and leaves it as a draft for someone to look at and publish.
+# Started by hand, it only checks that the Kindle version builds.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the version
+        if: github.ref_type == 'tag'
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -qx "version = \"$version\"" Cargo.toml || { echo "Cargo.toml has another version"; exit 1; }
+          tools/release/notes.sh "$version"
+      - name: Get Rust
+        run: rustup toolchain install 1.99.1 --profile minimal --target armv7-unknown-linux-musleabihf && rustup default 1.99.1
+      - name: Get Zig
+        run: |
+          curl -fsSL -o zig.tar.xz https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz
+          echo "d45312e61ebcc48032b77bc4cf7fd6915c11fa16e4aad116b66c9468211230ea  zig.tar.xz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/zig" && tar -xJf zig.tar.xz -C "$RUNNER_TEMP/zig" --strip-components 1 && rm zig.tar.xz
+          echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+      - name: Get cargo-zigbuild
+        run: cargo install cargo-zigbuild --version 0.20.1 --locked
+      - name: Test
+        run: cargo test --workspace
+      - name: Build
+        run: tools/kindle/build.sh && cd target/kindle && zip -qrX kuiwi-kindle.zip kuiwi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kuiwi-kindle
+          path: target/kindle/kuiwi-kindle.zip
+          compression-level: 0
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    # Holds the signing key, and only lets version tags have it.
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: kuiwi-kindle
+          path: out
+      - name: Get Rust
+        run: rustup toolchain install 1.99.1 --profile minimal && rustup default 1.99.1
+      - name: Build the signing tool
+        run: cargo build -p kuiwi --example release
+      - name: Sign
+        env:
+          KUIWI_RELEASE_KEY: ${{ secrets.KUIWI_RELEASE_KEY }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          tools/release/notes.sh "$version" > notes.txt
+          target/debug/examples/release sign "$version" out/kuiwi-kindle.zip notes.txt
+          (cd out && sha256sum kuiwi-kindle.zip > SHA256SUMS)
+      - name: Make a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sed 's/^/- /' notes.txt > body.md
+          cat tools/release/about.md >> body.md
+          gh release create "$GITHUB_REF_NAME" out/* --verify-tag --draft --title "Kuiwi ${GITHUB_REF_NAME#v}" --notes-file body.md

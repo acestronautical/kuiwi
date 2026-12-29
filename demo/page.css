@@ -42,10 +42,24 @@ label { position: relative; text-decoration: underline; cursor: pointer; }
 label input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .soft { color: #6b6560; font-size: 13px; }
 
+/* Turned to the right, so that the buttons are at the bottom and the upper one is on the right. */
+.sideways { --wide: min(calc(100vw - 110px), calc((100dvh - 300px) * 1680 / 1264), 1010px); }
+.sideways #device { padding: var(--side) 34px var(--grip) 52px; }
+.sideways #glass { aspect-ratio: 1680 / 1264; }
+.sideways #buttons { right: auto; top: auto; left: 50%; bottom: calc(var(--grip) / 2); translate: -50% 50%; grid-auto-flow: column; }
+.sideways #buttons button { width: 104px; height: 22px; }
+.sideways #buttons button::after { inset: -30px -20px; }
+.sideways #upper { order: 1; }
+.sideways #power { top: auto; right: -7px; bottom: 70px; width: 8px; height: 64px; border-radius: 0 5px 5px 0; }
+.sideways #power::after { inset: -10px -14px -10px -6px; }
+
 /* On a phone the screen needs the room. */
 @media (max-width: 640px) {
   body { --side: 9px; --grip: 9px; --wide: min(calc(100vw - 42px), calc((100dvh - 200px) * 1264 / 1680)); }
   #device { padding: 12px var(--side); border-radius: 18px; }
   #buttons { display: none; }
   #power { right: 30px; }
+  body.sideways { --wide: calc(100vw - 42px); }
+  .sideways #device { padding: var(--side); }
+  .sideways #power { right: -7px; bottom: 30px; }
 }

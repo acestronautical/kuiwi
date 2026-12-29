@@ -554,9 +554,11 @@ impl<H: Host> Shell<H> {
     }
 
     pub fn input(&mut self, c: &Canvas, input: Input) -> Result<bool> {
+        // Held sideways, the upper button is the one on the right, and that goes on.
+        let upper_goes_back = self.settings().upper_goes_back && c.width() <= c.height();
         let input = match input {
-            Input::Forward if self.settings().upper_goes_back => Input::Back,
-            Input::Back if self.settings().upper_goes_back => Input::Forward,
+            Input::Forward if upper_goes_back => Input::Back,
+            Input::Back if upper_goes_back => Input::Forward,
             other => other,
         };
         match input {

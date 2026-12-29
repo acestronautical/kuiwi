@@ -4,7 +4,7 @@ import { ConsoleStdout, Directory, File, OpenFile, PreopenDirectory, WASI } from
 const DRAWN = 1, RESTART = 2;
 const SCREEN = [1264, 1680, 300];
 
-let kuiwi, waiting = 0;
+let kuiwi, waiting = 0, later = null;
 const documents = new Map();
 const files = new Map();
 
@@ -86,9 +86,11 @@ async function start() {
   show(first);
   idle();
 
-  // Not needed to begin with.
-  await fetched(list.later);
-  step("refresh");
+  // Other fonts and the dictionary are only worth fetching for someone who stays.
+  later = async () => {
+    await fetched(list.later);
+    guard(step)("refresh");
+  };
 }
 
 onmessage = guard(({ data }) => {
@@ -99,6 +101,9 @@ onmessage = guard(({ data }) => {
   } else {
     step(data.step);
     postMessage({ done: true });
+    const more = later;
+    later = null;
+    more?.().catch(console.error);
   }
 });
 

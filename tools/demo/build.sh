@@ -21,10 +21,7 @@ mkdir -p "$out/documents" "$out/assets/fonts" "$out/assets/dictionary"
 cp -R demo/index.html demo/page.css demo/page.js demo/worker.js demo/wasi assets/icon.svg LICENSE "$out/"
 cp demo/books/*.epub "$out/documents/"
 cp assets/dictionary/english.dict assets/dictionary/LICENSE.md "$out/assets/dictionary/"
-# Enough to show what changing the font does.
-for font in Libron Literata "Atkinson Hyperlegible" "Source Serif 4"; do
-    cp -R "assets/fonts/$font" "$out/assets/fonts/"
-done
+cp -R assets/fonts/. "$out/assets/fonts/"
 if command -v wasm-opt >/dev/null; then
     # Only what every browser has had for years, and Rust uses.
     wasm-opt -Os --enable-bulk-memory --enable-bulk-memory-opt --enable-multivalue --enable-mutable-globals \

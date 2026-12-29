@@ -15,7 +15,11 @@ worker.onmessage = ({ data }) => {
   }
   if (!data.picture) return;
   says.hidden = true;
-  if (screen.width !== data.w || screen.height !== data.h) [screen.width, screen.height] = [data.w, data.h];
+  if (screen.width !== data.w || screen.height !== data.h) {
+    [screen.width, screen.height] = [data.w, data.h];
+    // As someone would turn a real one.
+    document.body.classList.toggle("sideways", data.w > data.h);
+  }
   ink.putImageData(new ImageData(new Uint8ClampedArray(data.picture), data.w, data.h), 0, 0);
   // Up to 24 of each. Asleep, the light is off. The darkest is still easy to read here.
   const [bright, warm] = data.asleep ? [0, 0] : [Math.min(1, data.brightness / 16), Math.min(1, data.warmth / 24)];
