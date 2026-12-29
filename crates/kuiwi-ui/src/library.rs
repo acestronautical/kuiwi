@@ -12,7 +12,7 @@ use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, 
 use crate::keyboard::{Key, Keyboard};
 use crate::state::{Settings, Shelf, Sort};
 use crate::update::{self, Update};
-use crate::widgets::{self, List, Scroll};
+use crate::widgets::{self, List, Scroll, Sign};
 use crate::{BookInfo, Host, Input, Offer, Status, Way, icons};
 
 const SORTS: [(Sort, &str); 4] =
@@ -589,8 +589,6 @@ impl Library {
         icons::dots(c, w - 58.0, 158.0);
         self.touch.push((Rect::new(w - 120.0, 95.0, 120.0, 118.0), Action::Show(Panel::Menu)));
 
-        icons::filters(c, 58.0, 266.0);
-        let mut wide = 0.0;
         let only: Vec<&str> = [
             shelf.read.map(|read| if read { "Read" } else { "Unread" }),
             shelf.documents.map(|documents| if documents { "Documents" } else { "Books" }),
@@ -598,13 +596,9 @@ impl Library {
         .into_iter()
         .flatten()
         .collect();
-        if !only.is_empty() {
-            wide = c.text(100.0, 277.0, &only.join(", "), bold(29.0), Align::Left);
-        }
-        self.touch.push((Rect::new(0.0, 213.0, 130.0 + wide, 105.0), Action::Show(Panel::Filters)));
-        icons::sort(c, w - 58.0, 266.0);
-        self.touch.push((Rect::new(w - 130.0, 213.0, 130.0, 105.0), Action::Show(Panel::Sort)));
-        c.fill(Rect::new(0.0, 317.0, w, 3.0), LIGHT);
+        let (filters, sort) = widgets::tools(c, &only.join(", "));
+        self.touch.push((filters, Action::Show(Panel::Filters)));
+        self.touch.push((sort, Action::Show(Panel::Sort)));
     }
 
     fn draw_empty(&self, c: &mut Canvas, area: Rect) {
@@ -621,35 +615,24 @@ impl Library {
     }
 
     fn draw_grid(&mut self, c: &mut Canvas, order: &[usize], area: Rect) {
-        let (gap, columns) = (29.0, 3);
-        let wide = ((area.w - 235.0) / columns as f32).floor();
-        let tall = (wide * 1.542).round();
+        let ((wide, tall), places) = widgets::grid(area, &mut self.list, order.len());
         let s = c.scale();
         let size = ((wide * s) as u32, (tall * s) as u32);
         if size != self.cover_size {
             self.covers.clear();
             self.cover_size = size;
         }
-        let rows = ((area.h - 28.0 + gap) / (tall + gap)).max(1.0) as usize;
-        self.list.begin(rows, order.len().div_ceil(columns));
-        // One more row peeks out below.
-        for row in self.list.top..(self.list.top + rows + 1).min(self.list.total) {
-            for column in 0..columns {
-                let Some(index) = order.get(row * columns + column).copied() else {
-                    break;
-                };
-                let x = 57.0 + column as f32 * (wide + gap);
-                let y = area.y + 28.0 + (row - self.list.top) as f32 * (tall + gap);
-                self.visible.push(index);
-                let r = self.draw_cover(c, index, Rect::new(x, y, wide, tall));
-                self.draw_badge(c, &self.books[index], r);
-                icons::dots_on_cover(c, r.x + r.w - 35.0, r.y + r.h - 35.0);
-                self.touch.push((Rect::new(x, y, wide, tall), Action::Read(index)));
-                self.touch.push((Rect::new(r.x + r.w - 80.0, r.y + r.h - 110.0, 95.0, 125.0), Action::Show(Panel::Book(index))));
-                if self.is_opening(index) {
-                    c.fill(Rect::new(r.x, r.y + r.h - 66.0, r.w, 66.0), BLACK);
-                    c.text(r.x + r.w / 2.0, r.y + r.h - 23.0, "Opening", Type { gray: WHITE, ..plain(29.0) }, Align::Center);
-                }
+        for (n, place) in places {
+            let index = order[n];
+            self.visible.push(index);
+            let r = self.draw_cover(c, index, place);
+            self.draw_badge(c, &self.books[index], r);
+            icons::dots_on_cover(c, r.x + r.w - 35.0, r.y + r.h - 35.0);
+            self.touch.push((place, Action::Read(index)));
+            self.touch.push((Rect::new(r.x + r.w - 80.0, r.y + r.h - 110.0, 95.0, 125.0), Action::Show(Panel::Book(index))));
+            if self.is_opening(index) {
+                c.fill(Rect::new(r.x, r.y + r.h - 66.0, r.w, 66.0), BLACK);
+                c.text(r.x + r.w / 2.0, r.y + r.h - 23.0, "Opening", Type { gray: WHITE, ..plain(29.0) }, Align::Center);
             }
         }
         self.bar(c, area);
@@ -669,55 +652,31 @@ impl Library {
         widgets::cover(c, book, self.cover(book), r)
     }
 
-    /// How far a book has been read, on a label at the bottom of its cover, where few covers have their title.
+    /// How far a book has been read.
     fn draw_badge(&self, c: &mut Canvas, book: &BookInfo, r: Rect) {
-        const HEIGHT: f32 = 46.0;
-        let (word, ink, paper) = if book.finished {
-            ("Read".to_string(), WHITE, BLACK)
-        } else if book.is_new() {
-            ("Unread".to_string(), BLACK, WHITE)
-        } else {
-            (format!("{}%", book.percent), BLACK, WHITE)
-        };
-        let t = Type { gray: ink, ..bold(25.0) };
-        let sign = if book.is_new() && !book.finished { 0.0 } else { 34.0 };
-        let wide = c.text_width(&word, t) + sign + 34.0;
-        let (x, y) = (r.x + 12.0, r.y + r.h - HEIGHT - 12.0);
-        let middle = y + HEIGHT / 2.0;
-        // A thin line of the other colour keeps it apart from any picture.
-        c.panel(Rect::new(x, y, wide, HEIGHT), HEIGHT / 2.0, 2.5, if book.finished { WHITE } else { BLACK }, paper);
         if book.finished {
-            c.lines(&[(x + 17.0, middle), (x + 25.0, middle + 8.0), (x + 39.0, middle - 9.0)], 4.5, ink);
-        } else if !book.is_new() {
-            icons::pie(c, x + 28.0, middle, 12.0, book.percent as f32 / 100.0);
+            widgets::badge(c, r, "Read", Sign::Tick);
+        } else if book.is_new() {
+            widgets::badge(c, r, "Unread", Sign::None);
+        } else {
+            widgets::badge(c, r, &format!("{}%", book.percent), Sign::Part(book.percent as f32 / 100.0));
         }
-        c.text(x + 17.0 + sign, middle + 9.0, &word, t, Align::Left);
     }
 
     fn draw_list(&mut self, c: &mut Canvas, order: &[usize], area: Rect) {
-        const ROW: f32 = 244.0;
-        let rows = ((area.h - 8.0) / ROW).max(1.0) as usize;
-        self.list.begin(rows, order.len());
-        let right = area.w - 113.0;
-        for (row, &index) in order.iter().enumerate().skip(self.list.top).take(rows + 1) {
-            let y = area.y + 8.0 + (row - self.list.top) as f32 * ROW;
+        for (n, r) in widgets::rows(area, &mut self.list, order.len()) {
+            let index = order[n];
             self.visible.push(index);
-            self.draw_cover(c, index, Rect::new(36.0, y + 15.0, 143.0, 215.0));
             let book = self.books[index].clone();
-            let inside = right - 100.0 - 208.0;
-            let title = c.fit(&book.title, bold(33.0), inside);
-            c.text(208.0, y + 47.0, &title, bold(33.0), Align::Left);
-            let author = c.fit(&book.author, plain(29.0), inside);
-            c.text(208.0, y + 92.0, &author, plain(29.0), Align::Left);
+            widgets::book_row(c, &book, self.cover(&book), r);
             if self.is_opening(index) {
-                c.text(208.0, y + 142.0, "Opening…", plain(29.0), Align::Left);
+                c.text(208.0, r.y + 142.0, "Opening…", plain(29.0), Align::Left);
             } else {
-                widgets::progress(c, 208.0, y + 108.0, &book);
+                widgets::progress(c, 208.0, r.y + 108.0, &book);
             }
-            icons::dots(c, right - 51.0, y + 58.0);
-            c.fill(Rect::new(36.0, y + ROW - 1.0, right - 36.0, 2.0), BLACK);
-            self.touch.push((Rect::new(0.0, y, right, ROW), Action::Read(index)));
-            self.touch.push((Rect::new(right - 120.0, y, 140.0, 130.0), Action::Show(Panel::Book(index))));
+            icons::dots(c, r.w - 51.0, r.y + 58.0);
+            self.touch.push((r, Action::Read(index)));
+            self.touch.push((Rect::new(r.w - 120.0, r.y, 140.0, 130.0), Action::Show(Panel::Book(index))));
         }
         self.bar(c, area);
     }
@@ -754,40 +713,21 @@ impl Library {
         self.touch.push((Rect::new(30.0, h - 160.0, 118.0, 160.0), Action::Read(index)));
     }
 
-    fn heading(c: &mut Canvas, y: f32, text: &str) {
-        c.text(93.0, y, text, bold(36.0), Align::Left);
-        c.fill(Rect::new(36.0, y + 36.0, c.width() - 72.0, 4.0), BLACK);
-    }
-
     fn draw_sort(&mut self, c: &mut Canvas, shelf: &Shelf) {
         let w = c.width();
         let top = widgets::sheet(c, 762.0);
         self.cover_all(c, Rect::new(0.0, top, w, 762.0));
         self.touch.push((Rect::new(0.0, top, w, 100.0), Action::Show(Panel::None)));
-        Self::heading(c, top + 146.0, "Sort by");
-        let mut row = |c: &mut Canvas, y: f32, pills: &[(&str, Option<icons::Icon>, bool, Action)]| {
-            let mut x = 93.0;
-            // Tighter on narrow screens, where they would not all fit.
-            let words: f32 = pills.iter().map(|(name, ..)| c.text_width(name, plain(33.0))).sum();
-            let pad = if words + pills.len() as f32 * 85.0 > w - x - 20.0 { 16.0 } else { 35.0 };
-            for (name, icon, on, action) in pills {
-                let r = widgets::pill(c, x, y, pad, name, *icon, *on, true);
-                self.touch.push((r, *action));
-                x += r.w + 15.0;
-            }
+        widgets::heading(c, top + 146.0, "Sort by");
+        let mut row = |c: &mut Canvas, y: f32, pills: &[(&str, Option<icons::Icon>, bool)], actions: &[Action]| {
+            self.touch.extend(widgets::pill_row(c, y, pills).into_iter().zip(actions.iter().copied()));
         };
-        let sorts: Vec<_> = SORTS.into_iter().map(|(sort, name)| (name, None, sort == shelf.sort, Action::Sort(sort))).collect();
-        row(c, top + 216.0, &sorts);
+        row(c, top + 216.0, &SORTS.map(|(sort, name)| (name, None, sort == shelf.sort)), &SORTS.map(|(sort, _)| Action::Sort(sort)));
         c.fill(Rect::new(72.0, top + 315.0, w - 144.0, 2.0), GRAY + 20);
-        row(c, top + 346.0, &[
-            ("Ascending", None, !shelf.descending, Action::Descending(false)),
-            ("Descending", None, shelf.descending, Action::Descending(true)),
-        ]);
-        Self::heading(c, top + 547.0, "View options");
-        row(c, top + 616.0, &[
-            ("Grid", Some(icons::grid as icons::Icon), shelf.grid, Action::Grid(true)),
-            ("List", Some(icons::list as icons::Icon), !shelf.grid, Action::Grid(false)),
-        ]);
+        let ways = [("Ascending", None, !shelf.descending), ("Descending", None, shelf.descending)];
+        row(c, top + 346.0, &ways, &[false, true].map(Action::Descending));
+        widgets::heading(c, top + 547.0, "View options");
+        row(c, top + 616.0, &[("Grid", Some(icons::grid), shelf.grid), ("List", Some(icons::list), !shelf.grid)], &[true, false].map(Action::Grid));
     }
 
     fn draw_filters(&mut self, c: &mut Canvas, shelf: &Shelf) {

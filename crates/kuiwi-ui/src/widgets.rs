@@ -108,6 +108,102 @@ pub fn pill(c: &mut Canvas, x: f32, y: f32, pad: f32, text: &str, icon: Option<i
     r
 }
 
+/// Pills beside each other: what each says, its icon, and whether it is on. Returns where they are.
+pub fn pill_row(c: &mut Canvas, y: f32, pills: &[(&str, Option<icons::Icon>, bool)]) -> Vec<Rect> {
+    let mut x = 93.0;
+    // Tighter on narrow screens, where they would not all fit.
+    let words: f32 = pills.iter().map(|(name, ..)| c.text_width(name, plain(33.0))).sum();
+    let pad = if words + pills.len() as f32 * 85.0 > c.width() - x - 20.0 { 16.0 } else { 35.0 };
+    let place = |(name, icon, on): &(&str, Option<icons::Icon>, bool)| {
+        let r = pill(c, x, y, pad, name, *icon, *on, true);
+        x += r.w + 15.0;
+        r
+    };
+    pills.iter().map(place).collect()
+}
+
+/// The title of a part of a sheet.
+pub fn heading(c: &mut Canvas, y: f32, text: &str) {
+    c.text(93.0, y, text, bold(36.0), Align::Left);
+    c.fill(Rect::new(36.0, y + 36.0, c.width() - 72.0, 4.0), BLACK);
+}
+
+/// The bar above books, with what they are filtered by. Returns where to press for filters, and for sorting.
+pub fn tools(c: &mut Canvas, only: &str) -> (Rect, Rect) {
+    let w = c.width();
+    icons::filters(c, 58.0, 266.0);
+    let only = c.fit(only, bold(29.0), w - 360.0);
+    let wide = if only.is_empty() { 0.0 } else { c.text(100.0, 277.0, &only, bold(29.0), Align::Left) };
+    icons::sort(c, w - 58.0, 266.0);
+    c.fill(Rect::new(0.0, 317.0, w, 3.0), LIGHT);
+    (Rect::new(0.0, 213.0, 130.0 + wide, 105.0), Rect::new(w - 130.0, 213.0, 130.0, 105.0))
+}
+
+/// Lays books out as covers, three across. Returns the size of a cover, and the place of each one on the screen.
+pub fn grid(area: Rect, list: &mut List, count: usize) -> ((f32, f32), Vec<(usize, Rect)>) {
+    const ACROSS: usize = 3;
+    const GAP: f32 = 29.0;
+    let wide = ((area.w - 235.0) / ACROSS as f32).floor();
+    let tall = (wide * 1.542).round();
+    let rows = ((area.h - 28.0 + GAP) / (tall + GAP)).max(1.0) as usize;
+    list.begin(rows, count.div_ceil(ACROSS));
+    let first = list.top * ACROSS;
+    // One more row peeks out below.
+    let places = (first..count.min(first + (rows + 1) * ACROSS)).map(|n| {
+        let (row, column) = ((n - first) / ACROSS, n % ACROSS);
+        (n, Rect::new(57.0 + column as f32 * (wide + GAP), area.y + 28.0 + row as f32 * (tall + GAP), wide, tall))
+    });
+    ((wide, tall), places.collect())
+}
+
+/// Lays books out one below the other. Returns the place of each one on the screen.
+pub fn rows(area: Rect, list: &mut List, count: usize) -> Vec<(usize, Rect)> {
+    const ROW: f32 = 244.0;
+    let rows = ((area.h - 8.0) / ROW).max(1.0) as usize;
+    list.begin(rows, count);
+    let top = list.top;
+    (top..count.min(top + rows + 1)).map(|n| (n, Rect::new(0.0, area.y + 8.0 + (n - top) as f32 * ROW, area.w - 113.0, ROW))).collect()
+}
+
+/// The cover, title and author of a book in such a row.
+pub fn book_row(c: &mut Canvas, book: &BookInfo, picture: Option<&Page>, r: Rect) {
+    cover(c, book, picture, Rect::new(36.0, r.y + 15.0, 143.0, 215.0));
+    let inside = r.w - 308.0;
+    let title = c.fit(&book.title, bold(33.0), inside);
+    c.text(208.0, r.y + 47.0, &title, bold(33.0), Align::Left);
+    let author = c.fit(&book.author, plain(29.0), inside);
+    c.text(208.0, r.y + 92.0, &author, plain(29.0), Align::Left);
+    c.fill(Rect::new(36.0, r.y + r.h - 1.0, r.w - 36.0, 2.0), BLACK);
+}
+
+/// What comes before the word on a badge.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Sign {
+    None,
+    Tick,
+    /// A circle filled this far.
+    Part(f32),
+}
+
+/// A label at the bottom of a cover, where few covers have their title. One with a tick is black.
+pub fn badge(c: &mut Canvas, cover: Rect, word: &str, sign: Sign) {
+    const HEIGHT: f32 = 46.0;
+    let (ink, paper) = if sign == Sign::Tick { (WHITE, BLACK) } else { (BLACK, WHITE) };
+    let t = Type { gray: ink, ..bold(25.0) };
+    let room = if sign == Sign::None { 0.0 } else { 34.0 };
+    let wide = c.text_width(word, t) + room + 34.0;
+    let (x, y) = (cover.x + 12.0, cover.y + cover.h - HEIGHT - 12.0);
+    let middle = y + HEIGHT / 2.0;
+    // A thin line of the other colour keeps it apart from any picture.
+    c.panel(Rect::new(x, y, wide, HEIGHT), HEIGHT / 2.0, 2.5, ink, paper);
+    match sign {
+        Sign::None => {}
+        Sign::Tick => c.lines(&[(x + 17.0, middle), (x + 25.0, middle + 8.0), (x + 39.0, middle - 9.0)], 4.5, ink),
+        Sign::Part(part) => icons::pie(c, x + 28.0, middle, 12.0, part),
+    }
+    c.text(x + 17.0 + room, middle + 9.0, word, t, Align::Left);
+}
+
 /// A menu hanging from the top right corner at `right` and `top`. Returns where each item is.
 pub fn menu(c: &mut Canvas, right: f32, top: f32, items: &[&str]) -> (Rect, Vec<Rect>) {
     menu_with_gray(c, right, top, items, None)

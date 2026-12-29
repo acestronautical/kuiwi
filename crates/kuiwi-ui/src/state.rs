@@ -155,8 +155,8 @@ pub struct Settings {
     /// The dictionary to ask first for books in each language, by name.
     pub dictionaries: BTreeMap<String, String>,
     pub web: Web,
-    /// The address of Calibre's Content server.
-    pub calibre: String,
+    pub gutenberg: Gutenberg,
+    pub own_calibre: OwnCalibre,
 }
 
 impl Settings {
@@ -224,6 +224,54 @@ pub const ZONES: [(&str, &str); 48] = [
     ("Sydney", "Australia/Sydney"),
     ("Auckland", "Pacific/Auckland"),
 ];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FreeSort {
+    #[default]
+    Popular,
+    Newest,
+    Title,
+    Random,
+}
+
+/// Which books of Project Gutenberg to show.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Gutenberg {
+    pub sort: FreeSort,
+    /// As in "en".
+    pub language: Option<String>,
+    pub subject: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CalibreSort {
+    Recent,
+    Title,
+    Author,
+    Series,
+    Published,
+}
+
+/// Which books of someone's own Calibre to show.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OwnCalibre {
+    /// Only when it was typed.
+    pub address: String,
+    pub sort: CalibreSort,
+    pub descending: bool,
+    /// Leave out books that are here already.
+    pub missing: bool,
+    /// One of several libraries.
+    pub library: Option<String>,
+}
+
+impl Default for OwnCalibre {
+    fn default() -> Self {
+        Self { address: String::new(), sort: CalibreSort::Recent, descending: true, missing: false, library: None }
+    }
+}
 
 /// Something to open in the web browser.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -350,7 +398,8 @@ impl Default for Settings {
             night: Night::default(),
             dictionaries: BTreeMap::new(),
             web: Web::default(),
-            calibre: String::new(),
+            gutenberg: Gutenberg::default(),
+            own_calibre: OwnCalibre::default(),
         }
     }
 }

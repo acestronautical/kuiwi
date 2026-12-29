@@ -603,7 +603,7 @@ impl<H: Host> Shell<H> {
                 settings::Wish::Gutenberg | settings::Wish::Library => {
                     if self.has_network() {
                         let is_library = wish == settings::Wish::Library;
-                        self.catalog = Some(if is_library { Catalog::calibre(self.settings()) } else { Catalog::gutenberg() });
+                        self.catalog = Some(Catalog::new(is_library, self.settings()));
                         self.ask_for_catalog();
                     }
                 }
@@ -778,7 +778,7 @@ impl<H: Host> Shell<H> {
             return Ok(());
         }
         if let Some(catalog) = &mut self.catalog {
-            catalog.draw(c, &self.library.books, &status);
+            catalog.draw(c, &settings, &self.library.books, &status);
             self.ask_for_catalog();
         } else if let Some(screen) = &mut self.settings_screen {
             screen.extras = self.host.extras();

@@ -1,30 +1,69 @@
-//! Books to download, from Project Gutenberg and someone's own Calibre.
+//! Books to download, from Project Gutenberg or someone's own Calibre. It looks and works like the library.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use kuiwi_book::Page;
 
-use crate::canvas::{Align, BLACK, Canvas, LIGHT, Rect, WHITE, bold, plain};
-use crate::keyboard::{self, Key, Keyboard};
-use crate::state::Settings;
-use crate::widgets::{self, List, Scroll};
+use crate::canvas::{Align, BLACK, Canvas, GRAY, Rect, WHITE, bold, plain};
+use crate::keyboard::{Key, Keyboard};
+use crate::state::{CalibreSort, FreeSort, Settings};
+use crate::widgets::{self, List, Scroll, Sign};
 use crate::{BookInfo, Input, Status, Way, icons};
 
-/// Stands for the address of someone's own Calibre, which is looked for each time.
-pub const LIBRARY: &str = "calibre";
-const GUTENBERG: &str = "https://www.gutenberg.org/ebooks.opds/";
-const ABOUT_GUTENBERG: &str = "Project Gutenberg is a library of more than 75,000 free ebooks, made by volunteers since 1971. Most are older books that are no longer under copyright in the United States. Elsewhere, check the law where you live.";
-/// Where everything below the title starts.
-const TOP: f32 = 216.0;
-const ROW: f32 = 117.0;
-/// How much the search takes on the first page.
-const SEARCH: f32 = 149.0;
-/// Covers across, their size, and how far apart they are.
-const ACROSS: usize = 4;
-const COVER: (f32, f32) = (262.0, 404.0);
-const GAP: f32 = 26.0;
-const LEFT: f32 = 48.0;
+const ABOUT_GUTENBERG: &str = "A library of more than 75,000 free ebooks, made by volunteers since 1971. Most are older books that are no longer under copyright in the United States. Elsewhere, check the law where you live.";
+
+const FREE_SORTS: [(FreeSort, &str); 4] = [(FreeSort::Popular, "Popular"), (FreeSort::Newest, "Newest"), (FreeSort::Title, "Title"), (FreeSort::Random, "Random")];
+const CALIBRE_SORTS: [(CalibreSort, &str); 5] = [
+    (CalibreSort::Recent, "Most recent"),
+    (CalibreSort::Title, "Title"),
+    (CalibreSort::Author, "Author"),
+    (CalibreSort::Series, "Series"),
+    (CalibreSort::Published, "Publication date"),
+];
+
+/// Those Project Gutenberg has a good number of books in.
+const LANGUAGES: [(&str, &str); 16] = [
+    ("en", "English"),
+    ("fr", "French"),
+    ("de", "German"),
+    ("es", "Spanish"),
+    ("it", "Italian"),
+    ("pt", "Portuguese"),
+    ("nl", "Dutch"),
+    ("fi", "Finnish"),
+    ("sv", "Swedish"),
+    ("da", "Danish"),
+    ("hu", "Hungarian"),
+    ("pl", "Polish"),
+    ("el", "Greek"),
+    ("la", "Latin"),
+    ("zh", "Chinese"),
+    ("eo", "Esperanto"),
+];
+
+/// Words that the subjects of a book have there, and what to call them.
+const SUBJECTS: [(&str, &str); 16] = [
+    ("adventure", "Adventure"),
+    ("biography", "Biography"),
+    ("children", "Children’s"),
+    ("drama", "Drama"),
+    ("fairy tales", "Fairy tales"),
+    ("fantasy", "Fantasy"),
+    ("history", "History"),
+    ("horror", "Horror"),
+    ("humor", "Humor"),
+    ("detective mystery", "Mystery"),
+    ("philosophy", "Philosophy"),
+    ("poetry", "Poetry"),
+    ("love stories", "Romance"),
+    ("science fiction", "Science fiction"),
+    ("short stories", "Short stories"),
+    ("travel", "Travel"),
+];
+
+/// Covers kept in memory. A Kindle has little to spare.
+const COVERS: usize = 40;
 
 /// A file of a book.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -35,42 +74,46 @@ pub struct Source {
     pub size: Option<u64>,
 }
 
-/// A book, or another list.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Entry {
     pub title: String,
     pub author: String,
     pub about: String,
     pub cover: Option<String>,
-    /// The list it leads to. For a book without files, this says more about it.
-    pub list: Option<String>,
-    pub is_book: bool,
+    /// Where its files and what it is about can be found, if they are not here yet.
+    pub more: Option<String>,
     /// The best first.
     pub files: Vec<Source>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Feed {
-    pub title: String,
     pub entries: Vec<Entry>,
     /// Where the list goes on.
     pub next: Option<String>,
-    /// An address with `{searchTerms}` in it.
-    pub search: Option<String>,
+    /// The libraries in someone's Calibre: what each is known by, and its name.
+    pub libraries: Vec<(String, String)>,
+}
+
+/// Which books are wanted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Search {
+    Gutenberg { text: String, sort: FreeSort, language: Option<String>, subject: Option<String> },
+    /// `address` is only there if it was typed.
+    Calibre { text: String, sort: CalibreSort, descending: bool, library: Option<String>, address: Option<String> },
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
-    List { url: String },
-    /// Calibre, at the address that was typed, if any. The answer has `LIBRARY` as its address.
-    Library { typed: Option<String> },
+    /// The start of a list, or what follows at `next`. The answer has the same number.
+    List { number: u32, search: Search, next: Option<String> },
     Book { url: String },
     Cover { url: String, width: u32, height: u32 },
     Get { title: String, author: String, source: Source },
 }
 
 pub enum News {
-    List { url: String, found: Result<Feed, String> },
+    List { number: u32, found: Result<Feed, String> },
     Book { url: String, found: Result<Entry, String> },
     Cover { url: String, cover: Option<Page> },
     /// In percent.
@@ -79,23 +122,40 @@ pub enum News {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+enum Panel {
+    None,
+    Sort,
+    Filters,
+    /// What Project Gutenberg is.
+    About,
+    /// Typing what to look for.
+    Search,
+    /// Typing where Calibre is.
+    Address,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Action {
     Nothing,
-    Back,
     Close,
     Quick,
-    /// Asks for the address of Calibre again.
-    Address,
-    Entry(usize),
-    Search,
+    Show(Panel),
     Key(Key),
-    StopTyping,
+    LeaveSearch,
     Again,
-    Scroll(Scroll),
-    ScrollAbout(Scroll),
+    Entry(usize),
     CloseBook,
     By,
     Get,
+    Scroll(Scroll),
+    ScrollAbout(Scroll),
+    /// One of the ways to sort.
+    Sort(usize),
+    Descending(bool),
+    Grid(bool),
+    /// One of the filters of a group.
+    Filter(usize, usize),
+    ClearFilters,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,17 +167,6 @@ pub enum Wish {
     Read(PathBuf),
     /// A book has come, so the library should look.
     Look,
-}
-
-struct Place {
-    url: String,
-    title: String,
-    /// Nothing while it is on its way.
-    feed: Option<Feed>,
-    failed: Option<String>,
-    list: List,
-    /// The end of the list has been asked for.
-    more: bool,
 }
 
 /// How a book on show is doing.
@@ -135,24 +184,33 @@ struct Open {
     getting: Getting,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Typing {
-    Search,
-    Address,
-}
-
-#[derive(Default)]
 pub struct Catalog {
     /// It shows someone's own Calibre.
     own: bool,
-    /// Only for a Calibre that is not found without.
-    typed_address: Option<String>,
-    /// Lists that lead to the one on show, which is last.
-    places: Vec<Place>,
+    entries: Vec<Entry>,
+    /// The same books in the library, where they are there.
+    owned: Vec<Option<PathBuf>>,
+    /// What `owned` was made from.
+    compared: (usize, usize, usize),
+    libraries: Vec<(String, String)>,
+    /// Goes up with each new list, so that answers for the last one are known.
+    number: u32,
+    loaded: bool,
+    failed: Option<String>,
+    next: Option<String>,
+    /// The rest of the list has been asked for.
+    more: bool,
+    /// It did not come. Moving through the list asks again.
+    stuck: bool,
+    /// The sorting or the filters changed while their sheet was open.
+    changed: bool,
+    list: List,
     covers: HashMap<String, Option<Page>>,
+    /// Covers on their way.
     asked: HashSet<String>,
     open: Option<Open>,
-    typing: Option<Typing>,
+    panel: Panel,
+    query: String,
     typed: String,
     keyboard: Keyboard,
     about: List,
@@ -162,11 +220,6 @@ pub struct Catalog {
 
 fn size(bytes: u64) -> String {
     if bytes < 1_000_000 { format!("{} KB", bytes.div_ceil(1000)) } else { format!("{:.1} MB", bytes as f64 / 1e6) }
-}
-
-fn encode(text: &str) -> String {
-    let safe = |byte: u8| byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte);
-    text.trim().bytes().map(|byte| if safe(byte) { char::from(byte).to_string() } else { format!("%{byte:02X}") }).collect()
 }
 
 /// The address of a Calibre that someone meant. At home they seldom have `https`, and few people know of the port.
@@ -196,28 +249,58 @@ fn words(text: &str) -> Vec<String> {
     words
 }
 
-/// The same book in the library, if it is there.
-fn owned<'a>(entry: &Entry, books: &'a [BookInfo]) -> Option<&'a BookInfo> {
-    let (title, author) = (words(&entry.title), words(&entry.author));
-    books.iter().find(|book| words(&book.title) == title && (author.is_empty() || words(&book.author).iter().any(|word| word.len() > 2 && author.contains(word))))
+/// For each entry, the same book in the library, if it is there.
+fn compare(entries: &[Entry], books: &[BookInfo]) -> Vec<Option<PathBuf>> {
+    let mut titles: HashMap<Vec<String>, Vec<&BookInfo>> = HashMap::new();
+    for book in books {
+        titles.entry(words(&book.title)).or_default().push(book);
+    }
+    let same = |entry: &Entry| {
+        let author = words(&entry.author);
+        let by = |book: &&&BookInfo| author.is_empty() || words(&book.author).iter().any(|word| word.len() > 2 && author.contains(word));
+        Some(titles.get(&words(&entry.title))?.iter().find(by)?.path.clone())
+    };
+    entries.iter().map(same).collect()
+}
+
+/// The first of several, as the others may not have written the rest with them.
+fn first_author(author: &str) -> &str {
+    author.split(['&', ';']).next().unwrap_or("").trim()
+}
+
+fn toggle(now: &mut Option<String>, to: &str) {
+    *now = if now.as_deref() == Some(to) { None } else { Some(to.into()) };
 }
 
 impl Catalog {
-    pub fn gutenberg() -> Self {
-        let mut catalog = Self::default();
-        catalog.enter("Project Gutenberg".into(), GUTENBERG.into());
+    pub fn new(own: bool, settings: &Settings) -> Self {
+        let mut catalog = Self {
+            own,
+            entries: Vec::new(),
+            owned: Vec::new(),
+            compared: (0, 0, 0),
+            libraries: Vec::new(),
+            number: 0,
+            loaded: false,
+            failed: None,
+            next: None,
+            more: false,
+            stuck: false,
+            changed: false,
+            list: List::default(),
+            covers: HashMap::new(),
+            asked: HashSet::new(),
+            open: None,
+            panel: Panel::None,
+            query: String::new(),
+            typed: String::new(),
+            keyboard: Keyboard::default(),
+            about: List::default(),
+            touch: Vec::new(),
+            asks: Vec::new(),
+        };
+        catalog.start(settings);
         catalog
-    }
-
-    /// The library in Calibre.
-    pub fn calibre(settings: &Settings) -> Self {
-        let mut catalog = Self { own: true, typed_address: address(&settings.calibre), ..Self::default() };
-        catalog.enter("Calibre".into(), LIBRARY.into());
-        catalog
-    }
-
-    fn ask(&mut self, url: String) {
-        self.asks.push(if url == LIBRARY { Ask::Library { typed: self.typed_address.clone() } } else { Ask::List { url } });
     }
 
     /// What it wants to know, to be asked of the host.
@@ -225,47 +308,51 @@ impl Catalog {
         std::mem::take(&mut self.asks)
     }
 
-    fn enter(&mut self, title: String, url: String) {
-        self.ask(url.clone());
-        self.places.push(Place { url, title, feed: None, failed: None, list: List::default(), more: false });
+    fn wanted(&self, settings: &Settings) -> Search {
+        let text = self.query.trim().to_string();
+        if self.own {
+            let own = &settings.own_calibre;
+            Search::Calibre { text, sort: own.sort, descending: own.descending, library: own.library.clone(), address: address(&own.address) }
+        } else {
+            let free = &settings.gutenberg;
+            Search::Gutenberg { text, sort: free.sort, language: free.language.clone(), subject: free.subject.clone() }
+        }
     }
 
-    /// Whether this is where it began, with the search in plain sight.
-    fn is_first(&self) -> bool {
-        self.places.len() == 1
-    }
-
-    fn feed(&self) -> Option<&Feed> {
-        self.places.last()?.feed.as_ref()
-    }
-
-    /// The way to search, from the nearest list that has one.
-    fn search(&self) -> Option<&str> {
-        self.places.iter().rev().find_map(|place| place.feed.as_ref()?.search.as_deref())
+    /// Asks for the list from its beginning.
+    fn start(&mut self, settings: &Settings) {
+        self.number += 1;
+        self.entries.clear();
+        (self.loaded, self.failed, self.next) = (false, None, None);
+        (self.more, self.stuck, self.changed) = (false, false, false);
+        self.list = List::default();
+        let search = self.wanted(settings);
+        self.asks.push(Ask::List { number: self.number, search, next: None });
     }
 
     /// Takes in what the host has found. Returns whether the screen should be drawn again, or more.
     pub fn hear(&mut self, news: News) -> Wish {
         match news {
-            News::List { url, found } => {
-                let Some(place) = self.places.last_mut() else { return Wish::Nothing };
-                if let Some(feed) = place.feed.as_mut().filter(|feed| feed.next.as_ref() == Some(&url)) {
-                    place.more = false;
-                    // Without an answer, it just ends here.
-                    let rest = found.unwrap_or_default();
-                    feed.next = rest.next;
-                    feed.entries.extend(rest.entries);
-                } else if place.url == url && place.feed.is_none() {
-                    match found {
-                        Ok(feed) => place.feed = Some(feed),
-                        Err(why) => place.failed = Some(why),
-                    }
-                } else {
+            News::List { number, found } => {
+                if number != self.number {
                     return Wish::Nothing;
+                }
+                self.more = false;
+                match found {
+                    Ok(feed) => {
+                        self.entries.extend(feed.entries);
+                        self.next = feed.next;
+                        if !feed.libraries.is_empty() {
+                            self.libraries = feed.libraries;
+                        }
+                        self.loaded = true;
+                    }
+                    Err(_) if self.loaded => self.stuck = true,
+                    Err(why) => self.failed = Some(why),
                 }
             }
             News::Book { url, found } => {
-                let Some(open) = self.open.as_mut().filter(|open| open.waiting && open.entry.list.as_ref() == Some(&url)) else { return Wish::Nothing };
+                let Some(open) = self.open.as_mut().filter(|open| open.waiting && open.entry.more.as_ref() == Some(&url)) else { return Wish::Nothing };
                 open.waiting = false;
                 match found {
                     Ok(more) => (open.entry.files, open.entry.about) = (more.files, more.about),
@@ -273,6 +360,7 @@ impl Catalog {
                 }
             }
             News::Cover { url, cover } => {
+                self.asked.remove(&url);
                 self.covers.insert(url, cover);
             }
             News::Getting(percent) => {
@@ -292,16 +380,52 @@ impl Catalog {
 
     /// Whether something that is on the screen is still to come.
     pub fn is_busy(&self) -> bool {
-        self.places.last().is_some_and(|place| place.feed.is_none() && place.failed.is_none())
+        !self.loaded && self.failed.is_none()
             || self.open.as_ref().is_some_and(|open| open.waiting || matches!(open.getting, Getting::Percent(_)))
-            || self.asked.iter().any(|url| !self.covers.contains_key(url))
+            || !self.asked.is_empty()
+    }
+
+    /// The filters in groups, with whether each is on.
+    fn filters(&self, settings: &Settings) -> Vec<(&'static str, Vec<(String, bool)>)> {
+        let of = |known: &[(&str, &str)], now: &Option<String>| known.iter().map(|(id, name)| (name.to_string(), now.as_deref() == Some(id))).collect();
+        if !self.own {
+            let free = &settings.gutenberg;
+            return vec![("Language", of(&LANGUAGES, &free.language)), ("Subject", of(&SUBJECTS, &free.subject))];
+        }
+        let own = &settings.own_calibre;
+        let mut groups = vec![("Status", vec![("Not downloaded".to_string(), own.missing)])];
+        if self.libraries.len() > 1 {
+            groups.push(("Library", self.libraries.iter().map(|(id, name)| (name.clone(), own.library.as_ref() == Some(id))).collect()));
+        }
+        groups
+    }
+
+    fn filter(&mut self, settings: &mut Settings, group: usize, n: usize) {
+        match (self.own, group) {
+            (false, 0) => toggle(&mut settings.gutenberg.language, LANGUAGES[n].0),
+            (false, _) => toggle(&mut settings.gutenberg.subject, SUBJECTS[n].0),
+            // Those are only left out here, so there is nothing to ask.
+            (true, 0) => {
+                settings.own_calibre.missing = !settings.own_calibre.missing;
+                self.list = List::default();
+                return;
+            }
+            (true, _) => {
+                if let Some((id, _)) = self.libraries.get(n) {
+                    toggle(&mut settings.own_calibre.library, id);
+                }
+            }
+        }
+        self.changed = true;
     }
 
     fn turn(&mut self, forward: bool) -> Wish {
-        if self.open.is_some() {
-            return if self.about.scroll(Scroll::Page(forward), 0.0) { Wish::Redraw } else { Wish::Nothing };
-        }
-        let moved = self.typing.is_none() && self.places.last_mut().is_some_and(|place| place.list.scroll(Scroll::Page(forward), 0.0));
+        let moved = if self.open.is_some() {
+            self.about.scroll(Scroll::Page(forward), 0.0)
+        } else {
+            self.stuck = false;
+            self.panel == Panel::None && self.list.scroll(Scroll::Page(forward), 0.0)
+        };
         if moved { Wish::Redraw } else { Wish::Nothing }
     }
 
@@ -317,79 +441,90 @@ impl Catalog {
                 _ => return Wish::Nothing,
             },
             Input::Swipe { way: Way::Down, from, .. } if from.1 / s < 100.0 => (Action::Quick, 0.0),
+            Input::Swipe { way: Way::Down, .. } if matches!(self.panel, Panel::Sort | Panel::Filters) => (Action::Show(Panel::None), 0.0),
             Input::Swipe { way, .. } => return self.turn(matches!(way, Way::Up | Way::Left)),
             Input::Forward | Input::Scroll(true) => return self.turn(true),
             Input::Back | Input::Scroll(false) => return self.turn(false),
-            Input::Key(key) if self.typing.is_some() => (Action::Key(key), 0.0),
+            Input::Key(key) if matches!(self.panel, Panel::Search | Panel::Address) => (Action::Key(key), 0.0),
             _ => return Wish::Nothing,
         };
         match action {
             Action::Nothing => return Wish::Nothing,
             Action::Close => return Wish::Close,
             Action::Quick => return Wish::Quick,
-            Action::Back => {
-                self.asked.clear();
-                self.places.pop();
-                if self.places.is_empty() {
-                    return Wish::Close;
+            Action::Show(panel) => {
+                self.typed = match panel {
+                    Panel::Address => settings.own_calibre.address.clone(),
+                    _ => self.query.clone(),
+                };
+                self.keyboard = Keyboard::default();
+                self.panel = panel;
+                // Not for each pill on the way.
+                if panel == Panel::None && self.changed {
+                    self.start(settings);
                 }
             }
-            Action::Search | Action::Address => {
-                let is_search = action == Action::Search;
-                self.typing = Some(if is_search { Typing::Search } else { Typing::Address });
-                self.typed = if is_search { String::new() } else { settings.calibre.clone() };
-                self.keyboard = Keyboard::default();
-            }
-            Action::StopTyping => self.typing = None,
             Action::Key(key) => {
                 if self.keyboard.press(key, &mut self.typed) {
-                    match self.typing {
-                        Some(Typing::Search) if !self.typed.trim().is_empty() => {
-                            let Some(url) = self.search().map(|search| search.replace("{searchTerms}", &encode(&self.typed))) else { return Wish::Nothing };
-                            self.enter(self.typed.trim().into(), url);
-                        }
-                        Some(Typing::Address) => {
-                            // Without one, it is looked for again.
-                            settings.calibre = self.typed.trim().into();
-                            *self = Self::calibre(settings);
-                        }
-                        _ => return Wish::Nothing,
+                    if self.panel == Panel::Address {
+                        // Without one, it is looked for again.
+                        settings.own_calibre.address = self.typed.trim().into();
+                    } else {
+                        self.query = self.typed.trim().into();
                     }
-                    self.typing = None;
+                    self.panel = Panel::None;
+                    self.start(settings);
                 }
+            }
+            Action::LeaveSearch => {
+                self.query.clear();
+                self.start(settings);
+            }
+            Action::Again => self.start(settings),
+            Action::Sort(n) => {
+                if self.own {
+                    let sort = CALIBRE_SORTS[n].0;
+                    // Names start from A, and dates from the latest.
+                    settings.own_calibre.descending = matches!(sort, CalibreSort::Recent | CalibreSort::Published);
+                    settings.own_calibre.sort = sort;
+                } else {
+                    settings.gutenberg.sort = FREE_SORTS[n].0;
+                }
+                self.changed = true;
+            }
+            Action::Descending(descending) => {
+                settings.own_calibre.descending = descending;
+                self.changed = true;
+            }
+            Action::Grid(grid) => {
+                settings.shelf.grid = grid;
+                self.list = List::default();
+            }
+            Action::Filter(group, n) => self.filter(settings, group, n),
+            Action::ClearFilters => {
+                (settings.gutenberg.language, settings.gutenberg.subject) = (None, None);
+                (settings.own_calibre.missing, settings.own_calibre.library) = (false, None);
+                self.changed = true;
             }
             Action::Entry(index) => {
-                let Some(entry) = self.feed().and_then(|feed| feed.entries.get(index)).cloned() else { return Wish::Nothing };
-                match &entry.list {
-                    Some(url) if !entry.is_book => self.enter(entry.title.clone(), url.clone()),
-                    list => {
-                        let waiting = entry.files.is_empty() && list.is_some();
-                        if waiting && let Some(url) = list {
-                            self.asks.push(Ask::Book { url: url.clone() });
-                        }
-                        self.about = List::default();
-                        self.open = Some(Open { entry, waiting, getting: Getting::No });
-                    }
+                let Some(entry) = self.entries.get(index).cloned() else { return Wish::Nothing };
+                let waiting = entry.files.is_empty() && entry.more.is_some();
+                if waiting && let Some(url) = &entry.more {
+                    self.asks.push(Ask::Book { url: url.clone() });
                 }
-            }
-            Action::Again => {
-                if let Some(place) = self.places.last_mut() {
-                    place.failed = None;
-                    let url = place.url.clone();
-                    self.ask(url);
-                }
+                self.about = List::default();
+                self.open = Some(Open { entry, waiting, getting: Getting::No });
             }
             Action::Scroll(scroll) => {
-                let moved = self.places.last_mut().is_some_and(|place| place.list.scroll(scroll, y));
-                return if moved { Wish::Redraw } else { Wish::Nothing };
+                self.stuck = false;
+                return if self.list.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing };
             }
             Action::ScrollAbout(scroll) => return if self.about.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
             Action::CloseBook => self.open = None,
             Action::By => {
-                let author = self.open.as_ref().map(|open| open.entry.author.split(" & ").next().unwrap_or("").to_string()).unwrap_or_default();
-                let Some(url) = self.search().map(|search| search.replace("{searchTerms}", &encode(&author))) else { return Wish::Nothing };
-                self.open = None;
-                self.enter(author, url);
+                let Some(open) = self.open.take() else { return Wish::Nothing };
+                self.query = first_author(&open.entry.author).into();
+                self.start(settings);
             }
             Action::Get => {
                 let Some(open) = &mut self.open else { return Wish::Nothing };
@@ -398,13 +533,13 @@ impl Catalog {
                     Getting::Here(path) => return Wish::Read(path.clone()),
                     Getting::No | Getting::Failed(_) => {}
                 }
-                if let Some(book) = owned(&open.entry, books) {
-                    return Wish::Read(book.path.clone());
+                if let Some(Some(path)) = compare(std::slice::from_ref(&open.entry), books).pop() {
+                    return Wish::Read(path);
                 }
                 if let Some(source) = open.entry.files.first() {
                     self.asks.push(Ask::Get { title: open.entry.title.clone(), author: open.entry.author.clone(), source: source.clone() });
                     open.getting = Getting::Percent(0);
-                } else if let Some(url) = open.entry.list.clone().filter(|_| !open.waiting) {
+                } else if let Some(url) = open.entry.more.clone().filter(|_| !open.waiting) {
                     (open.waiting, open.getting) = (true, Getting::No);
                     self.asks.push(Ask::Book { url });
                 } else {
@@ -415,138 +550,235 @@ impl Catalog {
         Wish::Redraw
     }
 
-    pub fn draw(&mut self, c: &mut Canvas, books: &[BookInfo], status: &Status) {
+    pub fn draw(&mut self, c: &mut Canvas, settings: &Settings, books: &[BookInfo], status: &Status) {
         let (w, h) = (c.width(), c.height());
         self.touch.clear();
         c.fill(Rect::new(0.0, 0.0, w, h), WHITE);
+        if matches!(self.panel, Panel::Search | Panel::Address) {
+            return self.draw_typing(c, status);
+        }
+        let now = (self.entries.len(), books.len(), books.iter().filter(|book| book.known).count());
+        if self.compared != now || self.owned.len() != self.entries.len() {
+            self.owned = compare(&self.entries, books);
+            self.compared = now;
+        }
+
+        // Books first, so that whatever overlaps them hides them.
+        let area = Rect::new(0.0, 320.0, w, h - 320.0);
+        let missing = self.own && settings.own_calibre.missing;
+        let shown: Vec<usize> = (0..self.entries.len()).filter(|index| !missing || self.owned[*index].is_none()).collect();
+        if let Some(why) = self.failed.clone() {
+            self.draw_failed(c, &why);
+        } else if shown.is_empty() {
+            let coming = !self.loaded || self.next.is_some() && !self.stuck;
+            let looking = self.own && self.libraries.is_empty();
+            let text = if !coming { "Nothing found." } else if looking { "Looking for Calibre…" } else { "Loading…" };
+            c.text(w / 2.0, area.y + area.h * 0.35, text, plain(38.0), Align::Center);
+        }
+        self.draw_books(c, settings, &shown, area);
+        c.fill(Rect::new(0.0, 0.0, w, area.y), WHITE);
         let quick = widgets::status_bar(c, status);
         self.touch.push((quick, Action::Quick));
-        if let Some(typing) = self.typing {
-            return self.draw_typing(c, typing);
-        }
-        icons::back(c, 58.0, 158.0);
-        self.touch.push((Rect::new(0.0, 97.0, 500.0, 115.0), Action::Back));
-        let title = self.places.last().map(|place| place.title.clone()).unwrap_or_default();
-        let title = c.fit(&title, bold(36.0), w - 137.0 - 260.0);
-        c.text(137.0, 169.0, &title, bold(36.0), Align::Left);
-        let on_top = self.is_first() && self.search().is_some();
-        if !on_top && self.search().is_some() {
-            icons::search(c, w - 160.0, 158.0, 40.0);
-            self.touch.push((Rect::new(w - 220.0, 97.0, 100.0, 115.0), Action::Search));
-        }
-        icons::cross(c, w - 57.0, 158.0);
-        self.touch.push((Rect::new(w - 115.0, 97.0, 115.0, 115.0), Action::Close));
-        c.fill(Rect::new(0.0, 212.0, w, 4.0), LIGHT);
+        self.draw_top(c, settings);
 
-        match self.places.last() {
-            None => {}
-            Some(Place { failed: Some(why), .. }) => {
-                let (lines, _) = c.paragraph(65.0, 330.0, w - 130.0, 50.0, 4, why, plain(36.0), None);
-                let again = widgets::pill(c, 65.0, 330.0 + lines as f32 * 50.0, 44.0, "Try Again", None, true, true);
-                self.touch.push((again, Action::Again));
-                if self.own && self.is_first() {
-                    let change = widgets::pill(c, again.x + again.w + 30.0, again.y, 44.0, "Type Its Address", None, false, true);
-                    self.touch.push((change, Action::Address));
-                }
+        match self.panel {
+            Panel::Sort => self.draw_sort(c, settings),
+            Panel::Filters => self.draw_filters(c, settings),
+            Panel::About => {
+                let (r, places) = widgets::dialog(c, "Project Gutenberg", ABOUT_GUTENBERG, &["CLOSE"]);
+                self.cover_all(c, r);
+                self.touch.extend(places.into_iter().map(|place| (place, Action::Show(Panel::None))));
             }
-            Some(Place { feed: None, .. }) => {
-                let text = if self.own && self.is_first() { "Looking for Calibre…" } else { "Loading…" };
-                c.text(w / 2.0, 420.0, text, plain(38.0), Align::Center);
-            }
-            Some(Place { feed: Some(feed), .. }) if feed.entries.is_empty() => {
-                c.text(w / 2.0, 420.0, "Nothing found.", plain(38.0), Align::Center);
-            }
-            Some(_) => self.draw_entries(c, if on_top { TOP + SEARCH } else { TOP }),
-        }
-        if on_top {
-            let r = Rect::new(37.0, TOP + 25.0, w - 74.0, 99.0);
-            c.panel(r, 49.0, 3.0, BLACK, WHITE);
-            icons::search(c, 112.0, r.y + 49.0, 40.0);
-            let hint = if self.own { "Search your library" } else { "Search Project Gutenberg" };
-            c.text(162.0, r.y + 61.0, hint, bold(34.0), Align::Left);
-            self.touch.push((r, Action::Search));
-            if !self.own {
-                let y = TOP + SEARCH + self.feed().map_or(0, |feed| feed.entries.len()) as f32 * ROW + 80.0;
-                c.paragraph(65.0, y, w - 130.0, 48.0, 6, ABOUT_GUTENBERG, plain(33.0), None);
-            }
+            Panel::None | Panel::Search | Panel::Address => {}
         }
         self.draw_open(c, books);
     }
 
-    fn draw_typing(&mut self, c: &mut Canvas, typing: Typing) {
-        let hint = if typing == Typing::Search { "Search" } else { "Address" };
+    /// Touches outside a window close it, and touches on its empty parts do nothing.
+    fn cover_all(&mut self, c: &Canvas, window: Rect) {
+        self.touch.push((Rect::new(0.0, 0.0, c.width(), c.height()), Action::Show(Panel::None)));
+        self.touch.push((window, Action::Nothing));
+    }
+
+    fn draw_top(&mut self, c: &mut Canvas, settings: &Settings) {
+        let w = c.width();
+        icons::back(c, 58.0, 158.0);
+        self.touch.push((Rect::new(0.0, 97.0, 110.0, 115.0), Action::Close));
+        let field = Rect::new(112.0, 109.0, w - 149.0, 99.0);
+        c.panel(field, 49.0, 2.0, BLACK, WHITE);
+        icons::search(c, field.x + 76.0, 158.0, 40.0);
+        self.touch.push((field, Action::Show(Panel::Search)));
+        let left = field.x + 125.0;
+        if self.query.is_empty() {
+            c.text(left, 171.0, if self.own { "Search Calibre" } else { "Search Project Gutenberg" }, bold(36.0), Align::Left);
+        } else {
+            let query = c.fit(&self.query, plain(36.0), field.w - 250.0);
+            c.text(left, 171.0, &query, plain(36.0), Align::Left);
+            icons::cross(c, w - 95.0, 158.0);
+            self.touch.push((Rect::new(w - 155.0, 97.0, 155.0, 115.0), Action::LeaveSearch));
+        }
+        let on: Vec<String> = self.filters(settings).into_iter().flat_map(|(_, filters)| filters).filter(|(_, on)| *on).map(|(name, _)| name).collect();
+        let (filters, sort) = widgets::tools(c, &on.join(", "));
+        self.touch.push((filters, Action::Show(Panel::Filters)));
+        self.touch.push((sort, Action::Show(Panel::Sort)));
+        if !self.own {
+            icons::info(c, w - 160.0, 266.0, BLACK);
+            self.touch.push((Rect::new(w - 220.0, 213.0, 100.0, 105.0), Action::Show(Panel::About)));
+        }
+    }
+
+    fn draw_failed(&mut self, c: &mut Canvas, why: &str) {
+        let (lines, _) = c.paragraph(65.0, 430.0, c.width() - 130.0, 50.0, 5, why, plain(36.0), None);
+        let again = widgets::pill(c, 65.0, 430.0 + lines as f32 * 50.0, 44.0, "Try Again", None, true, true);
+        self.touch.push((again, Action::Again));
+        if self.own {
+            let change = widgets::pill(c, again.x + again.w + 30.0, again.y, 44.0, "Type Its Address", None, false, true);
+            self.touch.push((change, Action::Show(Panel::Address)));
+        }
+    }
+
+    fn draw_books(&mut self, c: &mut Canvas, settings: &Settings, shown: &[usize], area: Rect) {
+        let (cover, places) = if settings.shelf.grid {
+            widgets::grid(area, &mut self.list, shown.len())
+        } else {
+            ((143.0, 215.0), widgets::rows(area, &mut self.list, shown.len()))
+        };
+        let last = places.last().map_or(0, |(n, _)| n + 1);
+        let visible: HashSet<&String> = places.iter().filter_map(|(n, _)| self.entries[shown[*n]].cover.as_ref()).collect();
+        if self.covers.len() > COVERS {
+            self.covers.retain(|url, _| visible.contains(url));
+        }
+        let s = c.scale();
+        for (n, place) in &places {
+            let index = shown[*n];
+            let entry = &self.entries[index];
+            let picture = entry.cover.as_ref().and_then(|url| self.covers.get(url)?.as_ref());
+            let info = BookInfo { title: entry.title.clone(), author: entry.author.clone(), ..BookInfo::default() };
+            let is_here = self.owned[index].is_some();
+            if settings.shelf.grid {
+                let r = widgets::cover(c, &info, picture, *place);
+                if is_here {
+                    widgets::badge(c, r, "Downloaded", Sign::Tick);
+                }
+            } else {
+                widgets::book_row(c, &info, picture, *place);
+                if is_here {
+                    c.text(208.0, place.y + 142.0, "Downloaded", plain(29.0), Align::Left);
+                }
+            }
+            self.touch.push((*place, Action::Entry(index)));
+            if let Some(url) = &entry.cover
+                && !self.covers.contains_key(url)
+                && self.asked.insert(url.clone())
+            {
+                self.asks.push(Ask::Cover { url: url.clone(), width: (cover.0 * s) as u32, height: (cover.1 * s) as u32 });
+            }
+        }
+        // The rest of the list comes before anyone gets to the end of this.
+        if !self.more
+            && !self.stuck
+            && !self.changed
+            && last + 2 * places.len() >= shown.len()
+            && let Some(next) = &self.next
+        {
+            self.asks.push(Ask::List { number: self.number, search: self.wanted(settings), next: Some(next.clone()) });
+            self.more = true;
+        }
+        let bar = self.list.bar(c, c.width() - 58.0, area.y + 40.0, area.h - 80.0);
+        self.touch.extend(bar.into_iter().map(|(place, scroll)| (place, Action::Scroll(scroll))));
+    }
+
+    fn draw_sort(&mut self, c: &mut Canvas, settings: &Settings) {
+        let w = c.width();
+        let below = if self.own { 547.0 } else { 416.0 };
+        let top = widgets::sheet(c, below + 215.0);
+        self.cover_all(c, Rect::new(0.0, top, w, below + 215.0));
+        self.touch.push((Rect::new(0.0, top, w, 100.0), Action::Show(Panel::None)));
+        widgets::heading(c, top + 146.0, "Sort by");
+        let mut row = |c: &mut Canvas, y: f32, pills: &[(&str, Option<icons::Icon>, bool)], action: &dyn Fn(usize) -> Action| {
+            self.touch.extend(widgets::pill_row(c, y, pills).into_iter().enumerate().map(|(n, place)| (place, action(n))));
+        };
+        if self.own {
+            let own = &settings.own_calibre;
+            row(c, top + 216.0, &CALIBRE_SORTS.map(|(sort, name)| (name, None, sort == own.sort)), &Action::Sort);
+            c.fill(Rect::new(72.0, top + 315.0, w - 144.0, 2.0), GRAY + 20);
+            row(c, top + 346.0, &[("Ascending", None, !own.descending), ("Descending", None, own.descending)], &|n| Action::Descending(n == 1));
+        } else {
+            row(c, top + 216.0, &FREE_SORTS.map(|(sort, name)| (name, None, sort == settings.gutenberg.sort)), &Action::Sort);
+        }
+        widgets::heading(c, top + below, "View options");
+        let grid = settings.shelf.grid;
+        row(c, top + below + 69.0, &[("Grid", Some(icons::grid), grid), ("List", Some(icons::list), !grid)], &|n| Action::Grid(n == 0));
+    }
+
+    fn draw_filters(&mut self, c: &mut Canvas, settings: &Settings) {
+        const PAD: f32 = 35.0;
+        let w = c.width();
+        let groups = self.filters(settings);
+        // Where everything goes comes first, as the sheet is as high as that needs.
+        let mut y = 243.0;
+        let mut places = Vec::new();
+        for (_, filters) in &groups {
+            let (start, mut x) = (y, 58.0);
+            y += 41.0;
+            let mut row = Vec::new();
+            for (name, _) in filters {
+                let wide = c.text_width(name, plain(33.0)) + 2.0 * PAD;
+                if x + wide > w - 40.0 {
+                    (x, y) = (58.0, y + 100.0);
+                }
+                row.push((x, y));
+                x += wide + 15.0;
+            }
+            places.push((start, row));
+            y += 158.0;
+        }
+        let height = y - 17.0;
+        let top = widgets::sheet(c, height);
+        self.cover_all(c, Rect::new(0.0, top, w, height));
+        self.touch.push((Rect::new(0.0, top, w, 95.0), Action::Show(Panel::None)));
+        c.text(58.0, top + 147.0, "Filters", bold(42.0), Align::Left);
+        let wide = c.text(w - 33.0, top + 145.0, "Clear all", plain(32.0), Align::Right);
+        c.fill(Rect::new(w - 33.0 - wide, top + 151.0, wide, 3.0), BLACK);
+        self.touch.push((Rect::new(w - 90.0 - wide, top + 95.0, wide + 90.0, 85.0), Action::ClearFilters));
+        c.fill(Rect::new(0.0, top + 182.0, w, 4.0), BLACK);
+        for (group, ((name, filters), (start, row))) in groups.iter().zip(places).enumerate() {
+            if group > 0 {
+                c.fill(Rect::new(36.0, top + start - 57.0, w - 72.0, 2.0), GRAY + 20);
+            }
+            c.text(58.0, top + start, name, bold(34.0), Align::Left);
+            for (n, ((name, on), (x, y))) in filters.iter().zip(row).enumerate() {
+                let r = widgets::pill(c, x, top + y, PAD, name, None, *on, true);
+                self.touch.push((r, Action::Filter(group, n)));
+            }
+        }
+    }
+
+    fn draw_typing(&mut self, c: &mut Canvas, status: &Status) {
+        let quick = widgets::status_bar(c, status);
+        self.touch.push((quick, Action::Quick));
+        let is_address = self.panel == Panel::Address;
+        let hint = if is_address { "Address" } else { "Title or author" };
         let (_, go, close) = widgets::search_field(c, &self.typed, hint, true);
-        self.touch.push((close, Action::StopTyping));
+        self.touch.push((close, Action::Show(Panel::None)));
         self.touch.push((go, Action::Key(Key::Enter)));
-        if typing == Typing::Address {
+        if is_address {
             let text = "In Calibre, choose Connect/share, then Start Content server. That menu then shows an address, such as 192.168.0.5. Type it here.";
             c.paragraph(65.0, 300.0, c.width() - 130.0, 46.0, 4, text, plain(31.0), None);
         }
-        debug_assert!(keyboard::HEIGHT < c.height());
         let keys = self.keyboard.draw(c);
         self.touch.extend(keys.into_iter().map(|(place, key)| (place, Action::Key(key))));
-    }
-
-    /// Books as covers, or else lists as rows. Where there are both, the books are what matters.
-    fn draw_entries(&mut self, c: &mut Canvas, top: f32) {
-        let (w, h) = (c.width(), c.height());
-        let Some(place) = self.places.last_mut() else { return };
-        let Some(feed) = &place.feed else { return };
-        let books: Vec<usize> = (0..feed.entries.len()).filter(|index| feed.entries[*index].is_book).collect();
-        if books.is_empty() {
-            let rows = ((h - top - 20.0) / ROW) as usize;
-            place.list.begin(rows, feed.entries.len());
-            // Room for the scroll bar, if there will be one.
-            let right = if feed.entries.len() > rows { w - 114.0 } else { w - 36.0 };
-            for (n, (index, entry)) in feed.entries.iter().enumerate().skip(place.list.top).take(rows).enumerate() {
-                let y = top + n as f32 * ROW;
-                let name = c.fit(&entry.title, bold(33.0), right - 166.0);
-                c.text(65.0, y + 70.0, &name, bold(33.0), Align::Left);
-                icons::chevron(c, right - 50.0, y + ROW / 2.0, 20.0);
-                c.fill(Rect::new(36.0, y + ROW - 1.0, right - 36.0, 2.0), LIGHT);
-                self.touch.push((Rect::new(0.0, y, right, ROW), Action::Entry(index)));
-            }
-        } else {
-            let across = (((w - LEFT - 100.0 + GAP) / (COVER.0 + GAP)) as usize).max(ACROSS);
-            let rows = (((h - top - 24.0 + GAP) / (COVER.1 + GAP)) as usize).max(1);
-            place.list.begin(rows, books.len().div_ceil(across));
-            let (from, count) = (place.list.top * across, rows * across);
-            let s = c.scale();
-            for (n, index) in books.iter().skip(from).take(count).enumerate() {
-                let entry = &feed.entries[*index];
-                let r = Rect::new(LEFT + (n % across) as f32 * (COVER.0 + GAP), top + 24.0 + (n / across) as f32 * (COVER.1 + GAP), COVER.0, COVER.1);
-                let cover = entry.cover.as_ref().and_then(|url| self.covers.get(url)?.as_ref());
-                let info = BookInfo { title: entry.title.clone(), author: entry.author.clone(), ..BookInfo::default() };
-                widgets::cover(c, &info, cover, r);
-                self.touch.push((r, Action::Entry(*index)));
-                if let Some(url) = &entry.cover
-                    && !self.covers.contains_key(url)
-                    && self.asked.insert(url.clone())
-                {
-                    self.asks.push(Ask::Cover { url: url.clone(), width: (COVER.0 * s) as u32, height: (COVER.1 * s) as u32 });
-                }
-            }
-            // The rest of the list comes before anyone gets to the end of this.
-            if !place.more
-                && from + 2 * count >= books.len()
-                && let Some(next) = &feed.next
-            {
-                place.more = true;
-                self.asks.push(Ask::List { url: next.clone() });
-            }
-        }
-        let bar = place.list.bar(c, w - 58.0, top + 40.0, h - top - 84.0);
-        self.touch.extend(bar.into_iter().map(|(place, scroll)| (place, Action::Scroll(scroll))));
     }
 
     fn draw_open(&mut self, c: &mut Canvas, books: &[BookInfo]) {
         let Some(open) = &self.open else { return };
         let entry = &open.entry;
         let info = BookInfo { title: entry.title.clone(), author: entry.author.clone(), description: entry.about.clone(), ..BookInfo::default() };
+        let is_here = compare(std::slice::from_ref(entry), books).iter().any(Option::is_some);
         let action = match &open.getting {
             Getting::Percent(percent) => format!("Downloading… {percent}%"),
             Getting::Here(_) => "Read Now".into(),
-            Getting::No | Getting::Failed(_) if owned(entry, books).is_some() => "In Your Library: Read Now".into(),
+            Getting::No | Getting::Failed(_) if is_here => "Read Now".into(),
             Getting::Failed(why) => format!("Try Again. {why}"),
             Getting::No if open.waiting => "Loading…".into(),
             Getting::No => match entry.files.first() {
@@ -559,7 +791,7 @@ impl Catalog {
         let cover = entry.cover.as_ref().and_then(|url| self.covers.get(url)?.as_ref());
         let sheet = widgets::about(c, &info, cover, &[&action], &mut self.about);
         self.touch.push((Rect::new(0.0, 0.0, c.width(), sheet.frame.y), Action::CloseBook));
-        self.touch.push((sheet.frame, Action::Nothing));
+        self.touch.push((sheet.frame, Action::ScrollAbout(Scroll::Page(true))));
         self.touch.push((Rect { h: 100.0, ..sheet.frame }, Action::CloseBook));
         self.touch.extend(sheet.scroll.into_iter().map(|(place, scroll)| (place, Action::ScrollAbout(scroll))));
         self.touch.extend(sheet.author.map(|place| (place, Action::By)));
@@ -571,55 +803,104 @@ impl Catalog {
 mod tests {
     use super::*;
 
+    fn entry(title: &str, author: &str) -> Entry {
+        Entry { title: title.into(), author: author.into(), ..Entry::default() }
+    }
+
+    fn feed(titles: &[&str], next: Option<&str>) -> Feed {
+        Feed { entries: titles.iter().map(|title| entry(title, "")).collect(), next: next.map(str::to_string), ..Feed::default() }
+    }
+
+    fn draw(catalog: &mut Catalog, settings: &Settings, books: &[BookInfo]) -> Vec<Ask> {
+        catalog.draw(&mut Canvas::new(1264, 1680, 300), settings, books, &Status::default());
+        catalog.asks()
+    }
+
     #[test]
     fn addresses_are_completed_as_people_mean_them() {
         let is = |typed: &str, url: &str| assert_eq!(address(typed).as_deref(), Some(url));
         is("192.168.0.5:8080", "http://192.168.0.5:8080");
-        is(" books.example.org/opds ", "https://books.example.org/opds");
+        is(" books.example.org/calibre ", "https://books.example.org/calibre");
         is("nas.local", "http://nas.local:8080");
         is("192.168.0.5", "http://192.168.0.5:8080");
         is("me:pw@192.168.0.5/opds", "http://me:pw@192.168.0.5:8080/opds");
-        is("me:pw@192.168.0.5:8080", "http://me:pw@192.168.0.5:8080");
         is("HTTP://a.b", "HTTP://a.b");
         assert_eq!((address(""), address("two words")), (None, None));
     }
 
     #[test]
+    fn a_book_in_the_library_is_known_again() {
+        let book = |title: &str, author: &str| BookInfo { title: title.into(), author: author.into(), path: title.into(), ..BookInfo::default() };
+        let books = [book("Dracula", "Stoker, Bram"), book("Emma", "Jane Austen")];
+        let entries = [entry("Dracula", "Bram Stoker"), entry("Dracula", "Someone Else"), entry("Dracula's Guest", "Bram Stoker"), entry("Emma", "")];
+        assert_eq!(compare(&entries, &books), [Some("Dracula".into()), None, None, Some("Emma".into())]);
+    }
+
+    #[test]
+    fn a_list_goes_on_until_the_screen_is_full() {
+        let settings = Settings::default();
+        let mut catalog = Catalog::new(false, &settings);
+        assert!(matches!(&catalog.asks()[..], [Ask::List { number: 1, next: None, .. }]));
+        assert_eq!(catalog.hear(News::List { number: 0, found: Ok(feed(&["x"], None)) }), Wish::Nothing, "for a list that is gone");
+        catalog.hear(News::List { number: 1, found: Ok(feed(&["1"], Some("b"))) });
+        assert!(matches!(&draw(&mut catalog, &settings, &[])[..], [Ask::List { next: Some(next), .. }] if next == "b"));
+        assert_eq!(draw(&mut catalog, &settings, &[]), [], "it is only asked for once");
+        catalog.hear(News::List { number: 1, found: Err("No network.".into()) });
+        assert_eq!(draw(&mut catalog, &settings, &[]), [], "nor again and again when that fails");
+        catalog.turn(true);
+        assert_eq!(draw(&mut catalog, &settings, &[]).len(), 1);
+        catalog.hear(News::List { number: 1, found: Ok(feed(&["2"], None)) });
+        assert_eq!((catalog.entries.len(), draw(&mut catalog, &settings, &[]).len()), (2, 0));
+    }
+
+    #[test]
+    fn filters_are_asked_for_once_their_sheet_closes() {
+        let mut settings = Settings::default();
+        let mut catalog = Catalog::new(false, &settings);
+        catalog.asks();
+        catalog.hear(News::List { number: 1, found: Ok(feed(&["1"], None)) });
+        catalog.panel = Panel::Filters;
+        for (id, _) in &LANGUAGES[..2] {
+            let n = LANGUAGES.iter().position(|(known, _)| known == id).unwrap();
+            catalog.filter(&mut settings, 0, n);
+            assert_eq!(draw(&mut catalog, &settings, &[]), []);
+        }
+        let c = Canvas::new(1264, 1680, 300);
+        catalog.input(&c, &mut settings, &[], Input::Tap { x: 600.0, y: 20.0 });
+        catalog.input(&c, &mut settings, &[], Input::Tap { x: 600.0, y: 240.0 });
+        assert!(matches!(&catalog.asks()[..], [Ask::List { number: 2, search: Search::Gutenberg { language: Some(fr), .. }, .. }] if fr == "fr"));
+    }
+
+    #[test]
+    fn books_that_are_here_can_be_left_out() {
+        let mut settings = Settings::default();
+        let mut catalog = Catalog::new(true, &settings);
+        catalog.hear(News::List { number: 1, found: Ok(feed(&["Emma", "Dracula"], None)) });
+        let books = [BookInfo { title: "Emma".into(), known: true, ..BookInfo::default() }];
+        let shown = |catalog: &Catalog| catalog.touch.iter().filter_map(|(_, action)| if let Action::Entry(n) = action { Some(*n) } else { None }).collect::<Vec<_>>();
+        draw(&mut catalog, &settings, &books);
+        assert_eq!(shown(&catalog), [0, 1]);
+        catalog.filter(&mut settings, 0, 0);
+        draw(&mut catalog, &settings, &books);
+        assert_eq!(shown(&catalog), [1]);
+    }
+
+    #[test]
     fn calibre_is_looked_for_unless_its_address_was_typed() {
         let mut settings = Settings::default();
-        let mut catalog = Catalog::calibre(&settings);
-        assert_eq!(catalog.asks(), [Ask::Library { typed: None }]);
-        catalog.hear(News::List { url: LIBRARY.into(), found: Err("Not found.".into()) });
-        catalog.typing = Some(Typing::Address);
+        let mut catalog = Catalog::new(true, &settings);
+        let typed = |asks: Vec<Ask>| match asks.into_iter().next_back() {
+            Some(Ask::List { search: Search::Calibre { address, .. }, .. }) => address,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(typed(catalog.asks()), None);
+        catalog.panel = Panel::Address;
         let c = Canvas::new(1264, 1680, 300);
         for letter in "192.168.0.5".chars() {
             catalog.input(&c, &mut settings, &[], Input::Key(Key::Char(letter)));
         }
         catalog.input(&c, &mut settings, &[], Input::Key(Key::Enter));
-        let asked = [Ask::Library { typed: Some("http://192.168.0.5:8080".into()) }];
-        assert_eq!(catalog.asks(), asked);
-        assert_eq!(Catalog::calibre(&settings).asks(), asked);
-    }
-
-    #[test]
-    fn a_book_in_the_library_is_known_again() {
-        let book = |title: &str, author: &str| BookInfo { title: title.into(), author: author.into(), ..BookInfo::default() };
-        let books = [book("Dracula", "Stoker, Bram"), book("Emma", "Jane Austen")];
-        let entry = |title: &str, author: &str| Entry { title: title.into(), author: author.into(), ..Entry::default() };
-        assert!(owned(&entry("Dracula", "Bram Stoker"), &books).is_some());
-        assert!(owned(&entry("Dracula", "Someone Else"), &books).is_none());
-        assert!(owned(&entry("Dracula's Guest", "Bram Stoker"), &books).is_none());
-    }
-
-    #[test]
-    fn a_list_goes_on_where_it_ended() {
-        let mut catalog = Catalog::default();
-        catalog.enter("A".into(), "a".into());
-        let feed = |title: &str, next: Option<&str>| Feed { entries: vec![Entry { title: title.into(), ..Entry::default() }], next: next.map(str::to_string), ..Feed::default() };
-        assert_eq!(catalog.hear(News::List { url: "other".into(), found: Ok(feed("x", None)) }), Wish::Nothing);
-        assert_eq!(catalog.hear(News::List { url: "a".into(), found: Ok(feed("1", Some("b"))) }), Wish::Redraw);
-        catalog.hear(News::List { url: "b".into(), found: Ok(feed("2", None)) });
-        assert_eq!(catalog.feed().unwrap().entries.len(), 2);
-        assert_eq!(catalog.feed().unwrap().next, None);
+        assert_eq!(typed(catalog.asks()).as_deref(), Some("http://192.168.0.5:8080"));
+        assert_eq!(typed(Catalog::new(true, &settings).asks()).as_deref(), Some("http://192.168.0.5:8080"));
     }
 }

@@ -60,7 +60,7 @@ fn is_mobi(path: &Path) -> bool {
 }
 
 /// Text from a field that may hold HTML.
-fn unmarked(text: &str) -> String {
+pub fn unmarked(text: &str) -> String {
     let mut out = String::new();
     let mut in_tag = false;
     for c in text.chars() {

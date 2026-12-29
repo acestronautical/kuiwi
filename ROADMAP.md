@@ -11,6 +11,8 @@ someone wants it.
 
 ## Now, for 1.2
 
+- [ ] Browsing your Calibre library away from home: signing in with a name and password that Kuiwi remembers, and how to set up a
+      tunnel such as Tailscale Funnel, which Calibre has none of
 - [ ] Trying on the Oasis 3: coming back when a computer never answers
 - [ ] Trying on the Oasis 3: updating from About
 - [ ] Trying on the Oasis 3: SSH over the cable
@@ -55,7 +57,6 @@ In a book's own menu, so that the library stays as it is.
       things above and below. It works both ways: books in a chosen cloud folder come to the Kindle, and books added on the
       Kindle go there. Deleting a book from the Kindle leaves it in the cloud, unless someone asks for both, and it does not
       come back by itself.
-- [ ] A name and password for Calibre's Content server, for those who have set one
 - [ ] Other book servers, such as Calibre-Web and Kavita, if people ask for them
 - [ ] Sending from a phone where there is no Wi-Fi, by the Kindle making a network of its own, if its Wi-Fi can do that
 - [ ] BookDrop without going through the browser
@@ -65,7 +66,8 @@ In a book's own menu, so that the library stays as it is.
 
 ## Sync
 
-- [ ] Keeping the place in a book the same on other devices, through KOReader's sync server or one of your own
+- [ ] Keeping the place in a book the same on other devices, through KOReader's sync server or one of your own. Calibre's
+      Content server is one too.
 - [ ] A Sync button in the quick settings, once there is something to sync. It would do all that is set up at once: places, cloud
       storage and Calibre, and look for a new version of Kuiwi.
 
