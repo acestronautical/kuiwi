@@ -1,0 +1,224 @@
+//! Everything about books that is the same on every device. A device only has to bring its hardware.
+
+use std::{path::PathBuf, rc::Rc};
+
+use anyhow::{Context, Result};
+use kuiwi_book::{Book, Family, Page, PageStyle};
+use kuiwi_dict::Dictionaries;
+use kuiwi_ui::state::{BookState, Settings};
+use kuiwi_ui::{BookInfo, Clock, Extra, Host, Lights, Offer, Reader, Status, Wireless};
+
+use crate::{extras::Extras, lookup, shelf, shelf::Shelf, store::Store};
+
+pub trait Hardware {
+    /// Without the storage.
+    fn status(&self) -> Status;
+    fn set_lights(&mut self, lights: Lights);
+    fn set_airplane(&mut self, on: bool);
+    fn set_clock(&mut self, clock: Clock) -> Result<()>;
+
+    fn wireless(&mut self) -> Wireless;
+    fn scan(&mut self);
+    fn join(&mut self, name: &str, password: Option<&str>);
+    fn leave(&mut self);
+    fn forget_network(&mut self, name: &str);
+
+    // Only for devices that say they have Bluetooth.
+    fn set_bluetooth(&mut self, _on: bool) {}
+    fn search_devices(&mut self) {}
+    fn link_device(&mut self, _id: &str, _on: bool) {}
+    fn forget_device(&mut self, _id: &str) {}
+
+    /// Whether files can come and go while Kuiwi runs.
+    fn shares_files(&self) -> bool {
+        true
+    }
+}
+
+/// Where things are.
+pub struct Places {
+    pub books: Vec<PathBuf>,
+    /// Settings, highlights and everything else Kuiwi keeps.
+    pub data: PathBuf,
+    /// Where people put their `fonts` and `dictionaries`.
+    pub extras: PathBuf,
+    pub fonts: Vec<PathBuf>,
+    pub dictionary: PathBuf,
+}
+
+pub struct Machine<D> {
+    pub device: D,
+    pub shelf: Shelf,
+    pub extras: Extras,
+    style: PageStyle,
+    /// Instead of the font in the settings.
+    font: Option<String>,
+    lookup: Option<lookup::Search>,
+}
+
+impl<D> Machine<D> {
+    pub fn new(device: D, places: &Places, style: PageStyle, font: Option<String>) -> Result<Self> {
+        let extras = Extras::new(places.fonts.clone(), places.dictionary.clone(), &places.extras, &places.data)?;
+        let shelf = Shelf::new(places.books.clone(), Store::open(&places.data)?);
+        Ok(Self { device, shelf, extras, style, font, lookup: None })
+    }
+}
+
+impl<D: Hardware> Host for Machine<D> {
+    fn status(&self) -> Status {
+        Status { storage: self.shelf.storage(), ..self.device.status() }
+    }
+
+    fn set_lights(&mut self, lights: Lights) {
+        self.device.set_lights(lights);
+    }
+
+    fn set_airplane(&mut self, on: bool) {
+        self.device.set_airplane(on);
+    }
+
+    fn set_clock(&mut self, clock: Clock) -> Result<()> {
+        self.device.set_clock(clock)
+    }
+
+    fn wireless(&mut self) -> Wireless {
+        self.device.wireless()
+    }
+
+    fn scan(&mut self) {
+        self.device.scan();
+    }
+
+    fn join(&mut self, name: &str, password: Option<&str>) {
+        self.device.join(name, password);
+    }
+
+    fn leave(&mut self) {
+        self.device.leave();
+    }
+
+    fn forget_network(&mut self, name: &str) {
+        self.device.forget_network(name);
+    }
+
+    fn set_bluetooth(&mut self, on: bool) {
+        self.device.set_bluetooth(on);
+    }
+
+    fn search_devices(&mut self) {
+        self.device.search_devices();
+    }
+
+    fn link_device(&mut self, id: &str, on: bool) {
+        self.device.link_device(id, on);
+    }
+
+    fn forget_device(&mut self, id: &str) {
+        self.device.forget_device(id);
+    }
+
+    fn families(&self) -> Vec<Family> {
+        self.extras.families.clone()
+    }
+
+    fn dictionaries(&self) -> Rc<Dictionaries> {
+        self.extras.dictionaries.clone()
+    }
+
+    fn extras(&self) -> Vec<Extra> {
+        self.extras.list()
+    }
+
+    fn delete_extra(&mut self, extra: &Extra) -> Result<()> {
+        self.extras.delete(extra)
+    }
+
+    fn has_news(&mut self) -> bool {
+        self.device.shares_files() && (self.shelf.has_news() || self.extras.has_news())
+    }
+
+    fn export(&mut self, title: &str, text: &str) -> Result<String> {
+        let path = self.shelf.store.export(title, text)?;
+        Ok(path.display().to_string())
+    }
+
+    fn books(&mut self) -> Vec<BookInfo> {
+        self.extras.refresh();
+        self.shelf.books()
+    }
+
+    fn look_into(&mut self, book: &BookInfo) -> BookInfo {
+        self.shelf.look_into(&book.path)
+    }
+
+    fn cover(&mut self, book: &BookInfo, width: u32, height: u32) -> Option<Page> {
+        self.shelf.cover(&book.path, width, height)
+    }
+
+    fn find_details(&mut self, book: &BookInfo, online: bool) {
+        self.lookup = Some(if online {
+            lookup::Search::online(&book.title, &book.author, &book.language)
+        } else {
+            lookup::Search::inside(book.path.clone())
+        });
+    }
+
+    fn found_details(&mut self) -> Option<Result<Vec<Offer>>> {
+        let answer = self.lookup.as_ref()?.answer();
+        if answer.is_some() {
+            self.lookup = None;
+        }
+        answer
+    }
+
+    fn change_details(&mut self, book: &BookInfo, new: Option<&Offer>) -> Result<()> {
+        self.shelf.change_details(&book.path, new)
+    }
+
+    fn open(&mut self, book: &BookInfo, settings: &Settings) -> Result<Reader> {
+        let mut settings = settings.clone();
+        if let Some(font) = &self.font {
+            settings.look.family.clone_from(font);
+        }
+        // A font that has been taken away should not stop the book opening.
+        if self.font.is_none() && !self.extras.families.iter().any(|family| family.name == settings.look.family) {
+            settings.look.family = "Literata".into();
+        }
+        let mut style = self.style.clone();
+        settings.look.apply(&mut style);
+        if settings.landscape {
+            (style.width, style.height) = (style.height, style.width);
+        }
+        let font = self
+            .extras
+            .families
+            .iter()
+            .find(|family| family.name == style.family)
+            .with_context(|| format!("there is no font called {}", style.family))?;
+        let mut state = self.shelf.state(&book.path)?;
+        state.opened = shelf::now();
+        let pages = Book::open(&book.path, style, &font.files)?;
+        Reader::new(pages, book.clone(), self.families(), settings, state)
+    }
+
+    fn delete(&mut self, book: &BookInfo) -> Result<()> {
+        self.shelf.delete(&book.path)
+    }
+
+    fn set_finished(&mut self, book: &BookInfo, finished: bool) -> Result<()> {
+        let mut state = BookState { finished, ..self.shelf.state(&book.path)? };
+        // It starts over, and is no longer the book being read. Highlights and notes stay.
+        if !finished {
+            (state.percent, state.place, state.opened) = (0, None, 0);
+        }
+        self.shelf.save(&book.path, &state)
+    }
+
+    fn save_settings(&mut self, settings: &Settings) -> Result<()> {
+        self.shelf.store.save_settings(settings)
+    }
+
+    fn save_book(&mut self, book: &BookInfo, state: &BookState) -> Result<()> {
+        self.shelf.save(&book.path, state)
+    }
+}

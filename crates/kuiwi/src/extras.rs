@@ -36,9 +36,9 @@ fn look(folder: &Path, seen: &mut Vec<(PathBuf, u64, Option<SystemTime>)>) {
 }
 
 impl Extras {
-    /// `folder` is where `fonts` and `dictionaries` are, or will be.
-    pub fn new(mut font_folders: Vec<PathBuf>, dictionary: PathBuf, folder: &Path) -> Result<Self> {
-        let (fonts, dictionary_folder, cache) = (folder.join("fonts"), folder.join("dictionaries"), folder.join("indexes"));
+    /// `folder` is where `fonts` and `dictionaries` are, or will be. What is made from them goes in `data`.
+    pub fn new(mut font_folders: Vec<PathBuf>, dictionary: PathBuf, folder: &Path, data: &Path) -> Result<Self> {
+        let (fonts, dictionary_folder, cache) = (folder.join("fonts"), folder.join("dictionaries"), data.join("indexes"));
         for folder in [&fonts, &dictionary_folder, &cache] {
             fs::create_dir_all(folder).with_context(|| format!("cannot create {}", folder.display()))?;
         }
@@ -141,7 +141,7 @@ mod tests {
     fn what_is_added_shows_up_and_goes_where_it_belongs() {
         let folder = std::env::temp_dir().join(format!("kuiwi-extras-{}", std::process::id()));
         let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
-        let mut extras = Extras::new(Vec::new(), assets.join("dictionary/english.dict"), &folder).unwrap();
+        let mut extras = Extras::new(Vec::new(), assets.join("dictionary/english.dict"), &folder, &folder).unwrap();
         assert!(extras.families.is_empty());
         let books = folder.join("books");
         let to = extras.place("Some Font.TTF", &books).unwrap();

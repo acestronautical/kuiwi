@@ -1,0 +1,26 @@
+#!/bin/bash
+# Builds Kuiwi for Kindles and puts together the folder that goes on one.
+#
+#   tools/kindle/build.sh     makes target/kindle/kuiwi
+#
+# Needs Rust with the armv7-unknown-linux-musleabihf target, Zig 0.13 and cargo-zigbuild. KUIWI_TOOLCHAIN can name a
+# folder that has all three, in cargo, rustup and zig-0.13.0.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+target=armv7-unknown-linux-musleabihf
+if [ -n "${KUIWI_TOOLCHAIN:-}" ]; then
+    export CARGO_HOME="$KUIWI_TOOLCHAIN/cargo" RUSTUP_HOME="$KUIWI_TOOLCHAIN/rustup"
+    export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"
+    export PATH="$KUIWI_TOOLCHAIN/cargo/bin:$KUIWI_TOOLCHAIN/zig-0.13.0:$PATH"
+fi
+# The oldest processor among the Kindles Unkindle supports.
+export RUSTFLAGS="-C target-cpu=cortex-a9"
+cargo zigbuild --release --target "$target" -p kuiwi
+
+out=target/kindle/kuiwi
+rm -rf "$out"
+mkdir -p "$out/assets/dictionary" "$out/fonts" "$out/dictionaries"
+cp "target/$target/release/kuiwi" tools/kindle/kuiwi-start LICENSE "$out/"
+cp -R assets/fonts "$out/assets/"
+cp assets/dictionary/english.dict assets/dictionary/LICENSE.md "$out/assets/dictionary/"
+du -sh "$out" "$out/kuiwi"

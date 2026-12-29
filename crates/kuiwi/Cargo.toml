@@ -16,3 +16,9 @@ serde.workspace = true
 serde_json.workspace = true
 # With its own certificates, as Kindles have old ones.
 ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+# For Wi-Fi passwords.
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+sha1 = "0.10"

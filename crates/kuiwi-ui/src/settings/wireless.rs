@@ -24,7 +24,7 @@ impl SettingsScreen {
         let button = |name: &str, action: Action| Row { action, ..fact(name, "") };
         match page {
             Page::Wireless => {
-                let mut rows = vec![Row::switch("Airplane mode", "Turn off Wi-Fi and Bluetooth, and save the battery.", wireless.airplane, Action::Airplane)];
+                let mut rows = vec![Row::switch("Airplane mode", "Turn off everything wireless, and save the battery.", wireless.airplane, Action::Airplane)];
                 if !wireless.airplane {
                     let now = match &wireless.link {
                         Link::Connected { name, .. } => name.as_str(),
@@ -113,6 +113,7 @@ impl SettingsScreen {
         match page {
             Page::Network | Page::Password => Some(self.network.clone()),
             Page::OneDevice => self.device().map(|device| device.name.clone()),
+            Page::Wireless if self.wireless.bluetooth.is_none() => Some("Wi-Fi".into()),
             _ => None,
         }
     }

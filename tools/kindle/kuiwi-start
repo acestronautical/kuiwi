@@ -1,0 +1,7 @@
+#!/bin/sh
+# Starts Kuiwi on a Kindle. The log is kept small.
+cd "$(dirname "$0")" || exit 1
+[ "$(wc -c <kuiwi.log 2>/dev/null || echo 0)" -gt 500000 ] && : >kuiwi.log
+# Kuiwi would not find the time zone by itself.
+export TZ=:/etc/localtime
+exec ./kuiwi --kindle

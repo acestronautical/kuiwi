@@ -2,31 +2,34 @@
 //!
 //! kuiwi FOLDER|BOOK... [--port 8780] [--screen 1264x1680@300] [--data DIR] [--font NAME] [--fonts DIR]... [--no-kerning]
 //!
+//! kuiwi --kindle
+//!
+//! runs on a Kindle's own screen, from the folder it is in.
+//!
 //! Shows a library of everything given, or opens it if it is one book. Opens in a web browser. With --do, runs steps instead and then ends:
 //! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  move:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  wait:MS  shot:FILE.pgm
 
 mod extras;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod gestures;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod kindle;
 mod lookup;
+mod machine;
 mod shelf;
 mod store;
 mod view;
 mod wireless;
 
-use std::{io::Write, path::PathBuf, rc::Rc, time::Duration};
+use std::{io::Write, path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
-use chrono::{Datelike, Local, TimeDelta, TimeZone, Timelike};
-use extras::Extras;
-use kuiwi_book::{Book, Family, Page, PageStyle};
-use kuiwi_ui::state::{BookState, Settings};
-use kuiwi_dict::Dictionaries;
-use kuiwi_ui::{BookInfo, Canvas, Clock, Extra, Host, Input, Key, Lights, Offer, Reader, Shell, Status, Way, Wireless};
-use shelf::Shelf;
-use store::Store;
+use chrono::{DateTime, Datelike, Local, TimeDelta, TimeZone, Timelike};
+use gestures::finger;
+use kuiwi_book::PageStyle;
+use kuiwi_ui::{Canvas, Clock, Input, Key, Lights, Shell, Status, Wireless};
+use machine::{Hardware, Machine, Places};
 use wireless::Pretend;
-
-/// How far a finger may slip and still tap, in pixels.
-const SLOP: f32 = 28.0;
 
 struct Options {
     books: Vec<PathBuf>,
@@ -77,47 +80,30 @@ fn options() -> Result<Options> {
     Ok(found)
 }
 
-fn finger(from: (f32, f32), to: (f32, f32)) -> Input {
-    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
-    if dx.abs().max(dy.abs()) < SLOP {
-        return Input::Tap { x: from.0, y: from.1 };
-    }
-    let way = match (dx.abs() > dy.abs(), dx > 0.0, dy > 0.0) {
-        (true, true, _) => Way::Right,
-        (true, false, _) => Way::Left,
-        (false, _, true) => Way::Down,
-        (false, _, false) => Way::Up,
-    };
-    Input::Swipe { way, from, to }
-}
-
 /// A computer standing in for a Kindle. The lights, Wi-Fi and Bluetooth only pretend.
 struct Desktop {
-    shelf: Shelf,
-    extras: Extras,
-    style: PageStyle,
-    font: Option<String>,
     lights: Lights,
     airplane: bool,
     wireless: Pretend,
-    lookup: Option<lookup::Search>,
     /// How far the pretend clock is from the real one.
     ahead: TimeDelta,
 }
 
-impl Host for Desktop {
+/// A clock's reading of a moment.
+fn clock(now: DateTime<Local>) -> Clock {
+    Clock { year: now.year(), month: now.month(), day: now.day(), hour: now.hour(), minute: now.minute() }
+}
+
+impl Hardware for Desktop {
     fn status(&self) -> Status {
-        let now = Local::now() + self.ahead;
         Status {
-            clock: Clock { year: now.year(), month: now.month(), day: now.day(), hour: now.hour(), minute: now.minute() },
-            time: String::new(),
-            storage: self.shelf.storage(),
+            clock: clock(Local::now() + self.ahead),
             battery: 80,
-            charging: false,
             airplane: self.airplane,
             online: self.wireless.is_online(),
             lights: self.lights,
             buttons: true,
+            ..Status::default()
         }
     }
 
@@ -130,6 +116,12 @@ impl Host for Desktop {
     fn set_airplane(&mut self, on: bool) {
         self.airplane = on;
         self.wireless.airplane(on);
+    }
+
+    fn set_clock(&mut self, clock: Clock) -> Result<()> {
+        let time = Local.with_ymd_and_hms(clock.year, clock.month, clock.day, clock.hour, clock.minute, 0).earliest();
+        self.ahead = time.context("there is no such time")? - Local::now();
+        Ok(())
     }
 
     fn wireless(&mut self) -> Wireless {
@@ -167,121 +159,10 @@ impl Host for Desktop {
     fn forget_device(&mut self, id: &str) {
         self.wireless.forget_device(id);
     }
-
-    fn set_clock(&mut self, clock: Clock) -> Result<()> {
-        let time = Local.with_ymd_and_hms(clock.year, clock.month, clock.day, clock.hour, clock.minute, 0).earliest();
-        self.ahead = time.context("there is no such time")? - Local::now();
-        Ok(())
-    }
-
-    fn families(&self) -> Vec<Family> {
-        self.extras.families.clone()
-    }
-
-    fn dictionaries(&self) -> Rc<Dictionaries> {
-        self.extras.dictionaries.clone()
-    }
-
-    fn extras(&self) -> Vec<Extra> {
-        self.extras.list()
-    }
-
-    fn delete_extra(&mut self, extra: &Extra) -> Result<()> {
-        self.extras.delete(extra)
-    }
-
-    fn has_news(&mut self) -> bool {
-        self.shelf.has_news() || self.extras.has_news()
-    }
-
-    fn export(&mut self, title: &str, text: &str) -> Result<String> {
-        let path = self.shelf.store.export(title, text)?;
-        Ok(path.display().to_string())
-    }
-
-    fn books(&mut self) -> Vec<BookInfo> {
-        self.extras.refresh();
-        self.shelf.books()
-    }
-
-    fn look_into(&mut self, book: &BookInfo) -> BookInfo {
-        self.shelf.look_into(&book.path)
-    }
-
-    fn cover(&mut self, book: &BookInfo, width: u32, height: u32) -> Option<Page> {
-        self.shelf.cover(&book.path, width, height)
-    }
-
-    fn find_details(&mut self, book: &BookInfo, online: bool) {
-        self.lookup = Some(if online {
-            lookup::Search::online(&book.title, &book.author, &book.language)
-        } else {
-            lookup::Search::inside(book.path.clone())
-        });
-    }
-
-    fn found_details(&mut self) -> Option<Result<Vec<Offer>>> {
-        let answer = self.lookup.as_ref()?.answer();
-        if answer.is_some() {
-            self.lookup = None;
-        }
-        answer
-    }
-
-    fn change_details(&mut self, book: &BookInfo, new: Option<&Offer>) -> Result<()> {
-        self.shelf.change_details(&book.path, new)
-    }
-
-    fn open(&mut self, book: &BookInfo, settings: &Settings) -> Result<Reader> {
-        let mut settings = settings.clone();
-        if let Some(font) = &self.font {
-            settings.look.family.clone_from(font);
-        }
-        // A font that has been taken away should not stop the book opening.
-        if self.font.is_none() && !self.extras.families.iter().any(|family| family.name == settings.look.family) {
-            settings.look.family = "Literata".into();
-        }
-        let mut style = self.style.clone();
-        settings.look.apply(&mut style);
-        if settings.landscape {
-            (style.width, style.height) = (style.height, style.width);
-        }
-        let font = self
-            .extras
-            .families
-            .iter()
-            .find(|family| family.name == style.family)
-            .with_context(|| format!("there is no font called {}", style.family))?;
-        let mut state = self.shelf.state(&book.path)?;
-        state.opened = shelf::now();
-        let pages = Book::open(&book.path, style, &font.files)?;
-        Reader::new(pages, book.clone(), self.families(), settings, state)
-    }
-
-    fn delete(&mut self, book: &BookInfo) -> Result<()> {
-        self.shelf.delete(&book.path)
-    }
-
-    fn set_finished(&mut self, book: &BookInfo, finished: bool) -> Result<()> {
-        let mut state = BookState { finished, ..self.shelf.state(&book.path)? };
-        // It starts over, and is no longer the book being read. Highlights and notes stay.
-        if !finished {
-            (state.percent, state.place, state.opened) = (0, None, 0);
-        }
-        self.shelf.save(&book.path, &state)
-    }
-
-    fn save_settings(&mut self, settings: &Settings) -> Result<()> {
-        self.shelf.store.save_settings(settings)
-    }
-
-    fn save_book(&mut self, book: &BookInfo, state: &BookState) -> Result<()> {
-        self.shelf.save(&book.path, state)
-    }
 }
 
 struct App {
-    shell: Shell<Desktop>,
+    shell: Shell<Machine<Desktop>>,
     canvas: Canvas,
 }
 
@@ -289,14 +170,19 @@ impl App {
     fn new(options: &Options) -> Result<Self> {
         let (width, height, dpi) = options.screen;
         let canvas = Canvas::new(width, height, dpi);
-        let dictionary = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/dictionary/english.dict");
-        let extras = Extras::new(options.fonts.clone(), dictionary.into(), &options.data)?;
         let mut style = PageStyle::new(width, height, dpi);
         style.kerning = options.kerning;
-        let shelf = Shelf::new(options.books.clone(), Store::open(&options.data)?);
-        let settings = shelf.store.settings();
         let lights = Lights { brightness: Some(12), auto: Some(false), warmth: Some(8) };
-        let host = Desktop { shelf, extras, style, font: options.font.clone(), lights, airplane: true, wireless: Pretend::new(), lookup: None, ahead: TimeDelta::zero() };
+        let device = Desktop { lights, airplane: true, wireless: Pretend::new(), ahead: TimeDelta::zero() };
+        let places = Places {
+            books: options.books.clone(),
+            data: options.data.clone(),
+            extras: options.data.clone(),
+            fonts: options.fonts.clone(),
+            dictionary: concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/dictionary/english.dict").into(),
+        };
+        let host = Machine::new(device, &places, style, options.font.clone())?;
+        let settings = host.shelf.store.settings();
         let mut shell = Shell::new(host, settings);
         if let [book] = &options.books[..]
             && !book.is_dir()
@@ -391,6 +277,10 @@ impl App {
 }
 
 fn main() -> Result<()> {
+    #[cfg(target_os = "linux")]
+    if std::env::args().nth(1).as_deref() == Some("--kindle") {
+        return kindle::run();
+    }
     let options = options()?;
     let mut app = App::new(&options)?;
     if options.steps.is_empty() {

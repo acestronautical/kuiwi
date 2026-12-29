@@ -139,7 +139,7 @@ impl Library {
     }
 
     /// The last book that was opened.
-    fn current(&self) -> Option<usize> {
+    pub fn current(&self) -> Option<usize> {
         (0..self.books.len()).filter(|index| self.books[*index].opened > 0).max_by_key(|index| self.books[*index].opened)
     }
 

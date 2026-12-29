@@ -83,8 +83,8 @@ fn find(folder: &Path, books: &mut Vec<PathBuf>) {
     for entry in entries.flatten() {
         let (path, name) = (entry.path(), entry.file_name());
         let name = name.to_string_lossy();
-        // Hidden files, and the folders where Kindles keep notes about each book.
-        if name.starts_with('.') || name.ends_with(".sdr") {
+        // Hidden files, and what Kindles keep about each book and every highlight.
+        if name.starts_with('.') || name.ends_with(".sdr") || name == "My Clippings.txt" {
             continue;
         }
         match entry.file_type() {
@@ -262,6 +262,7 @@ mod tests {
         fs::write(books.join("Someone/My_book.md"), "# My book").unwrap();
         fs::write(books.join("One.sdr/notes.txt"), "not a book").unwrap();
         fs::write(books.join("song.mp3"), "not a book").unwrap();
+        fs::write(books.join("My Clippings.txt"), "not a book").unwrap();
         let mut shelf = Shelf::new(vec![books.clone()], Store::open(&folder.join("data")).unwrap());
 
         let found = shelf.books();

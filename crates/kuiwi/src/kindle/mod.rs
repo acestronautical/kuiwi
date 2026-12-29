@@ -1,0 +1,340 @@
+//! Kuiwi on a Kindle, started by Unkindle.
+
+mod frame;
+#[cfg(target_os = "linux")]
+mod hardware;
+mod hash;
+#[cfg(target_os = "linux")]
+mod input;
+#[cfg(target_os = "linux")]
+mod screen;
+
+#[cfg(target_os = "linux")]
+pub use app::run;
+
+#[cfg(target_os = "linux")]
+mod app {
+    use std::{
+        io::{ErrorKind, Read},
+        os::fd::{AsRawFd, RawFd},
+        process::{Child, Command, Stdio},
+        time::{Duration, Instant},
+    };
+
+    use anyhow::{Context, Result};
+    use kuiwi_book::PageStyle;
+    use kuiwi_ui::{Canvas, Input, Shell};
+
+    use super::frame::{Area, Turn};
+    use super::hardware::Kindle;
+    use super::input::{Hand, Hands};
+    use super::screen::{How, Screen};
+    use crate::gestures::Gestures;
+    use crate::machine::{Machine, Places};
+
+    const BOOKS: &str = "/mnt/us/documents";
+    /// Pages between flashes, which clear away what is left of the pages before.
+    const PAGES_BETWEEN_FLASHES: u32 = 12;
+    /// How often to look at the clock, the battery and the cable.
+    const TICK: Duration = Duration::from_secs(1);
+    /// How long the Kindle must be held another way before the page turns.
+    const DWELL: Duration = Duration::from_millis(800);
+
+    /// Hears when the Kindle goes to sleep and wakes.
+    struct Power {
+        child: Child,
+        text: String,
+    }
+
+    impl Power {
+        fn listen() -> Result<Self> {
+            let child = Command::new("lipc-wait-event")
+                .args(["-m", "com.lab126.powerd", "goingToScreenSaver,outOfScreenSaver"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .context("cannot listen for the power button")?;
+            let power = Self { child, text: String::new() };
+            // SAFETY: sets a flag on our end of the pipe.
+            unsafe { libc::fcntl(power.file(), libc::F_SETFL, libc::O_NONBLOCK) };
+            Ok(power)
+        }
+
+        fn file(&self) -> RawFd {
+            self.child.stdout.as_ref().map_or(-1, AsRawFd::as_raw_fd)
+        }
+
+        /// Whether it has gone to sleep since, or woken. The last one counts.
+        fn read(&mut self) -> Result<Option<bool>> {
+            let mut bytes = [0; 512];
+            let ended = loop {
+                let Some(stdout) = &mut self.child.stdout else { break true };
+                match stdout.read(&mut bytes) {
+                    Ok(0) => break true,
+                    Ok(n) => self.text.push_str(&String::from_utf8_lossy(&bytes[..n])),
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => break false,
+                    Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                    Err(_) => break true,
+                }
+            };
+            let mut asleep = None;
+            while let Some((line, rest)) = self.text.split_once('\n') {
+                if line.starts_with("goingToScreenSaver") {
+                    asleep = Some(true);
+                } else if line.starts_with("outOfScreenSaver") {
+                    asleep = Some(false);
+                }
+                self.text = rest.to_string();
+            }
+            if ended {
+                let _ = self.child.wait();
+                // Not at once, in case it keeps ending.
+                std::thread::sleep(Duration::from_secs(1));
+                *self = Self::listen()?;
+            }
+            Ok(asleep)
+        }
+    }
+
+    impl Drop for Power {
+        fn drop(&mut self) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+
+    fn wait(files: &[RawFd], most: Option<Duration>) {
+        let mut files: Vec<_> = files.iter().map(|fd| libc::pollfd { fd: *fd, events: libc::POLLIN, revents: 0 }).collect();
+        let most = most.map_or(-1, |most| most.as_micros().div_ceil(1000) as i32);
+        // SAFETY: the list lives until the call ends. Being interrupted only means looking sooner.
+        unsafe { libc::poll(files.as_mut_ptr(), files.len() as libc::nfds_t, most) };
+    }
+
+    struct App {
+        shell: Shell<Machine<Kindle>>,
+        canvas: Canvas,
+        screen: Screen,
+        panel: Vec<u8>,
+        flipped: bool,
+        turn: Turn,
+        /// Drawn quickly, and still to be tidied.
+        rough: Option<Area>,
+        pages: u32,
+    }
+
+    impl App {
+        fn draw(&mut self, moving: bool) -> Result<()> {
+            let began = Instant::now();
+            self.shell.draw(&mut self.canvas)?;
+            let drawn = began.elapsed();
+            let (w, h) = self.canvas.size();
+            self.turn = Turn::new(w > h, self.flipped);
+            self.turn.apply(&self.canvas.gray, self.screen.size, &mut self.panel);
+            let whole = self.screen.size.0 * self.screen.size.1;
+            let always = self.shell.settings().full_refresh;
+            let pages = &mut self.pages;
+            let area = self.screen.show(&self.panel, |area| {
+                if moving {
+                    return How::Quick;
+                }
+                if area.size() * 2 < whole {
+                    return How::Quiet;
+                }
+                *pages += 1;
+                if always || *pages > PAGES_BETWEEN_FLASHES { How::Flash } else { How::Page }
+            })?;
+            if self.pages > PAGES_BETWEEN_FLASHES {
+                self.pages = 0;
+            }
+            if let Some(area) = area {
+                if moving {
+                    self.rough = Some(self.rough.map_or(area, |rough| rough.both(area)));
+                }
+                println!("drew {}x{} in {} + {} ms", area.w, area.h, drawn.as_millis(), (began.elapsed() - drawn).as_millis());
+            }
+            Ok(())
+        }
+
+        fn sleep(&mut self) -> Result<()> {
+            self.shell.save()?;
+            self.shell.draw_asleep(&mut self.canvas);
+            Turn::new(false, self.flipped).apply(&self.canvas.gray, self.screen.size, &mut self.panel);
+            self.screen.show(&self.panel, |_| How::Flash)?;
+            self.rough = None;
+            // The Kindle stops soon after, which would leave half a picture.
+            self.screen.wait();
+            Ok(())
+        }
+
+        fn wake(&mut self) -> Result<()> {
+            if self.shell.is_touch_off() {
+                self.shell.input(&self.canvas, Input::Power)?;
+            }
+            self.screen.forget();
+            self.pages = PAGES_BETWEEN_FLASHES;
+            self.draw(false)
+        }
+    }
+
+    pub fn run() -> Result<()> {
+        let home = std::env::current_exe()?.parent().context("Kuiwi has no folder")?.to_path_buf();
+        let screen = Screen::open()?;
+        let (w, h) = screen.size;
+        let dpi = match w {
+            600 => 167,
+            758 => 212,
+            _ => 300,
+        };
+        let mut hands = Hands::open(screen.size)?;
+        let mut power = Power::listen()?;
+        let places = Places {
+            books: vec![BOOKS.into()],
+            data: home.join("data"),
+            extras: home.clone(),
+            fonts: vec![home.join("assets/fonts")],
+            dictionary: home.join("assets/dictionary/english.dict"),
+        };
+        std::fs::create_dir_all(&places.data)?;
+        let kindle = Kindle::new(hands.has_buttons(), &places.data);
+        let host = Machine::new(kindle, &places, PageStyle::new(w as u32, h as u32, dpi), None)?;
+        let settings = host.shelf.store.settings();
+        let mut app = App {
+            shell: Shell::new(host, settings),
+            canvas: Canvas::new(w as u32, h as u32, dpi),
+            screen,
+            panel: Vec::new(),
+            flipped: hands.flipped().unwrap_or(false),
+            turn: Turn::Up,
+            rough: None,
+            // Whatever was there before goes with a flash.
+            pages: PAGES_BETWEEN_FLASHES,
+        };
+        app.shell.host.device.refresh();
+        app.draw(false)?;
+
+        let mut gestures = Gestures::default();
+        let (mut asleep, mut cable) = (false, app.shell.host.device.has_cable());
+        let (mut touched, mut ticked, mut kept_awake) = (Instant::now(), Instant::now(), Instant::now());
+        // Which way it is now held, since then.
+        let mut turning: Option<(bool, Instant)> = None;
+        let mut pause = Some(Duration::ZERO);
+        loop {
+            let mut files = hands.files();
+            files.push(power.file());
+            wait(&files, if asleep { None } else { pause });
+            let now = Instant::now();
+
+            match power.read()? {
+                Some(true) if !asleep => {
+                    println!("going to sleep");
+                    asleep = true;
+                    gestures.clear();
+                    app.sleep()?;
+                }
+                Some(false) if asleep => {
+                    println!("waking up");
+                    (asleep, touched) = (false, now);
+                    app.shell.host.device.refresh();
+                    app.wake()?;
+                }
+                _ => {}
+            }
+
+            let mut inputs = Vec::new();
+            for hand in hands.read()? {
+                if let Hand::Flipped(flipped) = hand {
+                    turning = (flipped != app.flipped).then_some((flipped, now));
+                    continue;
+                }
+                if asleep {
+                    continue;
+                }
+                touched = now;
+                match hand {
+                    Hand::Down(x, y) => gestures.down(app.turn.undo((x, y), app.screen.size), now),
+                    Hand::Moved(x, y) => gestures.moved(app.turn.undo((x, y), app.screen.size)),
+                    Hand::Up => inputs.extend(gestures.up()),
+                    // Upside down, the lower button is the upper one.
+                    Hand::Button { upper } => inputs.push(if upper != app.flipped { Input::Forward } else { Input::Back }),
+                    Hand::Flipped(_) => {}
+                }
+            }
+            if asleep {
+                continue;
+            }
+            let mut moving = false;
+            if let Some(progress) = gestures.progress(now) {
+                moving = matches!(progress, Input::Move { .. } | Input::Drag { .. });
+                inputs.push(progress);
+            }
+            if turning.take_if(|(_, since)| now.duration_since(*since) >= DWELL).is_some_and(|(flipped, _)| {
+                app.flipped = flipped;
+                true
+            }) {
+                app.draw(false)?;
+            }
+            let busy = !inputs.is_empty();
+            let mut redraw = false;
+            for input in inputs {
+                redraw |= app.shell.input(&app.canvas, input)?;
+            }
+            if app.shell.leaving {
+                app.shell.save()?;
+                println!("closing for a computer");
+                return Ok(());
+            }
+            if redraw {
+                app.draw(moving)?;
+            }
+            if busy {
+                pause = Some(Duration::ZERO);
+                continue;
+            }
+
+            if now.duration_since(ticked) >= TICK {
+                ticked = now;
+                let device = &mut app.shell.host.device;
+                device.refresh();
+                let has_cable = device.has_cable();
+                if has_cable != cable {
+                    cable = has_cable;
+                    if cable {
+                        app.shell.offer_to_share();
+                        app.draw(false)?;
+                    } else if app.shell.stop_offering() {
+                        app.draw(false)?;
+                    }
+                }
+                let limit = Duration::from_secs(60 * u64::from(app.shell.settings().sleep_after));
+                if now.duration_since(touched) >= limit {
+                    app.shell.host.device.sleep();
+                    // Until the answer comes.
+                    touched = now;
+                } else if now.duration_since(kept_awake) >= Duration::from_secs(60) {
+                    kept_awake = now;
+                    app.shell.host.device.stay_awake();
+                    app.shell.host.device.follow_light();
+                }
+            }
+
+            let began = Instant::now();
+            let news = app.shell.idle()?;
+            let took = began.elapsed();
+            if news {
+                app.draw(false)?;
+            }
+            pause = Some(if news || took > Duration::from_millis(3) {
+                Duration::ZERO
+            } else {
+                if let Some(rough) = app.rough.take() {
+                    app.screen.redraw(rough, How::Quiet)?;
+                }
+                app.shell.save()?;
+                let calm = if app.shell.settled() { TICK } else { Duration::from_millis(50) };
+                let turn = turning.map_or(calm, |(_, since)| DWELL.saturating_sub(since.elapsed()));
+                calm.min(turn).min(gestures.due(Instant::now()).unwrap_or(calm))
+            });
+        }
+    }
+}

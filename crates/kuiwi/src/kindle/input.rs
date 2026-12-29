@@ -1,0 +1,246 @@
+//! The touchscreen, page buttons and motion sensor, straight from the kernel.
+
+use std::{
+    fs::{File, OpenOptions, read_dir},
+    io::{ErrorKind, Read},
+    os::{
+        fd::{AsRawFd, RawFd},
+        unix::fs::OpenOptionsExt,
+    },
+};
+
+use anyhow::{Context, Result};
+
+const EV_SYN: u16 = 0;
+const EV_KEY: u16 = 1;
+const EV_ABS: u16 = 3;
+const SLOT: u16 = 0x2F;
+const X: u16 = 0x35;
+const Y: u16 = 0x36;
+const TRACKING_ID: u16 = 0x39;
+/// Where the motion sensor's chip puts which way is up.
+const WAY_UP: u16 = 0x18;
+const PAGE_UP: u16 = 104;
+const PAGE_DOWN: u16 = 109;
+
+/// `struct input_event` on a 32-bit Kindle.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Event {
+    time: [libc::c_long; 2],
+    kind: u16,
+    code: u16,
+    value: i32,
+}
+
+const fn request(way: u32, number: u32, size: usize) -> u32 {
+    way << 30 | (size as u32) << 16 | (b'E' as u32) << 8 | number
+}
+
+struct Device {
+    file: File,
+}
+
+impl Device {
+    fn bits<const N: usize>(&self, kind: u16) -> [u8; N] {
+        let mut bits = [0; N];
+        // SAFETY: the kernel writes at most N bytes.
+        unsafe { libc::ioctl(self.file.as_raw_fd(), request(2, 0x20 + u32::from(kind), N) as _, bits.as_mut_ptr()) };
+        bits
+    }
+
+    fn has(&self, kind: u16, code: u16) -> bool {
+        self.bits::<96>(kind)[code as usize / 8] >> (code % 8) & 1 == 1
+    }
+
+    fn name(&self) -> String {
+        let mut name = [0u8; 80];
+        // SAFETY: the kernel writes at most 80 bytes.
+        unsafe { libc::ioctl(self.file.as_raw_fd(), request(2, 0x06, name.len()) as _, name.as_mut_ptr()) };
+        String::from_utf8_lossy(name.split(|b| *b == 0).next().unwrap_or(&[])).into_owned()
+    }
+
+    /// An axis now, and its least and most.
+    fn axis(&self, code: u16) -> (i32, i32, i32) {
+        let mut about = [0i32; 6];
+        // SAFETY: struct input_absinfo is six numbers.
+        unsafe { libc::ioctl(self.file.as_raw_fd(), request(2, 0x40 + u32::from(code), 24) as _, about.as_mut_ptr()) };
+        (about[0], about[1], about[2])
+    }
+
+    /// Keeps what it says from anyone else.
+    fn grab(&self) {
+        // SAFETY: takes a number. It lets go by itself when the file is closed.
+        if unsafe { libc::ioctl(self.file.as_raw_fd(), request(1, 0x90, 4) as _, 1) } < 0 {
+            println!("{} is shared with another program", self.name());
+        }
+    }
+
+    fn read(&mut self) -> Result<Vec<Event>> {
+        const SIZE: usize = size_of::<Event>();
+        let mut events = Vec::new();
+        let mut bytes = [0u8; SIZE * 64];
+        loop {
+            match self.file.read(&mut bytes) {
+                Ok(0) => return Ok(events),
+                Ok(n) => events.extend(bytes[..n].chunks_exact(SIZE).map(|event| {
+                    // SAFETY: any bytes are a valid event, and this many were read.
+                    unsafe { event.as_ptr().cast::<Event>().read_unaligned() }
+                })),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(events),
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) => return Err(e).context("cannot read the touchscreen or buttons"),
+            }
+        }
+    }
+}
+
+/// What a hand did. Places are on the panel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hand {
+    Down(f32, f32),
+    Moved(f32, f32),
+    Up,
+    /// The upper page button, when the Kindle is held upright, or the lower one.
+    Button { upper: bool },
+    /// Upside down from upright, or from sideways with the buttons at the bottom.
+    Flipped(bool),
+}
+
+/// Follows the first finger on the screen.
+#[derive(Default)]
+struct Touch {
+    slot: i32,
+    /// The slot of the finger being followed.
+    ours: Option<i32>,
+    x: i32,
+    y: i32,
+    /// Where the other slots last were, as a finger can come back to the same place without saying so.
+    places: [(i32, i32); 16],
+    landed: bool,
+    lifted: bool,
+    moved: bool,
+}
+
+impl Touch {
+    fn take(&mut self, event: Event, scale: impl Fn(i32, i32) -> (f32, f32), hands: &mut Vec<Hand>) {
+        let slot = self.slot.clamp(0, 15) as usize;
+        match (event.kind, event.code) {
+            (EV_ABS, SLOT) => self.slot = event.value,
+            (EV_ABS, TRACKING_ID) if event.value >= 0 && self.ours.is_none() => {
+                (self.ours, self.landed) = (Some(self.slot), true);
+            }
+            (EV_ABS, TRACKING_ID) if event.value < 0 && self.ours == Some(self.slot) => self.lifted = true,
+            (EV_ABS, X) => {
+                self.places[slot].0 = event.value;
+                self.moved |= self.ours == Some(self.slot);
+            }
+            (EV_ABS, Y) => {
+                self.places[slot].1 = event.value;
+                self.moved |= self.ours == Some(self.slot);
+            }
+            (EV_SYN, 0) => {
+                if let Some(ours) = self.ours {
+                    (self.x, self.y) = self.places[ours.clamp(0, 15) as usize];
+                }
+                let (x, y) = scale(self.x, self.y);
+                if self.landed {
+                    hands.push(Hand::Down(x, y));
+                } else if self.moved {
+                    hands.push(Hand::Moved(x, y));
+                }
+                if self.lifted {
+                    hands.push(Hand::Up);
+                    self.ours = None;
+                }
+                (self.landed, self.moved, self.lifted) = (false, false, false);
+            }
+            _ => {}
+        }
+    }
+}
+
+pub struct Hands {
+    screen: Device,
+    buttons: Option<Device>,
+    motion: Option<Device>,
+    touch: Touch,
+    /// The least and most of each axis.
+    range: ((i32, i32), (i32, i32)),
+    size: (usize, usize),
+}
+
+impl Hands {
+    pub fn open(size: (usize, usize)) -> Result<Self> {
+        let (mut screen, mut buttons, mut motion) = (None, None, None);
+        for entry in read_dir("/dev/input").context("cannot look for the touchscreen")?.flatten() {
+            if !entry.file_name().to_string_lossy().starts_with("event") {
+                continue;
+            }
+            let file = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC).open(entry.path());
+            let Ok(file) = file else { continue };
+            let device = Device { file };
+            if device.has(EV_ABS, X) && device.has(EV_ABS, Y) {
+                screen = Some(device);
+            } else if device.has(EV_KEY, PAGE_UP) && device.has(EV_KEY, PAGE_DOWN) {
+                buttons = Some(device);
+            } else if device.has(EV_ABS, WAY_UP) && device.name() == "bma_interrupt" {
+                motion = Some(device);
+            }
+        }
+        let screen = screen.context("cannot find the touchscreen")?;
+        screen.grab();
+        if let Some(buttons) = &buttons {
+            buttons.grab();
+        }
+        let ((_, left, right), (_, top, bottom)) = (screen.axis(X), screen.axis(Y));
+        println!("touch: {}, {left} to {right} and {top} to {bottom}", screen.name());
+        println!("page buttons: {}, motion: {}", buttons.is_some(), motion.is_some());
+        Ok(Self { screen, buttons, motion, touch: Touch::default(), range: ((left, right), (top, bottom)), size })
+    }
+
+    pub fn has_buttons(&self) -> bool {
+        self.buttons.is_some()
+    }
+
+    pub fn files(&self) -> Vec<RawFd> {
+        [Some(&self.screen), self.buttons.as_ref(), self.motion.as_ref()].into_iter().flatten().map(|device| device.file.as_raw_fd()).collect()
+    }
+
+    /// Which way up it is now.
+    pub fn flipped(&self) -> Option<bool> {
+        self.motion.as_ref().and_then(|motion| flipped(motion.axis(WAY_UP).0))
+    }
+
+    pub fn read(&mut self) -> Result<Vec<Hand>> {
+        let mut hands = Vec::new();
+        let (((left, right), (top, bottom)), (w, h)) = (self.range, self.size);
+        let along = |now: i32, from: i32, to: i32, size: usize| (now - from) as f32 / (to - from).max(1) as f32 * (size - 1) as f32;
+        for event in self.screen.read()? {
+            self.touch.take(event, |x, y| (along(x, left, right, w), along(y, top, bottom, h)), &mut hands);
+        }
+        if let Some(buttons) = &mut self.buttons {
+            // 1 is down, 0 is up, and 2 is still down.
+            let down = buttons.read()?.into_iter().filter(|event| event.kind == EV_KEY && event.value == 1);
+            hands.extend(down.filter_map(|event| match event.code {
+                PAGE_UP => Some(Hand::Button { upper: true }),
+                PAGE_DOWN => Some(Hand::Button { upper: false }),
+                _ => None,
+            }));
+        }
+        if let Some(motion) = &mut self.motion {
+            let turned = motion.read()?.into_iter().filter(|event| (event.kind, event.code) == (EV_ABS, WAY_UP));
+            hands.extend(turned.filter_map(|event| flipped(event.value)).map(Hand::Flipped));
+        }
+        Ok(hands)
+    }
+}
+
+/// The chip counts from 15: upright, upside down, then each side. Others are face down.
+fn flipped(code: i32) -> Option<bool> {
+    match code {
+        15 | 17 => Some(false),
+        16 | 18 => Some(true),
+        _ => None,
+    }
+}

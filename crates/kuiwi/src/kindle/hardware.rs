@@ -1,0 +1,444 @@
+//! The lights, battery, clock and Wi-Fi of a Kindle, through the services Amazon's firmware keeps for them.
+//!
+//! Asking a service starts a program and takes about 30 ms, so a thread does that and the rest reads its notes.
+
+use std::{
+    fs,
+    io::Write,
+    path::PathBuf,
+    process::{Command, Stdio},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        mpsc::{Receiver, RecvTimeoutError, Sender, channel},
+    },
+    time::{Duration, Instant},
+};
+
+use anyhow::{Result, bail};
+use chrono::Local;
+use kuiwi_ui::{Clock, Lights, Link, Status, Wireless};
+
+use super::hash;
+use crate::machine::Hardware;
+
+const POWER: &str = "com.lab126.powerd";
+const WIFI: &str = "com.lab126.wifid";
+const RADIOS: &str = "com.lab126.cmd";
+const SUPPLIES: &str = "/sys/class/power_supply";
+/// How long joining a network may take.
+const PATIENCE: Duration = Duration::from_secs(35);
+
+fn run(program: &str, args: &[&str], input: Option<&str>) -> Option<String> {
+    let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
+    let mut child = Command::new(program).args(args).stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+        let _ = stdin.write_all(input.as_bytes());
+    }
+    let output = child.wait_with_output().ok()?;
+    output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim_end().to_string())
+}
+
+fn get(service: &str, name: &str) -> Option<String> {
+    run("lipc-get-prop", &[service, name], None)
+}
+
+fn number(service: &str, name: &str) -> Option<u8> {
+    get(service, name)?.trim().parse().ok()
+}
+
+pub fn set(service: &str, name: &str, value: &str) -> bool {
+    run("lipc-set-prop", &[service, name, value], None).is_some()
+}
+
+fn list(name: &str) -> Vec<std::collections::HashMap<String, String>> {
+    hash::read(&run("lipc-hash-prop", &[WIFI, name], Some("{ index = (0) }\n")).unwrap_or_default())
+}
+
+/// The Kindle's address on Wi-Fi.
+fn address() -> Option<String> {
+    let mut first = std::ptr::null_mut();
+    // SAFETY: fills in a list, which is freed below.
+    if unsafe { libc::getifaddrs(&raw mut first) } != 0 {
+        return None;
+    }
+    let (mut next, mut found) = (first, None);
+    while !next.is_null() {
+        // SAFETY: from the list, until it is freed. The address is checked for its kind before it is read as one.
+        unsafe {
+            let about = &*next;
+            let name = std::ffi::CStr::from_ptr(about.ifa_name);
+            if name == c"wlan0" && !about.ifa_addr.is_null() && i32::from((*about.ifa_addr).sa_family) == libc::AF_INET {
+                let address = (*about.ifa_addr.cast::<libc::sockaddr_in>()).sin_addr.s_addr;
+                found = Some(std::net::Ipv4Addr::from(u32::from_be(address)).to_string());
+            }
+            next = about.ifa_next;
+        }
+    }
+    // SAFETY: from getifaddrs, and nothing points into it any more.
+    unsafe { libc::freeifaddrs(first) };
+    found
+}
+
+enum Job {
+    Lights(Lights),
+    Airplane(bool),
+    Scan,
+    Join(String, Option<String>),
+    Leave,
+    Forget(String),
+    /// Someone is looking at the list of networks, or at the lights.
+    Look,
+    Sleep,
+    StayAwake,
+}
+
+struct Notes {
+    lights: Lights,
+    wireless: Wireless,
+}
+
+/// The thread that talks to the services.
+struct Clerk {
+    notes: Arc<Mutex<Notes>>,
+    jobs: Receiver<Job>,
+    /// Joining this network, since then. It is new if a password came with it.
+    joining: Option<(String, Instant, bool)>,
+}
+
+fn lock(notes: &Mutex<Notes>) -> MutexGuard<'_, Notes> {
+    notes.lock().unwrap_or_else(|broken| broken.into_inner())
+}
+
+impl Clerk {
+    fn work(mut self) {
+        let mut pushed_back = None;
+        loop {
+            let every = if self.joining.is_some() { Duration::from_secs(1) } else { Duration::from_secs(30) };
+            let job = match pushed_back.take() {
+                Some(job) => Ok(job),
+                None => self.jobs.recv_timeout(every),
+            };
+            match job {
+                Ok(Job::Lights(mut lights)) => {
+                    // Only the last of many steps along a slider counts.
+                    for job in self.jobs.try_iter() {
+                        match job {
+                            Job::Lights(newer) => lights = newer,
+                            other => {
+                                pushed_back = Some(other);
+                                break;
+                            }
+                        }
+                    }
+                    Self::light(lights);
+                }
+                Ok(Job::Airplane(on)) => {
+                    // Wi-Fi comes back on by itself unless both agree, in this order.
+                    let order = if on { [(WIFI, "enable", "0"), (RADIOS, "wirelessEnable", "0")] } else { [(RADIOS, "wirelessEnable", "1"), (WIFI, "enable", "1")] };
+                    for (service, name, value) in order {
+                        set(service, name, value);
+                    }
+                    self.look();
+                }
+                Ok(Job::Scan) => {
+                    set(WIFI, "scan", "");
+                    for _ in 0..20 {
+                        std::thread::sleep(Duration::from_millis(500));
+                        if get(WIFI, "scanState").is_none_or(|state| state == "idle") {
+                            break;
+                        }
+                    }
+                    lock(&self.notes).wireless.scanning = false;
+                    self.look();
+                }
+                Ok(Job::Join(name, password)) => self.join(name, password),
+                Ok(Job::Leave) => {
+                    self.joining = None;
+                    set(WIFI, "cmDisconnect", "");
+                    self.look();
+                }
+                Ok(Job::Forget(name)) => {
+                    self.forget(&name);
+                    self.look();
+                }
+                Ok(Job::Look) => self.look(),
+                Ok(Job::Sleep) => {
+                    set(POWER, "powerButton", "1");
+                }
+                Ok(Job::StayAwake) => {
+                    set(POWER, "touchScreenSaverTimeout", "1");
+                }
+                Err(RecvTimeoutError::Timeout) if self.joining.is_some() => self.look(),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+    }
+
+    fn light(lights: Lights) {
+        if let Some(auto) = lights.auto {
+            set(POWER, "flAuto", if auto { "1" } else { "0" });
+        }
+        if let (Some(brightness), false) = (lights.brightness, lights.auto == Some(true)) {
+            set(POWER, "flIntensity", &brightness.to_string());
+        }
+        if let Some(warmth) = lights.warmth {
+            set(POWER, "currentAmberLevel", &warmth.to_string());
+        }
+    }
+
+    fn join(&mut self, name: String, password: Option<String>) {
+        lock(&self.notes).wireless.link = Link::Connecting(name.clone());
+        let known = list("profileData").iter().any(|profile| profile.get("essid") == Some(&name));
+        let new = password.is_some() || !known;
+        if new {
+            if known {
+                self.forget(&name);
+            }
+            let secret = match &password {
+                Some(password) => {
+                    let mut key = [0; 32];
+                    pbkdf2::pbkdf2_hmac::<sha1::Sha1>(password.as_bytes(), name.as_bytes(), 4096, &mut key);
+                    let key: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
+                    format!("secured = \"yes\", smethod = \"wpa2\", psk = \"{key}\"")
+                }
+                None => "secured = \"no\", smethod = \"open\"".into(),
+            };
+            let profile = format!("{{ essid = {}, {secret} }}\n", hash::quoted(&name));
+            // Through its input, so the key is in no list of running programs.
+            if run("lipc-hash-prop", &[WIFI, "createProfile"], Some(&profile)).is_none() {
+                println!("Wi-Fi: the network could not be saved");
+            }
+        }
+        set(WIFI, "cmConnect", &name);
+        self.joining = Some((name, Instant::now(), new));
+    }
+
+    fn forget(&self, name: &str) {
+        for profile in list("profileData").iter().filter(|profile| profile.get("essid").is_some_and(|essid| essid == name)) {
+            if let Some(id) = profile.get("netid") {
+                set(WIFI, "deleteProfile", id);
+            }
+        }
+    }
+
+    /// Finds out how everything is.
+    fn look(&mut self) {
+        let airplane = number(RADIOS, "wirelessEnable") == Some(0);
+        let now = list("currentEssid").into_iter().next().unwrap_or_default();
+        let on = now.get("connected").is_some_and(|connected| connected == "yes");
+        let name = now.get("essid").filter(|name| on && !name.is_empty());
+        let address = address();
+        let link = match (name, address) {
+            (Some(name), Some(address)) => Some(Link::Connected { name: name.clone(), address }),
+            _ => None,
+        };
+        let mut networks = if airplane { Vec::new() } else { hash::networks(&list("scanList")) };
+        // It says so late.
+        if let Some(Link::Connected { name, .. }) = &link
+            && let Some(network) = networks.iter_mut().find(|network| network.name == *name)
+        {
+            network.saved = true;
+        }
+        let mut failed = None;
+        if let Some((wanted, since, new)) = &self.joining {
+            if matches!(&link, Some(Link::Connected { name, .. }) if name == wanted) {
+                self.joining = None;
+            } else if since.elapsed() > PATIENCE || airplane {
+                let why = if *new { "The password may be wrong, or the signal too weak." } else { "It may be out of reach." };
+                failed = Some(Link::Failed { name: wanted.clone(), why: why.into() });
+                if *new {
+                    // A wrong password would be tried again for ever.
+                    self.forget(&wanted.clone());
+                }
+                self.joining = None;
+            }
+        }
+        let auto = number(POWER, "flAuto").map(|auto| auto == 1);
+        let brightness = number(POWER, "flIntensity");
+        let mut notes = lock(&self.notes);
+        notes.wireless.airplane = airplane;
+        notes.wireless.networks = networks;
+        notes.wireless.link = match (&self.joining, failed, link) {
+            (Some((name, ..)), ..) => Link::Connecting(name.clone()),
+            (None, Some(failed), _) => failed,
+            (None, None, Some(link)) => link,
+            // A failure stays until something else happens.
+            (None, None, None) => match &notes.wireless.link {
+                Link::Failed { name, why } => Link::Failed { name: name.clone(), why: why.clone() },
+                _ => Link::None,
+            },
+        };
+        if auto == Some(true) {
+            notes.lights.brightness = brightness;
+        }
+    }
+}
+
+pub struct Kindle {
+    notes: Arc<Mutex<Notes>>,
+    jobs: Sender<Job>,
+    buttons: bool,
+    battery: Option<PathBuf>,
+    cable: Option<PathBuf>,
+    /// Remembers auto brightness, which Unkindle turns off when it starts.
+    auto_file: PathBuf,
+    /// When someone last looked at Wi-Fi or the lights.
+    looked: Instant,
+    /// Read from files, but still not for every time it is asked.
+    online: bool,
+    level: (u8, bool),
+}
+
+fn supply(kinds: &[&str], needs: &str) -> Option<PathBuf> {
+    let supplies = fs::read_dir(SUPPLIES).ok()?.flatten().map(|entry| entry.path());
+    let mut fitting: Vec<PathBuf> = supplies
+        .filter(|supply| fs::read_to_string(supply.join("type")).is_ok_and(|kind| kinds.contains(&kind.trim())) && supply.join(needs).exists())
+        .collect();
+    fitting.sort();
+    fitting.into_iter().next()
+}
+
+impl Kindle {
+    pub fn new(buttons: bool, data: &std::path::Path) -> Self {
+        let has_sensor = get(POWER, "alsLux").is_some_and(|lux| lux.trim().parse::<i64>().is_ok());
+        let auto_file = data.join("auto-brightness");
+        let lights = Lights {
+            brightness: number(POWER, "flIntensity"),
+            auto: has_sensor.then(|| auto_file.exists()),
+            warmth: number(POWER, "currentAmberLevel"),
+        };
+        println!("lights: {lights:?}");
+        let notes = Arc::new(Mutex::new(Notes { lights, wireless: Wireless::default() }));
+        let (jobs, receiver) = channel();
+        let clerk = Clerk { notes: notes.clone(), jobs: receiver, joining: None };
+        std::thread::spawn(move || clerk.work());
+        let kindle = Self {
+            notes,
+            jobs,
+            buttons,
+            battery: supply(&["Battery"], "capacity"),
+            cable: supply(&["Mains", "USB", "USB_DCP", "USB_CDP"], "online"),
+            auto_file,
+            looked: Instant::now(),
+            online: false,
+            level: (100, false),
+        };
+        if lights.auto == Some(true) {
+            kindle.ask(Job::Lights(lights));
+        }
+        kindle.ask(Job::Look);
+        kindle
+    }
+
+    fn ask(&self, job: Job) {
+        // The thread only ends with Kuiwi.
+        let _ = self.jobs.send(job);
+    }
+
+    /// Reads what changes by itself.
+    pub fn refresh(&mut self) {
+        self.online = address().is_some();
+        if let Some(battery) = &self.battery {
+            let read = |name: &str| fs::read_to_string(battery.join(name)).unwrap_or_default();
+            // A full one may say 103.
+            self.level = (read("capacity").trim().parse::<u8>().unwrap_or(100).min(100), read("status").trim() == "Charging");
+        }
+    }
+
+    pub fn has_cable(&self) -> bool {
+        let read = |name: &str| self.cable.as_ref().and_then(|cable| fs::read_to_string(cable.join(name)).ok());
+        // The Oasis 3 says it is not online once its battery is full.
+        [read("pluggedin"), read("online")].into_iter().flatten().any(|value| value.trim() == "1")
+    }
+
+    pub fn sleep(&self) {
+        self.ask(Job::Sleep);
+    }
+
+    /// The Kindle cannot see anyone reading, and would go to sleep after ten minutes.
+    pub fn stay_awake(&self) {
+        self.ask(Job::StayAwake);
+    }
+
+    /// The light may have followed the room.
+    pub fn follow_light(&mut self) {
+        if lock(&self.notes).lights.auto == Some(true) {
+            self.ask(Job::Look);
+        }
+    }
+}
+
+impl Hardware for Kindle {
+    fn status(&self) -> Status {
+        let notes = lock(&self.notes);
+        Status {
+            clock: crate::clock(Local::now()),
+            battery: self.level.0,
+            charging: self.level.1,
+            airplane: notes.wireless.airplane,
+            online: self.online,
+            lights: notes.lights,
+            buttons: self.buttons,
+            ..Status::default()
+        }
+    }
+
+    fn set_lights(&mut self, lights: Lights) {
+        lock(&self.notes).lights = lights;
+        let kept = if lights.auto == Some(true) { fs::write(&self.auto_file, "") } else { fs::remove_file(&self.auto_file) };
+        if let Err(e) = kept
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            println!("auto brightness will be forgotten: {e}");
+        }
+        self.ask(Job::Lights(lights));
+    }
+
+    fn set_airplane(&mut self, on: bool) {
+        lock(&self.notes).wireless.airplane = on;
+        self.ask(Job::Airplane(on));
+    }
+
+    fn set_clock(&mut self, clock: Clock) -> Result<()> {
+        let time = format!("{:04}-{:02}-{:02} {:02}:{:02}:00", clock.year, clock.month, clock.day, clock.hour, clock.minute);
+        if run("date", &["-s", &time], None).is_none() {
+            bail!("the Kindle did not take the new time");
+        }
+        // The clock that runs while the Kindle is off.
+        run("hwclock", &["-w", "-u"], None);
+        Ok(())
+    }
+
+    fn wireless(&mut self) -> Wireless {
+        if self.looked.elapsed() > Duration::from_secs(3) {
+            self.looked = Instant::now();
+            self.ask(Job::Look);
+        }
+        lock(&self.notes).wireless.clone()
+    }
+
+    fn scan(&mut self) {
+        lock(&self.notes).wireless.scanning = true;
+        self.ask(Job::Scan);
+    }
+
+    fn join(&mut self, name: &str, password: Option<&str>) {
+        lock(&self.notes).wireless.link = Link::Connecting(name.into());
+        self.ask(Job::Join(name.into(), password.map(str::to_string)));
+    }
+
+    fn leave(&mut self) {
+        lock(&self.notes).wireless.link = Link::None;
+        self.ask(Job::Leave);
+    }
+
+    fn forget_network(&mut self, name: &str) {
+        self.ask(Job::Forget(name.into()));
+    }
+
+    fn shares_files(&self) -> bool {
+        // Unkindle closes Kuiwi before a computer gets the drive.
+        false
+    }
+}

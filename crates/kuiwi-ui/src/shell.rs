@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 
-use crate::canvas::{Canvas, Rect};
+use crate::canvas::{Canvas, Rect, WHITE};
 use crate::library::{self, Library};
 use crate::quick;
 use crate::settings::{self, SettingsScreen};
@@ -15,6 +15,8 @@ struct Message {
     title: String,
     text: String,
     close: Rect,
+    /// Where to agree, for a question.
+    yes: Option<Rect>,
 }
 
 pub struct Shell<H: Host> {
@@ -34,6 +36,8 @@ pub struct Shell<H: Host> {
     night: Option<bool>,
     /// Only the buttons work.
     touch_off: bool,
+    /// Someone asked for Kuiwi to close.
+    pub leaving: bool,
     /// Where a finger is being held down.
     held: Option<(f32, f32)>,
     /// When it last looked for new books.
@@ -45,7 +49,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(3);
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, held: None, looked: Instant::now() }
+        Self { host, settings, unsaved: false, library, reader: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, held: None, looked: Instant::now() }
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -61,7 +65,7 @@ impl<H: Host> Shell<H> {
     }
 
     /// While a book is open, it holds the settings.
-    fn settings(&self) -> &Settings {
+    pub fn settings(&self) -> &Settings {
         self.reader.as_ref().map_or(&self.settings, |(_, reader)| &reader.settings)
     }
 
@@ -142,7 +146,47 @@ impl<H: Host> Shell<H> {
     }
 
     fn say(&mut self, title: &str, text: String) {
-        self.message = Some(Message { title: title.into(), text, close: Rect::new(0.0, 0.0, 0.0, 0.0) });
+        self.message = Some(Message { title: title.into(), text, close: Rect::new(0.0, 0.0, 0.0, 0.0), yes: None });
+    }
+
+    /// Asks whether to give the drive to a computer. If so, `leaving` turns true.
+    pub fn offer_to_share(&mut self) {
+        let text = "Connect to copy books. Kuiwi closes until you eject the Kindle on the computer. It charges either way.";
+        self.say("Connect to a computer?", text.into());
+        if let Some(message) = &mut self.message {
+            message.yes = Some(message.close);
+        }
+    }
+
+    /// Takes the question back, as when the cable has gone.
+    pub fn stop_offering(&mut self) -> bool {
+        self.message.take_if(|message| message.yes.is_some()).is_some()
+    }
+
+    pub fn is_touch_off(&self) -> bool {
+        self.touch_off
+    }
+
+    /// What the screen shows while asleep: the cover of the book being read, or a picture.
+    pub fn draw_asleep(&mut self, c: &mut Canvas) {
+        let settings = self.settings().clone();
+        c.set_landscape(false);
+        c.dark = false;
+        let (w, h) = c.size();
+        c.fill(Rect::new(0.0, 0.0, c.width(), c.height()), WHITE);
+        let book = match &self.reader {
+            Some((book, _)) => Some(book.clone()),
+            None => self.library.current().map(|index| self.library.books[index].clone()),
+        };
+        let book = book.filter(|_| settings.cover_when_asleep);
+        if let Some(cover) = book.and_then(|book| self.host.cover(&book, w, h)) {
+            c.place(&cover, 0.0, 0.0);
+            return;
+        }
+        let size = w * 3 / 5;
+        if let Some(icon) = kuiwi_book::fit_cover(crate::ICON, size, size) {
+            c.place(&icon, c.width() * 0.2, c.height() * 0.3);
+        }
     }
 
     pub fn save(&mut self) -> Result<()> {
@@ -244,6 +288,13 @@ impl<H: Host> Shell<H> {
         }
         if let Some(message) = &self.message {
             let s = c.scale();
+            if let (Input::Tap { x, y }, Some(yes)) = (input, message.yes)
+                && yes.contains(x / s, y / s)
+            {
+                self.leaving = true;
+                self.message = None;
+                return Ok(true);
+            }
             let closed = match input {
                 Input::Tap { x, y } => message.close.contains(x / s, y / s),
                 Input::Forward | Input::Back | Input::Power | Input::Key(Key::Enter) => true,
@@ -419,8 +470,10 @@ impl<H: Host> Shell<H> {
             *touch = quick::draw(c, &settings, &status);
         }
         if let Some(message) = &mut self.message {
-            let (_, places) = widgets::dialog(c, &message.title, &message.text, &["OK"]);
+            let buttons: &[&str] = if message.yes.is_some() { &["NOT NOW", "CONNECT"] } else { &["OK"] };
+            let (_, places) = widgets::dialog(c, &message.title, &message.text, buttons);
             message.close = places[0];
+            message.yes = places.get(1).copied();
         }
         if settings.dark {
             c.invert(Rect::new(0.0, 0.0, c.width(), c.height()));

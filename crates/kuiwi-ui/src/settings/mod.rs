@@ -323,7 +323,7 @@ impl SettingsScreen {
     fn rows(&self, settings: &Settings, status: &Status) -> Vec<Row> {
         match self.page() {
             Page::Main => vec![
-                Row::page(icons::wireless, Page::Wireless),
+                Row { name: self.wireless_title(Page::Wireless).unwrap_or_else(|| Page::Wireless.name().into()), ..Row::page(icons::wireless, Page::Wireless) },
                 Row::page(icons::device, Page::Device),
                 Row::page(icons::sun, Page::Screen),
                 Row::page(icons::open_book, Page::Reading),
