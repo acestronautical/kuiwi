@@ -78,7 +78,7 @@ impl Page {
             Page::Offered(ExtraKind::Dictionary) => "Download dictionaries",
             Page::More => "Extras",
             Page::Calibre => "Calibre",
-            Page::FromCalibre => "Send from Calibre",
+            Page::FromCalibre => "Connect as device",
             Page::Receive => "Send from phone",
             Page::Help => "Help",
             Page::Topic(topic) => TOPICS[topic].0,
@@ -454,7 +454,7 @@ impl SettingsScreen {
             Page::Calibre => {
                 let library = Row::more("Browse your library", "", "", Action::Library);
                 vec![
-                    Row::more("Send from Calibre", "", "", Action::Open(Page::FromCalibre)),
+                    Row::more("Connect as device", "", "", Action::Open(Page::FromCalibre)),
                     if status.demo { Row { value: Value::Missing, detail: "Not in this demo", ..library } } else { library },
                 ]
             }
