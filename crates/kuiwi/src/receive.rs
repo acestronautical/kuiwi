@@ -46,7 +46,7 @@ fn lock(of: &Mutex<Receiving>) -> MutexGuard<'_, Receiving> {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn words(count: usize) -> Result<String> {
     let all: Vec<&str> = include_str!("words.txt").lines().collect();
-    let mut chosen = Vec::new();
+    let mut chosen: Vec<&str> = Vec::new();
     while chosen.len() < count {
         let mut bytes = [0; 2];
         SystemRandom::new().fill(&mut bytes).ok().context("no password could be made")?;
