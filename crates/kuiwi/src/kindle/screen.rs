@@ -122,14 +122,21 @@ impl Screen {
         Ok(Self { file, memory: memory.cast(), length, stride, start, inverted: gray == 2, size: (w, h), marker: 0, flashing: false, shown: vec![128; w * h] })
     }
 
-    /// Shows a picture the size of the panel. Returns the part that was redrawn.
-    pub fn show(&mut self, picture: &[u8], choose: impl FnOnce(Area) -> How) -> Result<Option<Area>> {
+    /// Shows a picture the size of the panel. Returns the part that was redrawn. `foot` is where the page number is.
+    pub fn show(&mut self, picture: &[u8], foot: Area, choose: impl FnOnce(Area) -> How) -> Result<Option<Area>> {
         let (w, h) = self.size;
-        let Some(area) = changed(&self.shown, picture, w) else {
+        let all = Area { x: 0, y: 0, w, h };
+        let Some(area) = changed(&self.shown, picture, w, all) else {
             return Ok(None);
         };
         let how = choose(area);
-        let area = if how == How::Flash { Area { x: 0, y: 0, w, h } } else { area };
+        let area = if how == How::Flash { all } else { area };
+        // Turning a page redraws everything in its box, even what stays the same. At the foot of the page that would show.
+        let parts = if how == How::Page {
+            [(changed(&self.shown, picture, w, all.without(foot)), how), (changed(&self.shown, picture, w, foot), How::Quiet)]
+        } else {
+            [(Some(area), how), (None, how)]
+        };
         for y in area.y..area.y + area.h {
             let row = &picture[y * w + area.x..][..area.w];
             let at = self.start + y * self.stride + area.x;
@@ -142,7 +149,11 @@ impl Screen {
             }
         }
         self.shown.copy_from_slice(picture);
-        self.redraw(area, how)?;
+        for (part, how) in parts {
+            if let Some(part) = part {
+                self.redraw(part, how)?;
+            }
+        }
         Ok(Some(area))
     }
 

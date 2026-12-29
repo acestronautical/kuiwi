@@ -120,6 +120,8 @@ mod app {
         turn: Turn,
         /// The screen turns everything over by itself.
         turned_over: bool,
+        /// Where the foot of the page is on the panel.
+        foot: Area,
         /// Drawn quickly, and still to be tidied.
         rough: Option<Area>,
         pages: u32,
@@ -139,6 +141,9 @@ mod app {
             }
             let turn = if turned_over { self.turn.opposite() } else { self.turn };
             turn.apply(&self.canvas.gray, self.screen.size, &mut self.panel);
+            let (w, h) = self.canvas.size();
+            let (w, h, high) = (w as usize, h as usize, (60.0 * self.canvas.scale()) as usize);
+            self.foot = turn.area(Area { x: 0, y: h - high, w, h: high }, self.screen.size);
         }
 
         fn draw(&mut self, moving: bool) -> Result<()> {
@@ -155,7 +160,7 @@ mod app {
             // Covers leave traces that only a flash takes away.
             let elsewhere = std::mem::replace(&mut self.in_book, in_book) != in_book;
             let pages = &mut self.pages;
-            let area = self.screen.show(&self.panel, |area| {
+            let area = self.screen.show(&self.panel, self.foot, |area| {
                 if elsewhere {
                     *pages = PAGES_BETWEEN_FLASHES + 1;
                     return How::Flash;
@@ -191,7 +196,7 @@ mod app {
             self.shell.save()?;
             self.shell.draw_asleep(&mut self.canvas);
             self.turn_picture(false);
-            self.screen.show(&self.panel, |_| How::Flash)?;
+            self.screen.show(&self.panel, self.foot, |_| How::Flash)?;
             self.rough = None;
             // The Kindle stops soon after, which would leave half a picture.
             self.screen.wait();
@@ -238,6 +243,7 @@ mod app {
             flipped: hands.flipped(),
             turn: Turn::Up,
             turned_over: false,
+            foot: Area { x: 0, y: h - 1, w, h: 1 },
             rough: None,
             // Whatever was there before goes with a flash.
             pages: PAGES_BETWEEN_FLASHES,
