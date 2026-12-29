@@ -33,6 +33,8 @@ If anything goes wrong, press the power button seven times to bring back Amazon'
 
 **Not there yet:** Bluetooth page turners, PDF and comics, and Amazon's own KFX and DRM books.
 
+The rest of what is planned is in the [roadmap](ROADMAP.md).
+
 To build it yourself, see [tools/kindle/build.sh](tools/kindle/build.sh).
 
 ## Trying it on a computer
