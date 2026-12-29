@@ -385,8 +385,8 @@ impl<H: Host> Shell<H> {
         }
     }
 
-    /// What the screen shows while a computer has the drive and Kuiwi is closed.
-    pub fn draw_sharing(&mut self, c: &mut Canvas) {
+    /// What the screen shows while Kuiwi is closed for a computer, before that has the drive and after.
+    pub fn draw_sharing(&mut self, c: &mut Canvas, connected: bool) {
         c.set_landscape(false);
         c.dark = false;
         let (w, h) = (c.width(), c.height());
@@ -396,9 +396,15 @@ impl<H: Host> Shell<H> {
             c.place(&icon, w * 0.3, h * 0.24);
         }
         let top = h * 0.24 + w * 0.4 + 130.0;
-        c.text(w / 2.0, top, "Connected to your computer", bold(48.0), Align::Center);
-        c.text(w / 2.0, top + 76.0, "Add or remove books on the drive called Kindle.", plain(34.0), Align::Center);
-        c.text(w / 2.0, top + 126.0, "Eject it there when you are done, and you are back to reading.", plain(34.0), Align::Center);
+        let (title, lines) = if connected {
+            let lines = ["Add or remove books on the drive called Kindle.", "Eject it there when you are done, and you are back to reading."];
+            ("Connected to your computer", lines)
+        } else {
+            ("Connecting to your computer…", ["This takes a few seconds.", ""])
+        };
+        c.text(w / 2.0, top, title, bold(48.0), Align::Center);
+        c.text(w / 2.0, top + 76.0, lines[0], plain(34.0), Align::Center);
+        c.text(w / 2.0, top + 126.0, lines[1], plain(34.0), Align::Center);
         if self.settings().dark {
             c.invert(Rect::new(0.0, 0.0, w, h));
         }

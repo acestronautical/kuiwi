@@ -157,12 +157,22 @@ impl Screen {
         Ok(Some(area))
     }
 
-    /// Redraws what is there.
-    pub fn redraw(&mut self, area: Area, how: How) -> Result<()> {
-        // Updates that come during a flash can get lost.
-        if std::mem::replace(&mut self.flashing, how == How::Flash) {
-            self.wait();
+    /// A picture for Unkindle to show once Kuiwi has closed, with all that it takes. Its `show-picture.c` says how.
+    pub fn leave(&self, picture: &[u8]) -> Vec<u8> {
+        let (w, h) = self.size;
+        let update = self.update(Area { x: 0, y: 0, w, h }, How::Flash, self.marker + 1);
+        let head = [SEND_UPDATE, size_of::<Update>() as u32, self.start as u32, (self.stride * h) as u32];
+        let mut file: Vec<u8> = head.iter().flat_map(|number| number.to_ne_bytes()).collect();
+        // SAFETY: made of nothing but 32-bit numbers, so all of its bytes are set.
+        file.extend_from_slice(unsafe { std::slice::from_raw_parts((&raw const update).cast(), size_of::<Update>()) });
+        for row in picture.chunks_exact(w) {
+            file.extend(row.iter().map(|gray| if self.inverted { !*gray } else { *gray }));
+            file.resize(file.len() + self.stride - w, if self.inverted { 0 } else { 255 });
         }
+        file
+    }
+
+    fn update(&self, area: Area, how: How, marker: u32) -> Update {
         let (waveform, mode) = match how {
             How::Quick => (DU, PARTIAL),
             How::Quiet => (GC16, PARTIAL),
@@ -170,18 +180,27 @@ impl Screen {
             How::Page => (GLR16, FULL),
             How::Flash => (GC16, FULL),
         };
-        self.marker = self.marker % 1_000_000 + 1;
         let page = how == How::Page;
-        let update = Update {
+        Update {
             region: Rect { top: area.y as u32, left: area.x as u32, width: area.w as u32, height: area.h as u32 },
             waveform,
             mode,
-            marker: self.marker,
+            marker,
             temperature: ROOM_TEMPERATURE,
             black_white_waveform: if page { GLR16 } else { DU },
             gray_waveform: if page { GLR16 } else { GC16 },
             ..Update::default()
-        };
+        }
+    }
+
+    /// Redraws what is there.
+    pub fn redraw(&mut self, area: Area, how: How) -> Result<()> {
+        // Updates that come during a flash can get lost.
+        if std::mem::replace(&mut self.flashing, how == How::Flash) {
+            self.wait();
+        }
+        self.marker = self.marker % 1_000_000 + 1;
+        let update = self.update(area, how, self.marker);
         // SAFETY: the request's size is that of the structure, which outlives the call.
         if unsafe { libc::ioctl(self.file.as_raw_fd(), SEND_UPDATE as _, &raw const update) } < 0 {
             bail!("the screen did not take an update of {area:?}: {}", std::io::Error::last_os_error());

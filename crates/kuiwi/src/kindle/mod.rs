@@ -205,12 +205,20 @@ mod app {
 
         /// Leaves something to look at while the computer has the drive.
         fn share(&mut self) -> Result<()> {
-            self.shell.draw_sharing(&mut self.canvas);
+            let unkindle = std::path::Path::new("/var/tmp/unkindle");
+            // Older versions of Unkindle cannot change the picture once the computer has the drive.
+            let changes = unkindle.join("show-picture").exists();
+            self.shell.draw_sharing(&mut self.canvas, !changes);
             self.turn_picture(false);
             self.screen.show(&self.panel, self.foot, |_| How::Flash)?;
             self.screen.wait();
             // Without this, Unkindle writes a message of its own over it.
-            let _ = std::fs::write("/var/tmp/unkindle/drawn", "");
+            let _ = std::fs::write(unkindle.join("drawn"), "");
+            if changes {
+                self.shell.draw_sharing(&mut self.canvas, true);
+                self.turn_picture(false);
+                let _ = std::fs::write(unkindle.join("connected"), self.screen.leave(&self.panel));
+            }
             Ok(())
         }
 

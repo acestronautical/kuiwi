@@ -260,14 +260,14 @@ impl App {
                 let reader = self.shell.reader().context("no book is open")?;
                 return reader.go_to(*n as usize).map(|()| true);
             }
-            // "shot:sharing=FILE" is what stays on the screen while a computer has the drive.
+            // "shot:connecting=FILE" and "shot:connected=FILE" are what is on the screen while Kuiwi is closed for a computer.
             ("shot", _) => {
-                let rest = match rest.strip_prefix("sharing=") {
-                    Some(file) => {
-                        self.shell.draw_sharing(&mut self.canvas);
+                let rest = match rest.split_once('=') {
+                    Some((when @ ("connecting" | "connected"), file)) => {
+                        self.shell.draw_sharing(&mut self.canvas, when == "connected");
                         file
                     }
-                    None => rest,
+                    _ => rest,
                 };
                 let mut file = std::fs::File::create(rest)?;
                 let (width, height) = self.canvas.size();
