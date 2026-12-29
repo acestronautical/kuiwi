@@ -13,7 +13,7 @@ someone wants it.
 
 - [ ] Coming back when a computer never takes the drive. A fix is written, but not tried on a Kindle.
 - [ ] Not saying "Connected" before the computer really has the drive
-- [ ] Trying on the Oasis 3: Calibre over Wi-Fi, sending from a phone, joining books that are the same, SSH from the power menu,
+- [ ] Trying on the Oasis 3: sending from a phone, joining books that are the same, SSH from the power menu,
       and updating from About
 - [ ] Releasing 1.1
 
@@ -43,11 +43,21 @@ Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, TXT and MD.
 - [ ] KFX without DRM, if there is a good way to read it
 - [ ] Books with messy formatting, as many downloaded ones have
 
+## Calibre
+
+Works today: sending books over a cable, and over Wi-Fi from Settings, Extras, Calibre.
+
+- [ ] Trying it over Wi-Fi on the Oasis 3, for 1.1: sending, deleting, and connecting again
+- [ ] Sending EPUB over a cable without changing Calibre's settings first, with Calibre knowing Kuiwi by name
+- [ ] A password for the wireless connection
+- [ ] Several formats of a book, and ones joined or deleted in Kuiwi, showing up correctly in Calibre
+- [ ] Saving a cover and details that were changed in Kuiwi into an EPUB itself, for those who want Calibre to see them too
+- [ ] Part of the Sync button, once there is one
+
 ## Looking after books
 
 In a book's own menu, so that the library stays as it is.
 
-- [ ] Saving a cover and details that were changed into an EPUB itself, for those who want Calibre to see them too
 - [ ] Tapping an author's name to see their other books in the library
 - [ ] Combine into One Book: several books as one EPUB, in an order to choose, each with its own part of the contents. The books it
       is made from stay, unless someone wants them gone.
@@ -59,8 +69,6 @@ In a book's own menu, so that the library stays as it is.
       and people's own
 - [ ] Sending from a phone where there is no Wi-Fi, by the Kindle making a network of its own, if its Wi-Fi can do that
 - [ ] BookDrop without going through the browser
-- [ ] Calibre sending EPUB over a cable without changing its settings first
-- [ ] A password for Calibre's wireless connection
 
 ## Sync
 
