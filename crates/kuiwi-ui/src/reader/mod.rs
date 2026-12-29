@@ -165,6 +165,10 @@ pub struct Reader {
     ahead: Option<(usize, Page)>,
     /// The page before, for turning back.
     behind: Option<(usize, Page)>,
+    /// Whether the page numbers on the screen are final.
+    counted: bool,
+    /// What is on the screen is in an old style.
+    restyled: bool,
     preview: Option<(usize, Page)>,
     /// A finger is on a slider, so the preview may lag behind.
     sliding: bool,
@@ -221,6 +225,8 @@ impl Reader {
             shown,
             ahead: None,
             behind: None,
+            counted: false,
+            restyled: false,
             preview: None,
             sliding: false,
             small: BTreeMap::new(),
@@ -309,13 +315,16 @@ impl Reader {
 
     fn show(&mut self, page: usize) -> Result<()> {
         let page = page.clamp(1, self.book.pages().max(1));
+        let pages = self.book.pages();
         let drawn = match [self.ahead.take(), self.behind.take()].into_iter().flatten().find(|(ready, _)| *ready == page) {
             Some((_, drawn)) => drawn,
             None => self.book.draw(page)?,
         };
         let before = (self.page, std::mem::replace(&mut self.shown, drawn));
-        // The page just left is likely to be the next one too.
-        if page == before.0 + 1 {
+        // The page just left is likely to be the next one too. Drawing may have moved it, if that part was not counted yet.
+        if self.book.pages() != pages || self.restyled {
+            self.restyled = false;
+        } else if page == before.0 + 1 {
             self.behind = Some(before);
         } else if page + 1 == before.0 {
             self.ahead = Some(before);
@@ -337,6 +346,16 @@ impl Reader {
         self.go_to(page)
     }
 
+    /// Keeps counting pages while the book is not open yet.
+    pub(crate) fn count(&mut self) -> Result<()> {
+        if let Some(page) = self.book.catch_up(self.page)? {
+            self.page = page;
+            self.chapters = self.book.chapters();
+            self.forget_drawn();
+        }
+        Ok(())
+    }
+
     /// Work for quiet moments. Returns whether the screen should be drawn again.
     pub fn idle(&mut self) -> Result<bool> {
         if self.searching {
@@ -354,8 +373,14 @@ impl Reader {
             self.page = page;
             self.chapters = self.book.chapters();
             self.forget_drawn();
-            // Page numbers settle quietly under a plain page, and at once where they are the point.
-            return Ok(self.panel != Panel::None || self.settings.progress == Progress::Page);
+            // Small pages have to be drawn again. Elsewhere, only the final numbers show.
+            if matches!(self.panel, Panel::Grid { .. } | Panel::Flip { .. } | Panel::Contents { .. }) {
+                return Ok(true);
+            }
+        }
+        if !self.counted && self.book.is_laid_out() {
+            self.counted = true;
+            return Ok(true);
         }
         if let Panel::Grid { top } = self.panel {
             let last = (top + 8).min(self.book.pages());
@@ -432,6 +457,7 @@ impl Reader {
         self.settings.look = look;
         self.changed = true;
         self.forget_drawn();
+        self.restyled = true;
         self.show(page)
     }
 

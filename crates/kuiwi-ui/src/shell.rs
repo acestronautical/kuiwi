@@ -199,6 +199,10 @@ impl<H: Host> Shell<H> {
         !covered && self.reader.as_ref().is_some_and(|(_, reader)| reader.shows_page())
     }
 
+    pub fn is_in_book(&self) -> bool {
+        self.reader.is_some()
+    }
+
     pub fn is_touch_off(&self) -> bool {
         self.touch_off
     }
@@ -264,6 +268,9 @@ impl<H: Host> Shell<H> {
         if !more && self.reader.is_none() && self.library.settled() && !self.library.is_busy() {
             if self.settings_screen.is_none() && self.quick.is_none() && self.get_ready() {
                 return Ok(false);
+            }
+            if let Some((_, reader)) = &mut self.ready {
+                reader.count()?;
             }
             self.host.dictionaries().prepare();
             if self.looked.elapsed() >= LOOK_EVERY {
@@ -412,7 +419,13 @@ impl<H: Host> Shell<H> {
         match wish {
             library::Wish::Nothing => return Ok(false),
             // Opening waits until the screen has been drawn.
-            library::Wish::Redraw | library::Wish::Read(_) => {}
+            library::Wish::Redraw => {}
+            library::Wish::Read(index) => {
+                // One that is ready takes no time.
+                if self.ready.as_ref().is_some_and(|(ready, reader)| ready.path == self.library.books[index].path && reader.suits(&self.settings)) {
+                    self.open(index)?;
+                }
+            }
             library::Wish::FindDetails(index, online) => {
                 let status = self.host.status();
                 if online && !status.online {

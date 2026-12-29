@@ -123,6 +123,9 @@ mod app {
         /// Drawn quickly, and still to be tidied.
         rough: Option<Area>,
         pages: u32,
+        /// What was on the screen last: a book, and only a page of it.
+        in_book: bool,
+        reading: bool,
     }
 
     impl App {
@@ -147,8 +150,16 @@ mod app {
             let whole = self.screen.size.0 * self.screen.size.1;
             let always = self.shell.settings().full_refresh;
             let reading = self.shell.shows_page();
+            let was_reading = std::mem::replace(&mut self.reading, reading);
+            let in_book = self.shell.is_in_book();
+            // Covers leave traces that only a flash takes away.
+            let elsewhere = std::mem::replace(&mut self.in_book, in_book) != in_book;
             let pages = &mut self.pages;
             let area = self.screen.show(&self.panel, |area| {
+                if elsewhere {
+                    *pages = PAGES_BETWEEN_FLASHES + 1;
+                    return How::Flash;
+                }
                 if moving {
                     return How::Quick;
                 }
@@ -159,9 +170,9 @@ mod app {
                 match (*pages > PAGES_BETWEEN_FLASHES, reading) {
                     (true, _) => How::Flash,
                     (_, true) if always => How::Flash,
-                    (_, true) => How::Page,
+                    (_, true) if was_reading => How::Page,
                     // Pictures and menus need every gray.
-                    (_, false) => How::Quiet,
+                    _ => How::Quiet,
                 }
             })?;
             if self.pages > PAGES_BETWEEN_FLASHES {
@@ -230,6 +241,8 @@ mod app {
             rough: None,
             // Whatever was there before goes with a flash.
             pages: PAGES_BETWEEN_FLASHES,
+            in_book: false,
+            reading: false,
         };
         app.shell.host.device.refresh();
         app.draw(false)?;

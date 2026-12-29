@@ -42,14 +42,19 @@ impl Reader {
 
     pub(super) fn draw_footer(&mut self, c: &mut Canvas, status: &Status) {
         let (w, h) = (c.width(), c.height());
+        // Numbers that are still being counted would change under a page that does not.
+        self.counted = self.book.is_laid_out();
         let left = match self.settings.progress {
+            Progress::Page | Progress::TimeInBook if !self.counted => String::new(),
             Progress::Page => format!("Page {}", self.page),
             Progress::TimeInChapter => self.time_left(self.page, self.chapter_end(self.page), "chapter"),
             Progress::TimeInBook => self.time_left(self.page, self.book.pages(), "book"),
             Progress::Nothing => String::new(),
         };
         c.text(65.0, h - 23.0, &left, bold(29.0), Align::Left);
-        c.text(w - 65.0, h - 23.0, &format!("{}%", self.percent(self.page)), bold(29.0), Align::Right);
+        if self.counted {
+            c.text(w - 65.0, h - 23.0, &format!("{}%", self.percent(self.page)), bold(29.0), Align::Right);
+        }
         if self.settings.clock {
             c.text(w / 2.0, h - 23.0, &status.time, bold(29.0), Align::Center);
         }
@@ -90,13 +95,12 @@ impl Reader {
             let name = c.fit(&self.chapters[chapter].title.clone(), plain(42.0), w - 120.0);
             c.text(w / 2.0, h - 231.0, &name, plain(42.0), Align::Center);
         }
-        let where_at = format!(
-            "Page {} of {}  |  {}  |  {}%",
-            self.page,
-            self.book.pages(),
-            self.time_left(self.page, self.chapter_end(self.page), "chapter"),
-            self.percent(self.page)
-        );
+        let time = self.time_left(self.page, self.chapter_end(self.page), "chapter");
+        let where_at = if self.counted {
+            format!("Page {} of {}  |  {time}  |  {}%", self.page, self.book.pages(), self.percent(self.page))
+        } else {
+            format!("Counting pages…  |  {time}")
+        };
         c.text(w / 2.0, h - 167.0, &where_at, plain(33.0), Align::Center);
         if let Some(page) = self.came_from.as_ref().and_then(|place| self.book.page_now(place)) {
             icons::chevron(c, 50.0, h - 65.0, -18.0);
