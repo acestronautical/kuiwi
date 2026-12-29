@@ -1,8 +1,8 @@
 //! How a page looks. Sizes are in pixels at 300 dpi, as measured on a Kindle Oasis 3, and scale to other screens.
 
-/// Font sizes for each step of the size slider. Step 3 was measured; the rest follow its spacing.
+/// Font sizes for each step of the size slider. Steps 2 to 8 were measured; the rest continue the curve.
 pub const FONT_SIZES: [f32; 14] = [
-    27.0, 31.0, 35.0, 39.0, 43.0, 48.0, 54.0, 61.0, 70.0, 81.0, 95.0, 112.0, 133.0, 158.0,
+    30.0, 33.0, 35.0, 39.5, 44.0, 48.0, 52.5, 58.5, 66.0, 76.0, 89.0, 105.0, 125.0, 150.0,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,8 +72,9 @@ impl PageStyle {
     pub fn side_px(&self) -> f32 {
         self.scaled(match self.margins {
             Margins::Narrow => 82.0,
-            Margins::Medium => 142.0,
-            Margins::Wide => 212.0,
+            Margins::Medium => 163.0,
+            // A guess: as much again.
+            Margins::Wide => 244.0,
         })
         .round()
     }

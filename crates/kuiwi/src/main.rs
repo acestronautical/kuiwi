@@ -139,8 +139,9 @@ impl App {
         }
     }
 
-    /// Waits until page numbers are final.
+    /// Waits until everything has been drawn.
     fn settle(&mut self) -> Result<()> {
+        self.draw()?;
         while self.reader.idle()? || !self.reader.settled() {
             std::thread::sleep(Duration::from_millis(5));
         }

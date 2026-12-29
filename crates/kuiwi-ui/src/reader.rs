@@ -1,6 +1,6 @@
 //! The reading screen: the page, and the menus over it.
 
-use std::time::Instant;
+use std::{collections::BTreeMap, time::Instant};
 
 use anyhow::Result;
 use kuiwi_book::{Book, Chapter, FONT_SIZES, Family, Margins, Page, PageStyle, Spacing};
@@ -16,6 +16,9 @@ const THEMES: [(&str, usize, Spacing, Margins); 3] = [
     ("Large", 7, Spacing::Normal, Margins::Narrow),
 ];
 const CONTENTS_ROW: f32 = 131.0;
+/// Turns to watch before saying how long the rest will take.
+const TURNS_TO_LEARN: u32 = 3;
+const LEARNING: &str = "Learning reading speed…";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -47,6 +50,8 @@ enum Panel {
     Menu,
     /// Looking at another page without leaving this one.
     Flip { page: usize },
+    /// Nine pages at once, from `top`.
+    Grid { top: usize },
     Contents { top: usize },
     Aa(Tab),
     Fonts,
@@ -89,11 +94,15 @@ pub struct Reader {
     /// The next page, drawn while nothing else is happening.
     ahead: Option<(usize, Page)>,
     preview: Option<(usize, Page)>,
+    /// Small pages for the grid, drawn one at a time so that slow Kindles stay responsive.
+    small: BTreeMap<usize, Page>,
+    small_size: (usize, usize),
     panel: Panel,
     touch: Vec<(Rect, Action)>,
     settings: ReaderSettings,
     /// Learned from page turns, for the time left.
     seconds_per_page: f32,
+    turns_seen: u32,
     turned: Instant,
 }
 
@@ -120,10 +129,13 @@ impl Reader {
             shown,
             ahead: None,
             preview: None,
+            small: BTreeMap::new(),
+            small_size: (1, 1),
             panel: Panel::None,
             touch: Vec::new(),
             settings,
             seconds_per_page: 60.0,
+            turns_seen: 0,
             turned: Instant::now(),
         })
     }
@@ -140,6 +152,8 @@ impl Reader {
         };
         self.page = page;
         self.turned = Instant::now();
+        // Going there may have laid out more of the book, which moves later chapters.
+        self.chapters = self.book.chapters();
         Ok(())
     }
 
@@ -148,25 +162,45 @@ impl Reader {
         if let Some(page) = self.book.catch_up(self.page)? {
             self.page = page;
             self.chapters = self.book.chapters();
-            self.ahead = None;
-            self.preview = None;
+            self.forget_drawn();
             // Page numbers settle quietly under a plain page, and at once where they are the point.
             return Ok(self.panel != Panel::None || self.settings.progress == Progress::Page);
+        }
+        if let Panel::Grid { top } = self.panel {
+            let last = (top + 8).min(self.book.pages());
+            if let Some(page) = (top..=last).find(|page| !self.small.contains_key(page)) {
+                let drawn = self.book.draw(page)?;
+                let (w, h) = self.small_size;
+                self.small.insert(page, Canvas::shrink(&drawn, w, h));
+                // A row at a time, as each redraw makes an e-ink screen flicker.
+                return Ok((page - top) % 3 == 2 || page == last);
+            }
         }
         let next = self.page + 1;
         if self.panel == Panel::None && next <= self.book.pages() && self.ahead.as_ref().is_none_or(|(page, _)| *page != next) {
             self.ahead = Some((next, self.book.draw(next)?));
+            self.chapters = self.book.chapters();
         }
         Ok(false)
     }
 
-    /// Whether every page number is final.
+    /// Whether page numbers are final and nothing on the screen is still to be drawn.
     pub fn settled(&self) -> bool {
-        self.book.is_laid_out()
+        let drawn = match self.panel {
+            Panel::Grid { top } => (top..=(top + 8).min(self.book.pages())).all(|page| self.small.contains_key(&page)),
+            _ => true,
+        };
+        drawn && self.book.is_laid_out()
     }
 
     pub fn find(&self, text: &str) -> Result<Option<usize>> {
         Ok(self.book.find(text)?.first().copied())
+    }
+
+    fn forget_drawn(&mut self) {
+        self.ahead = None;
+        self.preview = None;
+        self.small.clear();
     }
 
     fn turn(&mut self, forward: bool) -> Result<Outcome> {
@@ -177,7 +211,9 @@ impl Reader {
         let took = self.turned.elapsed().as_secs_f32();
         // Shorter is skimming, and longer is a break.
         if forward && (5.0..300.0).contains(&took) {
-            self.seconds_per_page = self.seconds_per_page * 0.9 + took * 0.1;
+            let share = if self.turns_seen < TURNS_TO_LEARN { 1.0 / (self.turns_seen + 1) as f32 } else { 0.1 };
+            self.seconds_per_page += (took - self.seconds_per_page) * share;
+            self.turns_seen += 1;
         }
         self.go_to(to)?;
         Ok(Outcome::Redraw)
@@ -189,9 +225,7 @@ impl Reader {
         };
         let files = family.files.clone();
         let page = self.book.restyle(style, &files, self.page)?;
-        self.ahead = None;
-        self.preview = None;
-        self.chapters = self.book.chapters();
+        self.forget_drawn();
         self.go_to(page)
     }
 
@@ -215,6 +249,7 @@ impl Reader {
     fn time_left(&self, page: usize, end: usize, of: &str) -> String {
         match end.saturating_sub(page) {
             0 => format!("{} complete", if of == "chapter" { "Chapter" } else { "Book" }),
+            _ if self.turns_seen < TURNS_TO_LEARN => LEARNING.into(),
             pages => format!("{} left in {of}", minutes(pages as f32 * self.seconds_per_page)),
         }
     }
@@ -259,6 +294,12 @@ impl Reader {
             (Panel::None, Way::Down) if from.1 < 200.0 => self.act(Action::Open(Panel::Menu), 0.0),
             (Panel::Flip { page }, Way::Left) => self.act(Action::FlipTo(page + 1), 0.0),
             (Panel::Flip { page }, Way::Right) => self.act(Action::FlipTo(page.saturating_sub(1)), 0.0),
+            (Panel::Grid { top }, Way::Up | Way::Left) if top + 9 <= self.book.pages() => {
+                self.act(Action::Open(Panel::Grid { top: top + 9 }), 0.0)
+            }
+            (Panel::Grid { top }, Way::Down | Way::Right) => {
+                self.act(Action::Open(Panel::Grid { top: top.saturating_sub(9).max(1) }), 0.0)
+            }
             (Panel::Contents { top }, Way::Up) => self.act(Action::Open(Panel::Contents { top: top + 7 }), 0.0),
             (Panel::Contents { top }, Way::Down) => self.act(Action::Open(Panel::Contents { top: top.saturating_sub(7) }), 0.0),
             (Panel::Aa(_) | Panel::Fonts | Panel::Progress | Panel::Menu, Way::Down) => {
@@ -314,6 +355,7 @@ impl Reader {
             Panel::None => {}
             Panel::Menu => self.draw_menu(c, status),
             Panel::Flip { page } => self.draw_flip(c, page)?,
+            Panel::Grid { top } => self.draw_grid(c, top),
             Panel::Contents { top } => self.draw_contents(c, top),
             Panel::Aa(tab) => self.draw_aa(c, tab),
             Panel::Fonts => self.draw_fonts(c),
@@ -382,14 +424,56 @@ impl Reader {
             self.percent(self.page)
         );
         c.text(w / 2.0, h - 167.0, &where_at, plain(33.0), Align::Center);
-        self.flip_button(c, false);
+        self.view_buttons(c, self.page);
     }
 
-    fn flip_button(&mut self, c: &mut Canvas, on: bool) {
-        let r = Rect::new(c.width() / 2.0 - 80.0, c.height() - 97.0, 160.0, 64.0);
-        icons::flip(c, r, on);
-        let to = if on { Panel::Menu } else { Panel::Flip { page: self.page } };
-        self.touch.push((Rect::new(r.x - 30.0, r.y - 20.0, r.w + 60.0, r.h + 50.0), Action::Open(to)));
+    /// `page` is the one being looked at.
+    fn view_buttons(&mut self, c: &mut Canvas, page: usize) {
+        let r = Rect::new(c.width() / 2.0 - 159.0, c.height() - 97.0, 318.0, 64.0);
+        let (flipping, grid) = (matches!(self.panel, Panel::Flip { .. }), matches!(self.panel, Panel::Grid { .. }));
+        icons::views(c, r, flipping, grid);
+        let around = |x: f32| Rect::new(x, r.y - 20.0, r.w / 2.0 + 30.0, r.h + 50.0);
+        let flip = if flipping { Panel::Menu } else { Panel::Flip { page } };
+        self.touch.push((around(r.x - 30.0), Action::Open(flip)));
+        let nine = if grid { Panel::Menu } else { Panel::Grid { top: (page - 1) / 9 * 9 + 1 } };
+        self.touch.push((around(r.x + r.w / 2.0), Action::Open(nine)));
+    }
+
+    fn draw_grid(&mut self, c: &mut Canvas, top: usize) {
+        let (w, h) = (c.width(), c.height());
+        c.fill(Rect::new(0.0, 0.0, w, h), WHITE);
+        self.touch.push((Rect::new(0.0, 0.0, w, h), Action::Nothing));
+        let (gap, line) = (36.0, h - 130.0);
+        let row = (line - 20.0) / 3.0;
+        let small_h = row - 62.0;
+        let small_w = (small_h * w / h).min((w - 4.0 * gap) / 3.0);
+        let small_h = small_w * h / w;
+        let across = (w - 3.0 * small_w) / 4.0;
+        let s = c.scale();
+        let size = ((small_w * s) as usize, (small_h * s) as usize);
+        if size != self.small_size {
+            self.small.clear();
+            self.small_size = size;
+        }
+        for page in top..=(top + 8).min(self.book.pages()) {
+            let n = page - top;
+            let x = across + (n % 3) as f32 * (small_w + across);
+            let y = 28.0 + (n / 3) as f32 * row;
+            let here = page == self.page;
+            let edge = if here { 7.0 } else { 2.0 };
+            c.fill(Rect::new(x - edge, y - edge, small_w + 2.0 * edge, small_h + 2.0 * edge), if here { BLACK } else { GRAY });
+            c.fill(Rect::new(x, y, small_w, small_h), WHITE);
+            if let Some(small) = self.small.get(&page) {
+                c.place(small, x, y);
+            }
+            let t = if here { bold(26.0) } else { plain(26.0) };
+            c.text(x + small_w / 2.0, y + small_h + 36.0, &page.to_string(), t, Align::Center);
+            self.touch.push((Rect::new(x - across / 2.0, y - 14.0, small_w + across, row), Action::GoTo(page)));
+        }
+        c.fill(Rect::new(0.0, line, w, 3.0), BLACK);
+        self.view_buttons(c, top.max(self.page.min(top + 8)));
+        icons::close(c, w - 67.0, h - 65.0);
+        self.touch.push((Rect::new(w - 130.0, line, 130.0, 130.0), Action::Open(Panel::None)));
     }
 
     fn draw_flip(&mut self, c: &mut Canvas, page: usize) -> Result<()> {
@@ -409,7 +493,8 @@ impl Reader {
         let shrink = ((frame.w - 10.0) / w).min((frame.h - 10.0) / h);
         let small = Rect::new(frame.x + (frame.w - w * shrink) / 2.0, frame.y + 5.0, w * shrink, h * shrink);
         if let Some((_, drawn)) = &self.preview {
-            c.small_page(drawn, small);
+            let s = c.scale();
+            c.place(&Canvas::shrink(drawn, (small.w * s) as usize, (small.h * s) as usize), small.x, small.y);
         }
         let label = format!("Page {page} of {}", self.book.pages());
         c.text(w / 2.0, frame.y + frame.h - 24.0, &label, bold(29.0), Align::Center);
@@ -442,7 +527,7 @@ impl Reader {
         c.dot(start + along * length, y, 44.0, BLACK);
         c.dot(start + along * length, y, 40.0, WHITE);
         self.touch.push((Rect::new(0.0, y - 46.0, w, 92.0), Action::Slide(start, length)));
-        self.flip_button(c, true);
+        self.view_buttons(c, page);
         Ok(())
     }
 
@@ -651,7 +736,11 @@ impl Reader {
 
 #[cfg(test)]
 mod tests {
-    use super::minutes;
+    use std::path::Path;
+
+    use kuiwi_book::{Book, PageStyle, families};
+
+    use super::{Reader, ReaderSettings, minutes};
 
     #[test]
     fn time_left_reads_naturally() {
@@ -659,5 +748,19 @@ mod tests {
         assert_eq!(minutes(360.0), "6 mins");
         assert_eq!(minutes(3600.0), "1 hr");
         assert_eq!(minutes(10500.0), "2 hrs 55 mins");
+    }
+
+    #[test]
+    fn jumping_ahead_at_once_finds_the_right_chapter() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let families = families(&folder.join("../../assets/fonts"));
+        let font = families.iter().find(|family| family.name == "Literata").unwrap().files.clone();
+        let book = Book::open(&folder.join("tests/chapters.md"), PageStyle::new(1264, 1680, 300), &font).unwrap();
+        let mut reader = Reader::new(book, families, ReaderSettings::default()).unwrap();
+        let page = reader.find("The last chapter starts here").unwrap().unwrap();
+        reader.go_to(page).unwrap();
+        let chapter = reader.chapter(reader.page()).unwrap();
+        assert_eq!(reader.chapters[chapter].title, "Three");
+        assert!(reader.chapters[0].page < reader.chapters[1].page, "{:?}", reader.chapters);
     }
 }

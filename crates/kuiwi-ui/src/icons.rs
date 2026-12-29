@@ -1,6 +1,6 @@
 //! Icons, drawn here rather than copied from the Kindle.
 
-use crate::canvas::{BLACK, Canvas, GRAY, Rect, WHITE};
+use crate::canvas::{BLACK, Canvas, Rect, WHITE};
 
 pub fn back(c: &mut Canvas, x: f32, y: f32) {
     c.lines(&[(x - 17.0, y), (x + 18.0, y)], 4.0, BLACK);
@@ -82,13 +82,24 @@ pub fn plus(c: &mut Canvas, x: f32, y: f32) {
     c.fill(Rect::new(x - 1.5, y - 16.0, 3.0, 33.0), BLACK);
 }
 
-/// Shows that pages can be flipped through. Dark while they are.
-pub fn flip(c: &mut Canvas, r: Rect, on: bool) {
-    let (ink, paper) = if on { (WHITE, BLACK) } else { (BLACK, WHITE) };
-    c.panel(r, 4.0, 4.0, BLACK, paper);
-    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+/// Two buttons: flip through pages one at a time, or look at many at once.
+pub fn views(c: &mut Canvas, r: Rect, flipping: bool, grid: bool) {
+    let half = Rect::new(r.x, r.y, r.w / 2.0, r.h);
+    let other = Rect::new(r.x + r.w / 2.0 - 4.0, r.y, r.w / 2.0 + 4.0, r.h);
+    let colours = |on: bool| if on { (WHITE, BLACK) } else { (BLACK, WHITE) };
+
+    let (ink, paper) = colours(flipping);
+    c.panel(half, 4.0, 4.0, BLACK, paper);
+    let (x, y) = (half.x + half.w / 2.0, r.y + r.h / 2.0);
     c.fill(Rect::new(x - 11.0, y - 15.0, 22.0, 30.0), ink);
     for side in [-20.0, 14.0] {
-        c.fill(Rect::new(x + side, y - 15.0, 6.0, 30.0), if on { GRAY } else { ink });
+        c.fill(Rect::new(x + side, y - 15.0, 6.0, 30.0), ink);
+    }
+
+    let (ink, paper) = colours(grid);
+    c.panel(other, 4.0, 4.0, BLACK, paper);
+    let x = other.x + other.w / 2.0;
+    for n in 0..9 {
+        c.fill(Rect::new(x - 15.0 + (n % 3) as f32 * 11.0, y - 15.0 + (n / 3) as f32 * 11.0, 9.0, 9.0), ink);
     }
 }

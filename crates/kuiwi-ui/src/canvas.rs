@@ -284,21 +284,30 @@ impl Canvas {
         }
     }
 
-    /// A page shrunk into a box.
-    pub fn small_page(&mut self, page: &Page, r: Rect) {
-        let s = self.scale;
-        let (x0, y0) = ((r.x * s).round() as usize, (r.y * s).round() as usize);
-        let (w, h) = ((r.w * s) as usize, (r.h * s) as usize);
+    /// A small copy of a page. The size is in pixels.
+    pub fn shrink(page: &Page, w: usize, h: usize) -> Page {
         let (pw, ph) = (page.width as usize, page.height as usize);
-        for y in 0..h.min(self.height.saturating_sub(y0)) {
+        let mut gray = Vec::with_capacity(w * h);
+        for y in 0..h {
             let (from, to) = (y * ph / h, ((y + 1) * ph / h).max(y * ph / h + 1));
-            for x in 0..w.min(self.width.saturating_sub(x0)) {
+            for x in 0..w {
                 let (left, right) = (x * pw / w, ((x + 1) * pw / w).max(x * pw / w + 1));
                 let sum: usize = (from..to)
                     .map(|row| page.gray[row * pw + left..row * pw + right].iter().map(|g| *g as usize).sum::<usize>())
                     .sum();
-                self.gray[(y0 + y) * self.width + x0 + x] = (sum / ((to - from) * (right - left))) as u8;
+                gray.push((sum / ((to - from) * (right - left))) as u8);
             }
+        }
+        Page { width: w as u32, height: h as u32, gray, cover: page.cover }
+    }
+
+    /// A picture at its own size, with its corner at a position.
+    pub fn place(&mut self, picture: &Page, x: f32, y: f32) {
+        let (x0, y0) = ((x * self.scale).round() as usize, (y * self.scale).round() as usize);
+        let w = (picture.width as usize).min(self.width.saturating_sub(x0));
+        for (row, line) in picture.gray.chunks_exact(picture.width as usize).enumerate().take(self.height.saturating_sub(y0)) {
+            let at = (y0 + row) * self.width + x0;
+            self.gray[at..at + w].copy_from_slice(&line[..w]);
         }
     }
 }
