@@ -173,8 +173,8 @@ mod tests {
             let mut panel = Vec::new();
             turn.apply(&picture, (w, h), &mut panel);
             let (all, strip) = (Area { x: 0, y: 0, w, h }, turn.area(foot, (w, h)));
-            assert_eq!(changed(&vec![0; 15], &panel, w, all), Some(strip), "{turn:?}");
-            assert_eq!(changed(&vec![0; 15], &panel, w, all.without(strip)), None, "{turn:?}");
+            assert_eq!(changed(&[0; 15], &panel, w, all), Some(strip), "{turn:?}");
+            assert_eq!(changed(&[0; 15], &panel, w, all.without(strip)), None, "{turn:?}");
         }
     }
 }

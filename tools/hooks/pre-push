@@ -1,7 +1,8 @@
 #!/bin/sh
-# Refuses to push when the demo does not build, as GitHub would then fail to publish it. Turn it on with: git config core.hooksPath tools/hooks
+# Refuses to push when clippy warns or the demo does not build. Turn it on with: git config core.hooksPath tools/hooks
 set -e
 cd "$(git rev-parse --show-toplevel)"
+cargo clippy --quiet --profile quick --workspace --all-targets -- -D warnings || { echo "clippy has something to say, so this was not pushed" >&2; exit 1; }
 KUIWI_TOOLCHAIN=${KUIWI_TOOLCHAIN:-$(git config kuiwi.toolchain || true)}
 if [ -n "$KUIWI_TOOLCHAIN" ]; then
     export CARGO_HOME="$KUIWI_TOOLCHAIN/cargo" RUSTUP_HOME="$KUIWI_TOOLCHAIN/rustup" RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"

@@ -84,7 +84,7 @@ impl Chunks {
                 }
                 at += if flags & 2 != 0 { 2 } else { 0 };
                 let mut starts = vec![at];
-                for size in field[6..].chunks_exact(2).take(short(&field[4..]) as usize) {
+                for size in field[6..].as_chunks::<2>().0.iter().take(short(&field[4..]) as usize) {
                     at += short(size);
                     starts.push(at);
                 }

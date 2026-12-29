@@ -326,12 +326,9 @@ impl App {
         for input in steps::inputs(step)?.unwrap_or_default() {
             redraw |= self.shell.input(&self.canvas, input)?;
         }
-        match self.shell.power.take() {
-            Some(_) => {
-                self.shell.draw_leaving(&mut self.canvas, PowerChoice::Restart);
-                return Ok(DRAWN | RESTART);
-            }
-            None => {}
+        if self.shell.power.take().is_some() {
+            self.shell.draw_leaving(&mut self.canvas, PowerChoice::Restart);
+            return Ok(DRAWN | RESTART);
         }
         if redraw { self.draw() } else { Ok(NOTHING) }
     }

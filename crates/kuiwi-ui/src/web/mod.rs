@@ -429,6 +429,12 @@ impl Browser {
     }
 }
 
+impl Default for Browser {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Browser {
     pub fn draw(&mut self, c: &mut Canvas, settings: &Settings, status: &Status) {
         let (w, h) = (c.width(), c.height());

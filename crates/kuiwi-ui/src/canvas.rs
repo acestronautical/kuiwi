@@ -105,13 +105,13 @@ fn read_outline(d: &str) -> Option<Path> {
                 path.move_to(at.0, at.1);
             }
             'L' => {
-                for pair in numbers.chunks_exact(2) {
+                for pair in numbers.as_chunks::<2>().0 {
                     at = from(at, pair);
                     path.line_to(at.0, at.1);
                 }
             }
             'C' => {
-                for curve in numbers.chunks_exact(6) {
+                for curve in numbers.as_chunks::<6>().0 {
                     let (a, b, end) = (from(at, &curve[..2]), from(at, &curve[2..4]), from(at, &curve[4..]));
                     path.cubic_to(a.0, a.1, b.0, b.1, end.0, end.1);
                     at = end;

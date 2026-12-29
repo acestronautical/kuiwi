@@ -9,11 +9,11 @@ once. Calibre still works. Nothing needs an Amazon account or talks to Amazon, a
 The library and the page stay as they are. Most of what is below belongs in the settings menus, off or out of the way until
 someone wants it.
 
-## Now, for 1.1
+## Now, for 1.2
 
 - [ ] Trying on the Oasis 3: coming back when a computer never answers
 - [ ] Trying on the Oasis 3: updating from About
-- [ ] Trying on the Oasis 3: SSH over Wi-Fi and over the cable, and reports
+- [ ] Trying on the Oasis 3: SSH over the cable
 
 ## Sharp and fast
 

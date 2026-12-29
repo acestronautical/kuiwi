@@ -9,6 +9,10 @@ version = "1.1.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 
+[workspace.lints.clippy]
+# Lists of functions and places are clearer where they are used than under another name.
+type_complexity = "allow"
+
 [workspace.dependencies]
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }

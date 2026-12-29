@@ -699,8 +699,7 @@ impl Library {
         let rows = ((area.h - 8.0) / ROW).max(1.0) as usize;
         self.list.begin(rows, order.len());
         let right = area.w - 113.0;
-        for row in self.list.top..(self.list.top + rows + 1).min(self.list.total) {
-            let index = order[row];
+        for (row, &index) in order.iter().enumerate().skip(self.list.top).take(rows + 1) {
             let y = area.y + 8.0 + (row - self.list.top) as f32 * ROW;
             self.visible.push(index);
             self.draw_cover(c, index, Rect::new(36.0, y + 15.0, 143.0, 215.0));

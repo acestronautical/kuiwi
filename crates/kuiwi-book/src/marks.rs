@@ -110,7 +110,7 @@ impl Book {
     pub fn page_like(&mut self, text: &str) -> Result<Option<usize>> {
         let text: Vec<char> = letters(text).chars().collect();
         // The first words may be spelled or split differently there, so later ones do too.
-        let passages: Vec<String> = text.chunks_exact(PASSAGE).map(|passage| passage.iter().collect()).collect();
+        let passages: Vec<String> = text.as_chunks::<PASSAGE>().0.iter().map(|passage| passage.iter().collect()).collect();
         let Some((first, count)) = self.doc.find_chunk(|html| {
             let html = letters(html);
             passages.iter().any(|passage| html.contains(passage))

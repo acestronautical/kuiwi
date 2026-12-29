@@ -14,16 +14,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Context, Result, bail};
-use chrono::{DateTime, FixedOffset, Offset, TimeDelta, TimeZone, Utc};
-use chrono_tz::Tz;
-use kuiwi_ui::{Blocked, Clock, Lights, Link, Six, Status, Wireless, state::Settings};
+use anyhow::{Context, Result};
+use kuiwi_ui::{Blocked, Clock, Lights, Link, Status, Wireless, state::Settings};
 
-use super::{hash, ssh};
-use crate::{machine::Hardware, report, time};
+use super::{checks, clock::Time, hash, ssh};
+use crate::machine::Hardware;
 
-/// The drive, as computers see it.
-const DRIVE: &str = "/mnt/us";
 const POWER: &str = "com.lab126.powerd";
 const WIFI: &str = "com.lab126.wifid";
 const RADIOS: &str = "com.lab126.cmd";
@@ -31,7 +27,7 @@ const SUPPLIES: &str = "/sys/class/power_supply";
 /// How long joining a network may take.
 const PATIENCE: Duration = Duration::from_secs(35);
 
-fn run(program: &str, args: &[&str], input: Option<&str>) -> Option<String> {
+pub fn run(program: &str, args: &[&str], input: Option<&str>) -> Option<String> {
     let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
     let mut child = Command::new(program).args(args).stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
@@ -93,28 +89,6 @@ fn address() -> Option<String> {
     // SAFETY: from getifaddrs, and nothing points into it any more.
     unsafe { libc::freeifaddrs(first) };
     found
-}
-
-/// From the Kindle's own clock, as its time zone file is not one Kuiwi can read.
-fn zone() -> FixedOffset {
-    let offset = run("date", &["+%z"], None).and_then(|text| text.trim().parse().ok());
-    offset.unwrap_or_else(|| {
-        println!("the time zone is not known");
-        Utc.fix()
-    })
-}
-
-fn set_time(to: DateTime<Utc>) -> Result<()> {
-    // SAFETY: only zeroes what is then filled in.
-    let mut time: libc::timespec = unsafe { std::mem::zeroed() };
-    (time.tv_sec, time.tv_nsec) = (to.timestamp() as _, to.timestamp_subsec_nanos() as _);
-    // SAFETY: reads from `time`.
-    if unsafe { libc::clock_settime(libc::CLOCK_REALTIME, &raw const time) } != 0 {
-        bail!("the Kindle did not take the new time");
-    }
-    // The clock that runs while the Kindle is off.
-    run("hwclock", &["-w", "-u"], None);
-    Ok(())
 }
 
 enum Job {
@@ -328,14 +302,7 @@ pub struct Kindle {
     /// Read from files, but still not for every time it is asked.
     online: bool,
     level: (u8, bool),
-    /// How far the time here is from UTC, and when that was asked. It changes twice a year in many places.
-    zone: FixedOffset,
-    zone_asked: Instant,
-    /// The zone someone chose instead.
-    chosen: Option<Tz>,
-    auto_time: bool,
-    /// When a time server last answered, or was last asked in vain.
-    timed: Arc<Mutex<Option<(DateTime<Utc>, bool)>>>,
+    time: Time,
     /// The SSH server is here.
     has_ssh: bool,
     has_unkindle: bool,
@@ -374,12 +341,8 @@ impl Kindle {
             looked: Instant::now(),
             online: false,
             level: (100, false),
-            zone: zone(),
-            zone_asked: Instant::now(),
+            time: Time::default(),
             has_unkindle: Path::new("/mnt/us/unkindle/unkindle.sh").exists(),
-            chosen: None,
-            auto_time: false,
-            timed: Arc::default(),
             has_ssh: home().is_ok_and(|home| ssh::program(&home).is_file()),
         };
         if lights.auto == Some(true) {
@@ -397,46 +360,12 @@ impl Kindle {
     /// Reads what changes by itself.
     pub fn refresh(&mut self) {
         self.online = address().is_some();
-        if self.zone_asked.elapsed() > Duration::from_secs(15 * 60) {
-            (self.zone, self.zone_asked) = (zone(), Instant::now());
-        }
-        self.keep_time();
+        self.time.refresh(self.online);
         if let Some(battery) = &self.battery {
             let read = |name: &str| fs::read_to_string(battery.join(name)).unwrap_or_default();
             // A full one may say 103.
             self.level = (read("capacity").trim().parse::<u8>().unwrap_or(100).min(100), read("status").trim() == "Charging");
         }
-    }
-
-    /// Puts the clock right about once a day, while there is a network.
-    fn keep_time(&self) {
-        if !self.auto_time || !self.online {
-            return;
-        }
-        let now = Utc::now();
-        let mut timed = lock(&self.timed);
-        // By the clock itself, as others stand still while the Kindle sleeps.
-        let due = timed.is_none_or(|(when, good)| {
-            let since = now - when;
-            since < TimeDelta::zero() || since > if good { TimeDelta::days(1) } else { TimeDelta::minutes(15) }
-        });
-        if !due {
-            return;
-        }
-        *timed = Some((now, false));
-        let timed = self.timed.clone();
-        std::thread::spawn(move || match time::ask() {
-            Ok(behind) => {
-                if behind.num_milliseconds().abs() > 500 {
-                    println!("the clock was off by {} seconds", behind.num_seconds());
-                    if let Err(e) = set_time(Utc::now() + behind) {
-                        eprintln!("time: {e:#}");
-                    }
-                }
-                *lock(&timed) = Some((Utc::now(), true));
-            }
-            Err(e) => eprintln!("time: {e:#}"),
-        });
     }
 
     pub fn has_cable(&self) -> bool {
@@ -466,7 +395,7 @@ impl Hardware for Kindle {
     fn status(&self) -> Status {
         let notes = lock(&self.notes);
         Status {
-            clock: self.chosen.map_or_else(|| crate::clock(Utc::now().with_timezone(&self.zone)), |zone| crate::clock(Utc::now().with_timezone(&zone))),
+            clock: self.time.now(),
             battery: self.level.0,
             charging: self.level.1,
             plugged: self.has_cable(),
@@ -498,15 +427,11 @@ impl Hardware for Kindle {
     }
 
     fn set_clock(&mut self, clock: Clock) -> Result<()> {
-        fn at(zone: &impl TimeZone, clock: Clock) -> Option<DateTime<Utc>> {
-            Some(zone.with_ymd_and_hms(clock.year, clock.month, clock.day, clock.hour, clock.minute, 0).earliest()?.with_timezone(&Utc))
-        }
-        set_time(self.chosen.map_or_else(|| at(&self.zone, clock), |zone| at(&zone, clock)).context("there is no such time")?)
+        self.time.set(clock)
     }
 
     fn follow(&mut self, settings: &Settings) {
-        self.chosen = settings.zone.as_deref().and_then(|zone| zone.parse().ok());
-        self.auto_time = settings.auto_time;
+        self.time.follow(settings);
     }
 
     fn wireless(&mut self) -> Wireless {
@@ -537,62 +462,11 @@ impl Hardware for Kindle {
     }
 
     fn save_report(&mut self) -> Result<String> {
-        const NAME: &str = "kuiwi-report.txt";
-        let read = |path: &str| fs::read_to_string(path).unwrap_or_default();
-        let shell = |script: &str| run("/bin/sh", &["-c", script], None).unwrap_or_default();
-        let log = |path: PathBuf, most: usize| report::tail(&String::from_utf8_lossy(&fs::read(path).unwrap_or_default()), most);
-        let home = home()?;
-        // As in Unkindle's check: the characters that name the model, and not the serial number they are in.
-        let model = "case \"$(cut -c1 /proc/usid)\" in B | 9) cut -c3-4 /proc/usid ;; *) cut -c4-6 /proc/usid ;; esac";
-        let books = "find /mnt/us/documents -type f | sed -n 's/.*\\.\\([a-zA-Z0-9]\\{2,5\\}\\)$/\\1/p' | sort | uniq -c | sort -rn | head -n 12";
-        let text = format!(
-            "Look through this before you share it. Titles, web addresses and typed text are taken out, but it says which Kindle this is\nand when it was used, and something may have been missed.\n\nKuiwi {} on a Kindle\n{}\nmodel: {}\nfirmware: {}\nkernel: {}\nup for: {} seconds\nmemory: {}\ndrive: {}\npage buttons: {}\nfailed starts: {}\nblocked: {:?}\nSSH: {}, over the cable: {}\n\nFiles in documents, by kind:\n{}\n\n== Kuiwi\n{}\n== Unkindle\n{}\n== Starting\n{}",
-            env!("CARGO_PKG_VERSION"),
-            Utc::now().format("%Y-%m-%d %H:%M UTC"),
-            shell(model),
-            read("/etc/prettyversion.txt").trim(),
-            read("/proc/sys/kernel/osrelease").trim(),
-            read("/proc/uptime").split('.').next().unwrap_or_default(),
-            shell("grep -E 'MemTotal|MemFree|^Cached' /proc/meminfo | tr -s ' ' | tr '\n' ' '"),
-            shell("df -k /mnt/us | tail -n 1 | tr -s ' '"),
-            self.buttons,
-            read("/mnt/us/unkindle/failed-starts").trim(),
-            self.blocked(),
-            ssh::is_on(),
-            ssh::has_cable_network(),
-            shell(books),
-            log(home.join("kuiwi.log"), 300),
-            log("/var/tmp/unkindle/unkindle.log".into(), 100),
-            log("/mnt/us/unkindle/autostart.log".into(), 40),
-        );
-        fs::write(Path::new(DRIVE).join(NAME), text)?;
-        Ok(NAME.into())
+        checks::save_report(&home()?, self.buttons)
     }
 
     fn blocked(&self) -> Blocked {
-        let list = |program: &str, chain: &str| run(program, &["-L", chain, "-n", "-v", "-x"], None).unwrap_or_default();
-        let shut = |program: &str| {
-            let text = list(program, "OUTPUT");
-            text.contains("(policy DROP") && text.contains("UNKINDLE_OUT")
-        };
-        let counts = report::counts(&list("iptables", "UNKINDLE_OUT")).filter(|_| shut("iptables"));
-        let (stopped, lookups, sent) = counts.unwrap_or_default();
-        // Unkindle turns it off where nothing can filter it.
-        let has_six = fs::read_to_string("/proc/net/if_inet6").is_ok_and(|text| text.lines().any(|line| !line.trim_end().ends_with(" lo")));
-        let six = match has_six {
-            false => Six::Off,
-            true if shut("ip6tables") => Six::Blocked,
-            true => Six::Open,
-        };
-        Blocked {
-            offline: counts.is_some(),
-            stopped,
-            lookups,
-            sent,
-            closed: list("iptables", "INPUT").contains("(policy DROP"),
-            six,
-            programs: report::programs(&fs::read_to_string("/var/tmp/unkindle/unkindle.log").unwrap_or_default()),
-        }
+        checks::blocked()
     }
 
     fn start_ssh(&mut self) -> Result<()> {

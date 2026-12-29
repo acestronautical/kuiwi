@@ -1,0 +1,328 @@
+//! What appears over a screen: messages, questions, and the power menu with what it leads to.
+
+use std::path::PathBuf;
+
+use anyhow::Result;
+
+use super::Shell;
+use crate::canvas::{Canvas, Rect};
+use crate::{Blocked, Host, Input, Key, Six, Status, widgets};
+
+pub(super) struct Message {
+    title: String,
+    text: String,
+    kind: Kind,
+    /// Where everything to tap is, as it was last drawn.
+    touch: Vec<(Rect, Answer)>,
+}
+
+enum Kind {
+    /// Only to be read.
+    Note,
+    Question(Question),
+    Menu(Menu),
+}
+
+#[derive(Clone, Copy)]
+enum Answer {
+    Close,
+    Agree,
+    Choose(PowerChoice),
+}
+
+#[derive(Clone)]
+pub(super) enum Question {
+    /// Whether to give the drive to a computer.
+    Share,
+    /// Whether to open a book.
+    Read(PathBuf),
+    /// Whether to restart although a cable is in.
+    Restart,
+    /// Whether to turn on SSH.
+    Ssh,
+    /// The same for a cable, which takes the USB drive away.
+    SshCable,
+}
+
+impl Question {
+    /// What to tap for no and for yes.
+    fn buttons(&self) -> [&'static str; 2] {
+        match self {
+            Self::Share => ["NOT NOW", "CONNECT"],
+            Self::Read(_) => ["LATER", "READ NOW"],
+            Self::Restart => ["CANCEL", "RESTART"],
+            Self::Ssh | Self::SshCable => ["CANCEL", "TURN ON"],
+        }
+    }
+}
+
+enum Menu {
+    /// What holding the power button brings up.
+    Power,
+    /// What that keeps out of the way.
+    Advanced,
+    /// How to reach SSH, and whether to turn it off.
+    Ssh,
+    /// What was found about the firewall.
+    Blocked(Blocked),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PowerChoice {
+    Restart,
+    /// Give the drive to a computer.
+    Connect,
+    /// The rest of them.
+    Advanced,
+    /// For people who work on Kuiwi.
+    Ssh,
+    SshCable,
+    SshOff,
+    /// Only Kuiwi, and not the device.
+    Reload,
+    Report,
+    Blocked,
+    /// Back to Amazon's interface, until the next restart.
+    Amazon,
+}
+
+/// A line of a menu: its name, a few words about it or none, and what tapping it does, if anything.
+type Row = (String, String, Option<Answer>);
+
+fn choice(name: &str, choice: PowerChoice) -> Row {
+    (name.into(), String::new(), Some(Answer::Choose(choice)))
+}
+
+fn close(name: &str) -> Row {
+    (name.into(), String::new(), Some(Answer::Close))
+}
+
+fn power_rows(status: &Status) -> Vec<Row> {
+    let mut rows = vec![choice("Restart", PowerChoice::Restart)];
+    if status.plugged && !status.ssh_cable {
+        rows.push(choice("Connect to Computer", PowerChoice::Connect));
+    }
+    rows.extend([choice("Advanced", PowerChoice::Advanced), close("Cancel")]);
+    rows
+}
+
+fn advanced_rows(status: &Status) -> Vec<Row> {
+    let mut rows = Vec::new();
+    if let Some(on) = status.ssh {
+        let state = |on: bool| if on { ": On" } else { "" };
+        rows.push(choice(&format!("SSH over Wi-Fi{}", state(on)), PowerChoice::Ssh));
+        rows.push(choice(&format!("SSH over the Cable{}", state(status.ssh_cable)), PowerChoice::SshCable));
+    }
+    if status.unkindle {
+        rows.push(choice("Reload Kuiwi", PowerChoice::Reload));
+        rows.push(choice("Save a Problem Report", PowerChoice::Report));
+        rows.push(choice("Check That Amazon Is Blocked", PowerChoice::Blocked));
+    }
+    rows.extend([choice("Switch to Amazon’s Interface", PowerChoice::Amazon), close("Cancel")]);
+    rows
+}
+
+fn ssh_rows((address, password): (String, String)) -> Vec<Row> {
+    vec![
+        (format!("ssh root@{address}"), String::new(), None),
+        (format!("Password: {password}"), String::new(), None),
+        choice("Turn Off", PowerChoice::SshOff),
+        close("Close"),
+    ]
+}
+
+/// What to say about each thing that was looked at. One that is not as it should be says what to do.
+fn blocked_rows(found: &Blocked, ssh: bool) -> Vec<Row> {
+    const AGAIN: &str = "Restart the Kindle, and look here again.";
+    const NO_OTHER: &str = "There is no other way around the block.";
+    let row = |name: &str, about: String| (name.to_string(), about, None);
+    let size = if found.sent < 1_000_000 { format!("{} KB", found.sent.div_ceil(1000)) } else { format!("{:.1} MB", found.sent as f64 / 1e6) };
+    let mut rows = vec![
+        match (found.offline, found.stopped) {
+            (false, _) => row("Amazon’s software is not blocked", AGAIN.into()),
+            (true, 0) => row("Amazon’s software is offline", "No tries since the last start.".into()),
+            (true, count) if found.lookups > 0 => row("Amazon’s software is offline", format!("{count} tries stopped, {} of them address lookups.", found.lookups)),
+            (true, count) => row("Amazon’s software is offline", format!("{count} tries stopped.")),
+        },
+        row("Kuiwi can go online", format!("{size} sent since the last start.")),
+        match (found.closed, ssh) {
+            (false, _) => row("Others may be able to connect", AGAIN.into()),
+            (true, true) => row("Computers nearby can connect", "SSH is on.".into()),
+            (true, false) => row("Nobody can connect to the Kindle", "Except while it is receiving books.".into()),
+        },
+    ];
+    if !found.programs.is_empty() {
+        let some = found.programs.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
+        let more = found.programs.len().saturating_sub(4);
+        let names = if more > 0 { format!("{some} and {more} more.") } else { format!("{some}.") };
+        rows.push(row(&format!("{} of Amazon’s programs are stopped", found.programs.len()), names));
+    }
+    rows.push(match found.six {
+        Six::Off => row("IPv6 is off", NO_OTHER.into()),
+        Six::Blocked => row("IPv6 is blocked too", NO_OTHER.into()),
+        Six::Open => row("IPv6 is not blocked", AGAIN.into()),
+    });
+    rows.push(close("Close"));
+    rows
+}
+
+impl<H: Host> Shell<H> {
+    fn show(&mut self, title: &str, text: String, kind: Kind) {
+        self.message = Some(Message { title: title.into(), text, kind, touch: Vec::new() });
+    }
+
+    pub(super) fn say(&mut self, title: &str, text: String) {
+        self.show(title, text, Kind::Note);
+    }
+
+    pub(super) fn ask(&mut self, title: &str, text: String, question: Question) {
+        self.show(title, text, Kind::Question(question));
+    }
+
+    fn show_menu(&mut self, title: &str, menu: Menu) {
+        self.show(title, String::new(), Kind::Menu(menu));
+    }
+
+    /// What holding the power button brings up.
+    pub fn show_power_menu(&mut self) {
+        self.show_menu("Power", Menu::Power);
+    }
+
+    pub fn has_power_menu(&self) -> bool {
+        self.message.as_ref().is_some_and(|message| matches!(message.kind, Kind::Menu(_)))
+    }
+
+    /// Asks whether to give the drive to a computer. If so, `leaving` turns true.
+    pub fn offer_to_share(&mut self) {
+        self.ask("Connect to a computer?", "Kuiwi closes until you eject the Kindle.".into(), Question::Share);
+    }
+
+    /// Takes the question back, as when the cable has gone.
+    pub fn stop_offering(&mut self) -> bool {
+        self.message.take_if(|message| matches!(message.kind, Kind::Question(Question::Share))).is_some()
+    }
+
+    /// Input while a message is up. Returns whether the screen should be drawn again.
+    pub(super) fn message_input(&mut self, c: &Canvas, input: Input) -> Result<bool> {
+        let s = c.scale();
+        let answer = match input {
+            Input::Tap { x, y } => self.message.as_ref().and_then(|message| widgets::hit(&message.touch, x / s, y / s)),
+            Input::Forward | Input::Back | Input::Power | Input::Key(Key::Enter) => Some(Answer::Close),
+            _ => None,
+        };
+        let Some(answer) = answer else { return Ok(false) };
+        let message = self.message.take();
+        match (answer, message.map(|message| message.kind)) {
+            (Answer::Agree, Some(Kind::Question(question))) => self.agree(question)?,
+            (Answer::Choose(choice), _) => self.choose(choice),
+            _ => {}
+        }
+        Ok(true)
+    }
+
+    fn agree(&mut self, question: Question) -> Result<()> {
+        match question {
+            Question::Share => self.leaving = true,
+            Question::Read(path) => self.read_from_web(&path)?,
+            Question::Restart => self.power = Some(PowerChoice::Restart),
+            Question::Ssh => match self.host.start_ssh() {
+                Ok(()) => self.show_menu("SSH is on", Menu::Ssh),
+                Err(e) => self.say("SSH did not start", format!("{e:#}")),
+            },
+            Question::SshCable => match self.host.start_ssh().and_then(|()| self.host.start_ssh_cable()) {
+                Ok(()) => {
+                    let login = self.cable_login();
+                    self.say("Turning on SSH", format!("Wait ten seconds, then plug in the cable. {login} Give the computer the address 192.168.15.1."));
+                }
+                Err(e) => self.say("SSH did not start", format!("{e:#}")),
+            },
+        }
+        Ok(())
+    }
+
+    fn cable_login(&self) -> String {
+        let password = self.host.ssh_login().map(|(_, password)| password).unwrap_or_default();
+        format!("Address: root@192.168.15.244. Password: {password}.")
+    }
+
+    fn choose(&mut self, choice: PowerChoice) {
+        let status = self.host.status();
+        match choice {
+            PowerChoice::Restart if status.plugged => {
+                self.ask("Unplug the cable first", "Kuiwi may not start while it is in.".into(), Question::Restart);
+            }
+            // As when someone agrees to it once the cable goes in.
+            PowerChoice::Connect => self.leaving = true,
+            PowerChoice::Advanced => self.show_menu("Advanced", Menu::Advanced),
+            PowerChoice::Ssh if status.ssh == Some(true) => self.show_menu("SSH is on", Menu::Ssh),
+            PowerChoice::Ssh => {
+                if self.has_network() {
+                    let text = "Anyone with the password can change everything on the Kindle. Only use it on a network you trust.";
+                    self.ask("Turn on SSH?", text.into(), Question::Ssh);
+                }
+            }
+            PowerChoice::SshCable if status.ssh_cable => {
+                let login = self.cable_login();
+                self.say("SSH over the cable is on", format!("{login} Restart the Kindle to get the USB drive back."));
+            }
+            PowerChoice::SshCable if status.plugged => self.say("Unplug the cable first", "Then choose this again.".into()),
+            PowerChoice::SshCable => {
+                self.ask("Turn on SSH over the cable?", "The USB drive will not work until you restart the Kindle.".into(), Question::SshCable);
+            }
+            PowerChoice::SshOff => {
+                self.host.stop_ssh();
+                self.say("SSH is off", String::new());
+            }
+            PowerChoice::Reload => self.restarting = true,
+            PowerChoice::Report => match self.host.save_report() {
+                Ok(name) => {
+                    let text = format!("It is {name} on the Kindle’s drive. Read it before you share it: it says which Kindle you have and when you used it. Report problems at github.com/acestronautical/kuiwi.");
+                    self.say("The report is saved", text);
+                }
+                Err(e) => self.say("The report could not be saved", format!("{e:#}")),
+            },
+            PowerChoice::Blocked => {
+                let found = self.host.blocked();
+                self.show_menu("What is blocked", Menu::Blocked(found));
+            }
+            PowerChoice::Restart | PowerChoice::Amazon => self.power = Some(choice),
+        }
+    }
+
+    pub(super) fn draw_message(&mut self, c: &mut Canvas, status: &Status) {
+        let Some(message) = &mut self.message else { return };
+        let menu = match &message.kind {
+            Kind::Menu(menu) => menu,
+            kind => {
+                let buttons = if let Kind::Question(question) = kind { &question.buttons()[..] } else { &["OK"] };
+                let (_, places) = widgets::dialog(c, &message.title, &message.text, buttons);
+                message.touch = places.into_iter().zip([Answer::Close, Answer::Agree]).collect();
+                return;
+            }
+        };
+        let rows = match menu {
+            Menu::Power => power_rows(status),
+            Menu::Advanced => advanced_rows(status),
+            Menu::Ssh => ssh_rows(self.host.ssh_login().unwrap_or_default()),
+            Menu::Blocked(found) => blocked_rows(found, status.ssh == Some(true)),
+        };
+        let words: Vec<(&str, &str)> = rows.iter().map(|(name, about, _)| (name.as_str(), about.as_str())).collect();
+        let places = widgets::choices(c, &message.title, &words);
+        message.touch = places.into_iter().zip(&rows).filter_map(|(place, (.., answer))| Some((place, (*answer)?))).collect();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_not_blocked_says_so() {
+        let names = |found: &Blocked, ssh: bool| blocked_rows(found, ssh).into_iter().map(|(name, ..)| name).collect::<Vec<_>>().join("; ");
+        let good = Blocked { offline: true, closed: true, ..Blocked::default() };
+        assert!(!names(&good, false).contains("not blocked"));
+        assert!(names(&good, true).contains("Computers nearby can connect"));
+        let bad = names(&Blocked { six: Six::Open, ..Blocked::default() }, true);
+        assert!(bad.contains("Amazon’s software is not blocked") && bad.contains("IPv6 is not blocked") && bad.contains("Others may"), "{bad}");
+    }
+}

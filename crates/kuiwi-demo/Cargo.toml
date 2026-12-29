@@ -10,6 +10,9 @@ crate-type = ["cdylib"]
 # Its files are tested where they come from.
 test = false
 
+[lints]
+workspace = true
+
 [dependencies]
 lz4_flex = "0.11"
 anyhow.workspace = true

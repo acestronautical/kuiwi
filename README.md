@@ -43,7 +43,6 @@ If anything goes wrong, press the power button seven times to bring back Amazon'
 **Not there yet:** Bluetooth page turners, PDF and comics, and Amazon's own KFX and DRM books.
  See the [roadmap](ROADMAP.md).
 
-To build it yourself, see [tools/kindle/build.sh](tools/kindle/build.sh), or [tools/demo/build.sh](tools/demo/build.sh) for the demo.
 
 ## Trying it on a computer
 
@@ -69,6 +68,29 @@ cargo run --release -- book.epub --do page:12 --do shot:page.pgm
 
 The web browser is a program of its own, and only shows up in the menus once it is built, with
 `cd web && cargo build --release`.
+
+## Working on it
+
+```sh
+cargo test --workspace                                       # needs no Kindle
+git config core.hooksPath tools/hooks                        # checks what GitHub would, before each push
+tools/kindle/build.sh                                        # target/kindle/kuiwi, the folder that goes on a Kindle
+tools/kindle/deploy.sh root@192.168.0.128                    # sends what has changed over Wi-Fi, and reloads Kuiwi
+tools/kindle/screen.sh root@192.168.0.128 picture.png        # what is on the Kindle's screen
+tools/demo/build.sh                                          # target/page, the demo
+```
+
+The Kindle's address is under **Advanced** in the power menu, once **SSH over Wi-Fi** is on. To log in without a password, put your
+public key in `kuiwi/ssh/authorized_keys` on the Kindle's drive first.
+
+| Folder | |
+|---|---|
+| [crates/kuiwi-ui](crates/kuiwi-ui) | Every screen. Knows nothing of Kindles. |
+| [crates/kuiwi](crates/kuiwi) | The app: files, Calibre, updates and so on. `src/kindle` is all that needs one. |
+| [crates/kuiwi-book](crates/kuiwi-book), [crates/kuiwi-dict](crates/kuiwi-dict) | Books and dictionaries |
+| [crates/kuiwi-demo](crates/kuiwi-demo), [demo](demo) | The demo |
+| [web](web) | The web browser, a program of its own |
+| [vendor](vendor) | Libraries with [changes of ours](vendor/CHANGES.md) |
 
 ## Adding fonts and dictionaries
 

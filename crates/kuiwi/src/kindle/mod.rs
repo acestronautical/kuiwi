@@ -1,5 +1,9 @@
 //! Kuiwi on a Kindle, started by Unkindle.
 
+#[cfg(target_os = "linux")]
+mod checks;
+#[cfg(target_os = "linux")]
+mod clock;
 mod frame;
 #[cfg(target_os = "linux")]
 mod hardware;

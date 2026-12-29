@@ -5,17 +5,17 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 ## 1.2.0
 
 - Books you have read before open at once, on the page you left
-- Choose how often the page flashes to clear away traces, in Settings, Reading options
-- HTML files, such as saved web pages, open like books
-- The web browser shows arrows, ticks, stars and emoji instead of empty boxes
-- Tap an author's name in a book's menu to see their other books
-- How long is left in a chapter is off to begin with. Turn on Show time left in chapter in Settings, Reading options, to have it back.
-- SSH over Wi-Fi or a cable, with nothing else to install, from the power menu under Advanced
-- The clock sets itself over Wi-Fi, and there is a time zone setting. Both are in Settings, Device options, Date and time.
-- Restarting from the power menu keeps Amazon's software offline until Unkindle can block it
-- Less text in menus and settings
-- Under Advanced too: reload only Kuiwi, save a report about a problem, and check that Amazon's software is offline
 - Download fonts, and dictionaries for 29 languages, in Settings, Reading options, Fonts and dictionaries
+- HTML files, such as saved web pages, open like books
+- Tap an author's name in a book's menu to see their other books
+- Choose how often the page flashes to clear away traces, in Settings, Reading options
+- The clock sets itself over Wi-Fi, and there is a time zone setting. Both are in Settings, Device options, Date and time.
+- The web browser shows arrows, ticks, stars and emoji instead of empty boxes
+- Restarting from the power menu keeps Amazon's software offline until Unkindle can block it
+- SSH over Wi-Fi or a cable, with nothing else to install, from the power menu under Advanced
+- Under Advanced too: reload Kuiwi, save a problem report, and check that Amazon's software is blocked
+- Less text in menus and settings
+- How long is left in a chapter is off to begin with. Turn on Show time left in chapter in Settings, Reading options, to have it back.
 - Fewer fonts come with Kuiwi. Alegreya, Crimson Pro, IBM Plex Serif, Lora and PT Serif are now among those to download.
 
 ## 1.1.0

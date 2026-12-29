@@ -259,26 +259,26 @@ impl App {
         match (what, &steps::numbers(rest)[..]) {
             ("power", _) if rest == "hold" => {
                 self.shell.show_power_menu();
-                return Ok(true);
+                Ok(true)
             }
             ("refresh", _) => {
                 self.shell.look_again();
-                return Ok(true);
+                Ok(true)
             }
             ("wait", [milliseconds]) => {
                 std::thread::sleep(Duration::from_millis(*milliseconds as u64));
-                return Ok(true);
+                Ok(true)
             }
             ("size", [n]) => {
                 let reader = self.shell.reader().context("no book is open")?;
                 let began = std::time::Instant::now();
                 reader.set_size(*n as usize)?;
                 println!("changed the size in {} ms", began.elapsed().as_millis());
-                return Ok(true);
+                Ok(true)
             }
             ("page", [n]) => {
                 let reader = self.shell.reader().context("no book is open")?;
-                return reader.go_to(*n as usize).map(|()| true);
+                reader.go_to(*n as usize).map(|()| true)
             }
             // "shot:connecting=FILE" and "shot:connected=FILE" are what is on the screen while Kuiwi is closed for a computer.
             ("shot", _) => {
@@ -294,7 +294,7 @@ impl App {
                 write!(file, "P5\n{width} {height}\n255\n")?;
                 file.write_all(&self.canvas.gray)?;
                 println!("{rest}");
-                return Ok(false);
+                Ok(false)
             }
             _ => bail!("unknown step {step:?}"),
         }
