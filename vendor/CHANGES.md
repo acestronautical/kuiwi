@@ -12,7 +12,7 @@ tests need those fixtures and fail here.
   (`cre-epub/src/chunk.rs`)
 - **A chapter that starts a new chunk keeps its stylesheet.** The list was cleared after the chapter was added to it.
   (`cre-epub/src/chunk.rs`)
-- **Bolder text:** `Document::set_text_weight` thickens every letter without moving any. (`cre-paint/src/glyphs.rs`,
+- **Bolder text:** `Document::set_text_weight` thickens every letter without moving any or blurring their tops and bottoms. (`cre-paint/src/glyphs.rs`,
   `cre-lib/src/reading/render.rs`)
 - **Footnotes:** `Document::text_at_href` gives the text a link points to, and `Document::link_at` finds the link at a point
   exactly. (`cre-lib/src/reading/navigate.rs`, `cre-lib/src/reading/text.rs`, `cre-lib/src/dom.rs`)
@@ -23,6 +23,10 @@ tests need those fixtures and fail here.
   chapter before the first page shows. (`cre-book/src/memory.rs`, `cre-book/src/chunk.rs`, `cre-epub/src/chunk.rs`)
 - **Opening at a place:** `Document::start_at` lays out the chunk being read first, once, with everything already set. The
   rest follows from there to the end, and then from the beginning. (`cre-lib/src/document/open.rs`, `lifecycle.rs`)
+- **Three chunks stay laid out** instead of one, so turning pages back and forth across a boundary is quick, and
+  `Document::prepare_after` gets the next one ready. (`cre-lib/src/document/layout_pass.rs`)
+- **Plain layers are drawn straight onto the page** instead of being copied there. (`cre-paint/src/raster.rs`)
+- **Text searches** use `memchr`. (`cre-book/src/html.rs`, `images.rs`, `fonts.rs`, `cre-lib/src/pagination/chunk.rs`)
 
 # Changes to parley_web
 

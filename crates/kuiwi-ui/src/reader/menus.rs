@@ -69,7 +69,7 @@ impl Reader {
         let tools: [(f32, fn(&mut Canvas, f32, f32), Panel); 5] = [
             (459.0, |c, x, y| { c.text(x, y + 13.0, "Aa", plain(36.0), Align::Center); }, Panel::Aa(Tab::Font)),
             (358.0, icons::contents, Panel::Contents { top: here }),
-            (258.0, icons::bookmark, Panel::Bookmarks),
+            (258.0, |c, x, y| icons::ribbon(c, x, y - 19.0, 28.0, 38.0, false), Panel::Bookmarks),
             (159.0, |c, x, y| icons::search(c, x, y, 40.0), Panel::Search { top: 0, typing: true, only: Only::All }),
             (58.0, icons::dots, Panel::More),
         ];

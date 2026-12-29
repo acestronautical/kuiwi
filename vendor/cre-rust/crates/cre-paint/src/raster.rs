@@ -82,6 +82,8 @@ pub(crate) struct Rasterizer<'a> {
     base_color: [u8; 4],
     clip: Option<Arc<Mask>>,
     layers: Vec<LayerFrame>,
+    /// Some layer of the scene mixes with what is below it.
+    mixes: bool,
     faces: std::collections::HashMap<usize, skrifa::FontRef<'a>>,
     glyph_cache: &'a mut super::PaintCache,
     image_cache: ImageCache,
@@ -202,6 +204,7 @@ impl<'a> Rasterizer<'a> {
                 base_color,
                 clip: initial_clip.map(Arc::new),
                 layers: Vec::new(),
+            mixes: true,
                 faces: std::collections::HashMap::new(),
                 glyph_cache,
                 image_cache: ImageCache::default(),
@@ -275,6 +278,14 @@ impl<'a> Rasterizer<'a> {
     }
 
     pub(crate) fn run(mut self, scene: &'a Scene) -> Pixmap {
+        self.mixes = scene.commands.iter().any(|command| {
+            match command {
+                RenderCommand::PushLayer(layer) => layer.backdrop_filter.is_some() || map_blend(layer.blend) != SkBlendMode::SourceOver,
+                // It cuts away part of the layer it is in, and nothing below.
+                RenderCommand::PushMaskLayer(_) => true,
+                _ => false,
+            }
+        });
         for command in &scene.commands {
             match command {
                 RenderCommand::Fill(cmd) => self.fill(cmd),
@@ -540,6 +551,14 @@ impl<'a> Rasterizer<'a> {
         // A filtered layer only affects the pixels under its clip grown by the
         // filter's reach. Text shadows are per line and would otherwise blur (and
         // composite) a whole page per line - seconds on a shadowed page.
+        // A group that is opaque and not filtered looks the same drawn straight onto the page, unless something mixes with
+        // what is below it. Most pages are one such group, and copying a whole page took longer than drawing its text.
+        if cmd.filter.is_none() && cmd.alpha >= 1.0 && !self.mixes {
+            let mask = shape_mask(&cmd.clip, transform, cmd.fill, self.width, self.height);
+            self.clip = push_clip_mask(old.clone(), mask);
+            self.layers.push(LayerFrame { old_clip: old, full: None });
+            return;
+        }
         let region = match cmd.filter.as_deref() {
             // `CRE_FULL_PAGE_FILTER=1` restores filtering the whole page, for
             // comparing a page that looks wrong against the slow path.

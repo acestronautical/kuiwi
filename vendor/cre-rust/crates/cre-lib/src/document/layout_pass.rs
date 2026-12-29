@@ -34,6 +34,8 @@ impl Document {
         let rendered_text_nodes = rendered_text_nodes(&doc, &lines);
         let mut image_nodes = Vec::new();
         collect_image_nodes(&doc, &mut image_nodes);
+        self.retire_active();
+        self.spare.borrow_mut().retain(|chunk| chunk.index != index);
         *self.active.borrow_mut() = Some(ActiveChunk {
             index,
             image_nodes,
@@ -45,7 +47,44 @@ impl Document {
         });
     }
 
+    /// Every chunk that is laid out, as for settings that no longer hold.
+    pub(crate) fn forget_chunks(&self) {
+        *self.active.borrow_mut() = None;
+        self.spare.borrow_mut().clear();
+    }
+
+    /// Makes room for another active chunk, and keeps the one before.
+    pub(crate) fn retire_active(&self) {
+        const SPARE: usize = 2;
+        if let Some(active) = self.active.borrow_mut().take() {
+            let mut spare = self.spare.borrow_mut();
+            spare.retain(|chunk| chunk.index != active.index);
+            spare.insert(0, active);
+            spare.truncate(SPARE);
+        }
+    }
+
+    /// Lays out the chunk after the one that holds a page, so that reading on into it is quick. Returns whether there was
+    /// anything to do.
+    pub fn prepare_after(&self, page: usize) -> Result<bool> {
+        let Some(chunk) = page.checked_sub(1).and_then(|index| self.page_table.page_at(index)).map(|page| page.chunk()) else {
+            return Ok(false);
+        };
+        let next = chunk + 1;
+        let ready = |index: usize| {
+            self.active.borrow().iter().any(|active| active.index == index)
+                || self.spare.borrow().iter().any(|spare| spare.index == index)
+        };
+        if next >= self.sources.len() || self.page_table.needs_layout(next) || ready(next) {
+            return Ok(false);
+        }
+        self.ensure_chunk(next)?;
+        self.ensure_chunk(chunk)?;
+        Ok(true)
+    }
+
     pub(crate) fn apply_options(&mut self, options: &DocumentOptions) {
+        self.forget_chunks();
         self.width = options.width;
         self.height = options.height;
         self.layout_height = options.layout_height;
@@ -124,18 +163,20 @@ impl Document {
         {
             return Ok(());
         }
+        self.retire_active();
+        // The cached page bitmaps belong to the chunk before.
+        self.clear_page_image_cache();
+        *self.page_boxes_cache.borrow_mut() = None;
+        let ready = self.spare.borrow().iter().position(|spare| spare.index == index);
+        if let Some(ready) = ready {
+            *self.active.borrow_mut() = Some(self.spare.borrow_mut().remove(ready));
+            return Ok(());
+        }
         let stored = self
             .sources
             .get(index)
             .context("document chunk is missing")?;
         let html = stored.text()?;
-        // Free the current chunk before building the next one: both being
-        // resident at once doubles the layout peak, which matters on a device
-        // where a single layout is already tens of megabytes. The cached page
-        // bitmaps belong to the old chunk too, so drop them as well.
-        drop(self.active.borrow_mut().take());
-        self.clear_page_image_cache();
-        *self.page_boxes_cache.borrow_mut() = None;
         trim_memory();
         let params = self.layout_params();
         let geometry = params.geometry();

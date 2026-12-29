@@ -38,15 +38,23 @@ pub fn tag_name(raw: &str) -> String {
         .to_ascii_lowercase()
 }
 
+/// Finds text in something long. The standard search is several times slower on a Kindle's processor.
+pub fn find(haystack: &str, needle: &str) -> Option<usize> {
+    memchr::memmem::find(haystack.as_bytes(), needle.as_bytes())
+}
+
+/// The same without regard to case, for a needle in lower case.
+pub fn find_ignore_ascii_case(haystack: &str, needle: &str) -> Option<usize> {
+    let (haystack, needle) = (haystack.as_bytes(), needle.as_bytes());
+    let Some(first) = needle.first() else {
+        return Some(0);
+    };
+    memchr::memchr2_iter(first.to_ascii_lowercase(), first.to_ascii_uppercase(), haystack)
+        .find(|at| haystack.get(*at..at + needle.len()).is_some_and(|found| found.eq_ignore_ascii_case(needle)))
+}
+
 pub fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
-    let needle = needle.as_bytes();
-    if needle.is_empty() {
-        return true;
-    }
-    haystack
-        .as_bytes()
-        .windows(needle.len())
-        .any(|window| window.eq_ignore_ascii_case(needle))
+    find_ignore_ascii_case(haystack, needle).is_some()
 }
 
 /// The attributes of a tag, in the order they are written.
@@ -123,7 +131,7 @@ pub fn next_tag_start(text: &str, from: usize, tag_lower: &str) -> Option<usize>
         return None;
     }
     let mut from = from;
-    while let Some(rel) = text[from..].find(tag_lower) {
+    while let Some(rel) = find(&text[from..], tag_lower) {
         let pos = from + rel;
         if is_tag_boundary(text, pos + tag_lower.len()) {
             return Some(pos);
@@ -446,7 +454,7 @@ impl FixedLayout {
 
 pub fn parse_fixed_layout(html: &str) -> Option<FixedLayout> {
     const MARKER: &str = "data-cre-fixed-layout=\"";
-    let start = html.find(MARKER)? + MARKER.len();
+    let start = find(html, MARKER)? + MARKER.len();
     let end = html[start..].find('"')?;
     let value = &html[start..start + end];
     if value.eq_ignore_ascii_case("device") {

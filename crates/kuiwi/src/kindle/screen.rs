@@ -87,15 +87,20 @@ fn sysfs(name: &str) -> Result<String> {
     Ok(read_to_string(&path).with_context(|| format!("cannot read {path}"))?.trim().to_string())
 }
 
+/// `struct fb_var_screeninfo`, as numbers.
+fn ask(file: &File) -> Result<[u32; 40]> {
+    let mut about = [0u32; 40];
+    // SAFETY: the kernel writes 160 bytes, which is the size of the array.
+    if unsafe { libc::ioctl(file.as_raw_fd(), GET_VARIABLE_INFO as _, about.as_mut_ptr()) } < 0 {
+        bail!("cannot ask about the screen: {}", std::io::Error::last_os_error());
+    }
+    Ok(about)
+}
+
 impl Screen {
     pub fn open() -> Result<Self> {
         let file = OpenOptions::new().read(true).write(true).open("/dev/fb0").context("cannot open the screen")?;
-        // struct fb_var_screeninfo, as numbers.
-        let mut about = [0u32; 40];
-        // SAFETY: the kernel writes 160 bytes, which is the size of the array.
-        if unsafe { libc::ioctl(file.as_raw_fd(), GET_VARIABLE_INFO as _, about.as_mut_ptr()) } < 0 {
-            bail!("cannot ask about the screen: {}", std::io::Error::last_os_error());
-        }
+        let about = ask(&file)?;
         let [w, h, _, all_rows, _, first_row, bits, gray, ..] = about.map(|n| n as usize);
         if bits != 8 {
             bail!("this Kindle's screen has {bits} bits for each dot, which Kuiwi does not know yet");
@@ -178,6 +183,12 @@ impl Screen {
         let mut data = [self.marker, 0];
         // SAFETY: the kernel reads and writes 8 bytes. If it fails there is nothing to wait for.
         unsafe { libc::ioctl(self.file.as_raw_fd(), WAIT_FOR_UPDATE as _, data.as_mut_ptr()) };
+    }
+
+    /// Whether whatever is drawn comes out upside down. Amazon's window manager turns the screen by itself when the Kindle
+    /// is held the other way up.
+    pub fn is_turned_over(&self) -> bool {
+        ask(&self.file).is_ok_and(|about| about[34] == 2)
     }
 
     /// Something else has drawn on the screen.

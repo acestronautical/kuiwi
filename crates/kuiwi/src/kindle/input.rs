@@ -103,8 +103,8 @@ pub enum Hand {
     Up,
     /// The upper page button, when the Kindle is held upright, or the lower one.
     Button { upper: bool },
-    /// Upside down from upright, or from sideways with the buttons at the bottom.
-    Flipped(bool),
+    /// Held another way: upside down or not, from upright or from sideways with the buttons at the bottom.
+    Held { sideways: bool, flipped: bool },
 }
 
 /// Follows the first finger on the screen.
@@ -207,9 +207,10 @@ impl Hands {
         [Some(&self.screen), self.buttons.as_ref(), self.motion.as_ref()].into_iter().flatten().map(|device| device.file.as_raw_fd()).collect()
     }
 
-    /// Which way up it is now.
-    pub fn flipped(&self) -> Option<bool> {
-        self.motion.as_ref().and_then(|motion| flipped(motion.axis(WAY_UP).0))
+    /// Whether it is upside down now.
+    pub fn flipped(&self) -> bool {
+        let now = self.motion.as_ref().and_then(|motion| held(motion.axis(WAY_UP).0));
+        now == Some(Hand::Held { sideways: false, flipped: true })
     }
 
     pub fn read(&mut self) -> Result<Vec<Hand>> {
@@ -230,17 +231,13 @@ impl Hands {
         }
         if let Some(motion) = &mut self.motion {
             let turned = motion.read()?.into_iter().filter(|event| (event.kind, event.code) == (EV_ABS, WAY_UP));
-            hands.extend(turned.filter_map(|event| flipped(event.value)).map(Hand::Flipped));
+            hands.extend(turned.filter_map(|event| held(event.value)));
         }
         Ok(hands)
     }
 }
 
 /// The chip counts from 15: upright, upside down, then each side. Others are face down.
-fn flipped(code: i32) -> Option<bool> {
-    match code {
-        15 | 17 => Some(false),
-        16 | 18 => Some(true),
-        _ => None,
-    }
+fn held(code: i32) -> Option<Hand> {
+    (15..=18).contains(&code).then(|| Hand::Held { sideways: code > 16, flipped: code % 2 == 0 })
 }

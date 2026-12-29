@@ -451,6 +451,7 @@ dependencies = [
  "base64 0.23.1",
  "cre-resource",
  "image",
+ "memchr",
  "percent-encoding",
  "regex",
 ]
@@ -539,6 +540,7 @@ dependencies = [
  "image",
  "libc",
  "lz4_flex",
+ "memchr",
  "memmap2",
  "percent-encoding",
  "read-fonts 0.47.0",

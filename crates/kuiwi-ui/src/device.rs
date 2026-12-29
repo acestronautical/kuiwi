@@ -247,7 +247,6 @@ pub trait Host {
     fn scan(&mut self);
     /// Without a password, the network is open or saved.
     fn join(&mut self, name: &str, password: Option<&str>);
-    fn leave(&mut self);
     fn forget_network(&mut self, name: &str);
     fn set_bluetooth(&mut self, on: bool);
     fn search_devices(&mut self);

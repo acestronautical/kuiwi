@@ -136,10 +136,6 @@ impl Hardware for Desktop {
         self.wireless.join(name, password);
     }
 
-    fn leave(&mut self) {
-        self.wireless.leave();
-    }
-
     fn forget_network(&mut self, name: &str) {
         self.wireless.forget(name);
     }

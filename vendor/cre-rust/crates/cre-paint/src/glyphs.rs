@@ -315,6 +315,7 @@ pub(crate) fn rasterize_glyph(
         normalized_coords,
         &Style::Fill(Fill::NonZero),
         Vec2::ZERO,
+        Thicken::default(),
         None,
     )
 }
@@ -337,6 +338,17 @@ fn stroke_from_kurbo(stroke: &kurbo::Stroke) -> SkStroke {
     }
 }
 
+/// How much bolder to draw, in raster pixels.
+///
+/// Hinting puts the tops and bottoms of letters exactly on the edges of pixels. Growing them by part of a pixel would blur
+/// them, so stems grow sideways, and everything else by whole pixels.
+#[derive(Clone, Copy, Default)]
+struct Thicken {
+    /// Added to each side of a stem.
+    sideways: f32,
+    up: usize,
+}
+
 /// Rasterizes one glyph outline into a coverage bitmap, applying the draw
 /// style (fill rule or stroke), optional synthetic emboldening (in raster
 /// pixels) and optional TrueType/PostScript hinting.
@@ -348,6 +360,7 @@ fn rasterize_glyph_styled(
     normalized_coords: &[anyrender::NormalizedCoord],
     style: &Style,
     embolden: Vec2,
+    thicken: Thicken,
     hint: Option<&HintingInstance>,
 ) -> Option<GlyphRaster> {
     use skrifa::MetadataProvider as _;
@@ -389,6 +402,20 @@ fn rasterize_glyph_styled(
 
     let embolden_radius = ((embolden.x.max(0.0) + embolden.y.max(0.0)) * 0.5) as f32;
     let mut expansion: Option<tiny_skia::Path> = None;
+    // The pen is a circle. Stretching the letter while the pen goes round it leaves the pen flat.
+    const FLAT: f32 = 16.0;
+    let wider = (thicken.sideways > 0.0 && matches!(style, Style::Fill(_))).then(|| {
+        let stroke = SkStroke {
+            width: thicken.sideways * 2.0,
+            line_cap: LineCap::Round,
+            line_join: LineJoin::Round,
+            miter_limit: 4.0,
+            dash: None,
+        };
+        let tall = path.clone().transform(Transform::from_scale(1.0, FLAT))?;
+        PathStroker::new().stroke(&tall, &stroke, 1.0)?.transform(Transform::from_scale(1.0, 1.0 / FLAT))
+    });
+    let wider = wider.flatten();
     let paths: Vec<(tiny_skia::Path, FillRule)> = match style {
         Style::Fill(fill_rule) => {
             let rule = match fill_rule {
@@ -424,6 +451,7 @@ fn rasterize_glyph_styled(
         .iter()
         .map(|(path, _)| path.bounds())
         .chain(expansion.iter().map(|path| path.bounds()))
+        .chain(wider.iter().map(|path| path.bounds()))
     {
         min_x = min_x.min(bounds.left());
         min_y = min_y.min(bounds.top());
@@ -434,7 +462,7 @@ fn rasterize_glyph_styled(
         return None;
     }
     let left = min_x.floor();
-    let top = min_y.floor();
+    let top = min_y.floor() - thicken.up as f32;
     let width = (max_x.ceil() - left) as i32;
     let height = (max_y.ceil() - top) as i32;
     if width <= 0 || height <= 0 || width > 4096 || height > 4096 {
@@ -445,11 +473,18 @@ fn rasterize_glyph_styled(
     for (path, rule) in &paths {
         mask.fill_path(path, *rule, true, transform);
     }
-    if let Some(extra) = &expansion {
+    for extra in expansion.iter().chain(&wider) {
         let mut extra_mask = Mask::new(width as u32, height as u32)?;
         extra_mask.fill_path(extra, FillRule::Winding, true, transform);
         for (dst, src) in mask.data_mut().iter_mut().zip(extra_mask.data()) {
             *dst = (*dst).max(*src);
+        }
+    }
+    let row = width as usize;
+    for _ in 0..thicken.up {
+        let data = mask.data_mut();
+        for at in 0..data.len() - row {
+            data[at] = data[at].max(data[at + row]);
         }
     }
     Some(GlyphRaster {
@@ -769,12 +804,17 @@ fn for_each_glyph_pixel<'a>(
     if glyph_size <= 0.0 {
         return;
     }
-    // Half on each side of the stem.
-    let extra = f64::from(glyph_cache.text_weight * font_size) / 2.0;
     let embolden = Vec2::new(
-        (options.embolden.x + extra) * f64::from(scale_x),
-        (options.embolden.y + extra) * f64::from(scale_y),
+        options.embolden.x * f64::from(scale_x),
+        options.embolden.y * f64::from(scale_y),
     );
+    let extra = glyph_cache.text_weight * font_size;
+    // Changing the weight clears the cache, so this needs no place in its keys.
+    let thicken = Thicken {
+        sideways: extra * scale_x / 2.0,
+        // Thin strokes grow less than stems, as in a real bold.
+        up: (extra * scale_y * 0.6).round() as usize,
+    };
     // The scene's pixel-snap mode says whether the run may be hinted at all
     // (Blitz turns hinting off under a visual zoom). The reader's hinting mode
     // then chooses the hinter, or disables hinting while keeping the snap.
@@ -832,6 +872,7 @@ fn for_each_glyph_pixel<'a>(
                     normalized_coords,
                     options.style,
                     embolden,
+                    thicken,
                     hint,
                 ));
                 glyph_cache.insert(cache_key, raster.clone());
@@ -1027,6 +1068,7 @@ mod tests {
             &[],
             &Style::Fill(Fill::NonZero),
             Vec2::ZERO,
+            Thicken::default(),
             Some(&hint),
         )
         .expect("hinted raster");
@@ -1053,6 +1095,7 @@ mod tests {
             &[],
             &Style::Stroke(kurbo::Stroke::new(0.5)),
             Vec2::ZERO,
+            Thicken::default(),
             None,
         )
         .expect("stroke raster");
@@ -1077,6 +1120,7 @@ mod tests {
             &[],
             &Style::Fill(Fill::NonZero),
             Vec2::new(1.0, 1.0),
+            Thicken::default(),
             None,
         )
         .expect("emboldened raster");

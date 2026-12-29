@@ -43,7 +43,7 @@ pub fn font_face_declarations(html: &str) -> Vec<FontFaceDeclaration> {
     let lower = html.to_ascii_lowercase();
     let mut out = Vec::new();
     let mut from = 0usize;
-    while let Some(found) = lower[from..].find("@font-face") {
+    while let Some(found) = crate::html::find(&lower[from..], "@font-face") {
         let start = from + found;
         let Some(open) = lower[start..].find('{') else {
             break;
@@ -116,12 +116,12 @@ pub fn font_urls_of(block: &str) -> Vec<String> {
 /// what "do not use the book's fonts" means.
 pub fn strip_font_faces(html: &str) -> std::borrow::Cow<'_, str> {
     let lower = html.to_ascii_lowercase();
-    if !lower.contains("@font-face") {
+    if crate::html::find(&lower, "@font-face").is_none() {
         return std::borrow::Cow::Borrowed(html);
     }
     let mut out = String::with_capacity(html.len());
     let mut from = 0usize;
-    while let Some(found) = lower[from..].find("@font-face") {
+    while let Some(found) = crate::html::find(&lower[from..], "@font-face") {
         let start = from + found;
         let Some(open) = lower[start..].find('{') else {
             break;
@@ -146,7 +146,7 @@ pub fn stylesheet_hrefs(html: &str) -> Vec<String> {
     let lower = html.to_ascii_lowercase();
     let mut out = Vec::new();
     let mut cursor = 0;
-    while let Some(pos) = lower[cursor..].find("<link") {
+    while let Some(pos) = crate::html::find(&lower[cursor..], "<link") {
         let start = cursor + pos;
         let end = lower[start..]
             .find('>')

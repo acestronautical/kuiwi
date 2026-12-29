@@ -136,6 +136,11 @@ impl Book {
         Ok(self.doc.drain_background_layouts().then(|| self.doc.current_page()))
     }
 
+    /// Gets the part of the book after this page ready. Returns whether there was anything to do.
+    pub fn prepare_after(&self, page: usize) -> Result<bool> {
+        self.doc.prepare_after(page)
+    }
+
     pub fn chapters(&self) -> Vec<Chapter> {
         self.doc
             .toc()

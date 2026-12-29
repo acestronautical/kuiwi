@@ -57,8 +57,8 @@ to the library. Dictionaries from Amazon do not work.
 Kuiwi is [AGPL-3.0-or-later](LICENSE). It stands on [cre-rust](https://github.com/frankyifei/cre-rust), which is copied into
 [vendor/](vendor/cre-rust) with [a few changes](vendor/CHANGES.md). The fonts in
 [assets/fonts](assets/fonts) are under the SIL Open Font License, each with its licence beside it. The dictionary is made from
-Open English WordNet and Simple English Wiktionary, and has [its own licences](assets/dictionary/LICENSE.md). Most icons are
-Google's Material Symbols and Material Icons, under the [Apache License 2.0](assets/icons/LICENSE).
+Open English WordNet and Simple English Wiktionary, and has [its own licences](assets/dictionary/LICENSE.md). The Wi-Fi
+icon is from Google's Material Icons, under the [Apache License 2.0](assets/icons/LICENSE).
 
 Kuiwi goes online only when you ask it to. Searching online from **Update Covers and Metadata** sends a book's title and
 author to [Open Library](https://openlibrary.org), [Inventaire](https://inventaire.io) and

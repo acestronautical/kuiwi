@@ -82,10 +82,10 @@ pub(crate) struct ChunkSource {
 
 impl ChunkSource {
     pub(crate) fn new(html: String) -> Self {
-        let images = html
-            .match_indices("<img")
-            .count()
-            .saturating_add(html.match_indices("<image").count());
+        // "<image" starts with the same letters, and both count.
+        let images = memchr::memmem::find_iter(html.as_bytes(), "<im")
+            .filter(|at| html[*at..].starts_with("<img") || html[*at..].starts_with("<image"))
+            .count();
         let text_len = html.len();
         let spine = scan_spine_sections(&html);
         let mut compressed = lz4_flex::compress_prepend_size(html.as_bytes());
@@ -120,7 +120,7 @@ pub(crate) fn scan_spine_sections(html: &str) -> Vec<SpineSection> {
     const NEEDLE: &str = "data-spine-index=\"";
     let mut sections: Vec<SpineSection> = Vec::new();
     let mut rest = html;
-    while let Some(position) = rest.find(NEEDLE) {
+    while let Some(position) = cre_book::html::find(rest, NEEDLE) {
         let after = &rest[position + NEEDLE.len()..];
         let Some(quote) = after.find('"') else {
             break;

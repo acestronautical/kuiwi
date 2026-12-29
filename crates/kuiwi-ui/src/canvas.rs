@@ -86,69 +86,36 @@ fn blend(under: &mut u8, gray: u8, cover: u8) {
     *under = ((u32::from(gray) * cover + u32::from(*under) * (255 - cover) + 127) / 255) as u8;
 }
 
-/// Reads the `d` of an SVG path, as far as icons use it: everything but arcs and smooth cubics.
+/// Reads the `d` of an SVG path, as far as our icons use it: moves, lines, curves and closing.
 fn read_outline(d: &str) -> Option<Path> {
     let mut path = PathBuilder::new();
-    let (mut at, mut start, mut bend) = ((0.0, 0.0), (0.0, 0.0), None);
-    let mut rest = d.trim_start();
-    let mut command = 'M';
-    while let Some(next) = rest.chars().next() {
-        if next.is_ascii_alphabetic() {
-            command = next;
-            rest = &rest[1..];
-        }
-        let mut number = || -> Option<f32> {
-            rest = rest.trim_start_matches([' ', ',']);
-            let mut dotted = false;
-            let end = rest
-                .char_indices()
-                .find(|(n, c)| {
-                    let second_dot = *c == '.' && std::mem::replace(&mut dotted, true);
-                    second_dot || !(c.is_ascii_digit() || *c == '.' || *n == 0 && *c == '-')
-                })
-                .map_or(rest.len(), |(n, _)| n);
-            let value = rest[..end].parse().ok();
-            rest = &rest[end..];
-            value
-        };
-        let from = if command.is_ascii_lowercase() { at } else { (0.0, 0.0) };
-        let mut point = || Some((from.0 + number()?, from.1 + number()?));
-        let mut bent = None;
+    let (mut at, mut start) = ((0.0, 0.0), (0.0, 0.0));
+    // A command before each group of numbers, which may touch when the second is negative.
+    let mut rest = d;
+    while let Some(command) = rest.chars().next() {
+        let end = rest[1..].find(|c: char| c.is_ascii_alphabetic()).map_or(rest.len(), |end| end + 1);
+        let spaced = rest[1..end].replace('-', " -");
+        let numbers: Vec<f32> = spaced.split_whitespace().map(str::parse).collect::<Result<_, _>>().ok()?;
+        rest = &rest[end..];
+        let from = |at: (f32, f32), pair: &[f32]| if command.is_ascii_lowercase() { (at.0 + pair[0], at.1 + pair[1]) } else { (pair[0], pair[1]) };
         match command.to_ascii_uppercase() {
             'M' => {
-                at = point()?;
+                at = from(at, numbers.get(..2)?);
                 start = at;
                 path.move_to(at.0, at.1);
-                // More points after the first are lines.
-                command = if command == 'm' { 'l' } else { 'L' };
             }
             'L' => {
-                at = point()?;
-                path.line_to(at.0, at.1);
-            }
-            'H' => {
-                at.0 = from.0 + number()?;
-                path.line_to(at.0, at.1);
-            }
-            'V' => {
-                at.1 = from.1 + number()?;
-                path.line_to(at.0, at.1);
-            }
-            'Q' => {
-                let (middle, end) = (point()?, point()?);
-                path.quad_to(middle.0, middle.1, end.0, end.1);
-                (at, bent) = (end, Some(middle));
-            }
-            'T' => {
-                let middle = bend.map_or(at, |bend: (f32, f32)| (2.0 * at.0 - bend.0, 2.0 * at.1 - bend.1));
-                let end = point()?;
-                path.quad_to(middle.0, middle.1, end.0, end.1);
-                (at, bent) = (end, Some(middle));
+                for pair in numbers.chunks_exact(2) {
+                    at = from(at, pair);
+                    path.line_to(at.0, at.1);
+                }
             }
             'C' => {
-                let (a, b, end) = (point()?, point()?, point()?);
-                path.cubic_to(a.0, a.1, b.0, b.1, end.0, end.1);
-                at = end;
+                for curve in numbers.chunks_exact(6) {
+                    let (a, b, end) = (from(at, &curve[..2]), from(at, &curve[2..4]), from(at, &curve[4..]));
+                    path.cubic_to(a.0, a.1, b.0, b.1, end.0, end.1);
+                    at = end;
+                }
             }
             'Z' => {
                 path.close();
@@ -156,8 +123,6 @@ fn read_outline(d: &str) -> Option<Path> {
             }
             _ => return None,
         }
-        bend = bent;
-        rest = rest.trim_start_matches([' ', ',']);
     }
     path.finish()
 }
@@ -278,11 +243,10 @@ impl Canvas {
         }
     }
 
-    /// Fills an outline written as in SVG. `view` is the left, top and size of the square it is drawn on, which is put
-    /// around a point at the size asked for.
-    pub fn outline(&mut self, d: &str, view: (f32, f32, f32), x: f32, y: f32, size: f32, gray: u8) {
-        let k = size / view.2;
-        let place = Transform::from_row(k, 0.0, 0.0, k, x - size / 2.0 - view.0 * k, y - size / 2.0 - view.1 * k);
+    /// Fills an outline written as in SVG, drawn on a square of `side`. The square is put around a point, at the size asked for.
+    pub fn outline(&mut self, d: &str, side: f32, x: f32, y: f32, size: f32, gray: u8) {
+        let k = size / side;
+        let place = Transform::from_row(k, 0.0, 0.0, k, x - size / 2.0, y - size / 2.0);
         if let Some(path) = read_outline(d).and_then(|path| path.transform(place)) {
             self.fill_path(&path, gray);
         }
@@ -546,12 +510,9 @@ impl Canvas {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn every_icon_can_be_read() {
-        let source = include_str!("material.rs");
-        let outlines: Vec<&str> = source.split('"').skip(1).step_by(2).collect();
-        assert!(outlines.len() > 25);
-        for d in outlines {
-            assert!(super::read_outline(d).is_some(), "{d}");
-        }
+    fn outlines_are_read_as_svg_does() {
+        let b = super::read_outline("M10 20l5 0-2-5C1 2 3 4 5 6c1-1 2-2 3-3z").unwrap().bounds();
+        assert_eq!((b.right(), b.bottom()), (15.0, 20.0));
+        assert!(super::read_outline("M10 20a1 1").is_none());
     }
 }

@@ -101,6 +101,8 @@ impl Document {
         self.page_table.install(chunk_index, layout);
         let mut image_nodes = Vec::new();
         collect_image_nodes(&doc, &mut image_nodes);
+        self.retire_active();
+        self.spare.borrow_mut().retain(|chunk| chunk.index != chunk_index);
         *self.active.borrow_mut() = Some(ActiveChunk {
             index: chunk_index,
             image_nodes,

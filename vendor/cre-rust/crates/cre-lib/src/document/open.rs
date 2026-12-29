@@ -1117,6 +1117,7 @@ impl Document {
             phase: LayoutPhase::Unstarted,
             lazy_open: lazy,
             active: RefCell::new(None),
+            spare: RefCell::new(Vec::new()),
             current_page: 1,
             background_color: 0xFF_FFFF,
             page_image_cache: RefCell::new(HashMap::new()),
@@ -1220,7 +1221,7 @@ impl Document {
     pub(crate) fn rebuild_font_context(&mut self) {
         self.font_context =
             ActiveEngine::create_fonts(&self.font_blobs, self.font_family.as_deref());
-        *self.active.borrow_mut() = None;
+        self.forget_chunks();
         self.paint_cache.borrow_mut().clear();
     }
 

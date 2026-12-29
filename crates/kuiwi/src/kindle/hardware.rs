@@ -50,8 +50,16 @@ pub fn set(service: &str, name: &str, value: &str) -> bool {
     run("lipc-set-prop", &[service, name, value], None).is_some()
 }
 
-fn list(name: &str) -> Vec<std::collections::HashMap<String, String>> {
-    hash::read(&run("lipc-hash-prop", &[WIFI, name], Some("{ index = (0) }\n")).unwrap_or_default())
+type Group = std::collections::HashMap<String, String>;
+
+fn list(name: &str, index: usize) -> Vec<Group> {
+    let ask = format!("{{ index = ({index}) }}\n");
+    hash::read(&run("lipc-hash-prop", &[WIFI, name], Some(&ask)).unwrap_or_default())
+}
+
+/// Every saved network, which come one at a time.
+fn profiles() -> Vec<Group> {
+    (0..64).map_while(|index| list("profileData", index).into_iter().next().filter(|profile| profile.contains_key("netid"))).collect()
 }
 
 /// The Kindle's address on Wi-Fi.
@@ -93,7 +101,6 @@ enum Job {
     Airplane(bool),
     Scan,
     Join(String, Option<String>),
-    Leave,
     Forget(String),
     /// Someone is looking at the list of networks, or at the lights.
     Look,
@@ -112,6 +119,8 @@ struct Clerk {
     jobs: Receiver<Job>,
     /// Joining this network, since then. It is new if a password came with it.
     joining: Option<(String, Instant, bool)>,
+    /// The names of saved networks, until they change.
+    saved: Option<Vec<String>>,
 }
 
 fn lock(notes: &Mutex<Notes>) -> MutexGuard<'_, Notes> {
@@ -161,13 +170,12 @@ impl Clerk {
                     self.look();
                 }
                 Ok(Job::Join(name, password)) => self.join(name, password),
-                Ok(Job::Leave) => {
-                    self.joining = None;
-                    set(WIFI, "cmDisconnect", "");
-                    self.look();
-                }
                 Ok(Job::Forget(name)) => {
+                    self.joining = None;
                     self.forget(&name);
+                    if list("currentEssid", 0).first().and_then(|now| now.get("essid")) == Some(&name) {
+                        set(WIFI, "cmDisconnect", "");
+                    }
                     self.look();
                 }
                 Ok(Job::Look) => self.look(),
@@ -198,7 +206,7 @@ impl Clerk {
 
     fn join(&mut self, name: String, password: Option<String>) {
         lock(&self.notes).wireless.link = Link::Connecting(name.clone());
-        let known = list("profileData").iter().any(|profile| profile.get("essid") == Some(&name));
+        let known = profiles().iter().any(|profile| profile.get("essid") == Some(&name));
         let new = password.is_some() || !known;
         if new {
             if known {
@@ -219,12 +227,14 @@ impl Clerk {
                 println!("Wi-Fi: the network could not be saved");
             }
         }
+        self.saved = None;
         set(WIFI, "cmConnect", &name);
         self.joining = Some((name, Instant::now(), new));
     }
 
-    fn forget(&self, name: &str) {
-        for profile in list("profileData").iter().filter(|profile| profile.get("essid").is_some_and(|essid| essid == name)) {
+    fn forget(&mut self, name: &str) {
+        self.saved = None;
+        for profile in profiles().iter().filter(|profile| profile.get("essid").is_some_and(|essid| essid == name)) {
             if let Some(id) = profile.get("netid") {
                 set(WIFI, "deleteProfile", id);
             }
@@ -234,7 +244,7 @@ impl Clerk {
     /// Finds out how everything is.
     fn look(&mut self) {
         let airplane = number(RADIOS, "wirelessEnable") == Some(0);
-        let now = list("currentEssid").into_iter().next().unwrap_or_default();
+        let now = list("currentEssid", 0).into_iter().next().unwrap_or_default();
         let on = now.get("connected").is_some_and(|connected| connected == "yes");
         let name = now.get("essid").filter(|name| on && !name.is_empty());
         let address = address();
@@ -242,13 +252,13 @@ impl Clerk {
             (Some(name), Some(address)) => Some(Link::Connected { name: name.clone(), address }),
             _ => None,
         };
-        let mut networks = if airplane { Vec::new() } else { hash::networks(&list("scanList")) };
-        // It says so late.
-        if let Some(Link::Connected { name, .. }) = &link
-            && let Some(network) = networks.iter_mut().find(|network| network.name == *name)
-        {
-            network.saved = true;
+        let mut networks = if airplane { Vec::new() } else { hash::networks(&list("scanList", 0)) };
+        // The scan says which are saved as well, but only as it was back then.
+        let saved = self.saved.get_or_insert_with(|| profiles().into_iter().filter_map(|mut profile| profile.remove("essid")).collect());
+        for network in &mut networks {
+            network.saved = saved.contains(&network.name);
         }
+        networks.sort_by_key(|network| !network.saved);
         let mut failed = None;
         if let Some((wanted, since, new)) = &self.joining {
             if matches!(&link, Some(Link::Connected { name, .. }) if name == wanted) {
@@ -323,7 +333,7 @@ impl Kindle {
         println!("lights: {lights:?}");
         let notes = Arc::new(Mutex::new(Notes { lights, wireless: Wireless::default() }));
         let (jobs, receiver) = channel();
-        let clerk = Clerk { notes: notes.clone(), jobs: receiver, joining: None };
+        let clerk = Clerk { notes: notes.clone(), jobs: receiver, joining: None, saved: None };
         std::thread::spawn(move || clerk.work());
         let kindle = Self {
             notes,
@@ -443,11 +453,6 @@ impl Hardware for Kindle {
     fn join(&mut self, name: &str, password: Option<&str>) {
         lock(&self.notes).wireless.link = Link::Connecting(name.into());
         self.ask(Job::Join(name.into(), password.map(str::to_string)));
-    }
-
-    fn leave(&mut self) {
-        lock(&self.notes).wireless.link = Link::None;
-        self.ask(Job::Leave);
     }
 
     fn forget_network(&mut self, name: &str) {

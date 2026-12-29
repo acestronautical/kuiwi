@@ -25,6 +25,10 @@ pub struct Shell<H: Host> {
     unsaved: bool,
     library: Library,
     reader: Option<(BookInfo, Reader)>,
+    /// The book most likely to be opened next, ready to be.
+    ready: Option<(BookInfo, Reader)>,
+    /// One that could not be opened, and need not be tried again.
+    not_ready: Option<std::path::PathBuf>,
     settings_screen: Option<SettingsScreen>,
     quick: Option<Vec<(Rect, quick::Action)>>,
     message: Option<Message>,
@@ -49,7 +53,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(3);
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, held: None, looked: Instant::now() }
+        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, held: None, looked: Instant::now() }
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -118,7 +122,14 @@ impl<H: Host> Shell<H> {
             self.library.books[index] = self.host.look_into(&self.library.books[index]);
         }
         let book = self.library.books[index].clone();
-        let mut reader = self.host.open(&book, &self.settings)?;
+        let ready = self.ready.take().filter(|(ready, reader)| ready.path == book.path && reader.suits(&self.settings));
+        let mut reader = match ready {
+            Some((_, mut reader)) => {
+                reader.reopen(book.clone(), self.settings.clone());
+                reader
+            }
+            None => self.host.open(&book, &self.settings)?,
+        };
         reader.cover = self.library.cover_of(index);
         reader.dictionaries = self.host.dictionaries();
         self.library.opening = None;
@@ -128,18 +139,37 @@ impl<H: Host> Shell<H> {
 
     fn close_book(&mut self) -> Result<()> {
         self.save()?;
-        if let Some((_, reader)) = self.reader.take() {
-            self.settings = reader.settings;
+        let closed = self.reader.take();
+        if let Some((_, reader)) = &closed {
+            self.settings = reader.settings.clone();
         }
         self.look_again();
+        self.ready = closed;
         self.library.reset();
         Ok(())
+    }
+
+    /// Opens the current book ahead of time. Returns whether there was anything to do.
+    fn get_ready(&mut self) -> bool {
+        let Some(book) = self.library.current().map(|index| self.library.books[index].clone()) else {
+            return false;
+        };
+        if self.ready.as_ref().is_some_and(|(ready, _)| ready.path == book.path) || self.not_ready.as_ref() == Some(&book.path) {
+            return false;
+        }
+        self.ready = None;
+        match self.host.open(&book, &self.settings) {
+            Ok(reader) => self.ready = Some((book, reader)),
+            // It says why when it is opened.
+            Err(_) => self.not_ready = Some(book.path),
+        }
+        true
     }
 
     /// Finds books, fonts and dictionaries that have come or gone.
     pub fn look_again(&mut self) {
         self.library.books = self.host.books();
-        if let Some((_, reader)) = &mut self.reader {
+        for (_, reader) in self.reader.iter_mut().chain(&mut self.ready) {
             // One that is gone stays until the book is closed, if reading it again fails.
             let _ = reader.set_extras(self.host.families(), self.host.dictionaries());
         }
@@ -232,6 +262,9 @@ impl<H: Host> Shell<H> {
             None => self.library.idle(&mut self.host),
         };
         if !more && self.reader.is_none() && self.library.settled() && !self.library.is_busy() {
+            if self.settings_screen.is_none() && self.quick.is_none() && self.get_ready() {
+                return Ok(false);
+            }
             self.host.dictionaries().prepare();
             if self.looked.elapsed() >= LOOK_EVERY {
                 let news = self.host.has_news();
@@ -325,7 +358,6 @@ impl<H: Host> Shell<H> {
                 settings::Wish::Airplane => self.host.set_airplane(!self.host.status().airplane),
                 settings::Wish::Scan => self.host.scan(),
                 settings::Wish::Join { name, password } => self.host.join(&name, password.as_deref()),
-                settings::Wish::Leave => self.host.leave(),
                 settings::Wish::ForgetNetwork(name) => self.host.forget_network(&name),
                 settings::Wish::Bluetooth(on) => self.host.set_bluetooth(on),
                 settings::Wish::Search => self.host.search_devices(),
@@ -398,13 +430,18 @@ impl<H: Host> Shell<H> {
                 self.look_again();
             }
             library::Wish::Finish(index, finished) => {
-                let book = &self.library.books[index];
-                self.host.set_finished(book, finished)?;
+                self.ready = None;
+                for index in self.library.with_copies(index) {
+                    self.host.set_finished(&self.library.books[index], finished)?;
+                }
                 self.look_again();
             }
             library::Wish::Delete(index) => {
-                if let Err(e) = self.host.delete(&self.library.books[index]) {
-                    self.say("This book cannot be deleted", format!("{e:#}."));
+                self.ready = None;
+                for index in self.library.with_copies(index) {
+                    if let Err(e) = self.host.delete(&self.library.books[index]) {
+                        self.say("This book cannot be deleted", format!("{e:#}."));
+                    }
                 }
                 self.look_again();
             }

@@ -220,7 +220,7 @@ pub fn image_sources(body: &str, doc_dir: &str) -> Vec<String> {
     let lower = body.to_ascii_lowercase();
     let mut out = Vec::new();
     let mut index = 0usize;
-    while let Some(found) = lower[index..].find("<img") {
+    while let Some(found) = crate::html::find(&lower[index..], "<img") {
         let start = index + found;
         let Some(end) = lower[start..].find('>').map(|offset| start + offset) else {
             break;
@@ -489,7 +489,7 @@ pub fn fit_cover_images(html: &str, width: f32, height: f32) -> String {
     // The stylesheet also mentions `.cre-spine`, so look at the tags.
     let mut scan = 0usize;
     let mut open_end = None;
-    while let Some(pos) = lower[scan..].find("<section") {
+    while let Some(pos) = crate::html::find(&lower[scan..], "<section") {
         let start = scan + pos;
         let Some(end) = html[start..].find('>').map(|offset| start + offset + 1) else {
             break;

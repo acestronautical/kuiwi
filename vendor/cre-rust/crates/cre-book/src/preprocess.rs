@@ -22,14 +22,7 @@ pub fn column_declaration_regex() -> &'static regex::Regex {
 /// ASCII case-insensitive substring search, for quick "can this rule match at
 /// all" checks.
 pub fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
-    let needle = needle.as_bytes();
-    if needle.is_empty() {
-        return true;
-    }
-    haystack
-        .as_bytes()
-        .windows(needle.len())
-        .any(|window| window.eq_ignore_ascii_case(needle))
+    crate::html::contains_ignore_ascii_case(haystack, needle)
 }
 
 pub fn strip_multi_column_declarations(css: &str) -> String {

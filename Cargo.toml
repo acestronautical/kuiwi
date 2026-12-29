@@ -28,3 +28,11 @@ parley_web = { path = "vendor/parley_web" }
 strip = true
 lto = "thin"
 codegen-units = 1
+
+# For trying things out: nearly as fast to run, and much faster to build again.
+[profile.quick]
+inherits = "release"
+strip = false
+lto = false
+codegen-units = 16
+incremental = true

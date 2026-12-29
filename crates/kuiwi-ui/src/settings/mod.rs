@@ -93,7 +93,6 @@ enum Action {
     Network(usize),
     Other,
     Join,
-    Leave,
     Bluetooth(bool),
     Search,
     Device(usize),
@@ -129,7 +128,6 @@ pub enum Wish {
     Airplane,
     Scan,
     Join { name: String, password: Option<String> },
-    Leave,
     ForgetNetwork(String),
     Bluetooth(bool),
     Search,
@@ -299,7 +297,7 @@ impl SettingsScreen {
             Action::Scan => return Wish::Scan,
             Action::Bluetooth(on) => return Wish::Bluetooth(on),
             Action::Search => return Wish::Search,
-            Action::Network(_) | Action::Other | Action::Join | Action::Leave | Action::Device(_) | Action::DeviceLink(_) | Action::AskForget | Action::Key(_) => {
+            Action::Network(_) | Action::Other | Action::Join | Action::Device(_) | Action::DeviceLink(_) | Action::AskForget | Action::Key(_) => {
                 return self.wireless_act(action);
             }
             Action::Ask(index) => self.asking = Some(Ask::Extra(index)),

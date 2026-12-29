@@ -9,7 +9,6 @@ mod help;
 mod icons;
 mod keyboard;
 mod library;
-mod material;
 mod quick;
 mod reader;
 mod settings;

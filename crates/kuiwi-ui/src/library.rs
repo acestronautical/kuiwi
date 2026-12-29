@@ -1,6 +1,10 @@
 //! The library: every book, as covers or as a list.
 
-use std::{cmp::Ordering, collections::HashMap, path::PathBuf};
+use std::{
+    cmp::{Ordering, Reverse},
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 
 use kuiwi_book::Page;
 
@@ -109,6 +113,12 @@ fn surname(author: &str) -> String {
     name.trim().to_lowercase()
 }
 
+/// Which kind of file to show, of a book there are several of.
+fn rank(book: &BookInfo) -> usize {
+    let kind = book.path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+    ["epub", "azw3", "azw", "mobi", "prc", "fb2"].iter().position(|known| *known == kind).unwrap_or(9)
+}
+
 /// Whether every word of the query starts a word of the title or author.
 fn matches(book: &BookInfo, query: &str) -> bool {
     let text = format!("{} {}", book.title, book.author).to_lowercase();
@@ -143,9 +153,40 @@ impl Library {
         (0..self.books.len()).filter(|index| self.books[*index].opened > 0).max_by_key(|index| self.books[*index].opened)
     }
 
+    /// Books that are here as another kind of file too, by title and author. Several of the same kind are editions, and stay.
+    fn copies(&self) -> HashMap<(String, String), Vec<usize>> {
+        let mut copies: HashMap<_, Vec<usize>> = HashMap::new();
+        for (index, book) in self.books.iter().enumerate().filter(|(_, book)| !book.author.is_empty()) {
+            let words = |text: &str| text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
+            copies.entry((words(&book.title), words(&book.author))).or_default().push(index);
+        }
+        copies.retain(|_, same| same.iter().any(|index| rank(&self.books[*index]) != rank(&self.books[same[0]])));
+        copies
+    }
+
+    /// Those left out because the same book is shown already: the kind being read, or else the best one.
+    fn hidden(&self) -> HashSet<usize> {
+        let mut hidden = HashSet::new();
+        for same in self.copies().into_values() {
+            let best = same.iter().min_by_key(|index| (Reverse(self.books[**index].opened), rank(&self.books[**index])));
+            let kind = best.map(|index| rank(&self.books[*index]));
+            hidden.extend(same.into_iter().filter(|index| Some(rank(&self.books[*index])) != kind));
+        }
+        hidden
+    }
+
+    /// A book and all that are hidden behind it.
+    pub fn with_copies(&self, index: usize) -> Vec<usize> {
+        let hidden = self.hidden();
+        let same = self.copies().into_values().find(|same| same.contains(&index)).unwrap_or_default();
+        std::iter::once(index).chain(same.into_iter().filter(|other| *other != index && hidden.contains(other))).collect()
+    }
+
     /// The books to show, in order.
     fn order(&self, shelf: &Shelf) -> Vec<usize> {
+        let hidden = self.hidden();
         let mut order: Vec<usize> = (0..self.books.len())
+            .filter(|index| !hidden.contains(index))
             .filter(|index| {
                 let book = &self.books[*index];
                 if self.found {
@@ -438,8 +479,12 @@ impl Library {
             }
             Panel::Delete(index) => {
                 let title = self.books[index].title.clone();
-                let text = "This deletes the file. Your highlights and notes are kept, and come back if you add the book again.";
-                let (r, places) = widgets::dialog(c, &format!("Delete {title}?"), text, &["CANCEL", "DELETE"]);
+                let files = match self.with_copies(index).len() {
+                    1 => "the file".into(),
+                    count => format!("all {count} files of this book"),
+                };
+                let text = format!("This deletes {files}. Your highlights and notes are kept, and come back if you add the book again.");
+                let (r, places) = widgets::dialog(c, &format!("Delete {title}?"), &text, &["CANCEL", "DELETE"]);
                 self.cover_all(c, r);
                 self.touch.extend(places.into_iter().zip([Action::Show(Panel::None), Action::Delete(index)]));
             }
@@ -602,7 +647,7 @@ impl Library {
         c.fill(Rect::new(0.0, h - 111.0, w, 111.0), WHITE);
         c.fill(Rect::new(0.0, h - 111.0, w, 5.0), BLACK);
         let Some(index) = self.current() else {
-            let count = self.books.len();
+            let count = self.books.len() - self.hidden().len();
             let says = format!("{count} book{}", if count == 1 { "" } else { "s" });
             c.text(w / 2.0, h - 42.0, &says, plain(34.0), Align::Center);
             return;
@@ -736,7 +781,8 @@ impl Library {
             }
         } else {
             self.touch.push((go, Action::Key(Key::Enter)));
-            let mut found: Vec<usize> = (0..self.books.len()).filter(|index| matches(&self.books[*index], &self.query)).collect();
+            let hidden = self.hidden();
+            let mut found: Vec<usize> = (0..self.books.len()).filter(|index| !hidden.contains(index) && matches(&self.books[*index], &self.query)).collect();
             found.sort_by_key(|index| std::cmp::Reverse(self.books[*index].opened.max(self.books[*index].added)));
             let most = ((h - crate::keyboard::HEIGHT - 260.0) / 117.0) as usize;
             for (row, index) in found.iter().take(most).enumerate() {
@@ -802,6 +848,20 @@ mod tests {
             assert!(matches(&alice, query), "{query}");
         }
         assert!(!matches(&alice, "lice"));
+    }
+
+    #[test]
+    fn a_book_in_two_kinds_of_file_is_shown_once() {
+        let file = |path: &str, opened: u64| BookInfo { path: path.into(), ..book("Alice’s Day", "Lewis Carroll", opened) };
+        let shown = |books: Vec<BookInfo>| {
+            let library = Library::new(books);
+            library.order(&Shelf::default()).into_iter().map(|index| library.books[index].path.display().to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(shown(vec![file("a.mobi", 0), file("b.epub", 0)]), ["b.epub"]);
+        assert_eq!(shown(vec![file("a.mobi", 7), file("b.epub", 0)]), ["a.mobi"], "the one being read");
+        assert_eq!(shown(vec![file("a.epub", 0), file("b.epub", 0)]).len(), 2, "two editions");
+        let library = Library::new(vec![file("a.mobi", 0), file("b.epub", 0), book("Other", "Lewis Carroll", 0)]);
+        assert_eq!((library.with_copies(1), library.with_copies(2)), (vec![1, 0], vec![2]));
     }
 
     #[test]

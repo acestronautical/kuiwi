@@ -11,6 +11,7 @@ engine-blitz = ["dep:cre-engine-blitz"]
 vello-cpu = ["cre-paint/vello-cpu"]
 
 [dependencies]
+memchr = "2"
 # Chunk HTML is kept for relayouts; a large text book is mostly text, so a fast
 # block compressor cuts that resident copy in half.
 lz4_flex = "0.11"

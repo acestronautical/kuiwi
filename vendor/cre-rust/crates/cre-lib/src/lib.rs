@@ -595,6 +595,9 @@ pub struct Document {
     /// [`LayoutPhase`].
     lazy_open: Option<bool>,
     active: RefCell<Option<ActiveChunk>>,
+    /// Chunks used before this one, the last first. Going back and forth between two pages can cross from one to another,
+    /// and laying one out again takes a Kindle half a second.
+    spare: RefCell<Vec<ActiveChunk>>,
     current_page: usize,
     background_color: u32,
     page_image_cache: RefCell<HashMap<usize, PageImage>>,

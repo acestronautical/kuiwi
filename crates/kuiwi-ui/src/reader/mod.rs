@@ -5,7 +5,7 @@ mod marks;
 mod menus;
 mod search;
 
-use std::{collections::BTreeMap, rc::Rc, time::Instant};
+use std::{collections::BTreeMap, rc::Rc, time::{Instant, SystemTime, UNIX_EPOCH}};
 
 use anyhow::Result;
 use kuiwi_dict::Dictionaries;
@@ -163,6 +163,8 @@ pub struct Reader {
     shown: Page,
     /// The next page, drawn while nothing else is happening.
     ahead: Option<(usize, Page)>,
+    /// The page before, for turning back.
+    behind: Option<(usize, Page)>,
     preview: Option<(usize, Page)>,
     /// A finger is on a slider, so the preview may lag behind.
     sliding: bool,
@@ -218,6 +220,7 @@ impl Reader {
             page,
             shown,
             ahead: None,
+            behind: None,
             preview: None,
             sliding: false,
             small: BTreeMap::new(),
@@ -244,6 +247,20 @@ impl Reader {
             searching: false,
             rows: (1, 1),
         })
+    }
+
+    /// Whether it is laid out as these settings say.
+    pub(crate) fn suits(&self, settings: &Settings) -> bool {
+        (&self.settings.look, self.settings.landscape) == (&settings.look, settings.landscape)
+    }
+
+    /// Starts reading again, some time after it was laid out.
+    pub(crate) fn reopen(&mut self, info: BookInfo, settings: Settings) {
+        self.panel = if settings.about && info.opened == 0 { Panel::About } else { Panel::None };
+        (self.info, self.settings, self.changed) = (info, settings, true);
+        self.state.opened = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
+        self.turned = Instant::now();
+        (self.card, self.selected, self.came_from) = (None, None, None);
     }
 
     /// Takes in fonts and dictionaries that were added or deleted.
@@ -292,10 +309,17 @@ impl Reader {
 
     fn show(&mut self, page: usize) -> Result<()> {
         let page = page.clamp(1, self.book.pages().max(1));
-        self.shown = match self.ahead.take() {
-            Some((ready, drawn)) if ready == page => drawn,
-            _ => self.book.draw(page)?,
+        let drawn = match [self.ahead.take(), self.behind.take()].into_iter().flatten().find(|(ready, _)| *ready == page) {
+            Some((_, drawn)) => drawn,
+            None => self.book.draw(page)?,
         };
+        let before = (self.page, std::mem::replace(&mut self.shown, drawn));
+        // The page just left is likely to be the next one too.
+        if page == before.0 + 1 {
+            self.behind = Some(before);
+        } else if page + 1 == before.0 {
+            self.ahead = Some(before);
+        }
         self.page = page;
         self.turned = Instant::now();
         self.marks = None;
@@ -348,6 +372,8 @@ impl Reader {
         if self.panel == Panel::None && next <= self.book.pages() && !ready {
             self.ahead = Some((next, self.book.draw(next)?));
             self.chapters = self.book.chapters();
+        } else if self.panel == Panel::None {
+            self.book.prepare_after(self.page)?;
         }
         Ok(false)
     }
@@ -364,6 +390,7 @@ impl Reader {
 
     fn forget_drawn(&mut self) {
         self.ahead = None;
+        self.behind = None;
         self.preview = None;
         self.small.clear();
         self.marks = None;

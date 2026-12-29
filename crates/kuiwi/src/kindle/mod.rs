@@ -38,7 +38,7 @@ mod app {
     /// How often to look at the clock, the battery and the cable.
     const TICK: Duration = Duration::from_secs(1);
     /// How long the Kindle must be held another way before the page turns.
-    const DWELL: Duration = Duration::from_millis(800);
+    const DWELL: Duration = Duration::from_millis(500);
 
     /// Hears when the Kindle goes to sleep and wakes.
     struct Power {
@@ -118,19 +118,32 @@ mod app {
         panel: Vec<u8>,
         flipped: bool,
         turn: Turn,
+        /// The screen turns everything over by itself.
+        turned_over: bool,
         /// Drawn quickly, and still to be tidied.
         rough: Option<Area>,
         pages: u32,
     }
 
     impl App {
+        /// Turns what has been drawn to match how the Kindle is held.
+        fn turn_picture(&mut self, sideways: bool) {
+            self.turn = Turn::new(sideways, self.flipped);
+            let turned_over = self.screen.is_turned_over();
+            if turned_over != self.turned_over {
+                self.turned_over = turned_over;
+                self.screen.forget();
+            }
+            let turn = if turned_over { self.turn.opposite() } else { self.turn };
+            turn.apply(&self.canvas.gray, self.screen.size, &mut self.panel);
+        }
+
         fn draw(&mut self, moving: bool) -> Result<()> {
             let began = Instant::now();
             self.shell.draw(&mut self.canvas)?;
             let drawn = began.elapsed();
             let (w, h) = self.canvas.size();
-            self.turn = Turn::new(w > h, self.flipped);
-            self.turn.apply(&self.canvas.gray, self.screen.size, &mut self.panel);
+            self.turn_picture(w > h);
             let whole = self.screen.size.0 * self.screen.size.1;
             let always = self.shell.settings().full_refresh;
             let reading = self.shell.shows_page();
@@ -166,7 +179,7 @@ mod app {
         fn sleep(&mut self) -> Result<()> {
             self.shell.save()?;
             self.shell.draw_asleep(&mut self.canvas);
-            Turn::new(false, self.flipped).apply(&self.canvas.gray, self.screen.size, &mut self.panel);
+            self.turn_picture(false);
             self.screen.show(&self.panel, |_| How::Flash)?;
             self.rough = None;
             // The Kindle stops soon after, which would leave half a picture.
@@ -211,8 +224,9 @@ mod app {
             canvas: Canvas::new(w as u32, h as u32, dpi),
             screen,
             panel: Vec::new(),
-            flipped: hands.flipped().unwrap_or(false),
+            flipped: hands.flipped(),
             turn: Turn::Up,
+            turned_over: false,
             rough: None,
             // Whatever was there before goes with a flash.
             pages: PAGES_BETWEEN_FLASHES,
@@ -250,8 +264,9 @@ mod app {
 
             let mut inputs = Vec::new();
             for hand in hands.read()? {
-                if let Hand::Flipped(flipped) = hand {
-                    turning = (flipped != app.flipped).then_some((flipped, now));
+                if let Hand::Held { sideways, flipped } = hand {
+                    let (w, h) = app.canvas.size();
+                    turning = (sideways == (w > h) && flipped != app.flipped).then_some((flipped, now));
                     continue;
                 }
                 if asleep {
@@ -264,7 +279,7 @@ mod app {
                     Hand::Up => inputs.extend(gestures.up()),
                     // Upside down, the lower button is the upper one.
                     Hand::Button { upper } => inputs.push(if upper != app.flipped { Input::Forward } else { Input::Back }),
-                    Hand::Flipped(_) => {}
+                    Hand::Held { .. } => {}
                 }
             }
             if asleep {
@@ -279,6 +294,8 @@ mod app {
                 app.flipped = flipped;
                 true
             }) {
+                // All of the last picture is in the wrong place.
+                app.pages = PAGES_BETWEEN_FLASHES;
                 app.draw(false)?;
             }
             let busy = !inputs.is_empty();
@@ -308,6 +325,7 @@ mod app {
                 let device = &mut app.shell.host.device;
                 device.refresh();
                 let has_cable = device.has_cable();
+                let turned = app.screen.is_turned_over() != app.turned_over;
                 if has_cable != cable {
                     cable = has_cable;
                     if cable {
@@ -316,6 +334,9 @@ mod app {
                     } else if app.shell.stop_offering() {
                         app.draw(false)?;
                     }
+                }
+                if turned {
+                    app.draw(false)?;
                 }
                 let limit = Duration::from_secs(60 * u64::from(app.shell.settings().sleep_after));
                 if now.duration_since(touched) >= limit {

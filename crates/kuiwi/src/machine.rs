@@ -20,7 +20,6 @@ pub trait Hardware {
     fn wireless(&mut self) -> Wireless;
     fn scan(&mut self);
     fn join(&mut self, name: &str, password: Option<&str>);
-    fn leave(&mut self);
     fn forget_network(&mut self, name: &str);
 
     // Only for devices that say they have Bluetooth.
@@ -91,10 +90,6 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn join(&mut self, name: &str, password: Option<&str>) {
         self.device.join(name, password);
-    }
-
-    fn leave(&mut self) {
-        self.device.leave();
     }
 
     fn forget_network(&mut self, name: &str) {

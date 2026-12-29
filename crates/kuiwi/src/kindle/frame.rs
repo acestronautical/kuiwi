@@ -21,6 +21,16 @@ impl Turn {
         }
     }
 
+    /// Upside down from this.
+    pub fn opposite(self) -> Self {
+        match self {
+            Turn::Up => Turn::Down,
+            Turn::Right => Turn::Left,
+            Turn::Down => Turn::Up,
+            Turn::Left => Turn::Right,
+        }
+    }
+
     /// Where a place on a panel of this size is in the picture.
     pub fn undo(self, (x, y): (f32, f32), (w, h): (usize, usize)) -> (f32, f32) {
         let (right, bottom) = (w as f32 - 1.0, h as f32 - 1.0);

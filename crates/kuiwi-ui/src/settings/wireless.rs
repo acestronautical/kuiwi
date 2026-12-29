@@ -63,7 +63,6 @@ impl SettingsScreen {
                     && *name == self.network
                 {
                     rows.push(fact("Address", address));
-                    rows.push(button("Disconnect", Action::Leave));
                 } else {
                     rows.push(button("Connect", Action::Join));
                 }
@@ -138,10 +137,6 @@ impl SettingsScreen {
             Action::Join => {
                 self.pages.pop();
                 return Wish::Join { name: self.network.clone(), password: None };
-            }
-            Action::Leave => {
-                self.pages.pop();
-                return Wish::Leave;
             }
             Action::Device(n) => {
                 let devices = self.wireless.bluetooth.as_ref().map_or(&[][..], |bluetooth| &bluetooth.devices);

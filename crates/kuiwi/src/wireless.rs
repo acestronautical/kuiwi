@@ -103,7 +103,7 @@ impl Pretend {
         self.next = Some((Instant::now() + CONNECT, end));
     }
 
-    pub fn leave(&mut self) {
+    fn leave(&mut self) {
         (self.link, self.next) = (Link::None, None);
     }
 
