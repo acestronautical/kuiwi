@@ -27,6 +27,9 @@ tests need those fixtures and fail here.
 - **Three chunks stay laid out** instead of one, so turning pages back and forth across a boundary is quick, and
   `Document::prepare_after` gets the next one ready. (`cre-lib/src/document/layout_pass.rs`)
 - **Plain layers are drawn straight onto the page** instead of being copied there. (`cre-paint/src/raster.rs`)
+- **Preparing an EPUB is about twice as fast.** Tags with nothing to rewrite are passed on, those seen before are remembered, and
+  the first 6 MB of chapters are not compressed. (`cre-epub/src/html.rs`, `cre-book/src/hints.rs`, `cre-lib/src/pagination/chunk.rs`)
+- **MOBI and AZW3 are split** where the memory is not known too, as on a Mac or a web page. (`cre-book/src/memory.rs`)
 - **Text searches** use `memchr`. (`cre-book/src/html.rs`, `images.rs`, `fonts.rs`, `cre-lib/src/pagination/chunk.rs`)
 - **It works as WebAssembly**, where files cannot be mapped into memory and there are no threads: the rest of a book is laid out a
   chunk at a time instead. (`cre-pdb/src/lib.rs`, `cre-lib/src/document/lifecycle.rs`)

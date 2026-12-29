@@ -77,10 +77,10 @@ impl Book {
     /// Opens a book at a place, or at the beginning. `fonts` holds the files of the reading font, regular first.
     pub fn open(path: &Path, style: PageStyle, fonts: &[PathBuf], place: Option<&str>) -> Result<Self> {
         let options = options(&style, fonts);
-        // The book says its language only once it is open, which is too late for its text.
-        let language = details(path).ok().and_then(|details| details.language);
-        parley_web::set_hyphenation(language.as_deref().filter(|_| style.hyphenate));
         let mut doc = Document::with_options_unstarted(path, &options)?;
+        // Nothing has been laid out yet, so this is in time for its text.
+        let language = doc.metadata().language.as_deref().map(str::trim).filter(|language| !language.is_empty()).map(str::to_string);
+        parley_web::set_hyphenation(language.as_deref().filter(|_| style.hyphenate));
         doc.set_page_margins(margins(&style));
         doc.set_text_weight(style.weight());
         doc.start_at(place)?;

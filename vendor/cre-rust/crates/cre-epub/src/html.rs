@@ -194,6 +194,8 @@ pub(crate) fn clean_css(raw: &str) -> String {
 
 pub(crate) fn rewrite_urls(body: &str, doc_dir: &str, opf_dir: &str) -> String {
     let mut out = String::with_capacity(body.len() + 128);
+    // A book says the same few things about thousands of paragraphs.
+    let mut known: HashMap<&str, String> = HashMap::new();
     let mut i = 0;
     while i < body.len() {
         let Some(rel) = body[i..].find('<') else {
@@ -208,10 +210,31 @@ pub(crate) fn rewrite_urls(body: &str, doc_dir: &str, opf_dir: &str) -> String {
         };
         let tag_end = tag_start + rel_end + 1;
         let tag = &body[tag_start..tag_end];
-        out.push_str(&rewrite_tag(tag, doc_dir, opf_dir));
+        if may_change(tag) {
+            if let Some(known) = known.get(tag) {
+                out.push_str(known);
+            } else {
+                let new = rewrite_tag(tag, doc_dir, opf_dir);
+                out.push_str(&new);
+                known.insert(tag, new);
+            }
+        } else {
+            out.push_str(tag);
+        }
         i = tag_end;
     }
     out
+}
+
+/// Whether [`rewrite_tag`] could do anything to a tag. Most are closing tags or have no attribute it looks at.
+fn may_change(tag: &str) -> bool {
+    let bytes = tag.as_bytes();
+    if !bytes.get(1).is_some_and(u8::is_ascii_alphabetic) || !bytes.contains(&b'=') {
+        return false;
+    }
+    ["src", "href", "poster", "data", "style", "width=", "height="]
+        .iter()
+        .any(|name| cre_book::html::contains_ignore_ascii_case(tag, name))
 }
 
 pub(crate) fn rewrite_tag(tag: &str, doc_dir: &str, opf_dir: &str) -> String {
@@ -705,29 +728,25 @@ pub(crate) fn full_page_image_replacement(
 /// True when the document's body holds exactly one image and no text: the
 /// "cover page" case, which the reader scales to the screen.
 pub(crate) fn document_is_single_image(html: &str) -> bool {
-    let lower = html.to_ascii_lowercase();
-    if lower.matches("<img").count() != 1 {
+    // Without copying the document, as this is asked of every one with a picture.
+    let find = |from: usize| cre_book::html::find_ignore_ascii_case(&html[from..], "<img").map(|at| from + at);
+    if find(0).is_none_or(|first| find(first + 1).is_some()) {
         return false;
     }
-    let body_start = lower
-        .find("<body")
-        .and_then(|at| lower[at..].find('>').map(|o| at + o + 1));
-    let body_end = lower.rfind("</body").unwrap_or(lower.len());
-    let body = match body_start {
-        Some(start) if start <= body_end => &html[start..body_end],
-        _ => html,
-    };
-    let mut text = String::with_capacity(body.len() / 4);
+    let body_start = cre_book::html::find_ignore_ascii_case(html, "<body").and_then(|at| html[at..].find('>').map(|o| at + o + 1));
+    let body = &html[body_start.unwrap_or(0)..];
+    // Only what comes before the body ends counts, and the first letter settles it.
     let mut in_tag = false;
-    for ch in body.chars() {
+    for (at, ch) in body.char_indices() {
         match ch {
+            '<' if body.as_bytes()[at..].get(..6).is_some_and(|tag| tag.eq_ignore_ascii_case(b"</body")) => break,
             '<' => in_tag = true,
             '>' => in_tag = false,
-            _ if !in_tag => text.push(ch),
+            _ if !in_tag && !ch.is_whitespace() => return false,
             _ => {}
         }
     }
-    text.trim().is_empty()
+    true
 }
 
 pub(crate) fn generated_full_page_image_key(counter: usize) -> String {

@@ -221,9 +221,9 @@ impl MemoryPolicy {
     /// crengine and reading never relayouts).
     pub fn plan_chunk_bytes(&self, total_html: usize) -> usize {
         let Some(budget) = self.chunk_budget() else {
-            // No memory information: trust the device rather than degrading the
-            // layout for everyone.
-            return usize::MAX;
+            // No memory information, so there is enough. Laying out a long book at
+            // once would still keep the reader waiting.
+            return if total_html <= CHUNK_PACK_BYTES { usize::MAX } else { self.calibration.chunk_max_bytes };
         };
         let max_html = budget / self.calibration.layout_bytes_per_html_byte;
         if total_html <= max_html.min(CHUNK_PACK_BYTES) {
@@ -381,9 +381,10 @@ mod tests {
     }
 
     #[test]
-    fn no_memory_figure_means_the_whole_book() {
+    fn no_memory_figure_still_splits_a_long_book() {
         let unknown = MemoryPolicy::with_available(None);
-        assert_eq!(unknown.plan_chunk_bytes(100 * MB), usize::MAX);
+        assert_eq!(unknown.plan_chunk_bytes(100 * MB), 128 * 1024);
+        assert_eq!(unknown.plan_chunk_bytes(CHUNK_PACK_BYTES), usize::MAX);
         assert_eq!(unknown.chunk_budgets(), (usize::MAX, None, usize::MAX));
         assert_eq!(unknown.layout_gate_limit(), None);
         assert_eq!(unknown.layout_workers(4, 128 * 1024, None, None), 1);

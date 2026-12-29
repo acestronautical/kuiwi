@@ -205,6 +205,7 @@ impl Document {
                 let mut content_images: Vec<String> = Vec::new();
                 let mut embedded_fonts: Vec<String> = Vec::new();
                 let mut chunk_image_bytes = 0u64;
+                let mut kept = 0;
                 let compression_started = std::time::Instant::now();
                 // No image budget: a chunk's pictures are laid out from their
                 // headers (see `EpubNet`), so the layout does not pay for the
@@ -231,7 +232,7 @@ impl Document {
                             chunk_image_bytes
                                 .max(cre_epub::chunk_image_bytes(&book.resource_provider, &html)
                                     as u64);
-                        sources.push(ChunkSource::new(html));
+                        sources.push(ChunkSource::plain(html, &mut kept));
                         Ok(())
                     },
                 )?;

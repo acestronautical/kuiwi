@@ -70,8 +70,13 @@ pub(crate) struct SpineSection {
 /// big novel, so each chunk is stored as an LZ4 block and decompressed only
 /// when that chunk is laid out (including a TOC jump straight to it). The
 /// compressor is fast enough that a layout does not notice it.
+///
+/// Compressing is still a good part of the wait before the first page on a
+/// slow device, so [`ChunkSource::plain`] keeps the first megabytes as they are.
 pub(crate) struct ChunkSource {
     pub(crate) compressed: Vec<u8>,
+    /// Not compressed after all.
+    plain: bool,
     /// Uncompressed length, which the layout uses for its estimates.
     pub(crate) text_len: usize,
     /// `<img`/`<image` occurrences, used to pick the probe chunk.
@@ -80,18 +85,32 @@ pub(crate) struct ChunkSource {
     pub(crate) spine: Vec<SpineSection>,
 }
 
+/// What the chunks of one book may take up without being compressed.
+const PLAIN_BYTES: usize = 6 * 1024 * 1024;
+
 impl ChunkSource {
     pub(crate) fn new(html: String) -> Self {
+        Self::build(html, false)
+    }
+
+    /// `kept` counts what this has kept as it is so far, for one book.
+    pub(crate) fn plain(html: String, kept: &mut usize) -> Self {
+        *kept += html.len();
+        Self::build(html, *kept <= PLAIN_BYTES)
+    }
+
+    fn build(html: String, plain: bool) -> Self {
         // "<image" starts with the same letters, and both count.
         let images = memchr::memmem::find_iter(html.as_bytes(), "<im")
             .filter(|at| html[*at..].starts_with("<img") || html[*at..].starts_with("<image"))
             .count();
         let text_len = html.len();
         let spine = scan_spine_sections(&html);
-        let mut compressed = lz4_flex::compress_prepend_size(html.as_bytes());
+        let mut compressed = if plain { html.into_bytes() } else { lz4_flex::compress_prepend_size(html.as_bytes()) };
         compressed.shrink_to_fit();
         Self {
             compressed,
+            plain,
             text_len,
             images,
             spine,
@@ -102,8 +121,11 @@ impl ChunkSource {
     /// error here is a bug, and a silently empty chunk would show as a blank
     /// book instead of a diagnosable failure.
     pub(crate) fn text(&self) -> anyhow::Result<String> {
-        let bytes = lz4_flex::decompress_size_prepended(&self.compressed)
-            .context("decompress chunk HTML")?;
+        let bytes = if self.plain {
+            self.compressed.clone()
+        } else {
+            lz4_flex::decompress_size_prepended(&self.compressed).context("decompress chunk HTML")?
+        };
         String::from_utf8(bytes).context("chunk HTML is not UTF-8")
     }
 }

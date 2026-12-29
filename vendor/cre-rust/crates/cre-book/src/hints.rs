@@ -42,6 +42,11 @@ fn attribute<'a>(tag: &'a str, lower: &str, name: &str) -> Option<(std::ops::Ran
 
 /// Turns the spacing attributes of a block's opening tag into a `style`. `None` when it has none.
 pub fn spacing_as_style(tag: &str) -> Option<String> {
+    // Nearly every tag in a book ends here, so nothing is copied before it.
+    let contains = |name: &str| crate::html::contains_ignore_ascii_case(tag, name);
+    if !matches!(tag.as_bytes().get(1), Some(b'p' | b'P' | b'd' | b'D' | b'b' | b'B')) || !(contains("width=") || contains("height=")) {
+        return None;
+    }
     let lower = tag.to_ascii_lowercase();
     let name = lower.strip_prefix('<')?;
     let name = &name[..name.find(|c: char| !c.is_ascii_alphanumeric())?];

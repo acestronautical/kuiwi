@@ -382,6 +382,7 @@ struct ChunkSink {
     sources: Vec<ChunkSource>,
     fixed_layouts: Vec<Option<FixedLayout>>,
     content_images: Vec<String>,
+    kept: usize,
 }
 
 impl ChunkSink {
@@ -390,6 +391,7 @@ impl ChunkSink {
             sources: Vec::new(),
             fixed_layouts: Vec::new(),
             content_images: Vec::new(),
+            kept: 0,
         }
     }
 
@@ -397,7 +399,7 @@ impl ChunkSink {
         self.fixed_layouts.push(parse_fixed_layout(&html));
         self.content_images
             .extend(cre_book::image_sources_in(&html));
-        self.sources.push(ChunkSource::new(html));
+        self.sources.push(ChunkSource::plain(html, &mut self.kept));
         Ok(())
     }
 }

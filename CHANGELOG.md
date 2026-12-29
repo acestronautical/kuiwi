@@ -12,6 +12,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Kuiwi can update itself, and goes back if a new version does not start
 - The top page button now goes back and the bottom one forward. Change it in Settings, Reading options.
 - Libron is the new reading font to begin with, and there are eleven more to choose from
+- Books open faster the first time
 - Clearer screens while connecting to a computer
 - SSH from the power menu, where USBNetLite is installed
 

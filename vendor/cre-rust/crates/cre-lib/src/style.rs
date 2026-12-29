@@ -122,7 +122,7 @@ mod layout_plan_tests {
     }
 
     #[test]
-    fn unknown_memory_keeps_the_whole_book() {
-        assert_eq!(plan_chunk_bytes(4 * MB, None), usize::MAX);
+    fn unknown_memory_still_splits_a_long_book() {
+        assert_eq!(plan_chunk_bytes(4 * MB, None), 128 * 1024);
     }
 }
