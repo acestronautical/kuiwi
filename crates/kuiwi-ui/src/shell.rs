@@ -164,17 +164,17 @@ impl<H: Host> Shell<H> {
             return Ok(true);
         }
         self.follow_the_night();
-        if self.library.is_finding_covers()
-            && let Some(found) = self.host.found_covers()
+        if self.library.is_searching()
+            && let Some(found) = self.host.found_details()
         {
-            self.library.show_covers(found);
+            self.library.show_offers(found);
             return Ok(true);
         }
         let more = match &mut self.reader {
             Some((_, reader)) => reader.idle()?,
             None => self.library.idle(&mut self.host),
         };
-        if !more && self.reader.is_none() && self.library.settled() {
+        if !more && self.reader.is_none() && self.library.settled() && !self.library.is_busy() {
             self.host.dictionaries().prepare();
             if self.looked.elapsed() >= LOOK_EVERY {
                 let news = self.host.has_news();
@@ -193,7 +193,7 @@ impl<H: Host> Shell<H> {
     /// Whether nothing on the screen is still to come.
     pub fn settled(&self) -> bool {
         self.library.opening.is_none()
-            && !self.library.is_finding_covers()
+            && !self.library.is_searching()
             && self.reader.as_ref().map_or_else(|| self.library.settled(), |(_, reader)| reader.settled())
     }
 
@@ -298,16 +298,17 @@ impl<H: Host> Shell<H> {
             library::Wish::Nothing => return Ok(false),
             // Opening waits until the screen has been drawn.
             library::Wish::Redraw | library::Wish::Read(_) => {}
-            library::Wish::FindCovers(index, online) => {
+            library::Wish::FindDetails(index, online) => {
                 if online && self.host.status().airplane {
-                    self.library.show_covers(Err(anyhow::anyhow!("Turn off airplane mode to search online")));
+                    self.library.show_offers(Err(anyhow::anyhow!("Turn off airplane mode to search online")));
                 } else {
-                    self.host.find_covers(&self.library.books[index], online);
+                    self.host.find_details(&self.library.books[index], online);
                 }
             }
-            library::Wish::PickCover(index, which) => {
-                let file = which.and_then(|which| self.library.found_cover(which));
-                self.host.pick_cover(&self.library.books[index], file)?;
+            library::Wish::ChangeDetails(index, new) => {
+                if let Err(e) = self.host.change_details(&self.library.books[index], new.as_ref()) {
+                    self.say("The details could not be saved", format!("{e:#}."));
+                }
                 self.library.forget_cover(index);
                 self.look_again();
             }

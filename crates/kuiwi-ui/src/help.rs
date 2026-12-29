@@ -15,8 +15,9 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 7] = [
         "The menus",
         &[
             ("While reading", "Tap the top of the page. From left to right: text settings, contents and notes, bookmarks, search and more."),
-            ("Brightness", "Tap or pull down the arrow at the top of any screen for brightness, dark mode and settings."),
+            ("Brightness", "Tap or pull down the bar at the top of any screen for brightness, dark mode and settings."),
             ("The library", "Tap the sliders to filter your books, or the lines on the right to sort them. The book you are reading is always at the bottom."),
+            ("A book’s cover and details", "Tap the dots on its cover, then Update Covers and Metadata. You choose what to use, and the book file is not changed."),
         ],
     ),
     (

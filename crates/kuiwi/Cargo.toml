@@ -1,6 +1,6 @@
 [package]
 name = "kuiwi"
-description = "A Kindle-style reading app without Amazon"
+description = "A reading app for e-readers that needs no account"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

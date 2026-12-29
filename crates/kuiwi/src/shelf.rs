@@ -9,7 +9,7 @@ use std::{
 
 use anyhow::Result;
 use kuiwi_book::{Page, cover, details, fit_cover, is_book, is_document};
-use kuiwi_ui::BookInfo;
+use kuiwi_ui::{BookInfo, Offer};
 use kuiwi_ui::state::BookState;
 use serde::{Deserialize, Serialize};
 
@@ -26,6 +26,16 @@ struct Entry {
     published: String,
     description: String,
     language: String,
+}
+
+/// Details chosen by the reader, used instead of the book's own. Empty where the book's own stay.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Chosen {
+    title: String,
+    author: String,
+    published: String,
+    description: String,
 }
 
 /// How far a book has been read.
@@ -48,6 +58,7 @@ pub struct Shelf {
     pub store: Store,
     index: HashMap<PathBuf, Entry>,
     progress: HashMap<String, Progress>,
+    chosen: HashMap<String, Chosen>,
     /// Every book there was last time.
     seen: Vec<PathBuf>,
 }
@@ -86,7 +97,7 @@ fn find(folder: &Path, books: &mut Vec<PathBuf>) {
 
 impl Shelf {
     pub fn new(roots: Vec<PathBuf>, store: Store) -> Self {
-        Self { roots, index: store.index(), store, progress: HashMap::new(), seen: Vec::new() }
+        Self { roots, index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new() }
     }
 
     fn info(&mut self, path: &Path, modified: u64, entry: Option<&Entry>) -> BookInfo {
@@ -103,7 +114,14 @@ impl Shelf {
             info.description.clone_from(&entry.description);
             info.language.clone_from(&entry.language);
             (info.opened, info.percent, info.finished) = (progress.opened, progress.percent, progress.finished);
-            info.picked_cover = self.store.has_picked_cover(&entry.id);
+            let chosen = self.chosen.entry(entry.id.clone()).or_insert_with(|| self.store.chosen(&entry.id));
+            info.updated = *chosen != Chosen::default() || self.store.has_picked_cover(&entry.id);
+            let own = [&mut info.title, &mut info.author, &mut info.published, &mut info.description];
+            for (own, chosen) in own.into_iter().zip([&chosen.title, &chosen.author, &chosen.published, &chosen.description]) {
+                if !chosen.is_empty() {
+                    own.clone_from(chosen);
+                }
+            }
         }
         info
     }
@@ -191,9 +209,25 @@ impl Shelf {
         made
     }
 
-    pub fn pick_cover(&mut self, path: &Path, file: Option<&[u8]>) -> Result<()> {
+    pub fn change_details(&mut self, path: &Path, new: Option<&Offer>) -> Result<()> {
         let id = self.id(path)?;
-        self.store.pick_cover(&id, file)
+        let mut chosen = Chosen::default();
+        if let Some(new) = new {
+            // Whatever was chosen before stays, unless there is something newer.
+            chosen = self.store.chosen(&id);
+            let fields = [&mut chosen.title, &mut chosen.author, &mut chosen.published, &mut chosen.description];
+            for (field, new) in fields.into_iter().zip([&new.title, &new.author, &new.published, &new.description]) {
+                if !new.is_empty() {
+                    field.clone_from(new);
+                }
+            }
+        }
+        if new.is_none_or(|new| new.cover.is_some()) {
+            self.store.pick_cover(&id, new.and_then(|new| new.cover.as_deref()))?;
+        }
+        self.store.save_chosen(&id, &chosen)?;
+        self.chosen.insert(id, chosen);
+        Ok(())
     }
 
     pub fn state(&mut self, path: &Path) -> Result<BookState> {
@@ -240,6 +274,15 @@ mod tests {
         let mut shelf = Shelf::new(vec![books], Store::open(&folder.join("data")).unwrap());
         let found = shelf.books();
         assert_eq!((found[0].known, found[0].percent, found[0].opened), (true, 30, 9));
+        let new = |title: &str, author: &str, cover: Option<&[u8]>| Offer { title: title.into(), author: author.into(), cover: cover.map(<[u8]>::to_vec), ..Offer::default() };
+        shelf.change_details(&path, Some(&new("Better", "", Some(b"picture")))).unwrap();
+        shelf.change_details(&path, Some(&new("", "Someone", None))).unwrap();
+        let mut shelf = Shelf::new(shelf.roots.clone(), Store::open(&folder.join("data")).unwrap());
+        let found = shelf.books();
+        assert_eq!((found[0].title.as_str(), found[0].author.as_str(), found[0].updated), ("Better", "Someone", true));
+        shelf.change_details(&path, None).unwrap();
+        let found = shelf.books();
+        assert_eq!((found[0].title.as_str(), found[0].author.as_str(), found[0].updated), ("My book", "", false));
         shelf.delete(&path).unwrap();
         assert!(shelf.has_news());
         assert!(shelf.books().is_empty() && !shelf.has_news());

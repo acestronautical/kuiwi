@@ -11,6 +11,8 @@ use kuiwi_book::Page;
 use kuiwi_ui::state::{BookState, Settings};
 use serde::{Serialize, de::DeserializeOwned};
 
+use crate::shelf::Chosen;
+
 pub struct Store {
     folder: PathBuf,
 }
@@ -62,7 +64,7 @@ pub fn fingerprint(book: &Path) -> Result<String> {
 
 impl Store {
     pub fn open(folder: &Path) -> Result<Self> {
-        for name in ["books", "covers"] {
+        for name in ["books", "covers", "details"] {
             let folder = folder.join(name);
             fs::create_dir_all(&folder).with_context(|| format!("cannot create {}", folder.display()))?;
         }
@@ -108,6 +110,26 @@ impl Store {
         let path = folder.join(format!("{}.md", if name.is_empty() { "Notes" } else { name }));
         write(&path, text.as_bytes())?;
         Ok(path)
+    }
+
+    fn chosen_file(&self, id: &str) -> PathBuf {
+        self.folder.join("details").join(id).with_extension("json")
+    }
+
+    /// The details someone chose for a book.
+    pub fn chosen(&self, id: &str) -> Chosen {
+        read(&self.chosen_file(id))
+    }
+
+    pub fn save_chosen(&self, id: &str, chosen: &Chosen) -> Result<()> {
+        let path = self.chosen_file(id);
+        if *chosen != Chosen::default() {
+            return write_json(&path, chosen);
+        }
+        match fs::remove_file(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
     }
 
     fn picked_file(&self, id: &str) -> PathBuf {

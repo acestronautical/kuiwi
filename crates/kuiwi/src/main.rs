@@ -5,8 +5,8 @@
 //! Shows a library of everything given, or opens it if it is one book. Opens in a web browser. With --do, runs steps instead and then ends:
 //! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  move:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  shot:FILE.pgm
 
-mod covers;
 mod extras;
+mod lookup;
 mod shelf;
 mod store;
 mod view;
@@ -19,7 +19,7 @@ use extras::Extras;
 use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_ui::state::{BookState, Settings};
 use kuiwi_dict::Dictionaries;
-use kuiwi_ui::{BookInfo, Canvas, Clock, Extra, Host, Input, Key, Lights, Reader, Shell, Status, Way};
+use kuiwi_ui::{BookInfo, Canvas, Clock, Extra, Host, Input, Key, Lights, Offer, Reader, Shell, Status, Way};
 use shelf::Shelf;
 use store::Store;
 
@@ -97,7 +97,7 @@ struct Desktop {
     font: Option<String>,
     lights: Lights,
     airplane: bool,
-    covers: Option<covers::Search>,
+    lookup: Option<lookup::Search>,
     /// How far the pretend clock is from the real one.
     ahead: TimeDelta,
 }
@@ -169,24 +169,24 @@ impl Host for Desktop {
         self.shelf.cover(&book.path, width, height)
     }
 
-    fn find_covers(&mut self, book: &BookInfo, online: bool) {
-        self.covers = Some(if online {
-            covers::Search::online(book.title.clone(), book.author.clone())
+    fn find_details(&mut self, book: &BookInfo, online: bool) {
+        self.lookup = Some(if online {
+            lookup::Search::online(&book.title, &book.author, &book.language)
         } else {
-            covers::Search::inside(book.path.clone())
+            lookup::Search::inside(book.path.clone())
         });
     }
 
-    fn found_covers(&mut self) -> Option<Result<covers::Pictures>> {
-        let answer = self.covers.as_ref()?.answer();
+    fn found_details(&mut self) -> Option<Result<Vec<Offer>>> {
+        let answer = self.lookup.as_ref()?.answer();
         if answer.is_some() {
-            self.covers = None;
+            self.lookup = None;
         }
         answer
     }
 
-    fn pick_cover(&mut self, book: &BookInfo, file: Option<&[u8]>) -> Result<()> {
-        self.shelf.pick_cover(&book.path, file)
+    fn change_details(&mut self, book: &BookInfo, new: Option<&Offer>) -> Result<()> {
+        self.shelf.change_details(&book.path, new)
     }
 
     fn open(&mut self, book: &BookInfo, settings: &Settings) -> Result<Reader> {
@@ -253,7 +253,7 @@ impl App {
         let shelf = Shelf::new(options.books.clone(), Store::open(&options.data)?);
         let settings = shelf.store.settings();
         let lights = Lights { brightness: Some(12), warmth: Some(8) };
-        let host = Desktop { shelf, extras, style, font: options.font.clone(), lights, airplane: true, covers: None, ahead: TimeDelta::zero() };
+        let host = Desktop { shelf, extras, style, font: options.font.clone(), lights, airplane: true, lookup: None, ahead: TimeDelta::zero() };
         let mut shell = Shell::new(host, settings);
         if let [book] = &options.books[..]
             && !book.is_dir()

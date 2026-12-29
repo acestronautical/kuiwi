@@ -28,8 +28,8 @@ pub struct BookInfo {
     pub opened: u64,
     pub percent: usize,
     pub finished: bool,
-    /// Its cover was picked by the reader, and can be changed.
-    pub picked_cover: bool,
+    /// Its cover or details were chosen by the reader, and the book's own can come back.
+    pub updated: bool,
 }
 
 impl BookInfo {
@@ -41,6 +41,18 @@ impl BookInfo {
     pub fn year(&self) -> Option<&str> {
         self.published.get(..4).filter(|year| year.bytes().all(|b| b.is_ascii_digit()) && *year != "0101")
     }
+}
+
+/// What was found about a book. Empty where there is nothing to say.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Offer {
+    pub source: String,
+    pub title: String,
+    pub author: String,
+    pub published: String,
+    pub description: String,
+    /// A picture file.
+    pub cover: Option<Vec<u8>>,
 }
 
 /// Steps of each light, or nothing on a Kindle without it.
@@ -179,12 +191,12 @@ pub trait Host {
     fn look_into(&mut self, book: &BookInfo) -> BookInfo;
     /// The size is in pixels.
     fn cover(&mut self, book: &BookInfo, width: u32, height: u32) -> Option<Page>;
-    /// Starts looking for covers, inside the book or online. Ends any search before it.
-    fn find_covers(&mut self, book: &BookInfo, online: bool);
-    /// The picture files found, once the search is over.
-    fn found_covers(&mut self) -> Option<Result<Vec<Vec<u8>>>>;
-    /// Gives a book a cover, or its own one back.
-    fn pick_cover(&mut self, book: &BookInfo, file: Option<&[u8]>) -> Result<()>;
+    /// Starts looking for covers inside the book, or for covers and details online. Ends any search before it.
+    fn find_details(&mut self, book: &BookInfo, online: bool);
+    /// What was found, once the search is over.
+    fn found_details(&mut self) -> Option<Result<Vec<Offer>>>;
+    /// Gives a book whatever is not empty, or its own cover and details back. The file stays as it is.
+    fn change_details(&mut self, book: &BookInfo, new: Option<&Offer>) -> Result<()>;
 
     fn open(&mut self, book: &BookInfo, settings: &Settings) -> Result<Reader>;
     fn delete(&mut self, book: &BookInfo) -> Result<()>;

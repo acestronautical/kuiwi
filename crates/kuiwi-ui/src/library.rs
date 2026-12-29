@@ -2,13 +2,14 @@
 
 use std::{cmp::Ordering, collections::HashMap, path::PathBuf};
 
-use kuiwi_book::{Page, fit_cover};
+use kuiwi_book::Page;
 
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
 use crate::keyboard::{Key, Keyboard};
 use crate::state::{Settings, Shelf, Sort};
+use crate::update::{self, Update};
 use crate::widgets::{self, List, Scroll};
-use crate::{BookInfo, Host, Input, Status, Way, icons};
+use crate::{BookInfo, Host, Input, Offer, Status, Way, icons};
 
 const SORTS: [(Sort, &str); 4] =
     [(Sort::Recent, "Most recent"), (Sort::Title, "Title"), (Sort::Author, "Author (surname)"), (Sort::Published, "Publication date")];
@@ -24,8 +25,8 @@ enum Panel {
     /// What a book is, and what can be done with it.
     Book(usize),
     Delete(usize),
-    /// Choosing a cover for a book.
-    Covers(usize),
+    /// Finding a cover and details for a book.
+    Update,
     /// Typing what to look for.
     Search,
 }
@@ -37,9 +38,7 @@ enum Action {
     Read(usize),
     Finish(usize, bool),
     Delete(usize),
-    /// Look for covers inside the book, or online.
-    FindCovers(usize, bool),
-    PickCover(usize, Option<usize>),
+    Update(usize),
     Scroll(Scroll),
     ScrollAbout(Scroll),
     Sort(Sort),
@@ -58,27 +57,20 @@ enum Action {
 }
 
 /// What the library asks for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Wish {
     Nothing,
     Redraw,
     Read(usize),
     Finish(usize, bool),
     Delete(usize),
-    FindCovers(usize, bool),
-    /// One of the covers found, or the book's own.
-    PickCover(usize, Option<usize>),
+    /// Look for covers inside the book, or for everything online.
+    FindDetails(usize, bool),
+    /// Use these, or the book's own.
+    ChangeDetails(usize, Option<Offer>),
     Quick,
     Settings,
     Help,
-}
-
-/// How a search for covers went.
-enum Found {
-    Looking { online: bool },
-    /// Each cover as it will look, and the file it came from.
-    Covers { covers: Vec<(Page, Vec<u8>)>, online: bool },
-    Problem(String),
 }
 
 pub struct Library {
@@ -86,7 +78,7 @@ pub struct Library {
     covers: HashMap<PathBuf, Option<Page>>,
     /// The largest cover, in pixels.
     cover_size: (u32, u32),
-    found_covers: Found,
+    update: Option<Update>,
     /// Those on the screen, for loading their covers.
     visible: Vec<usize>,
     /// The book that is about to open.
@@ -133,7 +125,7 @@ impl Library {
             books,
             covers: HashMap::new(),
             cover_size: (1, 1),
-            found_covers: Found::Looking { online: false },
+            update: None,
             visible: Vec::new(),
             opening: None,
             panel: Panel::None,
@@ -179,31 +171,25 @@ impl Library {
         order
     }
 
-    /// Takes in the end of a search for covers.
-    pub fn show_covers(&mut self, found: anyhow::Result<Vec<Vec<u8>>>) {
-        let Found::Looking { online } = self.found_covers else {
-            return;
-        };
-        self.found_covers = match found {
-            Ok(files) => {
-                let (w, h) = self.cover_size;
-                // Those that turn out not to be pictures are left out.
-                let covers = files.into_iter().filter_map(|file| Some((fit_cover(&file, w, h)?, file))).collect();
-                Found::Covers { covers, online }
-            }
-            Err(e) => Found::Problem(format!("{e:#}.")),
-        };
-    }
-
-    pub fn is_finding_covers(&self) -> bool {
-        matches!((self.panel, &self.found_covers), (Panel::Covers(_), Found::Looking { .. }))
-    }
-
-    pub fn found_cover(&self, which: usize) -> Option<&[u8]> {
-        match &self.found_covers {
-            Found::Covers { covers, .. } => covers.get(which).map(|(_, file)| file.as_slice()),
-            _ => None,
+    /// Takes in the end of a search for covers and details.
+    pub fn show_offers(&mut self, found: anyhow::Result<Vec<Offer>>) {
+        if let Some(update) = &mut self.update {
+            update.show(found, self.cover_size);
         }
+    }
+
+    pub fn is_searching(&self) -> bool {
+        self.update.as_ref().is_some_and(Update::is_looking)
+    }
+
+    /// Whether something is open that counts on the books staying in their order.
+    pub fn is_busy(&self) -> bool {
+        matches!(self.panel, Panel::Book(_) | Panel::Delete(_) | Panel::Update)
+    }
+
+    /// Its pictures take up memory.
+    fn close_update(&mut self) {
+        (self.panel, self.update) = (Panel::None, None);
     }
 
     /// Loads a book's cover again.
@@ -252,6 +238,22 @@ impl Library {
     }
 
     pub fn input(&mut self, c: &Canvas, settings: &mut Settings, input: Input) -> Wish {
+        if let (Panel::Update, Some(update)) = (self.panel, &mut self.update) {
+            let index = update.index;
+            return match update.input(c, &self.books[index], input) {
+                update::Wish::Nothing => Wish::Nothing,
+                update::Wish::Redraw => Wish::Redraw,
+                update::Wish::Close => {
+                    self.close_update();
+                    Wish::Redraw
+                }
+                update::Wish::Search { online } => Wish::FindDetails(index, online),
+                update::Wish::Change(new) => {
+                    self.close_update();
+                    Wish::ChangeDetails(index, new)
+                }
+            };
+        }
         let s = c.scale();
         match input {
             Input::Tap { x, y } => {
@@ -279,7 +281,7 @@ impl Library {
                     (Panel::None, Way::Down) if from.1 / s < 200.0 => Wish::Quick,
                     (Panel::None, _) => self.act(settings, Action::Scroll(Scroll::Page(matches!(way, Way::Up | Way::Left))), 0.0),
                     (Panel::Book(_), Way::Up | Way::Down) if self.about.scroll(Scroll::Page(way == Way::Up), 0.0) => Wish::Redraw,
-                    (Panel::Sort | Panel::Filters | Panel::Book(_) | Panel::Covers(_), Way::Down) => self.act(settings, Action::Show(Panel::None), 0.0),
+                    (Panel::Sort | Panel::Filters | Panel::Book(_), Way::Down) => self.act(settings, Action::Show(Panel::None), 0.0),
                     _ => Wish::Nothing,
                 }
             }
@@ -318,14 +320,10 @@ impl Library {
                 self.panel = Panel::None;
                 return Wish::Finish(index, finished);
             }
-            Action::FindCovers(index, online) => {
-                self.panel = Panel::Covers(index);
-                self.found_covers = Found::Looking { online };
-                return Wish::FindCovers(index, online);
-            }
-            Action::PickCover(index, which) => {
-                self.panel = Panel::None;
-                return Wish::PickCover(index, which);
+            Action::Update(index) => {
+                self.panel = Panel::Update;
+                self.update = Some(Update::new(index, self.cover(&self.books[index]).is_some()));
+                return Wish::FindDetails(index, false);
             }
             Action::Delete(index) => {
                 self.panel = Panel::None;
@@ -432,7 +430,12 @@ impl Library {
             Panel::Sort => self.draw_sort(c, &settings.shelf),
             Panel::Filters => self.draw_filters(c, &settings.shelf),
             Panel::Book(index) => self.draw_book(c, index),
-            Panel::Covers(index) => self.draw_covers(c, index),
+            Panel::Update => {
+                if let Some(mut update) = self.update.take() {
+                    update.draw(c, &self.books[update.index], self.cover(&self.books[update.index]));
+                    self.update = Some(update);
+                }
+            }
             Panel::Delete(index) => {
                 let title = self.books[index].title.clone();
                 let text = "This deletes the file. Your highlights and notes are kept, and come back if you add the book again.";
@@ -706,11 +709,7 @@ impl Library {
         if book.finished || !book.is_new() {
             actions.push(("Mark as Unread", Action::Finish(index, false)));
         }
-        if book.picked_cover {
-            actions.push(("Change Cover", Action::FindCovers(index, false)));
-        } else if matches!(self.covers.get(&book.path), Some(None)) && !book.document {
-            actions.push(("Find Cover", Action::FindCovers(index, false)));
-        }
+        actions.push(("Update Covers and Metadata", Action::Update(index)));
         actions.push(("Delete", Action::Show(Panel::Delete(index))));
         let names: Vec<&str> = actions.iter().map(|(name, _)| *name).collect();
         let mut list = self.about;
@@ -721,55 +720,6 @@ impl Library {
         self.touch.push((Rect { h: 100.0, ..about.frame }, Action::Show(Panel::None)));
         self.touch.extend(about.scroll.into_iter().map(|(place, scroll)| (place, Action::ScrollAbout(scroll))));
         self.touch.extend(about.actions.into_iter().zip(actions.into_iter().map(|(_, action)| action)));
-    }
-
-    fn draw_covers(&mut self, c: &mut Canvas, index: usize) {
-        let (w, h) = (c.width(), c.height());
-        let (gap, columns) = (29.0, 3);
-        let wide = ((w - 235.0) / columns as f32).floor();
-        // Two rows of small covers fit on every screen.
-        let shrink = (((h - 560.0) / 2.0 - gap) / (wide * 1.542)).min(0.8);
-        let (wide, tall) = (wide * shrink, wide * shrink * 1.542);
-        let height = 200.0 + 2.0 * (tall + gap) + 220.0;
-        let top = widgets::sheet(c, height);
-        self.cover_all(c, Rect::new(0.0, top, w, height));
-        self.touch.push((Rect::new(0.0, top, w, 95.0), Action::Show(Panel::None)));
-        c.text(58.0, top + 147.0, "Choose a cover", bold(42.0), Align::Left);
-        c.fill(Rect::new(0.0, top + 182.0, w, 4.0), BLACK);
-
-        let (says, online) = match &self.found_covers {
-            Found::Looking { online: true } => ("Asking Open Library…", true),
-            Found::Looking { online: false } => ("Looking inside the book…", false),
-            Found::Problem(problem) => (problem.as_str(), false),
-            Found::Covers { covers, online } if covers.is_empty() => {
-                (if *online { "Open Library has no cover for this book." } else { "There is no cover inside the book." }, *online)
-            }
-            Found::Covers { covers, online } => {
-                let left = (w - columns as f32 * wide - (columns - 1) as f32 * gap) / 2.0;
-                for (n, (cover, _)) in covers.iter().take(2 * columns).enumerate() {
-                    let r = Rect::new(left + (n % columns) as f32 * (wide + gap), top + 214.0 + (n / columns) as f32 * (tall + gap), wide, tall);
-                    widgets::cover(c, &self.books[index], Some(cover), r);
-                    self.touch.push((r, Action::PickCover(index, Some(n))));
-                }
-                ("", *online)
-            }
-        };
-        c.paragraph(58.0, top + 270.0, w - 116.0, 50.0, 4, says, plain(36.0), None);
-
-        let y = h - 200.0;
-        c.fill(Rect::new(0.0, y, w, 3.0), BLACK);
-        let mut x = 58.0;
-        if !online {
-            let r = widgets::pill(c, x, y + 26.0, 35.0, "Search Online", None, false, true);
-            self.touch.push((r, Action::FindCovers(index, true)));
-            x += r.w + 15.0;
-        }
-        if self.books[index].picked_cover {
-            let r = widgets::pill(c, x, y + 26.0, 35.0, "Remove Cover", None, false, true);
-            self.touch.push((r, Action::PickCover(index, None)));
-        }
-        let hint = if online { "Covers from openlibrary.org." } else { "Searching online sends the title and author to openlibrary.org." };
-        c.text(58.0, h - 38.0, hint, Type { gray: 90, ..plain(27.0) }, Align::Left);
     }
 
     fn draw_search(&mut self, c: &mut Canvas, settings: &Settings, status: &Status) {

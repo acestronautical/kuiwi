@@ -57,7 +57,8 @@ Kuiwi is [AGPL-3.0-or-later](LICENSE). It stands on [cre-rust](https://github.co
 [assets/fonts](assets/fonts) are under the SIL Open Font License, each with its licence beside it. The dictionary is made from
 Open English WordNet and Simple English Wiktionary, and has [its own licences](assets/dictionary/LICENSE.md).
 
-Kuiwi goes online only when you ask it to. **Find Cover** sends a book's title and author to
-[Open Library](https://openlibrary.org).
+Kuiwi goes online only when you ask it to. Searching online from **Update Covers and Metadata** sends a book's title and
+author to [Open Library](https://openlibrary.org), [Inventaire](https://inventaire.io) and
+[Wikipedia](https://www.wikipedia.org). Your book files are never changed.
 
 Kuiwi is an independent project, not affiliated with, endorsed or supported by Amazon. Kindle is a trademark of Amazon. No Amazon fonts, artwork or code are included.

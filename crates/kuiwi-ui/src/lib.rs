@@ -11,10 +11,11 @@ mod reader;
 mod settings;
 mod shell;
 pub mod state;
+mod update;
 mod widgets;
 
 pub use canvas::Canvas;
-pub use device::{BookInfo, Clock, Extra, ExtraKind, Host, Lights, Status};
+pub use device::{BookInfo, Clock, Extra, ExtraKind, Host, Lights, Offer, Status};
 pub use keyboard::Key;
 pub use reader::Reader;
 pub use shell::Shell;
