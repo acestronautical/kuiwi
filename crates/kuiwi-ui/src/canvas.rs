@@ -275,6 +275,37 @@ impl Canvas {
         width / self.scale
     }
 
+    fn wrap(&mut self, width: f32, gap: f32, most: usize, text: &str, t: Type) -> Buffer {
+        let s = self.scale;
+        let mut text = text.replace(['\n', '\r'], " ");
+        loop {
+            let mut buffer = self.typeset(&text, t);
+            let metrics = Metrics::new(buffer.metrics().font_size, gap * s);
+            buffer.set_metrics(&mut self.fonts, metrics);
+            buffer.set_wrap(&mut self.fonts, Wrap::WordOrGlyph);
+            buffer.set_size(&mut self.fonts, Some(width * s), None);
+            buffer.shape_until_scroll(&mut self.fonts, false);
+            let ends: Vec<usize> =
+                buffer.layout_runs().map(|run| run.glyphs.last().map_or(0, |glyph| glyph.end)).collect();
+            if ends.len() <= most {
+                return buffer;
+            }
+            // Leave room for the ellipsis, and try again if that was not enough.
+            let mut end = ends[most - 1].min(text.trim_end_matches('…').len()).saturating_sub(2);
+            while !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            text.truncate(end);
+            text.truncate(text.trim_end().len());
+            text.push('…');
+        }
+    }
+
+    /// How many lines `paragraph` would draw.
+    pub fn count_lines(&mut self, width: f32, most: usize, text: &str, t: Type) -> usize {
+        self.wrap(width, t.size, most, text, t).layout_runs().count()
+    }
+
     /// Several lines, the first with its baseline at `y`, cut short with an ellipsis after `most`. Letters in `mark` are
     /// white on black. Returns how many lines there were, and where the last one ends.
     #[allow(clippy::too_many_arguments)]
@@ -290,28 +321,7 @@ impl Canvas {
         mark: Option<Range<usize>>,
     ) -> (usize, f32) {
         let s = self.scale;
-        let mut text = text.replace(['\n', '\r'], " ");
-        let buffer = loop {
-            let mut buffer = self.typeset(&text, t);
-            let metrics = Metrics::new(buffer.metrics().font_size, gap * s);
-            buffer.set_metrics(&mut self.fonts, metrics);
-            buffer.set_wrap(&mut self.fonts, Wrap::WordOrGlyph);
-            buffer.set_size(&mut self.fonts, Some(width * s), None);
-            buffer.shape_until_scroll(&mut self.fonts, false);
-            let ends: Vec<usize> =
-                buffer.layout_runs().map(|run| run.glyphs.last().map_or(0, |glyph| glyph.end)).collect();
-            if ends.len() <= most {
-                break buffer;
-            }
-            // Leave room for the ellipsis, and try again if that was not enough.
-            let mut end = ends[most - 1].min(text.trim_end_matches('…').len()).saturating_sub(2);
-            while !text.is_char_boundary(end) {
-                end -= 1;
-            }
-            text.truncate(end);
-            text.truncate(text.trim_end().len());
-            text.push('…');
-        };
+        let buffer = self.wrap(width, gap, most, text, t);
         let first = buffer.layout_runs().next().map_or(0.0, |run| run.line_y);
         let (left, top) = ((x * s).round() as i32, (y * s - first).round() as i32);
         let (w, h, pixels) = (self.width as i32, self.height as i32, &mut self.gray);

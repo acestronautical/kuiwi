@@ -69,7 +69,8 @@ impl<H: Host> Shell<H> {
             self.library.books[index] = self.host.look_into(&self.library.books[index]);
         }
         let book = self.library.books[index].clone();
-        let reader = self.host.open(&book, &self.settings)?;
+        let mut reader = self.host.open(&book, &self.settings)?;
+        reader.cover = self.library.cover_of(index);
         self.library.opening = None;
         self.reader = Some((book, reader));
         self.save()

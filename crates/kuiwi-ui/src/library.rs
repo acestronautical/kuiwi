@@ -7,12 +7,9 @@ use kuiwi_book::Page;
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
 use crate::keyboard::{Key, Keyboard};
 use crate::state::{Settings, Shelf, Sort};
-use crate::widgets::{self, List, Scroll};
+use crate::widgets::{self, EDGE, List, Scroll};
 use crate::{BookInfo, Host, Input, Status, Way, icons};
 
-/// The gray of a book without a cover, and of the line around one with a cover.
-const BLANK: u8 = 204;
-const EDGE: u8 = 96;
 const SORTS: [(Sort, &str); 4] =
     [(Sort::Recent, "Most recent"), (Sort::Title, "Title"), (Sort::Author, "Author (surname)"), (Sort::Published, "Publication date")];
 /// Covers kept in memory. A Kindle has little to spare.
@@ -24,9 +21,8 @@ enum Panel {
     Menu,
     Sort,
     Filters,
-    /// What can be done with a book.
+    /// What a book is, and what can be done with it.
     Book(usize),
-    About(usize),
     Delete(usize),
     /// Typing what to look for.
     Search,
@@ -169,6 +165,11 @@ impl Library {
         self.list.top = 0;
     }
 
+    /// Lends a cover to the reader.
+    pub fn cover_of(&self, index: usize) -> Option<Page> {
+        self.cover(&self.books[index]).cloned()
+    }
+
     /// Work for quiet moments: looking into new books, then loading covers. Returns whether to draw again.
     pub fn idle(&mut self, host: &mut impl Host) -> bool {
         if let Some(index) = self.books.iter().position(|book| !book.known) {
@@ -219,7 +220,7 @@ impl Library {
                     }
                     (Panel::None, Way::Down) if from.1 / s < 200.0 => Wish::Quick,
                     (Panel::None, _) => self.act(settings, Action::Scroll(Scroll::Page(matches!(way, Way::Up | Way::Left))), 0.0),
-                    (Panel::Sort | Panel::Filters, Way::Down) => self.act(settings, Action::Show(Panel::None), 0.0),
+                    (Panel::Sort | Panel::Filters | Panel::Book(_), Way::Down) => self.act(settings, Action::Show(Panel::None), 0.0),
                     _ => Wish::Nothing,
                 }
             }
@@ -359,12 +360,7 @@ impl Library {
             }
             Panel::Sort => self.draw_sort(c, &settings.shelf),
             Panel::Filters => self.draw_filters(c, &settings.shelf),
-            Panel::Book(index) => self.draw_book_menu(c, index),
-            Panel::About(index) => {
-                let about = widgets::about(c, &self.books[index]);
-                self.cover_all(c, about.frame);
-                self.touch.push((about.close, Action::Show(Panel::None)));
-            }
+            Panel::Book(index) => self.draw_book(c, index),
             Panel::Delete(index) => {
                 let title = self.books[index].title.clone();
                 let text = "This deletes the file. Your highlights and notes are kept, and come back if you add the book again.";
@@ -462,47 +458,13 @@ impl Library {
         self.touch.extend(bar.into_iter().map(|(place, scroll)| (place, Action::Scroll(scroll))));
     }
 
-    /// Draws a cover, or something in its place. Returns where it ended up, as covers have different shapes.
+    fn cover(&self, book: &BookInfo) -> Option<&Page> {
+        self.covers.get(&book.path)?.as_ref()
+    }
+
     fn draw_cover(&self, c: &mut Canvas, index: usize, r: Rect) -> Rect {
         let book = &self.books[index];
-        if let Some(Some(cover)) = self.covers.get(&book.path) {
-            let s = c.scale();
-            let (cover_w, cover_h) = (cover.width as f32 / s, cover.height as f32 / s);
-            let shrink = (r.w / cover_w).min(r.h / cover_h).min(1.0);
-            let (w, h) = (cover_w * shrink, cover_h * shrink);
-            let place = Rect::new(r.x + (r.w - w) / 2.0, r.y + r.h - h, w, h);
-            if shrink < 0.99 {
-                c.picture(&Canvas::shrink(cover, ((w * s) as usize).max(1), ((h * s) as usize).max(1)), place.x, place.y);
-            } else {
-                c.picture(cover, place.x, place.y);
-            }
-            for edge in [
-                Rect::new(place.x, place.y, place.w, 2.0),
-                Rect::new(place.x, place.y + place.h - 2.0, place.w, 2.0),
-                Rect::new(place.x, place.y, 2.0, place.h),
-                Rect::new(place.x + place.w - 2.0, place.y, 2.0, place.h),
-            ] {
-                c.fill(edge, EDGE);
-            }
-            return place;
-        }
-        let k = r.w / 343.0;
-        c.fill(r, EDGE);
-        c.fill(Rect::new(r.x + 2.0, r.y + 2.0, r.w - 4.0, r.h - 4.0), BLANK);
-        let icon = if book.document { icons::document } else { icons::book };
-        // Too small for words.
-        if k > 0.2 && k < 0.45 {
-            icon(c, r.x + r.w / 2.0, r.y + r.h / 2.0, 42.0);
-            return r;
-        }
-        c.fill(Rect::new(r.x + 2.0, r.y + 2.0, r.w - 4.0, 156.0 * k), WHITE);
-        icon(c, r.x + 48.0 * k, r.y + 78.0 * k, 52.0 * k);
-        let (left, inside) = (r.x + 22.0 * k, r.w - 40.0 * k);
-        let gap = 42.0 * k;
-        let (lines, _) = c.paragraph(left, r.y + 208.0 * k, inside, gap, 4, &book.title, bold(33.0 * k), None);
-        let y = r.y + 206.0 * k + lines.max(1) as f32 * gap;
-        c.paragraph(left, y, inside, 38.0 * k, 2, &book.author, plain(29.0 * k), None);
-        r
+        widgets::cover(c, book, self.cover(book), r)
     }
 
     /// How far a book has been read, across the corner of its cover.
@@ -542,17 +504,8 @@ impl Library {
             c.text(208.0, y + 92.0, &author, plain(29.0), Align::Left);
             if self.opening == Some(index) {
                 c.text(208.0, y + 142.0, "Opening…", plain(29.0), Align::Left);
-            } else if book.finished || book.opened == 0 {
-                let word = if book.finished { "Read" } else { "New" };
-                let wide = c.text_width(word, bold(29.0)) + 26.0;
-                c.panel(Rect::new(208.0, y + 108.0, wide, 44.0), 4.0, 4.0, BLACK, BLACK);
-                c.text(208.0 + wide / 2.0, y + 141.0, word, Type { gray: WHITE, ..bold(29.0) }, Align::Center);
             } else {
-                let bar = Rect::new(208.0, y + 131.0, 207.0, 11.0);
-                c.panel(bar, 5.0, 5.0, 220, 220);
-                let done = (bar.w * book.percent as f32 / 100.0).max(11.0);
-                c.panel(Rect { w: done, ..bar }, 5.0, 5.0, 64, 64);
-                c.text(430.0, y + 146.0, &format!("{}% Read", book.percent), plain(29.0), Align::Left);
+                widgets::progress(c, 208.0, y + 108.0, &book);
             }
             icons::dots(c, right - 51.0, y + 58.0);
             c.fill(Rect::new(36.0, y + ROW - 1.0, right - 36.0, 2.0), BLACK);
@@ -577,9 +530,7 @@ impl Library {
         // The cover stands out over the line.
         c.fill(Rect::new(36.0, h - 158.0, 106.0, 158.0), WHITE);
         let r = self.draw_cover(c, index, Rect::new(42.0, h - 157.0, 94.0, 130.0));
-        for (x, y, wide, tall) in [(r.x, r.y, r.w, 2.0), (r.x, r.y + r.h - 2.0, r.w, 2.0), (r.x, r.y, 2.0, r.h), (r.x + r.w - 2.0, r.y, 2.0, r.h)] {
-            c.fill(Rect::new(x, y, wide, tall), BLACK);
-        }
+        widgets::outline(c, r, BLACK);
         let book = self.books[index].clone();
         let more = if self.opening == Some(index) {
             "Opening…".into()
@@ -667,20 +618,13 @@ impl Library {
         c.fill(Rect::new(36.0, top + 385.0, w - 72.0, 2.0), GRAY + 20);
     }
 
-    fn draw_book_menu(&mut self, c: &mut Canvas, index: usize) {
-        let (w, h) = (c.width(), c.height());
-        let dots = self.touch.iter().find(|(_, action)| *action == Action::Show(Panel::Book(index))).map(|(place, _)| *place);
-        let dots = dots.unwrap_or(Rect::new(w - 200.0, h / 2.0, 0.0, 0.0));
-        let read = if self.books[index].finished { "Mark as Unread" } else { "Mark as Read" };
-        let items = ["About This Book", read, "Delete"];
-        let height = 105.0 * items.len() as f32 + 46.0;
-        // Beside the dots, and wholly on the screen.
-        let right = (dots.x + 40.0).clamp(500.0, w - 37.0);
-        let top = if dots.y + height > h - 130.0 { dots.y - height + 60.0 } else { dots.y + 20.0 };
-        let (r, places) = widgets::menu(c, right, top, &items);
+    fn draw_book(&mut self, c: &mut Canvas, index: usize) {
+        let book = &self.books[index];
+        let actions = [if book.finished { "Mark as Unread" } else { "Mark as Read" }, "Delete"];
+        let (r, places) = widgets::about(c, book, self.cover(book), &actions);
         self.cover_all(c, r);
-        let actions = [Action::Show(Panel::About(index)), Action::Finish(index), Action::Show(Panel::Delete(index))];
-        self.touch.extend(places.into_iter().zip(actions));
+        self.touch.push((Rect { h: 100.0, ..r }, Action::Show(Panel::None)));
+        self.touch.extend(places.into_iter().zip([Action::Finish(index), Action::Show(Panel::Delete(index))]));
     }
 
     fn draw_search(&mut self, c: &mut Canvas, settings: &Settings, status: &Status) {

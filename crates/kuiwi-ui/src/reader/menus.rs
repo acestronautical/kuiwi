@@ -114,9 +114,11 @@ impl Reader {
     }
 
     pub(super) fn draw_about(&mut self, c: &mut Canvas) {
-        let about = widgets::about(c, &self.info);
-        self.touch.push((about.frame, Action::Nothing));
-        self.touch.push((about.close, Action::Open(Panel::None)));
+        (self.info.percent, self.info.finished) = (self.state.percent, self.state.finished);
+        self.info.opened = self.state.opened.max(1);
+        let (r, _) = widgets::about(c, &self.info, self.cover.as_ref(), &[]);
+        self.touch.push((r, Action::Nothing));
+        self.touch.push((Rect { h: 100.0, ..r }, Action::Open(Panel::None)));
     }
 
     /// `page` is the one being looked at.

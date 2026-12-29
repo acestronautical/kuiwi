@@ -1,5 +1,7 @@
 //! Pieces that several screens share.
 
+use kuiwi_book::Page;
+
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
 use crate::{BookInfo, Status, icons};
 
@@ -126,17 +128,12 @@ pub fn dialog(c: &mut Canvas, title: &str, text: &str, buttons: &[&str]) -> (Rec
     let (w, h) = (c.width(), c.height());
     let wide = (w - 200.0).min(1050.0);
     let lines = (h / 52.0 / 2.0) as usize;
-    // Drawn twice, as the box has to fit the words that go on top of it.
-    let mut r = Rect::new((w - wide) / 2.0, h * 0.3, wide, 0.0);
-    for _ in 0..2 {
-        if r.h > 0.0 {
-            c.panel(r, 8.0, 6.0, BLACK, WHITE);
-        }
-        let name = c.fit(title, bold(42.0), wide - 120.0);
-        c.text(r.x + 60.0, r.y + 98.0, &name, bold(42.0), Align::Left);
-        let (used, _) = c.paragraph(r.x + 60.0, r.y + 180.0, wide - 120.0, 54.0, lines, text, plain(36.0), None);
-        r.h = 180.0 + used as f32 * 54.0 + 140.0;
-    }
+    let used = c.count_lines(wide - 120.0, lines, text, plain(36.0));
+    let r = Rect::new((w - wide) / 2.0, h * 0.3, wide, 320.0 + used as f32 * 54.0);
+    c.panel(r, 8.0, 6.0, BLACK, WHITE);
+    let name = c.fit(title, bold(42.0), wide - 120.0);
+    c.text(r.x + 60.0, r.y + 98.0, &name, bold(42.0), Align::Left);
+    c.paragraph(r.x + 60.0, r.y + 180.0, wide - 120.0, 54.0, lines, text, plain(36.0), None);
     let mut right = r.x + r.w - 65.0;
     let mut places: Vec<Rect> = buttons
         .iter()
@@ -152,43 +149,113 @@ pub fn dialog(c: &mut Canvas, title: &str, text: &str, buttons: &[&str]) -> (Rec
     (r, places)
 }
 
-pub struct About {
-    pub frame: Rect,
-    pub close: Rect,
+/// The gray of a book without a cover, and of the line around one with a cover.
+const BLANK: u8 = 204;
+pub const EDGE: u8 = 96;
+
+/// Draws a cover, or something in its place. Returns where it ended up, as covers have different shapes.
+pub fn cover(c: &mut Canvas, book: &BookInfo, cover: Option<&Page>, r: Rect) -> Rect {
+    if let Some(cover) = cover {
+        let s = c.scale();
+        let (cover_w, cover_h) = (cover.width as f32 / s, cover.height as f32 / s);
+        let shrink = (r.w / cover_w).min(r.h / cover_h).min(1.0);
+        let (w, h) = (cover_w * shrink, cover_h * shrink);
+        let place = Rect::new(r.x + (r.w - w) / 2.0, r.y + r.h - h, w, h);
+        if shrink < 0.99 {
+            c.picture(&Canvas::shrink(cover, ((w * s) as usize).max(1), ((h * s) as usize).max(1)), place.x, place.y);
+        } else {
+            c.picture(cover, place.x, place.y);
+        }
+        outline(c, place, EDGE);
+        return place;
+    }
+    let k = r.w / 343.0;
+    c.fill(r, EDGE);
+    c.fill(Rect::new(r.x + 2.0, r.y + 2.0, r.w - 4.0, r.h - 4.0), BLANK);
+    let icon = if book.document { icons::document } else { icons::book };
+    // Too small for words.
+    if k > 0.2 && k < 0.45 {
+        icon(c, r.x + r.w / 2.0, r.y + r.h / 2.0, 42.0);
+        return r;
+    }
+    c.fill(Rect::new(r.x + 2.0, r.y + 2.0, r.w - 4.0, 156.0 * k), WHITE);
+    icon(c, r.x + 48.0 * k, r.y + 78.0 * k, 52.0 * k);
+    let (left, inside) = (r.x + 22.0 * k, r.w - 40.0 * k);
+    let gap = 42.0 * k;
+    let (lines, _) = c.paragraph(left, r.y + 208.0 * k, inside, gap, 4, &book.title, bold(33.0 * k), None);
+    let y = r.y + 206.0 * k + lines.max(1) as f32 * gap;
+    c.paragraph(left, y, inside, 38.0 * k, 2, &book.author, plain(29.0 * k), None);
+    r
 }
 
-/// The window that says what a book is.
-pub fn about(c: &mut Canvas, book: &BookInfo) -> About {
-    let (w, h) = (c.width(), c.height());
-    let frame = Rect::new(w * 0.23, -10.0, w * 0.7, 10.0);
-    let inside = frame.w - 100.0;
-    let most = ((h - 620.0) / 48.0).max(3.0) as usize;
-    let mut r = frame;
-    // Drawn twice, as the box has to fit the words that go on top of it.
-    for _ in 0..2 {
-        if r.h > 10.0 {
-            c.panel(r, 0.0, 4.0, BLACK, WHITE);
-        }
-        c.text(r.x + 36.0, 79.0, "About This Book", bold(45.0), Align::Left);
-        c.fill(Rect::new(r.x, 123.0, r.w, 4.0), BLACK);
-        let left = r.x + 52.0;
-        let (lines, _) = c.paragraph(left, 176.0, inside, 48.0, 4, &book.title, bold(38.0), None);
-        let mut y = 176.0 + lines.max(1) as f32 * 48.0 - 6.0;
-        for line in [book.author.clone(), book.year().map(|year| format!("Published {year}")).unwrap_or_default()] {
-            if !line.is_empty() {
-                let line = c.fit(&line, plain(29.0), inside);
-                c.text(left, y, &line, plain(29.0), Align::Left);
-                y += 44.0;
-            }
-        }
-        c.fill(Rect::new(r.x + 34.0, y, r.w - 92.0, 2.0), BLACK);
-        y += 66.0;
-        let about = if book.description.is_empty() { "This book has no description." } else { &book.description };
-        let (lines, _) = c.paragraph(left, y, inside, 48.0, most, about, plain(33.0), None);
-        r.h = y + lines.max(1) as f32 * 48.0 + 20.0 - r.y;
+pub fn outline(c: &mut Canvas, r: Rect, gray: u8) {
+    for (x, y, w, h) in [(r.x, r.y, r.w, 2.0), (r.x, r.y + r.h - 2.0, r.w, 2.0), (r.x, r.y, 2.0, r.h), (r.x + r.w - 2.0, r.y, 2.0, r.h)] {
+        c.fill(Rect::new(x, y, w, h), gray);
     }
-    icons::close(c, r.x + r.w - 64.0, 62.0);
-    About { frame: r, close: Rect::new(r.x + r.w - 130.0, 0.0, 130.0, 123.0) }
+}
+
+/// Whether a book is new or finished, or how much of it has been read. The badge is 44 tall.
+pub fn progress(c: &mut Canvas, x: f32, y: f32, book: &BookInfo) {
+    if book.finished || book.opened == 0 {
+        let word = if book.finished { "Read" } else { "New" };
+        let wide = c.text_width(word, bold(29.0)) + 26.0;
+        c.panel(Rect::new(x, y, wide, 44.0), 4.0, 4.0, BLACK, BLACK);
+        c.text(x + wide / 2.0, y + 33.0, word, Type { gray: WHITE, ..bold(29.0) }, Align::Center);
+        return;
+    }
+    let bar = Rect::new(x, y + 23.0, 207.0, 11.0);
+    c.panel(bar, 5.0, 5.0, 220, 220);
+    let done = (bar.w * book.percent as f32 / 100.0).max(11.0);
+    c.panel(Rect { w: done, ..bar }, 5.0, 5.0, 64, 64);
+    c.text(x + 222.0, y + 38.0, &format!("{}% Read", book.percent), plain(29.0), Align::Left);
+}
+
+/// A pane that says what a book is, with things to do below. Returns where it is, and where each of those is.
+pub fn about(c: &mut Canvas, book: &BookInfo, picture: Option<&Page>, actions: &[&str]) -> (Rect, Vec<Rect>) {
+    const HEAD: f32 = 368.0;
+    const ROW: f32 = 108.0;
+    const LINE: f32 = 47.0;
+    let (w, h) = (c.width(), c.height());
+    let (t, inside) = (plain(31.0), w - 104.0);
+    let below = actions.len() as f32 * ROW;
+    // Some of the screen behind stays in sight.
+    let most = ((h * 0.85 - HEAD - below - 60.0) / LINE).max(1.0) as usize;
+    let lines = if book.description.is_empty() { 0 } else { c.count_lines(inside, most, &book.description, t) };
+    let words = if lines > 0 { lines as f32 * LINE + 60.0 } else { 0.0 };
+    let height = HEAD + words + below;
+    let top = sheet(c, height);
+
+    cover(c, book, picture, Rect::new(52.0, top + 113.0, 143.0, 215.0));
+    let (left, wide) = (229.0, w - 229.0 - 52.0);
+    let (used, _) = c.paragraph(left, top + 145.0, wide, 44.0, 2, &book.title, bold(33.0), None);
+    let mut y = top + 145.0 + used.max(1) as f32 * 44.0;
+    let by: Vec<&str> = [Some(book.author.as_str()), book.year()].into_iter().flatten().filter(|text| !text.is_empty()).collect();
+    if !by.is_empty() {
+        let by = c.fit(&by.join("  |  "), plain(29.0), wide);
+        c.text(left, y, &by, plain(29.0), Align::Left);
+        y += 16.0;
+    } else {
+        y -= 28.0;
+    }
+    progress(c, left, y, book);
+
+    let mut y = top + HEAD;
+    if lines > 0 {
+        c.fill(Rect::new(0.0, y - 4.0, w, 4.0), BLACK);
+        c.paragraph(52.0, y + 56.0, inside, LINE, most, &book.description, t, None);
+        y += words;
+    }
+    let places = actions
+        .iter()
+        .map(|name| {
+            let place = Rect::new(0.0, y, w, ROW);
+            c.fill(Rect::new(0.0, y - 2.0, w, 2.0), BLACK);
+            c.text(52.0, y + 66.0, name, plain(33.0), Align::Left);
+            y += ROW;
+            place
+        })
+        .collect();
+    (Rect::new(0.0, top, w, height), places)
 }
 
 /// The search field at the top of the screen. Returns the field, the place to press for searching, and the close button.

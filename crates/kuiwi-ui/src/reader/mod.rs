@@ -132,6 +132,8 @@ struct Marks {
 pub struct Reader {
     book: Book,
     info: BookInfo,
+    /// A small one, for About This Book.
+    pub(crate) cover: Option<Page>,
     families: Vec<Family>,
     chapters: Vec<Chapter>,
     page: usize,
@@ -177,6 +179,7 @@ impl Reader {
         Ok(Self {
             panel: if settings.about && info.opened == 0 { Panel::About } else { Panel::None },
             info,
+            cover: None,
             chapters: book.chapters(),
             book,
             families,
@@ -458,7 +461,7 @@ impl Reader {
             (Panel::Contents { .. } | Panel::Notes { .. } | Panel::Search { .. } | Panel::ManageThemes { .. }, Way::Up | Way::Down) => {
                 self.scroll(way == Way::Up)
             }
-            (Panel::Aa(_) | Panel::Fonts | Panel::Progress | Panel::Menu, Way::Down) => {
+            (Panel::About | Panel::Aa(_) | Panel::Fonts | Panel::Progress | Panel::Menu, Way::Down) => {
                 self.panel = Panel::None;
                 Ok(Outcome::Redraw)
             }
