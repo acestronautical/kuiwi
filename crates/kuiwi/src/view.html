@@ -8,7 +8,7 @@
   canvas { max-width: calc(100vw - 32px); max-height: calc(100vh - 60px); border-radius: 4px; box-shadow: 0 2px 16px #0008; touch-action: none; cursor: pointer; }
 </style>
 <canvas id="screen" width="1" height="1"></canvas>
-<div>Click to tap, drag to swipe or scroll, and hold down on a word to select it. Arrow keys are the page buttons.</div>
+<div>Click to tap, drag to swipe or scroll, and hold down on a word to select it. Arrow keys are the page buttons, and Esc is the power button.</div>
 <script>
   const screen = document.getElementById("screen");
   const ink = screen.getContext("2d");
@@ -66,7 +66,7 @@
   onkeydown = (e) => {
     if (e.metaKey || e.ctrlKey) return;
     const step = { ArrowRight: "next", PageDown: "next", ArrowLeft: "back", PageUp: "back", ArrowDown: "scroll:down", ArrowUp: "scroll:up",
-      Enter: "key:enter", Backspace: "key:backspace" }[e.key] || (e.key.length === 1 && `type:${e.key}`);
+      Enter: "key:enter", Escape: "power", Backspace: "key:backspace" }[e.key] || (e.key.length === 1 && `type:${e.key}`);
     if (step) { e.preventDefault(); send(step); }
   };
   (async function poll() {

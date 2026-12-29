@@ -6,6 +6,7 @@ use kuiwi_book::{BOLD_STEPS, FONT_SIZES, Margins, Spacing};
 use super::{Action, Only, Panel, Purpose, Reader, TURNS_TO_LEARN, Tab};
 use crate::canvas::{Align, BLACK, Canvas, GRAY, Rect, Type, WHITE, bold, plain};
 use crate::state::{Progress, Theme};
+use crate::widgets::Scroll;
 use crate::{Status, icons, widgets};
 
 const TABS: [(Tab, &str); 4] = [(Tab::Themes, "Themes"), (Tab::Font, "Font"), (Tab::Layout, "Layout"), (Tab::More, "More")];
@@ -106,18 +107,23 @@ impl Reader {
         self.view_buttons(c, self.page);
     }
 
-    pub(super) fn draw_more_menu(&mut self, c: &mut Canvas) {
-        let (r, places) = widgets::menu(c, c.width() - 37.0, 222.0, &["About This Book", "Settings"]);
+    pub(super) fn draw_more_menu(&mut self, c: &mut Canvas, status: &Status) {
+        // Without page buttons there would be no way to read on.
+        let items = ["About This Book", "Settings", "Disable Touchscreen"];
+        let items = if status.buttons { &items[..] } else { &items[..2] };
+        let (r, places) = widgets::menu(c, c.width() - 37.0, 222.0, items);
         self.touch.push((Rect::new(0.0, 0.0, c.width(), c.height()), Action::Open(Panel::Menu)));
         self.touch.push((r, Action::Nothing));
-        self.touch.extend(places.into_iter().zip([Action::Open(Panel::About), Action::Settings]));
+        self.touch.extend(places.into_iter().zip([Action::Open(Panel::About), Action::Settings, Action::TouchOff]));
     }
 
     pub(super) fn draw_about(&mut self, c: &mut Canvas) {
         (self.info.percent, self.info.finished) = (self.state.percent, self.state.finished);
         self.info.opened = self.state.opened.max(1);
-        let (r, _) = widgets::about(c, &self.info, self.cover.as_ref(), &[]);
-        self.touch.push((r, Action::Nothing));
+        let about = widgets::about(c, &self.info, self.cover.as_ref(), &[], &mut self.about);
+        let r = about.frame;
+        self.touch.push((r, Action::ScrollAbout(Scroll::Page(true))));
+        self.touch.extend(about.scroll.into_iter().map(|(place, scroll)| (place, Action::ScrollAbout(scroll))));
         self.touch.push((Rect { h: 100.0, ..r }, Action::Open(Panel::None)));
     }
 

@@ -28,6 +28,11 @@ pub struct BookInfo {
 }
 
 impl BookInfo {
+    /// Not started, or to be started over.
+    pub fn is_new(&self) -> bool {
+        self.percent == 0
+    }
+
     pub fn year(&self) -> Option<&str> {
         self.published.get(..4).filter(|year| year.bytes().all(|b| b.is_ascii_digit()) && *year != "0101")
     }
@@ -43,22 +48,101 @@ pub struct Lights {
 /// The top step of either light.
 pub const BRIGHTEST: u8 = 24;
 
+/// The date and time where the reader is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Clock {
+    pub year: i32,
+    /// From 1.
+    pub month: u32,
+    pub day: u32,
+    pub hour: u32,
+    pub minute: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Hour,
+    TenMinutes,
+    Minute,
+    /// Between morning and afternoon.
+    Half,
+    Month,
+    Day,
+    Year,
+}
+
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+impl Clock {
+    /// "9:41 PM", or "21:41".
+    pub fn time(&self, whole_day: bool) -> String {
+        if whole_day {
+            return format!("{:02}:{:02}", self.hour, self.minute);
+        }
+        let half = if self.hour < 12 { "AM" } else { "PM" };
+        format!("{}:{:02} {half}", (self.hour + 11) % 12 + 1, self.minute)
+    }
+
+    pub fn month_name(&self) -> &'static str {
+        MONTHS[(self.month.clamp(1, 12) - 1) as usize]
+    }
+
+    pub fn date(&self) -> String {
+        format!("{} {}, {}", self.month_name(), self.day, self.year)
+    }
+
+    /// Minutes since midnight.
+    pub fn minutes(&self) -> u32 {
+        self.hour * 60 + self.minute
+    }
+
+    fn days(&self) -> u32 {
+        let leap = self.year % 4 == 0 && (self.year % 100 != 0 || self.year % 400 == 0);
+        match self.month {
+            2 if leap => 29,
+            2 => 28,
+            4 | 6 | 9 | 11 => 30,
+            _ => 31,
+        }
+    }
+
+    /// One step up or down. Each part goes round without changing the others.
+    pub fn adjust(mut self, part: Part, up: bool) -> Self {
+        let round = |now: u32, step: u32, from: u32, count: u32| from + (now - from + if up { step } else { count - step }) % count;
+        match part {
+            Part::Hour => self.hour = round(self.hour, 1, 0, 24),
+            Part::Half => self.hour = (self.hour + 12) % 24,
+            Part::TenMinutes => self.minute = round(self.minute, 10, 0, 60),
+            Part::Minute => self.minute = self.minute / 10 * 10 + round(self.minute % 10, 1, 0, 10),
+            Part::Month => self.month = round(self.month, 1, 1, 12),
+            Part::Day => self.day = round(self.day, 1, 1, self.days()),
+            Part::Year => self.year = (self.year + if up { 1 } else { -1 }).clamp(2020, 2099),
+        }
+        self.day = self.day.min(self.days());
+        self
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Status {
+    pub clock: Clock,
+    /// The clock in words, as the settings ask for it.
     pub time: String,
-    pub date: String,
     pub battery: u8,
     pub charging: bool,
     pub airplane: bool,
     pub lights: Lights,
     /// Whether there are page buttons.
     pub buttons: bool,
+    /// Bytes free for books, and in all.
+    pub storage: Option<(u64, u64)>,
 }
 
 pub trait Host {
     fn status(&self) -> Status;
     fn set_lights(&mut self, lights: Lights);
     fn set_airplane(&mut self, on: bool);
+    fn set_clock(&mut self, clock: Clock) -> Result<()>;
 
     /// Every book there is now. Quick, so books that are new are not looked into yet.
     fn books(&mut self) -> Vec<BookInfo>;
@@ -72,4 +156,22 @@ pub trait Host {
 
     fn save_settings(&mut self, settings: &Settings) -> Result<()>;
     fn save_book(&mut self, book: &BookInfo, state: &BookState) -> Result<()>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Clock, Part};
+
+    #[test]
+    fn the_clock_reads_and_turns_like_a_clock() {
+        let midnight = Clock { year: 2028, month: 1, day: 31, hour: 0, minute: 5 };
+        assert_eq!((midnight.time(false).as_str(), midnight.time(true).as_str()), ("12:05 AM", "00:05"));
+        assert_eq!(midnight.adjust(Part::Half, true).time(false), "12:05 PM");
+        assert_eq!(midnight.adjust(Part::Hour, false).time(false), "11:05 PM");
+        assert_eq!(midnight.adjust(Part::Minute, false).minute, 4);
+        assert_eq!(midnight.adjust(Part::TenMinutes, false).minute, 55);
+        assert_eq!(midnight.adjust(Part::Month, true).date(), "Feb 29, 2028", "2028 is a leap year");
+        assert_eq!(midnight.adjust(Part::Month, false).date(), "Dec 31, 2028");
+        assert_eq!(midnight.adjust(Part::Day, true).day, 1);
+    }
 }

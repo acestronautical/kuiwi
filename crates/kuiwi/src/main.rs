@@ -9,12 +9,14 @@ mod shelf;
 mod store;
 mod view;
 
-use std::{io::Write, path::PathBuf, time::Duration};
+use std::{io::Write, path::PathBuf, rc::Rc, time::Duration};
 
 use anyhow::{Context, Result, bail};
+use chrono::{Datelike, Local, TimeDelta, TimeZone, Timelike};
 use kuiwi_book::{Book, Family, Page, PageStyle, families};
 use kuiwi_ui::state::{BookState, Settings};
-use kuiwi_ui::{BookInfo, Canvas, Host, Input, Key, Lights, Reader, Shell, Status, Way};
+use kuiwi_dict::Dictionary;
+use kuiwi_ui::{BookInfo, Canvas, Clock, Host, Input, Key, Lights, Reader, Shell, Status, Way};
 use shelf::Shelf;
 use store::Store;
 
@@ -92,14 +94,18 @@ struct Desktop {
     font: Option<String>,
     lights: Lights,
     airplane: bool,
+    dictionary: Option<Rc<Dictionary>>,
+    /// How far the pretend clock is from the real one.
+    ahead: TimeDelta,
 }
 
 impl Host for Desktop {
     fn status(&self) -> Status {
-        let now = chrono::Local::now();
+        let now = Local::now() + self.ahead;
         Status {
-            time: now.format("%-I:%M %p").to_string(),
-            date: now.format("%b %-d, %Y").to_string(),
+            clock: Clock { year: now.year(), month: now.month(), day: now.day(), hour: now.hour(), minute: now.minute() },
+            time: String::new(),
+            storage: self.shelf.storage(),
             battery: 80,
             charging: false,
             airplane: self.airplane,
@@ -114,6 +120,12 @@ impl Host for Desktop {
 
     fn set_airplane(&mut self, on: bool) {
         self.airplane = on;
+    }
+
+    fn set_clock(&mut self, clock: Clock) -> Result<()> {
+        let time = Local.with_ymd_and_hms(clock.year, clock.month, clock.day, clock.hour, clock.minute, 0).earliest();
+        self.ahead = time.context("there is no such time")? - Local::now();
+        Ok(())
     }
 
     fn books(&mut self) -> Vec<BookInfo> {
@@ -149,7 +161,10 @@ impl Host for Desktop {
             .with_context(|| format!("there is no font called {}", style.family))?;
         let mut state = self.shelf.state(&book.path)?;
         state.opened = shelf::now();
-        Reader::new(Book::open(&book.path, style, &font.files)?, book.clone(), self.families.clone(), settings, state)
+        let pages = Book::open(&book.path, style, &font.files)?;
+        let mut reader = Reader::new(pages, book.clone(), self.families.clone(), settings, state)?;
+        reader.set_dictionary(self.dictionary.clone());
+        Ok(reader)
     }
 
     fn delete(&mut self, book: &BookInfo) -> Result<()> {
@@ -157,7 +172,11 @@ impl Host for Desktop {
     }
 
     fn set_finished(&mut self, book: &BookInfo, finished: bool) -> Result<()> {
-        let state = BookState { finished, ..self.shelf.state(&book.path)? };
+        let mut state = BookState { finished, ..self.shelf.state(&book.path)? };
+        // Marked as unread after reading it all, it starts over.
+        if !finished && state.percent >= 100 {
+            (state.percent, state.place) = (0, None);
+        }
         self.shelf.save(&book.path, &state)
     }
 
@@ -167,6 +186,18 @@ impl Host for Desktop {
 
     fn save_book(&mut self, book: &BookInfo, state: &BookState) -> Result<()> {
         self.shelf.save(&book.path, state)
+    }
+}
+
+/// Without one, holding down on a word only selects it.
+fn dictionary() -> Option<Rc<Dictionary>> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/dictionary/english.dict");
+    match Dictionary::open(path.as_ref()) {
+        Ok(dictionary) => Some(Rc::new(dictionary)),
+        Err(e) => {
+            eprintln!("{e:#}");
+            None
+        }
     }
 }
 
@@ -188,7 +219,7 @@ impl App {
         let shelf = Shelf::new(options.books.clone(), Store::open(&options.data)?);
         let settings = shelf.store.settings();
         let lights = Lights { brightness: Some(12), warmth: Some(8) };
-        let host = Desktop { shelf, families, style, font: options.font.clone(), lights, airplane: true };
+        let host = Desktop { shelf, families, style, font: options.font.clone(), lights, airplane: true, dictionary: dictionary(), ahead: TimeDelta::zero() };
         let mut shell = Shell::new(host, settings);
         if let [book] = &options.books[..]
             && !book.is_dir()
@@ -230,6 +261,7 @@ impl App {
             }
             ("next", _) => Input::Forward,
             ("back", _) => Input::Back,
+            ("power", _) => Input::Power,
             ("page", [n]) => {
                 let reader = self.shell.reader().context("no book is open")?;
                 return reader.go_to(*n as usize).map(|()| true);

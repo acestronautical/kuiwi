@@ -12,6 +12,8 @@ pub enum Action {
     Airplane,
     Dark,
     Settings,
+    /// When the screen turns warm by itself.
+    Night,
     Set(Lights),
     /// Along the brightness slider: where it starts, and its length.
     Brightness(f32, f32),
@@ -53,7 +55,7 @@ pub fn draw(c: &mut Canvas, settings: &Settings, status: &Status) -> Vec<(Rect, 
     icons::handle(c, w / 2.0, bottom - 50.0, -1.0);
 
     c.text(36.0, 70.0, &status.time, bold(38.0), Align::Left);
-    c.text(36.0, 122.0, &status.date, plain(34.0), Align::Left);
+    c.text(36.0, 122.0, &status.clock.date(), plain(34.0), Align::Left);
     icons::battery(c, w - 36.0, 52.0, status.battery, status.charging);
     c.text(w - 108.0, 64.0, &format!("{}%", status.battery), plain(34.0), Align::Right);
 
@@ -88,6 +90,10 @@ pub fn draw(c: &mut Canvas, settings: &Settings, status: &Status) -> Vec<(Rect, 
     }
     if let Some(now) = lights.warmth {
         row(c, "Warmth", now, &|step| Lights { warmth: Some(step), ..lights }, Action::Warmth);
+        let y = y - 254.0 - 114.0;
+        icons::chevron(c, w - 88.0, y - 12.0, 20.0);
+        let wide = c.text(w - 152.0, y, if settings.night.on { "Schedule: On" } else { "Schedule: Off" }, plain(36.0), Align::Right);
+        touch.push((Rect::new(w - 200.0 - wide, y - 60.0, wide + 200.0, 95.0), Action::Night));
     }
     touch
 }

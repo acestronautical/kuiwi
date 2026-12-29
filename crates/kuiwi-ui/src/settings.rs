@@ -3,7 +3,8 @@
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, WHITE, bold, plain};
 use crate::state::Settings;
 use crate::widgets::{self, List, Scroll};
-use crate::{Input, Status, Way, icons};
+use crate::device::Part;
+use crate::{Clock, Input, Status, Way, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
 
@@ -11,8 +12,11 @@ const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
 enum Page {
     Main,
     Device,
+    Time,
+    Storage,
     Sleep,
     Screen,
+    Night,
     Appearance,
     Reading,
     Buttons,
@@ -24,6 +28,9 @@ impl Page {
         match self {
             Page::Main => "Settings",
             Page::Device => "Device options",
+            Page::Time => "Date and time",
+            Page::Storage => "Storage",
+            Page::Night => "Warmth schedule",
             Page::Sleep => "Sleep timer",
             Page::Screen => "Screen and brightness",
             Page::Appearance => "Appearance",
@@ -46,6 +53,11 @@ enum Action {
     Reverse(bool),
     CoverWhenAsleep,
     FullRefresh,
+    WholeDay,
+    Clock(Part, bool),
+    Night,
+    NightFrom(bool),
+    NightTo(bool),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +66,7 @@ pub enum Wish {
     Redraw,
     Close,
     Quick,
+    SetClock(Clock),
 }
 
 enum Value {
@@ -61,6 +74,10 @@ enum Value {
     More(String),
     Switch(bool),
     Choice(bool),
+    /// Something to turn down or up.
+    Steps(String, Action, Action),
+    /// Only to be read.
+    Fact(String),
 }
 
 struct Row {
@@ -89,6 +106,16 @@ impl Row {
     }
 }
 
+/// Half an hour later or earlier.
+fn shift(minutes: u32, later: bool) -> u32 {
+    const DAY: u32 = 24 * 60;
+    (minutes + if later { 30 } else { DAY - 30 }) % DAY
+}
+
+fn gigabytes(bytes: u64) -> String {
+    format!("{:.1} GB", bytes as f64 / 1e9)
+}
+
 fn minutes(minutes: u32) -> String {
     if minutes == 60 { "1 hour".into() } else { format!("{minutes} mins") }
 }
@@ -98,11 +125,17 @@ pub struct SettingsScreen {
     pages: Vec<Page>,
     list: List,
     touch: Vec<(Rect, Action)>,
+    clock: Clock,
 }
 
 impl SettingsScreen {
     pub fn new() -> Self {
-        Self { pages: vec![Page::Main], list: List::default(), touch: Vec::new() }
+        Self { pages: vec![Page::Main], list: List::default(), touch: Vec::new(), clock: Clock::default() }
+    }
+
+    /// Opens at the times the screen turns warm. Going back leaves settings.
+    pub fn night() -> Self {
+        Self { pages: vec![Page::Night], ..Self::new() }
     }
 
     fn page(&self) -> Page {
@@ -145,6 +178,11 @@ impl SettingsScreen {
             Action::Reverse(reverse) => settings.reverse_buttons = reverse,
             Action::CoverWhenAsleep => settings.cover_when_asleep = !settings.cover_when_asleep,
             Action::FullRefresh => settings.full_refresh = !settings.full_refresh,
+            Action::WholeDay => settings.whole_day_clock = !settings.whole_day_clock,
+            Action::Clock(part, up) => return Wish::SetClock(self.clock.adjust(part, up)),
+            Action::Night => settings.night.on = !settings.night.on,
+            Action::NightFrom(later) => settings.night.from = shift(settings.night.from, later),
+            Action::NightTo(later) => settings.night.to = shift(settings.night.to, later),
         }
         Wish::Redraw
     }
@@ -157,12 +195,40 @@ impl SettingsScreen {
                 Row::page(icons::open_book, Page::Reading),
                 Row::page(icons::info, Page::About),
             ],
-            Page::Device => vec![Row::more(
+            Page::Device => vec![
+                Row::more("Date and time", "Set the date and time.", &status.time, Action::Open(Page::Time)),
+                Row::more("Storage", "See how much room there is for books.", "", Action::Open(Page::Storage)),
+                Row::more(
                 "Sleep timer",
                 "Set how long to wait before turning off the screen.",
                 &minutes(settings.sleep_after),
                 Action::Open(Page::Sleep),
-            )],
+            ),
+            ],
+            Page::Time => vec![Row::switch("24-hour clock", "Show 21:00 instead of 9:00 PM.", settings.whole_day_clock, Action::WholeDay)],
+            Page::Storage => {
+                let fact = |name: &str, value: String| Row { icon: None, name: name.into(), detail: "", value: Value::Fact(value), action: Action::Open(Page::Storage) };
+                match status.storage {
+                    Some((free, all)) => vec![fact("Free", gigabytes(free)), fact("Used", gigabytes(all.saturating_sub(free))), fact("Total", gigabytes(all))],
+                    None => vec![fact("Free", "Unknown".into())],
+                }
+            }
+            Page::Night => {
+                let time = |minutes: u32| Clock { hour: minutes / 60, minute: minutes % 60, ..Clock::default() }.time(settings.whole_day_clock);
+                let steps = |name: &str, at: u32, action: fn(bool) -> Action| Row {
+                    icon: None,
+                    name: name.into(),
+                    detail: "",
+                    value: Value::Steps(time(at), action(false), action(true)),
+                    action: action(true),
+                };
+                let mut rows = vec![Row::switch("Warm the screen at night", "Turn warm in the evening, and back in the morning.", settings.night.on, Action::Night)];
+                if settings.night.on {
+                    rows.push(steps("From", settings.night.from, Action::NightFrom));
+                    rows.push(steps("Until", settings.night.to, Action::NightTo));
+                }
+                rows
+            }
             Page::Sleep => SLEEP.iter().map(|n| Row::choice(&minutes(*n), *n == settings.sleep_after, Action::Sleep(*n))).collect(),
             Page::Screen => {
                 let mut rows = vec![
@@ -187,6 +253,10 @@ impl SettingsScreen {
                         "",
                         Action::Quick,
                     ));
+                    if warm {
+                        let now = if settings.night.on { "On" } else { "Off" };
+                        rows.push(Row::more("Warmth schedule", "Turn the screen warm at night.", now, Action::Open(Page::Night)));
+                    }
                 }
                 rows
             }
@@ -214,6 +284,7 @@ impl SettingsScreen {
     pub fn draw(&mut self, c: &mut Canvas, settings: &Settings, status: &Status) {
         let (w, h) = (c.width(), c.height());
         self.touch.clear();
+        self.clock = status.clock;
         c.fill(Rect::new(0.0, 0.0, w, h), WHITE);
         let quick = widgets::status_bar(c, status);
         self.touch.push((quick, Action::Quick));
@@ -252,6 +323,7 @@ impl SettingsScreen {
                     icons::chevron(c, right - 50.0, middle, 20.0);
                     c.text(right - 100.0, middle + 10.0, value, plain(29.0), Align::Right);
                 }
+                Value::Steps(..) | Value::Fact(_) => {}
                 Value::Switch(on) => icons::switch(c, Rect::new(right - 113.0, middle - 26.0, 97.0, 52.0), *on),
                 Value::Choice(on) => {
                     icons::radio(c, 86.0, middle, *on);
@@ -265,13 +337,62 @@ impl SettingsScreen {
                 c.text(left, middle - 9.0, &row.name, name, Align::Left);
                 c.text(left, middle + 30.0, row.detail, plain(29.0), Align::Left);
             }
-            self.touch.push((Rect::new(0.0, y, right, tall), row.action));
+            match &row.value {
+                Value::Fact(value) => {
+                    c.text(right - 29.0, middle + 11.0, value, plain(31.0), Align::Right);
+                }
+                Value::Steps(value, down, up) => {
+                    icons::minus(c, right - 400.0, middle);
+                    icons::plus(c, right - 45.0, middle);
+                    c.text(right - 222.0, middle + 12.0, value, plain(34.0), Align::Center);
+                    self.touch.push((Rect::new(right - 460.0, y, 230.0, tall), *down));
+                    self.touch.push((Rect::new(right - 230.0, y, 230.0, tall), *up));
+                }
+                _ => self.touch.push((Rect::new(0.0, y, right, tall), row.action)),
+            }
             y += tall;
         }
         match page {
             Page::Buttons => Self::draw_buttons(c, y + 90.0, settings.reverse_buttons),
             Page::About => Self::draw_about(c),
+            Page::Time => self.draw_clock(c, y + 80.0, settings.whole_day_clock),
             _ => {}
+        }
+    }
+
+    /// The time and the date, each part with an arrow above and below.
+    fn draw_clock(&mut self, c: &mut Canvas, y: f32, whole_day: bool) {
+        let clock = self.clock;
+        let hour = if whole_day { format!("{:02}", clock.hour) } else { ((clock.hour + 11) % 12 + 1).to_string() };
+        let mut time = vec![
+            (Part::Hour, hour, 190.0),
+            (Part::TenMinutes, (clock.minute / 10).to_string(), 110.0),
+            (Part::Minute, (clock.minute % 10).to_string(), 110.0),
+        ];
+        if !whole_day {
+            time.push((Part::Half, if clock.hour < 12 { "AM" } else { "PM" }.into(), 200.0));
+        }
+        let date = vec![
+            (Part::Month, clock.month_name().to_string(), 230.0),
+            (Part::Day, clock.day.to_string(), 170.0),
+            (Part::Year, clock.year.to_string(), 270.0),
+        ];
+        for (n, (name, parts)) in [("Time", time), ("Date", date)].into_iter().enumerate() {
+            let y = y + n as f32 * 400.0;
+            c.text(65.0, y, name, bold(33.0), Align::Left);
+            let mut x = (c.width() - parts.iter().map(|(_, _, wide)| wide).sum::<f32>()) / 2.0;
+            for (part, text, wide) in parts {
+                let middle = x + wide / 2.0;
+                c.lines(&[(middle - 28.0, y + 74.0), (middle, y + 48.0), (middle + 28.0, y + 74.0)], 6.0, BLACK);
+                c.text(middle, y + 172.0, &text, bold(74.0), Align::Center);
+                c.lines(&[(middle - 28.0, y + 224.0), (middle, y + 250.0), (middle + 28.0, y + 224.0)], 6.0, BLACK);
+                if part == Part::Hour {
+                    c.text(x + wide - 4.0, y + 166.0, ":", bold(74.0), Align::Center);
+                }
+                self.touch.push((Rect::new(x, y - 10.0, wide, 130.0), Action::Clock(part, true)));
+                self.touch.push((Rect::new(x, y + 180.0, wide, 130.0), Action::Clock(part, false)));
+                x += wide;
+            }
         }
     }
 
@@ -298,6 +419,7 @@ impl SettingsScreen {
         for text in [
             "Kuiwi is free software, under the GNU AGPL 3.0 or later. You may use, change and share it. The source is at github.com/acestronautical/kuiwi.",
             "Books are laid out by cre-rust. The fonts are under the SIL Open Font License.",
+            "The dictionary is made from Open English WordNet (CC BY 4.0), which comes from Princeton WordNet, and from Simple English Wiktionary (CC BY-SA 4.0).",
             "Kuiwi is not affiliated with Amazon. Kindle is a trademark of Amazon.",
         ] {
             let (lines, _) = c.paragraph(65.0, y, w - 130.0, 48.0, 5, text, plain(33.0), None);

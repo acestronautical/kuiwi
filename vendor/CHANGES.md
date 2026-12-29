@@ -14,3 +14,5 @@ tests need those fixtures and fail here.
   (`cre-epub/src/chunk.rs`)
 - **Bolder text:** `Document::set_text_weight` thickens every letter without moving any. (`cre-paint/src/glyphs.rs`,
   `cre-lib/src/reading/render.rs`)
+- **Footnotes:** `Document::text_at_href` gives the text a link points to, and `Document::link_at` finds the link at a point
+  exactly. (`cre-lib/src/reading/navigate.rs`, `cre-lib/src/reading/text.rs`, `cre-lib/src/dom.rs`)

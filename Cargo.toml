@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/kuiwi", "crates/kuiwi-book", "crates/kuiwi-ui"]
+members = ["crates/kuiwi", "crates/kuiwi-book", "crates/kuiwi-dict", "crates/kuiwi-ui"]
 default-members = ["crates/kuiwi"]
 exclude = ["vendor"]
 

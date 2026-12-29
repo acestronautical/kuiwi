@@ -9,6 +9,8 @@ license.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
 kuiwi-book = { path = "../kuiwi-book" }
+kuiwi-dict = { path = "../kuiwi-dict" }
 kuiwi-ui = { path = "../kuiwi-ui" }
+rustix = { version = "1", features = ["fs"] }
 serde.workspace = true
 serde_json.workspace = true

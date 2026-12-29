@@ -13,7 +13,7 @@ pub mod state;
 mod widgets;
 
 pub use canvas::Canvas;
-pub use device::{BookInfo, Host, Lights, Status};
+pub use device::{BookInfo, Clock, Host, Lights, Status};
 pub use keyboard::Key;
 pub use reader::Reader;
 pub use shell::Shell;
@@ -38,6 +38,7 @@ pub enum Input {
     /// The page buttons.
     Forward,
     Back,
+    Power,
     /// A mouse wheel, down or up.
     Scroll(bool),
     /// A key on the screen, or on a real keyboard.
@@ -52,4 +53,6 @@ pub enum Outcome {
     Library,
     Quick,
     Settings,
+    /// Ignore the screen until the power button is pressed.
+    TouchOff,
 }

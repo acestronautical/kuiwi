@@ -123,6 +123,31 @@ pub struct Settings {
     pub sleep_after: u32,
     pub searches: Vec<String>,
     pub shelf: Shelf,
+    /// Hours up to 24, instead of AM and PM.
+    pub whole_day_clock: bool,
+    pub night: Night,
+}
+
+/// When the screen turns warm by itself. Times are in minutes since midnight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Night {
+    pub on: bool,
+    pub from: u32,
+    pub to: u32,
+    pub warmth: u8,
+}
+
+impl Default for Night {
+    fn default() -> Self {
+        Self { on: false, from: 21 * 60, to: 7 * 60, warmth: 12 }
+    }
+}
+
+impl Night {
+    pub fn holds(&self, minutes: u32) -> bool {
+        if self.from <= self.to { (self.from..self.to).contains(&minutes) } else { minutes >= self.from || minutes < self.to }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -187,6 +212,8 @@ impl Default for Settings {
             sleep_after: 10,
             searches: Vec::new(),
             shelf: Shelf::default(),
+            whole_day_clock: false,
+            night: Night::default(),
         }
     }
 }
@@ -241,7 +268,16 @@ impl Default for BookState {
 
 #[cfg(test)]
 mod tests {
-    use super::{Look, Settings, Theme};
+    use super::{Look, Night, Settings, Theme};
+
+    #[test]
+    fn a_night_can_pass_midnight() {
+        let night = Night::default();
+        let at = |hour: u32| night.holds(hour * 60);
+        assert_eq!([at(20), at(21), at(0), at(6), at(7)], [false, true, true, true, false]);
+        let nap = Night { from: 13 * 60, to: 14 * 60, ..night };
+        assert!(nap.holds(13 * 60 + 30) && !nap.holds(0));
+    }
 
     #[test]
     fn a_saved_theme_brings_everything_back() {

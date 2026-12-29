@@ -301,6 +301,16 @@ impl Canvas {
         }
     }
 
+    /// Text broken into lines that fit.
+    pub fn break_lines(&mut self, width: f32, text: &str, t: Type) -> Vec<String> {
+        let buffer = self.wrap(width, t.size, usize::MAX, text, t);
+        let lines = buffer.layout_runs().map(|run| {
+            let (start, end) = (run.glyphs.first().map_or(0, |glyph| glyph.start), run.glyphs.last().map_or(0, |glyph| glyph.end));
+            run.text[start..end].trim_end().to_string()
+        });
+        lines.collect()
+    }
+
     /// How many lines `paragraph` would draw.
     pub fn count_lines(&mut self, width: f32, most: usize, text: &str, t: Type) -> usize {
         self.wrap(width, t.size, most, text, t).layout_runs().count()

@@ -9,5 +9,6 @@ license.workspace = true
 anyhow.workspace = true
 cosmic-text = { version = "0.12", default-features = false, features = ["std", "swash"] }
 kuiwi-book = { path = "../kuiwi-book" }
+kuiwi-dict = { path = "../kuiwi-dict" }
 serde.workspace = true
 tiny-skia = "0.11"

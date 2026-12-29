@@ -29,6 +29,20 @@ impl From<&TextBox> for Area {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Link {
+    pub page: usize,
+    pub text: String,
+    /// What it points to, when it is a footnote.
+    pub note: Option<String>,
+}
+
+/// Whether a link looks like the mark of a footnote: "12", "[3]" or "*".
+fn is_mark(text: &str) -> bool {
+    let text = text.trim();
+    !text.is_empty() && text.chars().count() <= 6 && text.chars().filter(|c| c.is_alphabetic()).count() <= 1
+}
+
 /// Something a search found, with the text around it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
@@ -146,24 +160,51 @@ impl Book {
         Ok(hits)
     }
 
-    /// The page a link at this point goes to.
-    pub fn link(&mut self, page: usize, x: f32, y: f32) -> Result<Option<usize>> {
-        let links = self.doc.page_links(page, true)?;
-        // Links can be a single raised number, so a near miss counts.
-        let near = |area: &TextBox| {
-            x >= area.x - 14.0 && x <= area.x + area.width + 14.0 && y >= area.y - 10.0 && y <= area.y + area.height + 10.0
-        };
-        let Some(link) = links.iter().find(|link| link.rects.iter().any(near)) else {
+    /// Where a link at this point, or close to it, leads, and its words.
+    fn near_link(&self, page: usize, x: f32, y: f32) -> Result<Option<(String, String)>> {
+        // Links can be a single raised number, and fingers are wide. The small steps are for a thin "1".
+        let reach = self.style.dpi as f32 / 300.0 * 26.0;
+        for (dx, dy) in [(0.0, 0.0), (-0.35, 0.0), (0.35, 0.0), (-0.9, 0.0), (0.9, 0.0), (0.0, 0.8), (0.0, -0.8)] {
+            let (x, y) = (x + dx * reach, y + dy * reach);
+            let Some(link) = self.doc.link_at(PagePosition { page, x, y })? else {
+                continue;
+            };
+            // Beside a line, the engine answers with the nearest word on it, which may be far away.
+            let Some(word) = self.word(page, x, y)? else {
+                continue;
+            };
+            let areas = self.areas(page, &word.start, &word.end)?;
+            if areas.iter().any(|a| x >= a.x - reach && x <= a.x + a.w + reach && y >= a.y - reach && y <= a.y + a.h + reach) {
+                return Ok(Some(link));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The link at a point.
+    pub fn link(&mut self, page: usize, x: f32, y: f32) -> Result<Option<Link>> {
+        let Some((href, text)) = self.near_link(page, x, y)? else {
             return Ok(None);
         };
         self.doc.ensure_layout_complete()?;
-        Ok(self.doc.page_from_href(&link.href).ok())
+        let Ok(to) = self.doc.page_from_href(&href) else {
+            return Ok(None);
+        };
+        // Notes come after what they are about, so a number that points back is the way out of one.
+        let note = if is_mark(&text) && to >= page { self.doc.text_at_href(&href)? } else { None };
+        Ok(Some(Link { page: to, text: tidy(&text), note }))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::context;
+    use super::{context, is_mark};
+
+    #[test]
+    fn footnote_marks_are_told_from_other_links() {
+        assert!(["12", "[3]", "*", "†", "a", " 101 "].into_iter().all(is_mark));
+        assert!(!["", "Chapter 1", "here", "1234567"].into_iter().any(is_mark));
+    }
 
     #[test]
     fn search_results_show_the_right_occurrence() {

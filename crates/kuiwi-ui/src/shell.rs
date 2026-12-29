@@ -7,7 +7,7 @@ use crate::library::{self, Library};
 use crate::quick;
 use crate::settings::{self, SettingsScreen};
 use crate::state::Settings;
-use crate::{BookInfo, Host, Input, Lights, Outcome, Reader, Way, widgets};
+use crate::{BookInfo, Host, Input, Key, Lights, Outcome, Reader, Status, Way, widgets};
 
 struct Message {
     title: String,
@@ -26,12 +26,16 @@ pub struct Shell<H: Host> {
     message: Option<Message>,
     /// The time on the screen.
     time: String,
+    /// Whether it was night when last checked, for turning warm only once.
+    night: Option<bool>,
+    /// Only the buttons work.
+    touch_off: bool,
 }
 
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, settings_screen: None, quick: None, message: None, time: String::new() }
+        Self { host, settings, unsaved: false, library, reader: None, settings_screen: None, quick: None, message: None, time: String::new(), night: None, touch_off: false }
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -62,6 +66,32 @@ impl<H: Host> Shell<H> {
             None => self.settings = settings,
         }
         answer
+    }
+
+    fn status(&self) -> Status {
+        let status = self.host.status();
+        Status { time: status.clock.time(self.settings().whole_day_clock), ..status }
+    }
+
+    /// Turns the screen warm in the evening and back in the morning. Between those, the slider decides.
+    fn follow_the_night(&mut self) {
+        let (night, status) = (self.settings().night, self.host.status());
+        let now = night.on.then(|| night.holds(status.clock.minutes()));
+        if std::mem::replace(&mut self.night, now) != now
+            && let Some(dark) = now
+            && status.lights.warmth.is_some()
+        {
+            let warmth = if dark { night.warmth } else { 0 };
+            self.host.set_lights(Lights { warmth: Some(warmth), ..status.lights });
+        }
+    }
+
+    fn set_lights(&mut self, lights: Lights) {
+        self.host.set_lights(lights);
+        // The warmth chosen at night is the one for every night.
+        if let (Some(true), Some(warmth)) = (self.night, lights.warmth) {
+            self.change(|_, settings| settings.night.warmth = warmth);
+        }
     }
 
     fn open(&mut self, index: usize) -> Result<()> {
@@ -120,13 +150,14 @@ impl<H: Host> Shell<H> {
             }
             return Ok(true);
         }
+        self.follow_the_night();
         let more = match &mut self.reader {
             Some((_, reader)) => reader.idle()?,
             None => self.library.idle(&mut self.host),
         };
         let reading = self.quick.is_none() && self.settings_screen.is_none();
         let hides_time = reading && self.reader.as_ref().is_some_and(|(_, reader)| !reader.shows_time());
-        Ok(more || !hides_time && self.host.status().time != self.time)
+        Ok(more || !hides_time && self.status().time != self.time)
     }
 
     /// Whether nothing on the screen is still to come.
@@ -141,9 +172,24 @@ impl<H: Host> Shell<H> {
             Input::Back if self.settings().reverse_buttons => Input::Forward,
             other => other,
         };
+        if self.touch_off && self.message.is_none() {
+            match input {
+                Input::Forward | Input::Back => {}
+                Input::Power => {
+                    self.touch_off = false;
+                    self.say("The touchscreen is on", "You can tap and swipe again.".into());
+                    return Ok(true);
+                }
+                _ => return Ok(false),
+            }
+        }
         if let Some(message) = &self.message {
             let s = c.scale();
-            let closed = matches!(input, Input::Tap { x, y } if message.close.contains(x / s, y / s));
+            let closed = match input {
+                Input::Tap { x, y } => message.close.contains(x / s, y / s),
+                Input::Forward | Input::Back | Input::Power | Input::Key(Key::Enter) => true,
+                _ => false,
+            };
             if closed {
                 self.message = None;
             }
@@ -157,8 +203,14 @@ impl<H: Host> Shell<H> {
         }
         if let Some(mut screen) = self.settings_screen.take() {
             let wish = self.change(|_, settings| screen.input(c, settings, input));
-            if wish == settings::Wish::Quick {
-                self.quick = Some(Vec::new());
+            match wish {
+                settings::Wish::Quick => self.quick = Some(Vec::new()),
+                settings::Wish::SetClock(clock) => {
+                    if let Err(e) = self.host.set_clock(clock) {
+                        self.say("The time could not be set", format!("{e:#}."));
+                    }
+                }
+                _ => {}
             }
             if wish != settings::Wish::Close {
                 self.settings_screen = Some(screen);
@@ -172,6 +224,11 @@ impl<H: Host> Shell<H> {
                 Outcome::Library => self.close_book()?,
                 Outcome::Quick => self.quick = Some(Vec::new()),
                 Outcome::Settings => self.settings_screen = Some(SettingsScreen::new()),
+                Outcome::TouchOff => {
+                    self.touch_off = true;
+                    let text = "The page buttons still turn pages. Press the power button to use the touchscreen again.";
+                    self.say("The touchscreen is off", text.into());
+                }
             }
             return Ok(true);
         }
@@ -181,9 +238,9 @@ impl<H: Host> Shell<H> {
             // Opening waits until the screen has been drawn.
             library::Wish::Redraw | library::Wish::Read(_) => {}
             library::Wish::Finish(index) => {
-                let book = &mut self.library.books[index];
+                let book = &self.library.books[index];
                 self.host.set_finished(book, !book.finished)?;
-                book.finished = !book.finished;
+                self.look_again();
             }
             library::Wish::Delete(index) => {
                 if let Err(e) = self.host.delete(&self.library.books[index]) {
@@ -219,19 +276,23 @@ impl<H: Host> Shell<H> {
                 self.quick = None;
                 self.settings_screen = Some(SettingsScreen::new());
             }
-            quick::Action::Set(lights) => self.host.set_lights(lights),
+            quick::Action::Night => {
+                self.quick = None;
+                self.settings_screen = Some(SettingsScreen::night());
+            }
+            quick::Action::Set(lights) => self.set_lights(lights),
             quick::Action::Brightness(start, length) => {
-                self.host.set_lights(Lights { brightness: Some(quick::step(x, start, length)), ..lights });
+                self.set_lights(Lights { brightness: Some(quick::step(x, start, length)), ..lights });
             }
             quick::Action::Warmth(start, length) => {
-                self.host.set_lights(Lights { warmth: Some(quick::step(x, start, length)), ..lights });
+                self.set_lights(Lights { warmth: Some(quick::step(x, start, length)), ..lights });
             }
         }
         true
     }
 
     pub fn draw(&mut self, c: &mut Canvas) -> Result<()> {
-        let status = self.host.status();
+        let status = self.status();
         self.time.clone_from(&status.time);
         let settings = self.settings().clone();
         c.set_landscape(self.reader.is_some() && settings.landscape);

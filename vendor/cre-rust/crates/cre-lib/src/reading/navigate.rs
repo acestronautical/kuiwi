@@ -221,6 +221,25 @@ impl Document {
         page_for_href(&self.href_pages, href)
     }
 
+    /// The text of the paragraph or list item an internal link points to, for
+    /// showing a footnote in place. `None` when the link names no element.
+    pub fn text_at_href(&self, href: &str) -> Result<Option<String>> {
+        let page = self.page_from_href(href)?;
+        let Some(snapshot) = self.page_table.page_at(page.saturating_sub(1)) else {
+            return Ok(None);
+        };
+        let key = crate::engine::href_key(href);
+        if key.1.is_none() {
+            return Ok(None);
+        }
+        self.with_active_chunk(snapshot.chunk(), |active| {
+            let anchors = crate::dom::collect_anchor_maps(&active.doc);
+            Ok(anchors
+                .get(&key)
+                .and_then(|node| crate::dom::note_text(&active.doc, *node)))
+        })
+    }
+
     pub fn go_to_href(&mut self, href: &str) -> Result<usize> {
         let page = self.page_from_href(href)?;
         let page = self.ensure_page_layout(page)?;

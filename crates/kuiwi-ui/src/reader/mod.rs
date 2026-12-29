@@ -1,18 +1,22 @@
 //! The reading screen: the page, and the menus over it.
 
+mod card;
 mod marks;
 mod menus;
 mod search;
 
-use std::{collections::BTreeMap, time::Instant};
+use std::{collections::BTreeMap, rc::Rc, time::Instant};
 
 use anyhow::Result;
+use kuiwi_dict::Dictionary;
 use kuiwi_book::{Area, BOLD_STEPS, Book, Chapter, FONT_SIZES, Family, Hit, Margins, Page, Spacing};
 
 use crate::canvas::{Canvas, Rect};
 use crate::keyboard::{Key, Keyboard};
 use crate::state::{BookState, Look, Progress, Settings, Theme};
+use crate::widgets::{List, Scroll};
 use crate::{BookInfo, Input, Outcome, Status, Way};
+use card::Card;
 use marks::Selected;
 
 /// Turns to watch before saying how long the rest will take.
@@ -33,6 +37,8 @@ enum Panel {
     /// The menu, with more choices from its three dots.
     More,
     About,
+    /// A footnote, over the page.
+    Note,
     /// Looking at another page without leaving this one.
     Flip { page: usize },
     /// Nine pages at once, from `top`.
@@ -81,7 +87,12 @@ enum Action {
     Library,
     Quick,
     Settings,
+    TouchOff,
     Open(Panel),
+    /// The card's own text.
+    Card,
+    ScrollCard(Scroll),
+    ScrollAbout(Scroll),
     GoTo(usize),
     GoToHit(usize),
     GoToHighlight(usize),
@@ -153,6 +164,10 @@ pub struct Reader {
     /// Worked out when first needed, and forgotten when anything moves.
     marks: Option<Marks>,
     selected: Option<Selected>,
+    card: Option<Card>,
+    dictionary: Option<Rc<Dictionary>>,
+    /// How far the description in About This Book has been scrolled.
+    about: List,
     /// A finger is choosing words.
     holding: bool,
     /// The search result just opened.
@@ -176,6 +191,9 @@ impl Reader {
     pub fn new(mut book: Book, info: BookInfo, families: Vec<Family>, settings: Settings, state: BookState) -> Result<Self> {
         let page = state.place.as_ref().and_then(|place| book.page_of(place).ok()).unwrap_or(1);
         let shown = book.draw(page)?;
+        let mut state = state;
+        // Opening a book starts it.
+        state.percent = state.percent.max(1);
         Ok(Self {
             panel: if settings.about && info.opened == 0 { Panel::About } else { Panel::None },
             info,
@@ -197,6 +215,9 @@ impl Reader {
             turned: Instant::now(),
             marks: None,
             selected: None,
+            card: None,
+            dictionary: None,
+            about: List::default(),
             holding: false,
             found: None,
             came_from: None,
@@ -208,6 +229,10 @@ impl Reader {
             searching: false,
             rows: (1, 1),
         })
+    }
+
+    pub fn set_dictionary(&mut self, dictionary: Option<Rc<Dictionary>>) {
+        self.dictionary = dictionary;
     }
 
     pub fn page(&self) -> usize {
@@ -366,7 +391,14 @@ impl Reader {
         let s = canvas.scale();
         match input {
             Input::Forward | Input::Back => self.scroll(input == Input::Forward),
+            Input::Scroll(forward) if matches!(self.panel, Panel::Selected | Panel::Note) && self.card.is_some() => {
+                Ok(self.scroll_card(Scroll::Page(forward), 0.0))
+            }
+            Input::Scroll(forward) if self.panel == Panel::About => {
+                Ok(if self.about.scroll(Scroll::Page(forward), 0.0) { Outcome::Redraw } else { Outcome::Nothing })
+            }
             Input::Scroll(forward) => self.scroll(forward),
+            Input::Power => Ok(Outcome::Nothing),
             Input::Tap { x, y } => self.tap(x / s, y / s, canvas),
             Input::Swipe { way, from, to } => self.swipe(way, (from.0 / s, from.1 / s), (to.0 / s, to.1 / s), s),
             Input::Hold { x, y } => self.hold(x, y),
@@ -375,6 +407,10 @@ impl Reader {
             Input::Drop => {
                 if std::mem::take(&mut self.holding) && !self.settings.annotation_menu && self.several_selected() {
                     self.highlight();
+                    return Ok(Outcome::Redraw);
+                }
+                if self.panel == Panel::Selected && self.card.is_none() {
+                    self.look_up()?;
                     return Ok(Outcome::Redraw);
                 }
                 Ok(Outcome::Nothing)
@@ -439,8 +475,11 @@ impl Reader {
         if self.touch_mark(x * s, y * s)? {
             return Ok(Outcome::Redraw);
         }
-        if let Some(page) = self.book.link(self.page, x * s, y * s)? {
-            self.jump(page)?;
+        if let Some(link) = self.book.link(self.page, x * s, y * s)? {
+            match &link.note {
+                Some(note) => self.show_note(&link.text, note, link.page),
+                None => self.jump(link.page)?,
+            }
             return Ok(Outcome::Redraw);
         }
         self.turn(x > canvas.width() * 0.25)
@@ -450,6 +489,13 @@ impl Reader {
         let start = self.touch.iter().rev().find(|(area, _)| area.contains(from.0, from.1)).map(|(_, action)| *action);
         if let Some(action @ (Action::Slide(..) | Action::Scroll(..))) = start {
             return self.act(action, to.0, to.1);
+        }
+        let up = matches!(way, Way::Up | Way::Left);
+        match start {
+            Some(Action::Card) => return Ok(self.scroll_card(Scroll::Page(up), 0.0)),
+            Some(Action::ScrollCard(scroll)) => return Ok(self.scroll_card(scroll, to.1)),
+            Some(Action::ScrollAbout(_)) if self.about.scroll(Scroll::Page(up), 0.0) => return Ok(Outcome::Redraw),
+            _ => {}
         }
         if self.panel == Panel::Selected {
             return self.drag_handle((from.0 * s, from.1 * s), (to.0 * s, to.1 * s));
@@ -461,7 +507,7 @@ impl Reader {
             (Panel::Contents { .. } | Panel::Notes { .. } | Panel::Search { .. } | Panel::ManageThemes { .. }, Way::Up | Way::Down) => {
                 self.scroll(way == Way::Up)
             }
-            (Panel::About | Panel::Aa(_) | Panel::Fonts | Panel::Progress | Panel::Menu, Way::Down) => {
+            (Panel::Note | Panel::About | Panel::Aa(_) | Panel::Fonts | Panel::Progress | Panel::Menu, Way::Down) => {
                 self.panel = Panel::None;
                 Ok(Outcome::Redraw)
             }
@@ -478,6 +524,15 @@ impl Reader {
             Action::Settings => {
                 self.panel = Panel::None;
                 return Ok(Outcome::Settings);
+            }
+            Action::TouchOff => {
+                self.panel = Panel::None;
+                return Ok(Outcome::TouchOff);
+            }
+            Action::Card => return Ok(Outcome::Nothing),
+            Action::ScrollCard(scroll) => return Ok(self.scroll_card(scroll, y)),
+            Action::ScrollAbout(scroll) => {
+                return Ok(if self.about.scroll(scroll, y) { Outcome::Redraw } else { Outcome::Nothing });
             }
             Action::Open(panel) => self.open(panel),
             Action::GoTo(page) => self.jump(page)?,
@@ -598,6 +653,7 @@ impl Reader {
         if panel == Panel::None {
             self.selected = None;
         }
+        self.about = List::default();
         self.panel = panel;
     }
 
@@ -681,9 +737,10 @@ impl Reader {
             Panel::Menu => self.draw_menu(c, status),
             Panel::More => {
                 self.draw_menu(c, status);
-                self.draw_more_menu(c);
+                self.draw_more_menu(c, status);
             }
             Panel::About => self.draw_about(c),
+            Panel::Note => self.draw_note(c),
             Panel::Flip { page } => self.draw_flip(c, page)?,
             Panel::Grid { top } => self.draw_grid(c, top),
             Panel::Contents { top } => self.draw_contents(c, top),

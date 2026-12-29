@@ -196,7 +196,7 @@ pub fn outline(c: &mut Canvas, r: Rect, gray: u8) {
 
 /// Whether a book is new or finished, or how much of it has been read. The badge is 44 tall.
 pub fn progress(c: &mut Canvas, x: f32, y: f32, book: &BookInfo) {
-    if book.finished || book.opened == 0 {
+    if book.finished || book.is_new() {
         let word = if book.finished { "Read" } else { "New" };
         let wide = c.text_width(word, bold(29.0)) + 26.0;
         c.panel(Rect::new(x, y, wide, 44.0), 4.0, 4.0, BLACK, BLACK);
@@ -210,17 +210,27 @@ pub fn progress(c: &mut Canvas, x: f32, y: f32, book: &BookInfo) {
     c.text(x + 222.0, y + 38.0, &format!("{}% Read", book.percent), plain(29.0), Align::Left);
 }
 
-/// A pane that says what a book is, with things to do below. Returns where it is, and where each of those is.
-pub fn about(c: &mut Canvas, book: &BookInfo, picture: Option<&Page>, actions: &[&str]) -> (Rect, Vec<Rect>) {
+pub struct About {
+    pub frame: Rect,
+    /// Where each thing to do is.
+    pub actions: Vec<Rect>,
+    pub scroll: Vec<(Rect, Scroll)>,
+}
+
+/// A pane that says what a book is, with things to do below.
+pub fn about(c: &mut Canvas, book: &BookInfo, picture: Option<&Page>, actions: &[&str], list: &mut List) -> About {
     const HEAD: f32 = 368.0;
     const ROW: f32 = 108.0;
     const LINE: f32 = 47.0;
     let (w, h) = (c.width(), c.height());
-    let (t, inside) = (plain(31.0), w - 104.0);
+    let (t, inside) = (plain(31.0), w - 160.0);
     let below = actions.len() as f32 * ROW;
     // Some of the screen behind stays in sight.
     let most = ((h * 0.85 - HEAD - below - 60.0) / LINE).max(1.0) as usize;
-    let lines = if book.description.is_empty() { 0 } else { c.count_lines(inside, most, &book.description, t) };
+    let text = if book.description.is_empty() { Vec::new() } else { c.break_lines(inside, &book.description, t) };
+    let lines = text.len().min(most);
+    list.begin(most, text.len());
+    let mut scroll = Vec::new();
     let words = if lines > 0 { lines as f32 * LINE + 60.0 } else { 0.0 };
     let height = HEAD + words + below;
     let top = sheet(c, height);
@@ -242,10 +252,13 @@ pub fn about(c: &mut Canvas, book: &BookInfo, picture: Option<&Page>, actions: &
     let mut y = top + HEAD;
     if lines > 0 {
         c.fill(Rect::new(0.0, y - 4.0, w, 4.0), BLACK);
-        c.paragraph(52.0, y + 56.0, inside, LINE, most, &book.description, t, None);
+        for (n, line) in text.iter().skip(list.top).take(most).enumerate() {
+            c.text(52.0, y + 56.0 + n as f32 * LINE, line, t, Align::Left);
+        }
+        scroll = list.bar(c, w - 58.0, y + 24.0, words - 48.0);
         y += words;
     }
-    let places = actions
+    let actions = actions
         .iter()
         .map(|name| {
             let place = Rect::new(0.0, y, w, ROW);
@@ -255,7 +268,7 @@ pub fn about(c: &mut Canvas, book: &BookInfo, picture: Option<&Page>, actions: &
             place
         })
         .collect();
-    (Rect::new(0.0, top, w, height), places)
+    About { frame: Rect::new(0.0, top, w, height), actions, scroll }
 }
 
 /// The search field at the top of the screen. Returns the field, the place to press for searching, and the close button.

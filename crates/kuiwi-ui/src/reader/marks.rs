@@ -31,6 +31,7 @@ impl Reader {
         self.selected = Some(Selected { first: word.clone(), span: word, highlight: None });
         self.panel = Panel::Selected;
         self.holding = true;
+        self.look_up()?;
         Ok(Outcome::Redraw)
     }
 
@@ -45,6 +46,8 @@ impl Reader {
         }
         selected.span = span;
         selected.highlight = None;
+        // Looked up when the finger lifts.
+        self.card = None;
         Ok(Outcome::Redraw)
     }
 
@@ -83,7 +86,12 @@ impl Reader {
             self.marks = None;
         }
         self.selected = Some(Selected { first: span.clone(), span, highlight });
+        self.look_up()?;
         Ok(Outcome::Redraw)
+    }
+
+    pub(super) fn selected_words(&self) -> Option<String> {
+        self.selected.as_ref().map(|selected| selected.span.text.clone())
     }
 
     pub(super) fn several_selected(&self) -> bool {
@@ -101,6 +109,7 @@ impl Reader {
         let highlight = &self.state.highlights[index];
         let span = Span { start: highlight.start.clone(), end: highlight.end.clone(), text: highlight.text.clone() };
         self.selected = Some(Selected { first: span.clone(), span, highlight: Some(index) });
+        self.card = None;
         self.panel = Panel::Selected;
         Ok(true)
     }
@@ -218,6 +227,7 @@ impl Reader {
             self.touch.push((Rect::new(left, y, wide, height), action));
             left += wide;
         }
+        self.draw_card_by(c, first, last, Rect::new(x, y, width, height));
         Ok(())
     }
 

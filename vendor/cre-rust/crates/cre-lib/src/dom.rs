@@ -394,6 +394,85 @@ pub(crate) fn common_ancestor<D: DomRead>(
     None
 }
 
+/// Longer than any footnote.
+const NOTE_LIMIT: usize = 6000;
+
+fn is_inline(tag: &str) -> bool {
+    matches!(
+        tag.to_ascii_lowercase().as_str(),
+        "a" | "abbr" | "b" | "big" | "cite" | "code" | "em" | "font" | "i" | "small" | "span" | "strong" | "sub" | "sup" | "u"
+    )
+}
+
+/// Adds a node's text, with a line for each block. Links are left out when
+/// they only lead back to the page, such as "return" or an arrow.
+fn push_note_text<'a, N: DomNode<'a>>(node: N, out: &mut String) {
+    if out.len() > NOTE_LIMIT {
+        return;
+    }
+    if let Some(text) = node.text() {
+        out.push_str(&text.replace(['\n', '\r', '\t'], " "));
+        return;
+    }
+    let tag = node.tag_name().unwrap_or("span");
+    if tag.eq_ignore_ascii_case("br") {
+        out.push('\n');
+        return;
+    }
+    let mut inside = String::new();
+    for child in node.children() {
+        push_note_text(child, &mut inside);
+    }
+    if node.is_tag(Tag::A) {
+        let word = inside.trim().trim_matches(['(', ')', '[', ']', '.']);
+        let only_marks = !word.chars().any(char::is_alphabetic);
+        if only_marks || matches!(word.to_ascii_lowercase().as_str(), "return" | "back") {
+            return;
+        }
+    }
+    if is_inline(tag) {
+        out.push_str(&inside);
+    } else {
+        out.push('\n');
+        out.push_str(&inside);
+        out.push('\n');
+    }
+}
+
+fn has_words(text: &str) -> bool {
+    text.chars().filter(|c| c.is_alphabetic()).count() > 1
+}
+
+/// The text of the note an anchor marks: the block that holds the anchor, or
+/// the next one when that has only the note's number.
+pub(crate) fn note_text<D: DomRead>(doc: &D, anchor: NodeKey) -> Option<String> {
+    let mut node = doc.node(anchor);
+    while node.tag_name().is_none_or(is_inline) {
+        node = node.parent()?;
+    }
+    let mut text = String::new();
+    push_note_text(node, &mut text);
+    if !has_words(&text)
+        && let Some(parent) = node.parent()
+    {
+        for next in parent.children().skip_while(|other| other.key() != node.key()).skip(1) {
+            text.clear();
+            push_note_text(next, &mut text);
+            if has_words(&text) {
+                break;
+            }
+        }
+    }
+    let lines: Vec<String> = text
+        .replace("()", "")
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|line| has_words(line))
+        .collect();
+    let text = lines.join("\n");
+    (!text.is_empty() && text.len() <= NOTE_LIMIT).then_some(text)
+}
+
 /// Nearest ancestor element and its `href`, for link hit testing.
 pub(crate) fn nearest_link<D: DomRead>(doc: &D, start: NodeKey) -> Option<String> {
     let mut current = Some(doc.node(start));

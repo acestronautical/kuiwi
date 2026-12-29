@@ -103,6 +103,12 @@ impl Shelf {
         info
     }
 
+    /// Bytes free where the books are, and in all.
+    pub fn storage(&self) -> Option<(u64, u64)> {
+        let about = rustix::fs::statvfs(self.roots.first()?).ok()?;
+        Some((about.f_bavail * about.f_frsize, about.f_blocks * about.f_frsize))
+    }
+
     pub fn books(&mut self) -> Vec<BookInfo> {
         let mut paths = Vec::new();
         for root in &self.roots {

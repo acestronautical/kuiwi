@@ -529,6 +529,42 @@ impl Document {
             .map(|(_, x, y, height)| (x, y + height * 0.5)))
     }
 
+    /// The link at a point, and its words on that line. Found the way
+    /// [`Self::word_at`] finds words, where the areas `page_links` gives are
+    /// estimates that drift on justified lines.
+    pub fn link_at(&self, position: PagePosition) -> Result<Option<(String, String)>> {
+        let Some(hit) = self.hit_test(position)? else {
+            return Ok(None);
+        };
+        let Some(snapshot) = self.page_table.page_at(hit.page.saturating_sub(1)) else {
+            return Ok(None);
+        };
+        let chunk_index = snapshot.chunk();
+        let line_base = self.page_table.line_base(chunk_index);
+        let Some(local_line) = hit.line_index.checked_sub(line_base) else {
+            return Ok(None);
+        };
+        self.with_active_chunk(chunk_index, |active| {
+            let Some(line) = active.lines.get(local_line) else {
+                return Ok(None);
+            };
+            let link = |offset: usize| {
+                source_element_at_line_offset(&active.doc, line, offset)
+                    .and_then(|source| nearest_link(&active.doc, source))
+            };
+            let Some(href) = link(hit.byte_offset) else {
+                return Ok(None);
+            };
+            let words = hit
+                .text
+                .char_indices()
+                .filter(|(offset, _)| link(*offset).as_ref() == Some(&href))
+                .map(|(_, c)| c)
+                .collect();
+            Ok(Some((href, words)))
+        })
+    }
+
     pub fn page_links(&self, page: usize, internal_only: bool) -> Result<Vec<PageLink>> {
         let Some(snapshot) = self.page_table.page_at(page.saturating_sub(1)) else {
             bail!("page {page} is outside 1..={}", self.page_count());

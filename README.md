@@ -2,8 +2,8 @@
 
 A reading app for jailbroken Kindles that looks and works like the Kindle's own, without Amazon.
 
-**This is early work.** On a computer you can browse a library and read, with highlights, notes, bookmarks, search and
-themes. There is no dictionary or Wi-Fi screen yet, and nothing to install on a Kindle.
+**This is early work.** On a computer you can browse a library and read, with highlights, notes, bookmarks, search,
+themes, footnotes and an offline dictionary. There is no Wi-Fi screen yet, and nothing to install on a Kindle.
 
 It will run under [Unkindle](https://github.com/acestronautical/unkindle), which shuts down Amazon's software and starts a
 reading app in its place.
@@ -43,6 +43,7 @@ With the same font and `--no-kerning`, lines break at the same words as on a Kin
 
 Kuiwi is [AGPL-3.0-or-later](LICENSE). It stands on [cre-rust](https://github.com/frankyifei/cre-rust), which is copied into
 [vendor/](vendor/cre-rust) with [a few changes](vendor/CHANGES.md). The fonts in
-[assets/fonts](assets/fonts) are under the SIL Open Font License, each with its licence beside it.
+[assets/fonts](assets/fonts) are under the SIL Open Font License, each with its licence beside it. The dictionary is made from
+Open English WordNet and Simple English Wiktionary, and has [its own licences](assets/dictionary/LICENSE.md).
 
 Kuiwi is not affiliated with Amazon. Kindle is a trademark of Amazon. No Amazon fonts, artwork or code are included.

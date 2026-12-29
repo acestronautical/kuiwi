@@ -36,6 +36,7 @@ enum Action {
     Finish(usize),
     Delete(usize),
     Scroll(Scroll),
+    ScrollAbout(Scroll),
     Sort(Sort),
     Descending(bool),
     Grid(bool),
@@ -76,6 +77,8 @@ pub struct Library {
     panel: Panel,
     touch: Vec<(Rect, Action)>,
     list: List,
+    /// The description of the book that is open in the pane.
+    about: List,
     keyboard: Keyboard,
     query: String,
     /// Showing only what matches the query.
@@ -118,6 +121,7 @@ impl Library {
             panel: Panel::None,
             touch: Vec::new(),
             list: List::default(),
+            about: List::default(),
             keyboard: Keyboard::default(),
             query: String::new(),
             found: false,
@@ -220,6 +224,7 @@ impl Library {
                     }
                     (Panel::None, Way::Down) if from.1 / s < 200.0 => Wish::Quick,
                     (Panel::None, _) => self.act(settings, Action::Scroll(Scroll::Page(matches!(way, Way::Up | Way::Left))), 0.0),
+                    (Panel::Book(_), Way::Up | Way::Down) if self.about.scroll(Scroll::Page(way == Way::Up), 0.0) => Wish::Redraw,
                     (Panel::Sort | Panel::Filters | Panel::Book(_), Way::Down) => self.act(settings, Action::Show(Panel::None), 0.0),
                     _ => Wish::Nothing,
                 }
@@ -228,6 +233,7 @@ impl Library {
                 let on = matches!(input, Input::Forward | Input::Scroll(true));
                 self.act(settings, Action::Scroll(Scroll::Page(on)), 0.0)
             }
+            Input::Scroll(on) if matches!(self.panel, Panel::Book(_)) => self.act(settings, Action::ScrollAbout(Scroll::Page(on)), 0.0),
             Input::Key(key) if self.panel == Panel::Search => self.act(settings, Action::Key(key), 0.0),
             _ => Wish::Nothing,
         }
@@ -246,6 +252,7 @@ impl Library {
                 if panel == Panel::Search {
                     self.keyboard = Keyboard::default();
                 }
+                self.about = List::default();
                 self.panel = panel;
             }
             Action::Read(index) => {
@@ -262,6 +269,7 @@ impl Library {
                 return Wish::Delete(index);
             }
             Action::Scroll(scroll) => return if self.list.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
+            Action::ScrollAbout(scroll) => return if self.about.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
             Action::Sort(sort) => {
                 // Names start from A, and dates from the latest.
                 shelf.descending = matches!(sort, Sort::Recent | Sort::Published);
@@ -470,7 +478,7 @@ impl Library {
     /// How far a book has been read, across the corner of its cover.
     fn draw_badge(&self, c: &mut Canvas, book: &BookInfo, r: Rect) {
         let right = r.x + r.w;
-        if book.finished || book.opened == 0 {
+        if book.finished || book.is_new() {
             let edge = |inset: f32| {
                 [(right - 142.0 + inset, r.y), (right - 83.0 - inset, r.y), (right, r.y + 83.0 + inset), (right, r.y + 142.0 - inset)]
             };
@@ -621,10 +629,14 @@ impl Library {
     fn draw_book(&mut self, c: &mut Canvas, index: usize) {
         let book = &self.books[index];
         let actions = [if book.finished { "Mark as Unread" } else { "Mark as Read" }, "Delete"];
-        let (r, places) = widgets::about(c, book, self.cover(book), &actions);
-        self.cover_all(c, r);
-        self.touch.push((Rect { h: 100.0, ..r }, Action::Show(Panel::None)));
-        self.touch.extend(places.into_iter().zip([Action::Finish(index), Action::Show(Panel::Delete(index))]));
+        let mut list = self.about;
+        let about = widgets::about(c, book, self.cover(book), &actions, &mut list);
+        self.about = list;
+        self.cover_all(c, about.frame);
+        self.touch.push((about.frame, Action::ScrollAbout(Scroll::Page(true))));
+        self.touch.push((Rect { h: 100.0, ..about.frame }, Action::Show(Panel::None)));
+        self.touch.extend(about.scroll.into_iter().map(|(place, scroll)| (place, Action::ScrollAbout(scroll))));
+        self.touch.extend(about.actions.into_iter().zip([Action::Finish(index), Action::Show(Panel::Delete(index))]));
     }
 
     fn draw_search(&mut self, c: &mut Canvas, settings: &Settings, status: &Status) {
