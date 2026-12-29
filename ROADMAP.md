@@ -1,138 +1,95 @@
 # Roadmap
 
 What is left to do for Kuiwi and [Unkindle](https://github.com/acestronautical/unkindle), roughly in order within each part.
-Nothing here is promised.
+Finished things are taken off.
 
-## First: check what 1.0 has not been tested on
+The aim: turn on a Kindle and see your books. Pick one, and it opens where you left off, with sharp text and pages that turn at
+once. Calibre still works. Nothing needs an Amazon account or talks to Amazon, and others can use it on their own Kindles.
 
-On an Oasis 3:
+## Now, for 1.1
 
-- [ ] Connecting to a computer from Kuiwi, copying books, ejecting, and coming back
-- [ ] Calibre: both formats of a book, deleting one in Kuiwi, and connecting again
-- [ ] Installing Kuiwi from the Unkindle setup page, on a Kindle without it
-- [ ] Battery use overnight, asleep and with Wi-Fi on
-- [ ] Auto brightness, both sliders, and the warmth schedule
-- [ ] Setting the clock, and airplane mode
-- [ ] Landscape and dark mode
-- [ ] Switching between formats of a book, and deleting the one being read
-- [ ] Finding covers and details online
-- [ ] Sending a book with BookDrop, from start to finish
-- [ ] Covers appearing in the library without scrolling first
+- [ ] Holding the power button does not bring up the power menu on the Oasis 3
+- [ ] Coming back when a computer never takes the drive. A fix is written, but not tried on a Kindle.
+- [ ] Not saying "Connected" before the computer really has the drive
+- [ ] Trying on the Oasis 3: Calibre over Wi-Fi, sending from a phone, joining books that are the same, SSH from the power menu,
+      and updating from About
+- [ ] Releasing 1.1
 
-New since 1.0:
+## Sharp and fast
 
-- [ ] The power menu, and that the Kindle stays awake while it is open
-- [ ] The pictures shown while connecting to a computer, and once connected
-- [ ] SSH from the power menu
-- [ ] Calibre over Wi-Fi
-- [ ] Sending books from a phone
-- [ ] Joining books that are the same
-- [ ] An update from About, including going back when the new version does not start
-
-## Releases and updates
-
-- [ ] Releases built by GitHub from a tag, instead of on one computer
-- [ ] Tests on GitHub for every push
-- [ ] Releases for Unkindle too, with version numbers
-- [ ] A list of the licences of everything built into the programs
-- [ ] Screenshots in the README and on the setup page, with public-domain books only
-- [ ] Issue templates that ask for the model, the firmware and the log
-- [ ] A way to save the log from Settings, for reporting problems
-
-## More Kindles
-
-Each family of screens needs its own drawing code, a look at its touchscreen and buttons, and someone to test it.
-
-- [ ] Oasis 2: the same kind of screen as the Oasis 3, so it may work already
-- [ ] Paperwhite 4
-- [ ] Paperwhite 5 and later, and the Basic from 2022 on
-- [ ] Paperwhite 2 and 3, Voyage, and the first Oasis
-- [ ] Scribe, at first without its pen
-- [ ] Colour screens
-- [ ] Kindles that do not show up as a USB drive, which the setup page cannot reach
-
-## Reading
-
-- [ ] Faster first opening, by keeping chapters prepared from last time. A book that is not ready takes 1 to 3 seconds.
-- [ ] No pause when moving into a chapter that is not ready
-- [ ] No second blink when changing hands, by pausing Amazon's window manager in Unkindle
+- [ ] Opening any book at once. One that is not ready takes 1 to 3 seconds.
+- [ ] Changing the font, size or margins without a wait
+- [ ] Moving into the next chapter without a pause
 - [ ] Sharper bold text
-- [ ] Bookerly from the Kindle itself, as a choice, without copying it anywhere
-- [ ] Tap areas and margins to choose
-- [ ] A slide along the left edge for brightness
+- [ ] Comparing text and pictures side by side with Amazon's reader, and closing any gap
+
+## Formats
+
+Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, TXT and MD.
+
 - [ ] PDF, with cropping and zoom
 - [ ] Comics: CBZ and CBR
 - [ ] DOCX, HTML and RTF
-- [ ] Tables, wide pictures and maths in books, with a way to zoom in on them
-- [ ] Looking up words on Wikipedia, and translating them, only when asked
-- [ ] A list of words that were looked up, with flash cards
-- [ ] Reading statistics, kept on the Kindle
-- [ ] Right-to-left and vertical text
-- [ ] Reading aloud over Bluetooth
+- [ ] KFX without DRM, if there is a good way to read it
+- [ ] Books with messy formatting, as many downloaded ones have
 
-## Library
+## Getting books onto it
 
-- [ ] Highlights and notes that move along when switching formats
-- [ ] Choosing many books at once, to delete or mark as read
-- [ ] Importing highlights from `My Clippings.txt`
-- [ ] A backup of places, notes and settings, and a way to bring it back
+- [ ] Cloud storage: Dropbox, Google Drive and others. Off until someone sets it up.
+- [ ] Finding and downloading public-domain books from the library, such as Project Gutenberg and Standard Ebooks
+- [ ] BookDrop without going through the browser
+- [ ] Calibre sending EPUB over a cable without changing its settings first
+- [ ] A password for Calibre's wireless connection
 
-## Getting books
+## Fonts and dictionaries
 
-- [ ] A password for Calibre's wireless connection, and Calibre knowing Kuiwi by name on a cable too
-- [ ] OPDS catalogues, such as Calibre's own server and Standard Ebooks
-- [ ] Project Gutenberg in the library, to search and download
-- [ ] Downloading fonts and dictionaries from Settings
-- [ ] Following news and blogs by RSS, to read as books
-- [ ] Syncing places and notes between devices, through a server people choose themselves
+Your own can be added over USB or from a phone, and deleted in Settings.
+
+- [ ] Downloading fonts from a list in Settings, and deleting them there
+- [ ] Downloading dictionaries by language in the same way
+
+## More Kindles
+
+- [ ] Oasis 2, which has the same kind of screen and may work already
+- [ ] Paperwhite 4
+- [ ] Older ones: Paperwhite 2 and 3, Voyage, and the first Oasis
+- [ ] Newer ones: Paperwhite 5 and later, the Basic from 2022 on, and Scribe
+- [ ] The power menu on each of them, and SSH that does not depend on USBNetLite
+- [ ] Letting only Kuiwi online on Kindles where Unkindle now keeps everything offline
+- [ ] Installing from the Kindle's own browser, also for those that do not show up as a USB drive
 
 ## Web browser
 
-- [ ] Forward, and a list of recent pages that is off unless wanted
-- [ ] More than one tab
-- [ ] Finding words on a page
-- [ ] Saving an article to the library as a book
-- [ ] The signs that show as empty boxes, with another font
-- [ ] Chinese, Japanese and Korean, and other scripts the fonts lack
-- [ ] Labels that tick their boxes, and sending files from forms
-- [ ] Sites made with JavaScript modules, which do not run yet
-- [ ] Choosing the search engine
-- [ ] Renaming and sorting bookmarks
-- [ ] Fixes to the layout engine sent back to Blitz
+- [ ] Sites that do not work or look right yet, such as those made with JavaScript modules
+- [ ] Signs that show as empty boxes
 
 ## Bluetooth
 
 - [ ] Page turners. The Kindle's Bluetooth looks made for audio, so this may not be possible everywhere.
-- [ ] Keyboards, for notes and the browser
-- [ ] Headphones, for reading aloud and audiobooks
+- [ ] Headphones, for audiobooks
 
-## Languages and access
+## Less Amazon
 
-- [ ] Kuiwi in other languages
-- [ ] Keyboards for other languages, and letters with accents by holding a key
-- [ ] Larger text in the menus
-- [ ] Everything within reach of the page buttons, without touch
+- [ ] Stopping more of Amazon's software, a part at a time
+- [ ] Keeping it off the internet from the first moment of a start, not only once Unkindle runs
+- [ ] Our own Wi-Fi and power management instead of Amazon's
+- [ ] In the long run, only the kernel and what the screen needs, on models where that can be undone
 
-## Extras
+## The project
 
-- [ ] SSH without USBNetLite, which today has to be installed first and is only tried on the Oasis 3
-- [ ] A folder for programs of your own, listed under Extras
-- [ ] Notes, a clock and a calculator
-- [ ] Chess, sudoku and crosswords
-- [ ] Pictures of your own for the sleep screen
+- [ ] A demo on a web page, linked from the README and the setup page. The book engine uses threads and files, so it needs a version
+      without them.
+- [ ] Dictionaries and public-domain books to choose in Unkindle's setup page
+- [ ] Releases built by GitHub, and a list of the licences of everything built in
 
-## Unkindle
+## Maybe, for fun
 
-- [ ] Installing and updating from the Kindle itself, without a computer
-- [ ] Seeing how little of Amazon's software can be left running, a part at a time
-- [ ] Blocking Amazon's software from the internet from the first moment, before the app appears
-- [ ] Replacing its Wi-Fi and power services, instead of using them
-- [ ] A faster start, without waiting for Amazon's interface to load first
-- [ ] Safer recovery when the Kindle's own start has changed after an update
-- [ ] Checking the setup page with every app before it is published
-- [ ] A long look at starting from our own system with only Amazon's kernel, for models where that can be undone
+- [ ] A few games
+- [ ] Drawing, with onion skin for small animations
 
-## A demo in the browser
+## Not planned
 
-- [ ] Kuiwi on a web page, with a few public-domain books. The book engine uses background threads and files on a disk,
-      so it needs a version that works without them.
+- Collections, series and tags
+- More for notes and highlights
+- Goodreads, or any account with Amazon
+- Changing the Kindle's own startup files, which is a risk for little gain
