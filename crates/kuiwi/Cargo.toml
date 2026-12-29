@@ -11,6 +11,7 @@ chrono.workspace = true
 kuiwi-book = { path = "../kuiwi-book" }
 kuiwi-dict = { path = "../kuiwi-dict" }
 kuiwi-ui = { path = "../kuiwi-ui" }
+lz4_flex = "0.11"
 rustix = { version = "1", features = ["fs"] }
 ring.workspace = true
 serde.workspace = true

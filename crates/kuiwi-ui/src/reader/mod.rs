@@ -298,6 +298,16 @@ impl Reader {
         self.settings.clock || matches!(self.panel, Panel::Menu | Panel::More | Panel::Search { .. })
     }
 
+    /// Whether it is known how many pages there are.
+    pub fn is_counted(&self) -> bool {
+        self.book.is_laid_out()
+    }
+
+    /// Where the book opens the next time.
+    pub fn place(&self) -> Option<String> {
+        self.state.place.clone()
+    }
+
     /// What to save, if anything has changed since the last time.
     pub fn changes(&mut self) -> Option<(&Settings, &BookState)> {
         std::mem::take(&mut self.changed).then_some((&self.settings, &self.state))

@@ -16,7 +16,7 @@ someone wants it.
 
 ## Sharp and fast
 
-- [ ] Opening any book at once. One that is not ready takes 1 to 3 seconds.
+- [ ] Opening a book at once the first time too, and after changing how pages look. That takes 1 to 3 seconds.
 - [ ] Changing the font, size or margins without a wait
 - [ ] Moving into the next chapter without a pause
 - [ ] Sharper bold text

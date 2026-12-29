@@ -369,6 +369,15 @@ pub trait Host {
     fn extras(&self) -> Vec<Extra>;
     fn delete_extra(&mut self, extra: &Extra) -> Result<()>;
 
+    /// The screen as it was with a book's page on it at `place`, if that is where the book will open and nothing about how
+    /// pages look has changed. It is shown while the book itself is opened.
+    fn kept_page(&mut self, _book: &BookInfo, _settings: &Settings) -> Option<Page> {
+        None
+    }
+    fn keep_page(&mut self, _book: &BookInfo, _settings: &Settings, _place: Option<&str>, _page: &Page) -> Result<()> {
+        Ok(())
+    }
+
     /// Whether there may be new books, fonts or dictionaries. Asked every few seconds in the library.
     fn has_news(&mut self) -> bool;
 

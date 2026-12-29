@@ -3,6 +3,7 @@
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use kuiwi_book::Page;
 
 use crate::canvas::{Align, Canvas, Rect, WHITE, bold, plain};
 use crate::library::{self, Library};
@@ -100,6 +101,19 @@ pub struct Shell<H: Host> {
     held: Option<(f32, f32)>,
     /// When it last looked for new books.
     looked: Instant,
+    /// The last page of a book that was on the screen with nothing over it, to be kept for the next time.
+    drawn: Option<Drawn>,
+    /// What stands in for a book until it is open.
+    early: Option<Page>,
+    /// The place it was for, once the book is open. Its foot stays until the pages are counted, as the numbers there would
+    /// go and come back otherwise.
+    early_place: Option<String>,
+}
+
+struct Drawn {
+    book: BookInfo,
+    place: Option<String>,
+    page: Page,
 }
 
 const LOOK_EVERY: Duration = Duration::from_secs(3);
@@ -107,7 +121,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(3);
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now() }
+        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), drawn: None, early: None, early_place: None }
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -228,8 +242,10 @@ impl<H: Host> Shell<H> {
     }
 
     fn close_book(&mut self) -> Result<()> {
+        // The page is kept in a quiet moment.
         self.save()?;
         let closed = self.reader.take();
+        self.early = None;
         if let Some((_, reader)) = &closed {
             self.settings = reader.settings.clone();
         }
@@ -322,7 +338,7 @@ impl<H: Host> Shell<H> {
     pub fn place(&self) -> Place {
         if self.web.is_some() {
             Place::Web
-        } else if self.reader.is_some() {
+        } else if self.reader.is_some() || self.library.opening.is_some() && self.early.is_some() {
             Place::Book
         } else {
             Place::Library
@@ -474,6 +490,23 @@ impl<H: Host> Shell<H> {
         }
     }
 
+    /// Saves everything, before Kuiwi stops or the Kindle sleeps.
+    pub fn save_all(&mut self) -> Result<()> {
+        self.save()?;
+        self.keep_page();
+        Ok(())
+    }
+
+    fn keep_page(&mut self) {
+        let Some(Drawn { book, place, page }) = self.drawn.take() else { return };
+        let settings = self.settings().clone();
+        // Without it, the book only takes longer to show.
+        if let Err(e) = self.host.keep_page(&book, &settings, place.as_deref(), &page) {
+            eprintln!("cannot keep a page: {e:#}");
+        }
+    }
+
+    /// Saves what has changed. Quick, as it follows every page.
     pub fn save(&mut self) -> Result<()> {
         if let Some((book, reader)) = &mut self.reader
             && let Some((settings, state)) = reader.changes()
@@ -493,11 +526,20 @@ impl<H: Host> Shell<H> {
     pub fn idle(&mut self) -> Result<bool> {
         if let Some(index) = self.library.opening {
             // The screen has said so by now.
-            if let Err(e) = self.open(index) {
+            let opened = self.open(index);
+            self.early_place = self.reader.as_ref().and_then(|(_, reader)| reader.place());
+            if self.early_place.is_none() || self.settings().clock {
+                self.early = None;
+            }
+            if let Err(e) = opened {
+                self.early = None;
                 self.library.opening = None;
                 self.say("This book cannot be opened", format!("It may be damaged, protected with DRM, or in a format Kuiwi does not know. ({e:#})"));
             }
             return Ok(true);
+        }
+        if self.reader.is_none() {
+            self.keep_page();
         }
         self.follow_the_night();
         self.restarting = self.host.update() == Some(Update::Restart);
@@ -828,8 +870,22 @@ impl<H: Host> Shell<H> {
         self.time.clone_from(&status.time);
         (self.online, self.lights) = (status.online, status.lights);
         let settings = self.settings().clone();
-        c.set_landscape(self.reader.is_some() && self.web.is_none() && settings.landscape);
+        let opening = self.library.opening;
+        if let Some(index) = opening
+            && (self.early.is_none() || self.early_place.is_some())
+        {
+            self.early_place = None;
+            self.early = self.host.kept_page(&self.library.books[index], &settings);
+        }
+        c.set_landscape((self.reader.is_some() || opening.is_some() && self.early.is_some()) && self.web.is_none() && settings.landscape);
         c.dark = settings.dark;
+        if opening.is_some()
+            && let Some(page) = &self.early
+            && (page.width, page.height) == c.size()
+        {
+            c.gray.clone_from(&page.gray);
+            return Ok(());
+        }
         if let Some(screen) = &mut self.settings_screen {
             screen.extras = self.host.extras();
             screen.wireless = self.host.wireless();
@@ -882,6 +938,22 @@ impl<H: Host> Shell<H> {
         }
         if settings.dark {
             c.invert(Rect::new(0.0, 0.0, c.width(), c.height()));
+        }
+        if self.web.is_none()
+            && self.shows_page()
+            && let Some((book, reader)) = &self.reader
+        {
+            let stays = !reader.is_counted() && reader.place() == self.early_place;
+            self.early = self.early.take().filter(|page| stays && (page.width, page.height) == c.size());
+            if let Some(page) = &self.early {
+                let from = c.gray.len() - (60.0 * c.scale()) as usize * page.width as usize;
+                c.gray[from..].copy_from_slice(&page.gray[from..]);
+            }
+            // The memory is used again, as this happens with every page.
+            let mut gray = self.drawn.take().map(|drawn| drawn.page.gray).unwrap_or_default();
+            gray.clone_from(&c.gray);
+            let (width, height) = c.size();
+            self.drawn = Some(Drawn { book: book.clone(), place: reader.place(), page: Page { width, height, gray, cover: false } });
         }
         Ok(())
     }

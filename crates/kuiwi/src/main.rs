@@ -296,5 +296,5 @@ fn main() -> Result<()> {
         app.step(step)?;
         app.settle()?;
     }
-    app.shell.save()
+    app.shell.save_all()
 }

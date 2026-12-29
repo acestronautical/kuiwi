@@ -248,7 +248,20 @@ impl Shelf {
         Ok(())
     }
 
+    pub fn page(&mut self, path: &Path, looks: &str) -> Option<Page> {
+        let id = self.id(path).ok()?;
+        self.store.page(&id, looks)
+    }
+
+    pub fn keep_page(&mut self, path: &Path, looks: &str, page: &Page) -> Result<()> {
+        let id = self.id(path)?;
+        self.store.keep_page(&id, looks, page)
+    }
+
     pub fn delete(&mut self, path: &Path) -> Result<()> {
+        if let Ok(id) = self.id(path) {
+            self.store.forget_page(&id);
+        }
         fs::remove_file(path)?;
         self.index.remove(path);
         self.store.save_index(&self.index)

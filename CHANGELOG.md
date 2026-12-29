@@ -2,6 +2,10 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.2.0
+
+- Books you have read before open at once, on the page you left
+
 ## 1.1.0
 
 - A power menu: hold the power button to restart, or for Amazon's interface under Advanced

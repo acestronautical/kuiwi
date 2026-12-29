@@ -198,7 +198,7 @@ mod app {
         }
 
         fn sleep(&mut self) -> Result<()> {
-            self.shell.save()?;
+            self.shell.save_all()?;
             self.shell.host.receive(false);
             self.shell.draw_asleep(&mut self.canvas);
             self.turn_picture(false);
@@ -230,7 +230,7 @@ mod app {
 
         /// Restarts the Kindle, or leaves it to Amazon's interface.
         fn leave(&mut self, choice: PowerChoice) -> Result<()> {
-            self.shell.save()?;
+            self.shell.save_all()?;
             self.shell.draw_leaving(&mut self.canvas, choice);
             self.turn_picture(false);
             self.screen.show(&self.panel, self.foot, |_| How::Flash)?;
@@ -411,7 +411,7 @@ mod app {
                 }
             }
             if app.shell.restarting {
-                app.shell.save()?;
+                app.shell.save_all()?;
                 println!("starting again as a new version");
                 // Unkindle starts it again, and does not count this as a crash.
                 std::process::exit(143);
@@ -422,7 +422,7 @@ mod app {
                 None => {}
             }
             if app.shell.leaving {
-                app.shell.save()?;
+                app.shell.save_all()?;
                 app.share()?;
                 println!("closing for a computer");
                 return Ok(());

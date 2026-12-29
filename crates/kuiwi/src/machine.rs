@@ -74,6 +74,12 @@ impl<D> Machine<D> {
     }
 }
 
+/// Everything that decides what a page of a book looks like on the screen.
+fn looks(settings: &Settings, place: &str) -> String {
+    let Settings { look, progress, clock, whole_day_clock, landscape, dark, .. } = settings;
+    format!("{} {look:?} {progress:?} {clock} {whole_day_clock} {landscape} {dark} {place}", env!("CARGO_PKG_VERSION"))
+}
+
 impl<D: Hardware> Host for Machine<D> {
     fn status(&self) -> Status {
         Status { storage: self.shelf.storage(), has_web: self.web.is_some(), ..self.device.status() }
@@ -272,6 +278,18 @@ impl<D: Hardware> Host for Machine<D> {
         let reader = Reader::new(pages, book.clone(), self.families(), settings, state)?;
         println!("opened a book in {} + {} ms", laid_out.as_millis(), (began.elapsed() - laid_out).as_millis());
         Ok(reader)
+    }
+
+    fn kept_page(&mut self, book: &BookInfo, settings: &Settings) -> Option<Page> {
+        let began = std::time::Instant::now();
+        let place = self.shelf.state(&book.path).ok()?.place?;
+        let page = self.shelf.page(&book.path, &looks(settings, &place))?;
+        println!("found the kept page in {} ms", began.elapsed().as_millis());
+        Some(page)
+    }
+
+    fn keep_page(&mut self, book: &BookInfo, settings: &Settings, place: Option<&str>, page: &Page) -> Result<()> {
+        place.map_or(Ok(()), |place| self.shelf.keep_page(&book.path, &looks(settings, place), page))
     }
 
     fn delete(&mut self, book: &BookInfo) -> Result<()> {

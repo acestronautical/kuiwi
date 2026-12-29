@@ -1464,6 +1464,7 @@ dependencies = [
  "kuiwi-dict",
  "kuiwi-ui",
  "libc",
+ "lz4_flex",
  "pbkdf2",
  "ring",
  "rustix",

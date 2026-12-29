@@ -13,6 +13,9 @@ use serde::{Serialize, de::DeserializeOwned};
 
 use crate::shelf::Chosen;
 
+/// Pages that are kept for opening books at once, one for each book. Each takes a few hundred KB.
+const PAGES: usize = 60;
+
 pub struct Store {
     folder: PathBuf,
 }
@@ -55,16 +58,18 @@ pub fn fingerprint(book: &Path) -> Result<String> {
         }
     }
     let length = file.metadata()?.len();
-    // FNV-1a
-    let hash = start[..read].iter().chain(&length.to_le_bytes()).fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
-        (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
-    });
+    let hash = hashed(start[..read].iter().chain(&length.to_le_bytes()));
     Ok(format!("{hash:016x}"))
+}
+
+/// FNV-1a
+fn hashed<'a>(bytes: impl Iterator<Item = &'a u8>) -> u64 {
+    bytes.fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3))
 }
 
 impl Store {
     pub fn open(folder: &Path) -> Result<Self> {
-        for name in ["books", "covers", "details"] {
+        for name in ["books", "covers", "details", "pages"] {
             let folder = folder.join(name);
             fs::create_dir_all(&folder).with_context(|| format!("cannot create {}", folder.display()))?;
         }
@@ -178,6 +183,42 @@ impl Store {
         }
         write(&self.folder.join("covers").join(name), &bytes)
     }
+
+    /// The screen as `keep_page` got it, if `looks` is still the same.
+    pub fn page(&self, id: &str, looks: &str) -> Option<Page> {
+        let bytes = fs::read(self.folder.join("pages").join(id)).ok()?;
+        let (hash, rest) = bytes.split_at_checked(8)?;
+        let (width, rest) = rest.split_at_checked(4)?;
+        let (height, packed) = rest.split_at_checked(4)?;
+        if hash != hashed(looks.as_bytes().iter()).to_le_bytes() {
+            return None;
+        }
+        let [width, height] = [width, height].map(|number| u32::from_le_bytes(number.try_into().unwrap_or_default()));
+        let size = (width as usize).checked_mul(height as usize).filter(|size| *size < 100_000_000)?;
+        let gray = lz4_flex::block::decompress(packed, size).ok()?;
+        (gray.len() == size).then_some(Page { width, height, gray, cover: false })
+    }
+
+    pub fn keep_page(&self, id: &str, looks: &str, page: &Page) -> Result<()> {
+        let folder = self.folder.join("pages");
+        let mut bytes = hashed(looks.as_bytes().iter()).to_le_bytes().to_vec();
+        bytes.extend(page.width.to_le_bytes());
+        bytes.extend(page.height.to_le_bytes());
+        bytes.extend(lz4_flex::block::compress(&page.gray));
+        write(&folder.join(id), &bytes)?;
+        let mut kept: Vec<_> = fs::read_dir(&folder)?.flatten().filter_map(|file| Some((file.metadata().ok()?.modified().ok()?, file.path()))).collect();
+        if kept.len() > PAGES {
+            kept.sort();
+            for (_, path) in &kept[..kept.len() - PAGES] {
+                fs::remove_file(path)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn forget_page(&self, id: &str) {
+        let _ = fs::remove_file(self.folder.join("pages").join(id));
+    }
 }
 
 #[cfg(test)]
@@ -220,6 +261,14 @@ mod tests {
         assert_eq!(store.cover("with").unwrap().unwrap().gray, [7, 9]);
         assert!(store.cover("without").unwrap().is_none());
         assert!(store.cover("unknown").is_none());
+        let page = Page { width: 40, height: 50, gray: (0..2000).map(|n| (n / 90) as u8).collect(), cover: false };
+        store.keep_page("b1", "large", &page).unwrap();
+        assert_eq!(store.page("b1", "large").unwrap().gray, page.gray);
+        assert!(store.page("b1", "small").is_none() && store.page("b2", "large").is_none());
+        let file = folder.join("pages/b1");
+        let half = fs::read(&file).unwrap();
+        fs::write(&file, &half[..half.len() / 2]).unwrap();
+        assert!(store.page("b1", "large").is_none());
         store.save_cover("b1-10x10", None).unwrap();
         store.pick_cover("b1", Some(b"picture")).unwrap();
         assert!(store.cover("b1-10x10").is_none() && store.has_picked_cover("b1"));
