@@ -595,7 +595,7 @@ impl SettingsScreen {
             Some(Ask::Extra(index)) => {
                 let Some(extra) = self.extras.get(*index) else { return };
                 let text = match extra.kind {
-                    ExtraKind::Font => "This deletes its files. Books that use it change to Literata.",
+                    ExtraKind::Font => "This deletes its files. Books that use it change to Libron.",
                     ExtraKind::Dictionary => "This deletes its files.",
                 };
                 (format!("Delete {}?", extra.name), text, "DELETE")

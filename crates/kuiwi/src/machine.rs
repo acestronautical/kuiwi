@@ -234,7 +234,7 @@ impl<D: Hardware> Host for Machine<D> {
         }
         // A font that has been taken away should not stop the book opening.
         if self.font.is_none() && !self.extras.families.iter().any(|family| family.name == settings.look.family) {
-            settings.look.family = "Literata".into();
+            settings.look.family = "Libron".into();
         }
         let mut style = self.style.clone();
         settings.look.apply(&mut style);

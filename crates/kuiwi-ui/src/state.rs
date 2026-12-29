@@ -20,7 +20,7 @@ pub struct Look {
 
 impl Default for Look {
     fn default() -> Self {
-        Self { size: 3, bold: 0, margins: Margins::Narrow, spacing: Spacing::Normal, justify: true, hyphenate: true, family: "Literata".into() }
+        Self { size: 3, bold: 0, margins: Margins::Narrow, spacing: Spacing::Normal, justify: true, hyphenate: true, family: "Libron".into() }
     }
 }
 

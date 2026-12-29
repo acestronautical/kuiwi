@@ -56,7 +56,7 @@ impl PageStyle {
             justify: true,
             hyphenate: true,
             kerning: true,
-            family: "Literata".into(),
+            family: "Libron".into(),
         }
     }
 
