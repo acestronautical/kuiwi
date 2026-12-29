@@ -13,7 +13,6 @@ someone wants it.
 
 - [ ] Trying on the Oasis 3: coming back when a computer never answers
 - [ ] Trying on the Oasis 3: updating from About
-- [ ] Releasing 1.1
 
 ## Sharp and fast
 
