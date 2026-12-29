@@ -29,7 +29,8 @@ Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, TXT and MD.
 
 - [ ] PDF, with cropping and zoom, and one column at a time for pages with two
 - [ ] Comics: CBZ and CBR, panel by panel for those who like it, and right to left for manga
-- [ ] DOCX, HTML and RTF
+- [ ] HTML files
+- [ ] DOCX and RTF, which the engine cannot read yet
 - [ ] KFX without DRM, if there is a good way to read it
 - [ ] Books with messy formatting, as many downloaded ones have
 
@@ -38,7 +39,6 @@ Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, TXT and MD.
 There today: sending books over a cable, and over Wi-Fi from Settings, Extras, Calibre.
 
 - [ ] Sending EPUB over a cable without changing Calibre's settings first, with Calibre knowing Kuiwi by name
-- [ ] A password for the wireless connection
 - [ ] Several formats of a book, and ones deleted in Kuiwi, showing up correctly in Calibre
 - [ ] Saving a cover and details that were changed in Kuiwi into an EPUB itself, for those who want Calibre to see them too
 - [ ] Part of the Sync button, once there is one
@@ -115,7 +115,6 @@ In Settings, under Extras, beside Calibre and sending from a phone:
 ## The project
 
 - [ ] Dictionaries and public-domain books to choose in Unkindle's setup page
-- [ ] A list of the licences of everything built in
 
 ## Plugins
 
@@ -129,6 +128,13 @@ In Settings, under Extras, beside Calibre and sending from a phone:
       brush, eraser and fill, gray patterns, two layers, the frame before and after showing through, undo and zoom. The page
       buttons go from frame to frame. It plays animations at the speed the screen can keep up with, and saves them as GIFs.
 - [ ] A few games
+
+## Stretch
+
+Not important, for when there is nothing better to do.
+
+- [ ] A password for Calibre's wireless connection
+- [ ] A list of the licences of everything built in
 
 ## Last: starting without Amazon's software at all
 
