@@ -30,6 +30,8 @@ enum Question {
     Read(std::path::PathBuf),
     /// The power menu.
     Power,
+    /// Whether to turn on SSH, which takes the USB drive away.
+    Ssh,
 }
 
 impl Question {
@@ -38,6 +40,7 @@ impl Question {
             Self::Share => &["NOT NOW", "CONNECT"],
             Self::Read(_) => &["LATER", "READ NOW"],
             Self::Power => &[],
+            Self::Ssh => &["CANCEL", "TURN ON"],
         }
     }
 }
@@ -594,6 +597,11 @@ impl<H: Host> Shell<H> {
                 match self.message.take().and_then(|message| message.question) {
                     Some(Question::Share) => self.leaving = true,
                     Some(Question::Power) => {}
+                    Some(Question::Ssh) => {
+                        self.power = Some(PowerChoice::Ssh);
+                        let text = "Wait ten seconds, then plug in the cable. The Kindle is at 192.168.15.244, unless you changed that. For the USB drive, restart the Kindle.";
+                        self.say("Turning on SSH", text.into());
+                    }
                     Some(Question::Read(path)) => self.read_from_web(&path)?,
                     None => {}
                 }
@@ -606,15 +614,18 @@ impl<H: Host> Shell<H> {
                 let status = self.host.status();
                 match chosen {
                     Some(PowerChoice::Ssh) if status.ssh == Some(true) => {
-                        self.say("SSH is on", "Restart the Kindle to turn it off.".into());
+                        let text = "The cable cannot copy books while it is on, by hand or with Calibre. Restart the Kindle to turn SSH off and have the USB drive back.";
+                        self.say("SSH is on", text.into());
                     }
                     Some(PowerChoice::Ssh) if status.plugged => {
                         self.say("Unplug the cable first", "SSH can only be turned on without it. Then choose this again.".into());
                     }
                     Some(PowerChoice::Ssh) => {
-                        self.power = chosen;
-                        let text = "Wait ten seconds, then plug in the cable. The Kindle is at 192.168.15.244, unless you changed that. Until you restart, a cable makes a network and not a drive.";
-                        self.say("Turning on SSH", text.into());
+                        let text = "The USB drive will not work until you restart the Kindle, so you cannot copy books with a cable, by hand or with Calibre. Sending books over Wi-Fi still works.";
+                        self.say("Turn on SSH?", text.into());
+                        if let Some(message) = &mut self.message {
+                            message.question = Some(Question::Ssh);
+                        }
                     }
                     // As when someone agrees to it once the cable goes in.
                     Some(PowerChoice::Connect) => self.leaving = true,
@@ -838,7 +849,7 @@ impl<H: Host> Shell<H> {
                 (Some(PowerChoice::ScreenOff), "Screen Off", ""),
                 (Some(PowerChoice::Connect), "Connect to Computer", "Add or remove books with the cable."),
                 (Some(PowerChoice::Amazon), "Amazon’s Interface", "Kuiwi comes back at the next restart."),
-                (Some(PowerChoice::Ssh), "SSH", if status.ssh == Some(true) { "It is on until the next restart." } else { "For working on Kuiwi. Off again after a restart." }),
+                (Some(PowerChoice::Ssh), "SSH", if status.ssh == Some(true) { "On, in place of the USB drive. Restart to turn it off." } else { "For working on Kuiwi. Takes the place of the USB drive." }),
                 (None, "Cancel", ""),
             ];
             rows.retain(|(choice, ..)| match choice {
