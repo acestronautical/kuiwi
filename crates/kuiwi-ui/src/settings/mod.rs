@@ -3,7 +3,7 @@
 mod wireless;
 
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
-use crate::state::Settings;
+use crate::state::{Settings, ZONES};
 use crate::widgets::{self, List, Scroll};
 use crate::device::{Extra, ExtraKind, Fetch, Offered, Part};
 use crate::help::{self, TOPICS};
@@ -25,6 +25,7 @@ enum Page {
     OneDevice,
     Device,
     Time,
+    Zone,
     Storage,
     Sleep,
     Screen,
@@ -60,6 +61,7 @@ impl Page {
             Page::OneDevice => "Device",
             Page::Device => "Device options",
             Page::Time => "Date and time",
+            Page::Zone => "Time zone",
             Page::Storage => "Storage",
             Page::Night => "Warmth schedule",
             Page::Sleep => "Sleep timer",
@@ -103,6 +105,9 @@ enum Action {
     Flashes(u32),
     ReadingSpeed,
     WholeDay,
+    AutoTime,
+    /// One of `ZONES`, or the device's own.
+    Zone(Option<usize>),
     Clock(Part, bool),
     Night,
     NightFrom(bool),
@@ -372,6 +377,8 @@ impl SettingsScreen {
             Action::ReadingSpeed => settings.set_times(!settings.times()),
             Action::Flashes(pages) => settings.flash_every = pages,
             Action::WholeDay => settings.whole_day_clock = !settings.whole_day_clock,
+            Action::AutoTime => settings.auto_time = !settings.auto_time,
+            Action::Zone(index) => settings.zone = index.map(|index| ZONES[index].1.into()),
             Action::Clock(part, up) => return Wish::SetClock(self.clock.adjust(part, up)),
             Action::Night => settings.night.on = !settings.night.on,
             Action::NightFrom(later) => settings.night.from = shift(settings.night.from, later),
@@ -436,7 +443,18 @@ impl SettingsScreen {
             ),
                 Row::more("Power menu", "", "", Action::Power),
             ],
-            Page::Time => vec![Row::switch("24-hour clock", "", settings.whole_day_clock, Action::WholeDay)],
+            Page::Time => {
+                let zone = ZONES.iter().find(|(_, zone)| Some(*zone) == settings.zone.as_deref()).map_or("Default", |(city, _)| city);
+                vec![
+                    Row::switch("Set automatically", "", settings.auto_time, Action::AutoTime),
+                    Row::more("Time zone", "", zone, Action::Open(Page::Zone)),
+                    Row::switch("24-hour clock", "", settings.whole_day_clock, Action::WholeDay),
+                ]
+            }
+            Page::Zone => {
+                let row = |(index, (city, zone)): (usize, &(&str, &str))| Row::choice(city, settings.zone.as_deref() == Some(zone), Action::Zone(Some(index)));
+                std::iter::once(Row::choice("Default", settings.zone.is_none(), Action::Zone(None))).chain(ZONES.iter().enumerate().map(row)).collect()
+            }
             Page::Storage => {
                 let fact = |name: &str, value: String| Row { icon: None, name: name.into(), detail: "", value: Value::Fact(value), action: Action::Nothing };
                 match status.storage {
@@ -677,7 +695,7 @@ impl SettingsScreen {
             }
             Page::Wifi | Page::Bluetooth => self.draw_below(c, page),
             Page::NetworkName | Page::Password => self.draw_typing(c),
-            Page::Time => self.draw_clock(c, y + 80.0, settings.whole_day_clock),
+            Page::Time if !settings.auto_time => self.draw_clock(c, y + 80.0, settings.whole_day_clock),
             _ => {}
         }
         let (title, text, yes) = match &self.asking {

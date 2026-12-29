@@ -33,7 +33,7 @@ mod app {
     use super::screen::{How, Screen};
     use super::ssh;
     use crate::gestures::Gestures;
-    use crate::machine::{Machine, Places};
+    use crate::machine::{Hardware, Machine, Places};
 
     const BOOKS: &str = "/mnt/us/documents";
     /// Pages between flashes, which clear away what is left of the pages before.
@@ -253,7 +253,14 @@ mod app {
                 let _ = std::fs::write("/var/tmp/unkindle/drawn", "");
                 "sync; kill -TERM $(cat /var/tmp/unkindle/pid)"
             } else {
-                "sync; reboot || shutdown -r now"
+                // Amazon's software is up for a minute before Unkindle can block it. Without Wi-Fi it can do nothing with that.
+                // Unkindle turns it on again when it finds the file.
+                "if [ \"$(lipc-get-prop com.lab126.cmd wirelessEnable)\" = 1 ] && grep -q wifi-was-on /mnt/us/unkindle/unkindle.sh; then
+                    : >/mnt/us/unkindle/wifi-was-on
+                    lipc-set-prop com.lab126.cmd wirelessEnable 0
+                fi
+                sync
+                reboot || shutdown -r now"
             };
             let done = Command::new("/bin/sh").args(["-c", command]).status();
             anyhow::ensure!(done.is_ok_and(|status| status.success()), "{choice:?} did not work");
@@ -293,8 +300,9 @@ mod app {
         };
         std::fs::create_dir_all(&places.data)?;
         let kindle = Kindle::new(hands.has_buttons(), &places.data);
-        let host = Machine::new(kindle, &places, PageStyle::new(w as u32, h as u32, dpi), None)?;
+        let mut host = Machine::new(kindle, &places, PageStyle::new(w as u32, h as u32, dpi), None)?;
         let settings = host.shelf.store.settings();
+        host.device.follow(&settings);
         let mut app = App {
             shell: Shell::new(host, settings),
             canvas: Canvas::new(w as u32, h as u32, dpi),
@@ -428,6 +436,10 @@ mod app {
             if app.shell.restarting {
                 app.shell.save_all()?;
                 println!("starting again");
+                app.shell.draw_reloading(&mut app.canvas);
+                app.turn_picture(false);
+                app.screen.show(&app.panel, app.foot, |_| How::Flash)?;
+                app.screen.wait();
                 // Unkindle starts it again, and does not count this as a crash.
                 std::process::exit(143);
             }

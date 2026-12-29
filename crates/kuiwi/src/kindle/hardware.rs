@@ -15,11 +15,12 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use chrono::{FixedOffset, Offset, Utc};
-use kuiwi_ui::{Blocked, Clock, Lights, Link, Six, Status, Wireless};
+use chrono::{DateTime, FixedOffset, Offset, TimeDelta, TimeZone, Utc};
+use chrono_tz::Tz;
+use kuiwi_ui::{Blocked, Clock, Lights, Link, Six, Status, Wireless, state::Settings};
 
 use super::{hash, ssh};
-use crate::{machine::Hardware, report};
+use crate::{machine::Hardware, report, time};
 
 /// The drive, as computers see it.
 const DRIVE: &str = "/mnt/us";
@@ -103,6 +104,19 @@ fn zone() -> FixedOffset {
     })
 }
 
+fn set_time(to: DateTime<Utc>) -> Result<()> {
+    // SAFETY: only zeroes what is then filled in.
+    let mut time: libc::timespec = unsafe { std::mem::zeroed() };
+    (time.tv_sec, time.tv_nsec) = (to.timestamp() as _, to.timestamp_subsec_nanos() as _);
+    // SAFETY: reads from `time`.
+    if unsafe { libc::clock_settime(libc::CLOCK_REALTIME, &raw const time) } != 0 {
+        bail!("the Kindle did not take the new time");
+    }
+    // The clock that runs while the Kindle is off.
+    run("hwclock", &["-w", "-u"], None);
+    Ok(())
+}
+
 enum Job {
     Lights(Lights),
     Airplane(bool),
@@ -130,7 +144,7 @@ struct Clerk {
     saved: Option<Vec<String>>,
 }
 
-fn lock(notes: &Mutex<Notes>) -> MutexGuard<'_, Notes> {
+fn lock<T>(notes: &Mutex<T>) -> MutexGuard<'_, T> {
     notes.lock().unwrap_or_else(|broken| broken.into_inner())
 }
 
@@ -317,6 +331,11 @@ pub struct Kindle {
     /// How far the time here is from UTC, and when that was asked. It changes twice a year in many places.
     zone: FixedOffset,
     zone_asked: Instant,
+    /// The zone someone chose instead.
+    chosen: Option<Tz>,
+    auto_time: bool,
+    /// When a time server last answered, or was last asked in vain.
+    timed: Arc<Mutex<Option<(DateTime<Utc>, bool)>>>,
     /// The SSH server is here.
     has_ssh: bool,
     has_unkindle: bool,
@@ -358,6 +377,9 @@ impl Kindle {
             zone: zone(),
             zone_asked: Instant::now(),
             has_unkindle: Path::new("/mnt/us/unkindle/unkindle.sh").exists(),
+            chosen: None,
+            auto_time: false,
+            timed: Arc::default(),
             has_ssh: home().is_ok_and(|home| ssh::program(&home).is_file()),
         };
         if lights.auto == Some(true) {
@@ -378,11 +400,43 @@ impl Kindle {
         if self.zone_asked.elapsed() > Duration::from_secs(15 * 60) {
             (self.zone, self.zone_asked) = (zone(), Instant::now());
         }
+        self.keep_time();
         if let Some(battery) = &self.battery {
             let read = |name: &str| fs::read_to_string(battery.join(name)).unwrap_or_default();
             // A full one may say 103.
             self.level = (read("capacity").trim().parse::<u8>().unwrap_or(100).min(100), read("status").trim() == "Charging");
         }
+    }
+
+    /// Puts the clock right about once a day, while there is a network.
+    fn keep_time(&self) {
+        if !self.auto_time || !self.online {
+            return;
+        }
+        let now = Utc::now();
+        let mut timed = lock(&self.timed);
+        // By the clock itself, as others stand still while the Kindle sleeps.
+        let due = timed.is_none_or(|(when, good)| {
+            let since = now - when;
+            since < TimeDelta::zero() || since > if good { TimeDelta::days(1) } else { TimeDelta::minutes(15) }
+        });
+        if !due {
+            return;
+        }
+        *timed = Some((now, false));
+        let timed = self.timed.clone();
+        std::thread::spawn(move || match time::ask() {
+            Ok(behind) => {
+                if behind.num_milliseconds().abs() > 500 {
+                    println!("the clock was off by {} seconds", behind.num_seconds());
+                    if let Err(e) = set_time(Utc::now() + behind) {
+                        eprintln!("time: {e:#}");
+                    }
+                }
+                *lock(&timed) = Some((Utc::now(), true));
+            }
+            Err(e) => eprintln!("time: {e:#}"),
+        });
     }
 
     pub fn has_cable(&self) -> bool {
@@ -412,7 +466,7 @@ impl Hardware for Kindle {
     fn status(&self) -> Status {
         let notes = lock(&self.notes);
         Status {
-            clock: crate::clock(Utc::now().with_timezone(&self.zone)),
+            clock: self.chosen.map_or_else(|| crate::clock(Utc::now().with_timezone(&self.zone)), |zone| crate::clock(Utc::now().with_timezone(&zone))),
             battery: self.level.0,
             charging: self.level.1,
             plugged: self.has_cable(),
@@ -444,13 +498,15 @@ impl Hardware for Kindle {
     }
 
     fn set_clock(&mut self, clock: Clock) -> Result<()> {
-        let time = format!("{:04}-{:02}-{:02} {:02}:{:02}:00", clock.year, clock.month, clock.day, clock.hour, clock.minute);
-        if run("date", &["-s", &time], None).is_none() {
-            bail!("the Kindle did not take the new time");
+        fn at(zone: &impl TimeZone, clock: Clock) -> Option<DateTime<Utc>> {
+            Some(zone.with_ymd_and_hms(clock.year, clock.month, clock.day, clock.hour, clock.minute, 0).earliest()?.with_timezone(&Utc))
         }
-        // The clock that runs while the Kindle is off.
-        run("hwclock", &["-w", "-u"], None);
-        Ok(())
+        set_time(self.chosen.map_or_else(|| at(&self.zone, clock), |zone| at(&zone, clock)).context("there is no such time")?)
+    }
+
+    fn follow(&mut self, settings: &Settings) {
+        self.chosen = settings.zone.as_deref().and_then(|zone| zone.parse().ok());
+        self.auto_time = settings.auto_time;
     }
 
     fn wireless(&mut self) -> Wireless {

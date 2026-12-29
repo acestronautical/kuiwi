@@ -94,7 +94,8 @@ The web browser, in [web/](web), is a separate program under [AGPL-3.0-only](web
 [Primitive Browser](https://github.com/PrimitiveOS/kindle-primitive-browser) 0.2.16 and
 [Blitz](https://github.com/DioxusLabs/blitz), with [some changes](web/vendor/CHANGES.md).
 
-Kuiwi goes online only when you ask it to. The web browser visits the sites you open and searches with
+Kuiwi goes online when you ask it to, and asks [pool.ntp.org](https://www.ntppool.org) for the time once a day, unless you turn
+that off in Settings, Device options, Date and time. The web browser visits the sites you open and searches with
 [DuckDuckGo](https://duckduckgo.com). Searching online from **Update Covers and Metadata** sends a book's title and
 author to [Open Library](https://openlibrary.org), [Inventaire](https://inventaire.io) and
 [Wikipedia](https://www.wikipedia.org). Your book files are never changed.

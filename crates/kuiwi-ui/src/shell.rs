@@ -527,6 +527,12 @@ impl<H: Host> Shell<H> {
         }
     }
 
+    /// While one Kuiwi makes way for another.
+    pub fn draw_reloading(&mut self, c: &mut Canvas) {
+        let title = if self.host.update() == Some(Update::Restart) { "Updating Kuiwi…" } else { "Reloading…" };
+        self.draw_notice(c, title, ["This takes a few seconds.", ""]);
+    }
+
     /// Something to look at while Kuiwi is closed.
     fn draw_notice(&mut self, c: &mut Canvas, title: &str, lines: [&str; 2]) {
         c.set_landscape(false);

@@ -11,6 +11,8 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Tap an author's name in a book's menu to see their other books
 - How long is left in a chapter is off to begin with. Turn on Show time left in chapter in Settings, Reading options, to have it back.
 - SSH over Wi-Fi or a cable, with nothing else to install, from the power menu under Advanced
+- The clock sets itself over Wi-Fi, and there is a time zone setting. Both are in Settings, Device options, Date and time.
+- Restarting from the power menu keeps Amazon's software offline until Unkindle can block it
 - Less text in menus and settings
 - Under Advanced too: reload only Kuiwi, save a report about a problem, and check that Amazon's software is offline
 - Download fonts, and dictionaries for 29 languages, in Settings, Reading options, Fonts and dictionaries

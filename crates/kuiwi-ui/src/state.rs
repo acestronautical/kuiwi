@@ -147,6 +147,10 @@ pub struct Settings {
     pub shelf: Shelf,
     /// Hours up to 24, instead of AM and PM.
     pub whole_day_clock: bool,
+    /// Ask a time server once a day.
+    pub auto_time: bool,
+    /// One of `ZONES`, or else what the device itself uses.
+    pub zone: Option<String>,
     pub night: Night,
     /// The dictionary to ask first for books in each language, by name.
     pub dictionaries: BTreeMap<String, String>,
@@ -166,6 +170,58 @@ impl Settings {
         }
     }
 }
+
+/// Time zones to choose from, by a city people know, and by the name computers use.
+pub const ZONES: [(&str, &str); 48] = [
+    ("Honolulu", "Pacific/Honolulu"),
+    ("Anchorage", "America/Anchorage"),
+    ("Los Angeles", "America/Los_Angeles"),
+    ("Vancouver", "America/Vancouver"),
+    ("Phoenix", "America/Phoenix"),
+    ("Denver", "America/Denver"),
+    ("Chicago", "America/Chicago"),
+    ("Mexico City", "America/Mexico_City"),
+    ("New York", "America/New_York"),
+    ("Toronto", "America/Toronto"),
+    ("Bogotá", "America/Bogota"),
+    ("Halifax", "America/Halifax"),
+    ("Santiago", "America/Santiago"),
+    ("St. John’s", "America/St_Johns"),
+    ("São Paulo", "America/Sao_Paulo"),
+    ("Buenos Aires", "America/Argentina/Buenos_Aires"),
+    ("Azores", "Atlantic/Azores"),
+    ("Reykjavík", "Atlantic/Reykjavik"),
+    ("London", "Europe/London"),
+    ("Dublin", "Europe/Dublin"),
+    ("Lisbon", "Europe/Lisbon"),
+    ("Berlin", "Europe/Berlin"),
+    ("Madrid", "Europe/Madrid"),
+    ("Paris", "Europe/Paris"),
+    ("Rome", "Europe/Rome"),
+    ("Stockholm", "Europe/Stockholm"),
+    ("Lagos", "Africa/Lagos"),
+    ("Athens", "Europe/Athens"),
+    ("Cairo", "Africa/Cairo"),
+    ("Helsinki", "Europe/Helsinki"),
+    ("Johannesburg", "Africa/Johannesburg"),
+    ("Kyiv", "Europe/Kyiv"),
+    ("Istanbul", "Europe/Istanbul"),
+    ("Moscow", "Europe/Moscow"),
+    ("Nairobi", "Africa/Nairobi"),
+    ("Dubai", "Asia/Dubai"),
+    ("Karachi", "Asia/Karachi"),
+    ("Delhi", "Asia/Kolkata"),
+    ("Dhaka", "Asia/Dhaka"),
+    ("Bangkok", "Asia/Bangkok"),
+    ("Jakarta", "Asia/Jakarta"),
+    ("Beijing", "Asia/Shanghai"),
+    ("Singapore", "Asia/Singapore"),
+    ("Perth", "Australia/Perth"),
+    ("Tokyo", "Asia/Tokyo"),
+    ("Adelaide", "Australia/Adelaide"),
+    ("Sydney", "Australia/Sydney"),
+    ("Auckland", "Pacific/Auckland"),
+];
 
 /// Something to open in the web browser.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -287,6 +343,8 @@ impl Default for Settings {
             searches: Vec::new(),
             shelf: Shelf::default(),
             whole_day_clock: false,
+            auto_time: true,
+            zone: None,
             night: Night::default(),
             dictionaries: BTreeMap::new(),
             web: Web::default(),

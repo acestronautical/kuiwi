@@ -23,7 +23,11 @@ zip.workspace = true
 ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+chrono-tz = "0.10"
 libc = "0.2"
 # For Wi-Fi passwords.
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 sha1 = "0.10"
+
+[dev-dependencies]
+chrono-tz = "0.10"

@@ -17,6 +17,8 @@ pub trait Hardware {
     fn set_lights(&mut self, lights: Lights);
     fn set_airplane(&mut self, on: bool);
     fn set_clock(&mut self, clock: Clock) -> Result<()>;
+    /// Called with the settings whenever they have been saved.
+    fn follow(&mut self, _settings: &Settings) {}
 
     fn wireless(&mut self) -> Wireless;
     fn scan(&mut self);
@@ -369,6 +371,7 @@ impl<D: Hardware> Host for Machine<D> {
     }
 
     fn save_settings(&mut self, settings: &Settings) -> Result<()> {
+        self.device.follow(settings);
         self.shelf.store.save_settings(settings)
     }
 

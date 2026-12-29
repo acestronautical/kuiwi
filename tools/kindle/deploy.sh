@@ -32,7 +32,8 @@ sed 's/^/gone: /' "$work/gone"
 # ones are only moved away until it has closed. Unkindle starts it again.
 cp "$work/gone" gone.list
 trap 'rm -rf "$work" gone.list' EXIT
-COPYFILE_DISABLE=1 tar -czf - gone.list $([ -s "$work/send" ] && echo -T "$work/send") | kindle '
+echo gone.list >>"$work/send"
+COPYFILE_DISABLE=1 tar -czf - -T "$work/send" | kindle '
     set -e
     new=/mnt/us/.kuiwi-new old=/mnt/us/.kuiwi-old
     rm -rf $new $old

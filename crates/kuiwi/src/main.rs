@@ -24,6 +24,8 @@ mod report;
 mod shelf;
 mod steps;
 mod store;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod time;
 mod update;
 mod view;
 mod web;

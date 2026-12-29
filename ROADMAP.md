@@ -107,7 +107,8 @@ In Settings, under Extras, beside Calibre and sending from a phone:
 ## Less Amazon
 
 - [ ] Stopping more of Amazon's software, a part at a time
-- [ ] Keeping it off the internet from the first moment of a start, not only once Unkindle runs
+- [ ] Keeping it off the internet from the first moment of a start after a crash or a forced restart too. Restarting from the power
+      menu already does.
 - [ ] Our own Wi-Fi and power management instead of Amazon's
 
 ## The project
