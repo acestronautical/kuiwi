@@ -36,6 +36,16 @@ Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, TXT and MD.
 - [ ] KFX without DRM, if there is a good way to read it
 - [ ] Books with messy formatting, as many downloaded ones have
 
+## Looking after books
+
+In a book's own menu, so that the library stays as it is.
+
+- [ ] Changing the title, author and description of a book by hand. The file stays as it is, with a choice to save them into it
+      for an EPUB, so that Calibre sees them too.
+- [ ] Tapping an author's name to see their other books in the library
+- [ ] Combine into One Book: several books as one EPUB, in an order to choose, each with its own part of the contents. The books it
+      is made from stay, unless someone wants them gone.
+
 ## Getting books onto it
 
 - [ ] Cloud storage: Dropbox, Google Drive and others. Off until someone sets it up.
@@ -122,4 +132,5 @@ In Settings, under Extras, beside Calibre and sending from a phone:
 - Collections, series and tags
 - More for notes and highlights, and reading statistics
 - To-do lists, habit trackers, calculators, chatbots and an app store
+- Converting books to other formats, as Kuiwi opens them as they are and Calibre does it better
 - Goodreads, or any account with Amazon
