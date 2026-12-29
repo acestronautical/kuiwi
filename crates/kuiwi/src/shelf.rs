@@ -1,0 +1,213 @@
+//! Finds books on the disk, and remembers what is in them.
+
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use anyhow::Result;
+use kuiwi_book::{Page, cover, details, is_book, is_document};
+use kuiwi_ui::BookInfo;
+use kuiwi_ui::state::BookState;
+use serde::{Deserialize, Serialize};
+
+use crate::store::{Store, fingerprint};
+
+/// What was found in a file, for as long as the file stays the same.
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Entry {
+    size: u64,
+    modified: u64,
+    id: String,
+    title: String,
+    author: String,
+    published: String,
+    description: String,
+}
+
+/// How far a book has been read.
+#[derive(Clone, Copy, Default)]
+struct Progress {
+    opened: u64,
+    percent: usize,
+    finished: bool,
+}
+
+impl From<&BookState> for Progress {
+    fn from(state: &BookState) -> Self {
+        Self { opened: state.opened, percent: state.percent, finished: state.finished }
+    }
+}
+
+pub struct Shelf {
+    /// Folders to look in, or single books.
+    roots: Vec<PathBuf>,
+    pub store: Store,
+    index: HashMap<PathBuf, Entry>,
+    progress: HashMap<String, Progress>,
+}
+
+pub fn now() -> u64 {
+    seconds(SystemTime::now())
+}
+
+fn seconds(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
+}
+
+fn stamp(path: &Path) -> Option<(u64, u64)> {
+    let about = fs::metadata(path).ok()?;
+    Some((about.len(), about.modified().map_or(0, seconds)))
+}
+
+fn find(folder: &Path, books: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let (path, name) = (entry.path(), entry.file_name());
+        let name = name.to_string_lossy();
+        // Hidden files, and the folders where Kindles keep notes about each book.
+        if name.starts_with('.') || name.ends_with(".sdr") {
+            continue;
+        }
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => find(&path, books),
+            Ok(kind) if kind.is_file() && is_book(&path) => books.push(path),
+            _ => {}
+        }
+    }
+}
+
+impl Shelf {
+    pub fn new(roots: Vec<PathBuf>, store: Store) -> Self {
+        Self { roots, index: store.index(), store, progress: HashMap::new() }
+    }
+
+    fn info(&mut self, path: &Path, modified: u64, entry: Option<&Entry>) -> BookInfo {
+        let name = path.file_stem().unwrap_or_default().to_string_lossy().replace('_', " ");
+        let mut info = BookInfo { path: path.into(), title: name, added: modified, document: is_document(path), ..BookInfo::default() };
+        if let Some(entry) = entry {
+            let progress = *self.progress.entry(entry.id.clone()).or_insert_with(|| Progress::from(&self.store.book(&entry.id)));
+            info.known = true;
+            if !entry.title.is_empty() {
+                info.title.clone_from(&entry.title);
+            }
+            info.author.clone_from(&entry.author);
+            info.published.clone_from(&entry.published);
+            info.description.clone_from(&entry.description);
+            (info.opened, info.percent, info.finished) = (progress.opened, progress.percent, progress.finished);
+        }
+        info
+    }
+
+    pub fn books(&mut self) -> Vec<BookInfo> {
+        let mut paths = Vec::new();
+        for root in &self.roots {
+            if root.is_dir() { find(root, &mut paths) } else if root.is_file() { paths.push(root.clone()) }
+        }
+        let mut books = Vec::new();
+        for path in paths {
+            let Some((size, modified)) = stamp(&path) else { continue };
+            let entry = self.index.get(&path).filter(|entry| (entry.size, entry.modified) == (size, modified)).cloned();
+            books.push(self.info(&path, modified, entry.as_ref()));
+        }
+        books
+    }
+
+    pub fn look_into(&mut self, path: &Path) -> BookInfo {
+        let (size, modified) = stamp(path).unwrap_or_default();
+        // One that cannot be read stays in the library under its file's name, and says why when it is opened.
+        let found = details(path).unwrap_or_else(|e| {
+            eprintln!("{}: {e:#}", path.display());
+            kuiwi_book::Details::default()
+        });
+        let entry = Entry {
+            size,
+            modified,
+            id: fingerprint(path).unwrap_or_default(),
+            title: found.title.unwrap_or_default(),
+            author: found.author.unwrap_or_default(),
+            published: found.published.unwrap_or_default(),
+            description: found.description.unwrap_or_default(),
+        };
+        self.index.insert(path.into(), entry.clone());
+        if let Err(e) = self.store.save_index(&self.index) {
+            eprintln!("{e:#}");
+        }
+        self.info(path, modified, Some(&entry))
+    }
+
+    fn id(&mut self, path: &Path) -> Result<String> {
+        match self.index.get(path).map(|entry| entry.id.clone()).filter(|id| !id.is_empty()) {
+            Some(id) => Ok(id),
+            None => fingerprint(path),
+        }
+    }
+
+    pub fn cover(&mut self, path: &Path, width: u32, height: u32) -> Option<Page> {
+        let name = format!("{}-{width}x{height}", self.id(path).ok()?);
+        if let Some(cover) = self.store.cover(&name) {
+            return cover;
+        }
+        let made = cover(path, width, height);
+        if let Err(e) = self.store.save_cover(&name, made.as_ref()) {
+            eprintln!("{e:#}");
+        }
+        made
+    }
+
+    pub fn state(&mut self, path: &Path) -> Result<BookState> {
+        let id = self.id(path)?;
+        Ok(self.store.book(&id))
+    }
+
+    pub fn save(&mut self, path: &Path, state: &BookState) -> Result<()> {
+        let id = self.id(path)?;
+        self.store.save_book(&id, state)?;
+        self.progress.insert(id, Progress::from(state));
+        Ok(())
+    }
+
+    pub fn delete(&mut self, path: &Path) -> Result<()> {
+        fs::remove_file(path)?;
+        self.index.remove(path);
+        self.store.save_index(&self.index)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn books_come_and_go_and_keep_their_progress() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-shelf-{}", std::process::id()));
+        let books = folder.join("documents");
+        fs::create_dir_all(books.join("Someone")).unwrap();
+        fs::create_dir_all(books.join("One.sdr")).unwrap();
+        fs::write(books.join("Someone/My_book.md"), "# My book").unwrap();
+        fs::write(books.join("One.sdr/notes.txt"), "not a book").unwrap();
+        fs::write(books.join("song.mp3"), "not a book").unwrap();
+        let mut shelf = Shelf::new(vec![books.clone()], Store::open(&folder.join("data")).unwrap());
+
+        let found = shelf.books();
+        assert_eq!(found.iter().map(|book| (book.title.as_str(), book.known)).collect::<Vec<_>>(), [("My book", false)]);
+        let path = found[0].path.clone();
+        shelf.look_into(&path);
+        shelf.save(&path, &BookState { percent: 30, opened: 9, ..BookState::default() }).unwrap();
+
+        // As after starting again.
+        let mut shelf = Shelf::new(vec![books], Store::open(&folder.join("data")).unwrap());
+        let found = shelf.books();
+        assert_eq!((found[0].known, found[0].percent, found[0].opened), (true, 30, 9));
+        shelf.delete(&path).unwrap();
+        assert!(shelf.books().is_empty());
+        fs::write(&path, "# My book").unwrap();
+        shelf.look_into(&path);
+        assert_eq!(shelf.books()[0].percent, 30, "adding it again brings its progress back");
+        fs::remove_dir_all(&folder).unwrap();
+    }
+}

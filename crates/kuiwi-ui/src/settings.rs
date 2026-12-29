@@ -1,0 +1,335 @@
+//! The settings screens.
+
+use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, WHITE, bold, plain};
+use crate::state::Settings;
+use crate::widgets::{self, List, Scroll};
+use crate::{Input, Status, Way, icons};
+
+const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page {
+    Main,
+    Device,
+    Sleep,
+    Screen,
+    Appearance,
+    Reading,
+    Buttons,
+    About,
+}
+
+impl Page {
+    fn name(self) -> &'static str {
+        match self {
+            Page::Main => "Settings",
+            Page::Device => "Device options",
+            Page::Sleep => "Sleep timer",
+            Page::Screen => "Screen and brightness",
+            Page::Appearance => "Appearance",
+            Page::Reading => "Reading options",
+            Page::Buttons => "Page-turn buttons",
+            Page::About => "About Kuiwi",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Action {
+    Open(Page),
+    Back,
+    Close,
+    Quick,
+    Scroll(Scroll),
+    Dark(bool),
+    Sleep(u32),
+    Reverse(bool),
+    CoverWhenAsleep,
+    FullRefresh,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wish {
+    Nothing,
+    Redraw,
+    Close,
+    Quick,
+}
+
+enum Value {
+    /// Opens something, which now has this value.
+    More(String),
+    Switch(bool),
+    Choice(bool),
+}
+
+struct Row {
+    icon: Option<icons::Icon>,
+    name: String,
+    detail: &'static str,
+    value: Value,
+    action: Action,
+}
+
+impl Row {
+    fn more(name: &str, detail: &'static str, value: &str, action: Action) -> Self {
+        Self { icon: None, name: name.into(), detail, value: Value::More(value.into()), action }
+    }
+
+    fn page(icon: icons::Icon, page: Page) -> Self {
+        Self { icon: Some(icon), ..Self::more(page.name(), "", "", Action::Open(page)) }
+    }
+
+    fn switch(name: &str, detail: &'static str, on: bool, action: Action) -> Self {
+        Self { icon: None, name: name.into(), detail, value: Value::Switch(on), action }
+    }
+
+    fn choice(name: &str, on: bool, action: Action) -> Self {
+        Self { icon: None, name: name.into(), detail: "", value: Value::Choice(on), action }
+    }
+}
+
+fn minutes(minutes: u32) -> String {
+    if minutes == 60 { "1 hour".into() } else { format!("{minutes} mins") }
+}
+
+pub struct SettingsScreen {
+    /// The page on show is last.
+    pages: Vec<Page>,
+    list: List,
+    touch: Vec<(Rect, Action)>,
+}
+
+impl SettingsScreen {
+    pub fn new() -> Self {
+        Self { pages: vec![Page::Main], list: List::default(), touch: Vec::new() }
+    }
+
+    fn page(&self) -> Page {
+        self.pages.last().copied().unwrap_or(Page::Main)
+    }
+
+    pub fn input(&mut self, c: &Canvas, settings: &mut Settings, input: Input) -> Wish {
+        let s = c.scale();
+        let (action, y) = match input {
+            Input::Tap { x, y } => match widgets::hit(&self.touch, x / s, y / s) {
+                Some(action) => (action, y / s),
+                None => return Wish::Nothing,
+            },
+            Input::Swipe { way: Way::Down, from, .. } if from.1 / s < 200.0 => return Wish::Quick,
+            Input::Swipe { from, to, way } => match widgets::hit(&self.touch, from.0 / s, from.1 / s) {
+                Some(action @ Action::Scroll(Scroll::To(..))) => (action, to.1 / s),
+                _ => (Action::Scroll(Scroll::Page(matches!(way, Way::Up | Way::Left))), 0.0),
+            },
+            Input::Forward | Input::Back => (Action::Scroll(Scroll::Page(input == Input::Forward)), 0.0),
+            Input::Scroll(on) => (Action::Scroll(Scroll::Page(on)), 0.0),
+            _ => return Wish::Nothing,
+        };
+        match action {
+            Action::Open(page) => {
+                self.pages.push(page);
+                self.list.top = 0;
+            }
+            Action::Back => {
+                self.pages.pop();
+                self.list.top = 0;
+                if self.pages.is_empty() {
+                    return Wish::Close;
+                }
+            }
+            Action::Close => return Wish::Close,
+            Action::Quick => return Wish::Quick,
+            Action::Scroll(scroll) => return if self.list.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
+            Action::Dark(dark) => settings.dark = dark,
+            Action::Sleep(minutes) => settings.sleep_after = minutes,
+            Action::Reverse(reverse) => settings.reverse_buttons = reverse,
+            Action::CoverWhenAsleep => settings.cover_when_asleep = !settings.cover_when_asleep,
+            Action::FullRefresh => settings.full_refresh = !settings.full_refresh,
+        }
+        Wish::Redraw
+    }
+
+    fn rows(&self, settings: &Settings, status: &Status) -> Vec<Row> {
+        match self.page() {
+            Page::Main => vec![
+                Row::page(icons::device, Page::Device),
+                Row::page(icons::sun, Page::Screen),
+                Row::page(icons::open_book, Page::Reading),
+                Row::page(icons::info, Page::About),
+            ],
+            Page::Device => vec![Row::more(
+                "Sleep timer",
+                "Set how long to wait before turning off the screen.",
+                &minutes(settings.sleep_after),
+                Action::Open(Page::Sleep),
+            )],
+            Page::Sleep => SLEEP.iter().map(|n| Row::choice(&minutes(*n), *n == settings.sleep_after, Action::Sleep(*n))).collect(),
+            Page::Screen => {
+                let mut rows = vec![
+                    Row::switch(
+                        "Show covers on lock screen",
+                        "Show the cover of the book you’re reading while asleep.",
+                        settings.cover_when_asleep,
+                        Action::CoverWhenAsleep,
+                    ),
+                    Row::more(
+                        "Appearance",
+                        "Set your screen to light or dark mode.",
+                        if settings.dark { "Dark mode" } else { "Light mode" },
+                        Action::Open(Page::Appearance),
+                    ),
+                ];
+                if status.lights.brightness.is_some() {
+                    let warm = status.lights.warmth.is_some();
+                    rows.push(Row::more(
+                        if warm { "Brightness and warmth" } else { "Brightness" },
+                        if warm { "Adjust your screen’s brightness and warmth." } else { "Adjust your screen’s brightness." },
+                        "",
+                        Action::Quick,
+                    ));
+                }
+                rows
+            }
+            Page::Appearance => vec![
+                Row::choice("Light mode", !settings.dark, Action::Dark(false)),
+                Row::choice("Dark mode", settings.dark, Action::Dark(true)),
+            ],
+            Page::Reading => {
+                let mut rows =
+                    vec![Row::switch("Page refresh", "Refresh the display with every page turn.", settings.full_refresh, Action::FullRefresh)];
+                if status.buttons {
+                    let now = if settings.reverse_buttons { "Reverse" } else { "Default" };
+                    rows.push(Row::more("Page-turn buttons", "Configure page-turn buttons at the side of the screen.", now, Action::Open(Page::Buttons)));
+                }
+                rows
+            }
+            Page::Buttons => vec![
+                Row::choice("Default", !settings.reverse_buttons, Action::Reverse(false)),
+                Row::choice("Reverse", settings.reverse_buttons, Action::Reverse(true)),
+            ],
+            Page::About => Vec::new(),
+        }
+    }
+
+    pub fn draw(&mut self, c: &mut Canvas, settings: &Settings, status: &Status) {
+        let (w, h) = (c.width(), c.height());
+        self.touch.clear();
+        c.fill(Rect::new(0.0, 0.0, w, h), WHITE);
+        let quick = widgets::status_bar(c, status);
+        self.touch.push((quick, Action::Quick));
+        let page = self.page();
+        let mut left = 65.0;
+        if self.pages.len() > 1 {
+            icons::back(c, 58.0, 158.0);
+            self.touch.push((Rect::new(0.0, 97.0, 500.0, 115.0), Action::Back));
+            left = 137.0;
+        }
+        c.text(left, 169.0, page.name(), bold(36.0), Align::Left);
+        icons::cross(c, w - 57.0, 158.0);
+        self.touch.push((Rect::new(w - 130.0, 97.0, 130.0, 115.0), Action::Close));
+        c.fill(Rect::new(0.0, 212.0, w, 4.0), LIGHT);
+
+        let rows = self.rows(settings, status);
+        let tall = if rows.iter().any(|row| !row.detail.is_empty()) { 153.0 } else { 117.0 };
+        let fits = ((h - 260.0) / tall) as usize;
+        self.list.begin(fits, rows.len());
+        let bar = self.list.bar(c, w - 58.0, 256.0, h - 300.0);
+        let right = if bar.is_empty() { w - 36.0 } else { w - 140.0 };
+        self.touch.extend(bar.into_iter().map(|(place, scroll)| (place, Action::Scroll(scroll))));
+        let mut y = 216.0;
+        for (n, row) in rows.iter().skip(self.list.top).take(fits).enumerate() {
+            if n > 0 {
+                c.fill(Rect::new(36.0, y - 1.0, right - 36.0, 2.0), LIGHT);
+            }
+            let middle = y + tall / 2.0;
+            let mut left = 65.0;
+            if let Some(icon) = row.icon {
+                icon(c, 86.0, middle, BLACK);
+                left = 137.0;
+            }
+            match &row.value {
+                Value::More(value) => {
+                    icons::chevron(c, right - 50.0, middle, 20.0);
+                    c.text(right - 100.0, middle + 10.0, value, plain(29.0), Align::Right);
+                }
+                Value::Switch(on) => icons::switch(c, Rect::new(right - 113.0, middle - 26.0, 97.0, 52.0), *on),
+                Value::Choice(on) => {
+                    icons::radio(c, 86.0, middle, *on);
+                    left = 137.0;
+                }
+            }
+            let name = if matches!(row.value, Value::Choice(_)) { plain(34.0) } else { bold(33.0) };
+            if row.detail.is_empty() {
+                c.text(left, middle + 12.0, &row.name, name, Align::Left);
+            } else {
+                c.text(left, middle - 9.0, &row.name, name, Align::Left);
+                c.text(left, middle + 30.0, row.detail, plain(29.0), Align::Left);
+            }
+            self.touch.push((Rect::new(0.0, y, right, tall), row.action));
+            y += tall;
+        }
+        match page {
+            Page::Buttons => Self::draw_buttons(c, y + 90.0, settings.reverse_buttons),
+            Page::About => Self::draw_about(c),
+            _ => {}
+        }
+    }
+
+    /// A Kindle, with what each button does.
+    fn draw_buttons(c: &mut Canvas, y: f32, reverse: bool) {
+        let x = c.width() / 2.0 - 200.0;
+        c.panel(Rect::new(x, y, 280.0, 330.0), 16.0, 40.0, 70, WHITE);
+        c.fill(Rect::new(x + 235.0, y + 30.0, 45.0, 270.0), 70);
+        for line in 0..9 {
+            c.fill(Rect::new(x + 56.0, y + 62.0 + line as f32 * 24.0, 150.0, 5.0), LIGHT);
+        }
+        let names = if reverse { ["Back", "Forward"] } else { ["Forward", "Back"] };
+        for (name, from) in names.into_iter().zip([105.0, 175.0]) {
+            c.panel(Rect::new(x + 254.0, y + from, 9.0, 50.0), 4.0, 4.0, WHITE, WHITE);
+            c.text(x + 312.0, y + from + 36.0, name, bold(29.0), Align::Left);
+        }
+    }
+
+    fn draw_about(c: &mut Canvas) {
+        let w = c.width();
+        c.text(65.0, 300.0, "Kuiwi", bold(46.0), Align::Left);
+        c.text(65.0, 350.0, &format!("Version {}", env!("CARGO_PKG_VERSION")), plain(31.0), Align::Left);
+        let mut y = 440.0;
+        for text in [
+            "Kuiwi is free software, under the GNU AGPL 3.0 or later. You may use, change and share it. The source is at github.com/acestronautical/kuiwi.",
+            "Books are laid out by cre-rust. The fonts are under the SIL Open Font License.",
+            "Kuiwi is not affiliated with Amazon. Kindle is a trademark of Amazon.",
+        ] {
+            let (lines, _) = c.paragraph(65.0, y, w - 130.0, 48.0, 5, text, plain(33.0), None);
+            y += lines as f32 * 48.0 + 32.0;
+        }
+        c.fill(Rect::new(65.0, 385.0, w - 130.0, 2.0), GRAY);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Page, SettingsScreen, Wish};
+    use crate::canvas::Canvas;
+    use crate::state::Settings;
+    use crate::{Input, Status};
+
+    #[test]
+    fn going_back_leads_out_the_way_you_came() {
+        let mut c = Canvas::new(1264, 1680, 300);
+        let (mut screen, mut settings) = (SettingsScreen::new(), Settings::default());
+        let status = Status { buttons: true, ..Status::default() };
+        let mut tap = |x: f32, y: f32| {
+            screen.draw(&mut c, &settings, &status);
+            let wish = screen.input(&c, &mut settings, Input::Tap { x, y });
+            (wish, screen.page())
+        };
+        assert_eq!(tap(400.0, 500.0), (Wish::Redraw, Page::Reading));
+        assert_eq!(tap(400.0, 440.0), (Wish::Redraw, Page::Buttons));
+        assert_eq!(tap(400.0, 400.0), (Wish::Redraw, Page::Buttons));
+        assert_eq!(tap(58.0, 158.0), (Wish::Redraw, Page::Reading));
+        assert_eq!(tap(58.0, 158.0), (Wish::Redraw, Page::Main));
+        assert_eq!(tap(1207.0, 158.0).0, Wish::Close);
+        assert!(settings.reverse_buttons);
+    }
+}

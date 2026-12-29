@@ -1,5 +1,6 @@
 //! Opens books and draws their pages.
 
+mod details;
 mod fonts;
 mod marks;
 mod style;
@@ -9,6 +10,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use cre_lib::{Document, DocumentOptions, PageMargins};
 
+pub use details::{Details, cover, details, is_book, is_document};
 pub use fonts::{Family, families};
 pub use marks::{Area, Hit, Span};
 pub use style::{BOLD_STEPS, FONT_SIZES, Margins, PageStyle, Spacing};
@@ -46,6 +48,7 @@ pub struct Chapter {
 }
 
 pub struct Book {
+    path: PathBuf,
     doc: Document,
     style: PageStyle,
 }
@@ -77,7 +80,7 @@ impl Book {
         doc.set_page_margins(margins(&style));
         doc.relayout(&options)?;
         doc.set_text_weight(style.weight());
-        Ok(Self { doc, style })
+        Ok(Self { path: path.into(), doc, style })
     }
 
     /// Changes how pages look. Returns the page that now holds `place`, which is on `page`.
@@ -95,8 +98,12 @@ impl Book {
                 .set_fonts(&cre_lib::load_font_datas(&cre_lib::resolve_font_paths(&options)?));
         }
         self.doc.set_page_margins(margins(&style));
-        self.doc.relayout(&options)?;
-        self.style = style;
+        if self.doc.relayout(&options)? {
+            self.style = style;
+        } else {
+            // The engine cannot change the size of its pages.
+            *self = Self::open(&self.path, style, fonts)?;
+        }
         self.page_of(place)
     }
 
@@ -104,9 +111,6 @@ impl Book {
         &self.style
     }
 
-    pub fn title(&self) -> Option<String> {
-        self.doc.metadata().title
-    }
 
     /// An estimate until the whole book has been laid out.
     pub fn pages(&self) -> usize {

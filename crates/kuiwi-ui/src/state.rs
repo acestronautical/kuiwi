@@ -106,6 +106,63 @@ pub struct Settings {
     pub progress: Progress,
     pub clock: bool,
     pub themes: Vec<Theme>,
+    pub landscape: bool,
+    /// White on black.
+    pub dark: bool,
+    /// Show what a book is about when it is first opened.
+    pub about: bool,
+    /// Offer choices after selecting several words, instead of highlighting them at once.
+    pub annotation_menu: bool,
+    /// The upper page button goes back.
+    pub reverse_buttons: bool,
+    /// Clear the screen with every page turn, which removes traces of the last page.
+    pub full_refresh: bool,
+    /// While asleep, show the cover of the book being read.
+    pub cover_when_asleep: bool,
+    /// Minutes without a touch.
+    pub sleep_after: u32,
+    pub searches: Vec<String>,
+    pub shelf: Shelf,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Sort {
+    #[default]
+    Recent,
+    Title,
+    Author,
+    Published,
+}
+
+/// How the library is arranged.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Shelf {
+    pub grid: bool,
+    pub sort: Sort,
+    pub descending: bool,
+    /// Only finished books, or only the rest.
+    pub read: Option<bool>,
+    /// Only plain documents, or only books.
+    pub documents: Option<bool>,
+}
+
+impl Default for Shelf {
+    fn default() -> Self {
+        Self { grid: true, sort: Sort::Recent, descending: true, read: None, documents: None }
+    }
+}
+
+const SEARCHES: usize = 6;
+
+impl Settings {
+    /// Puts a search first among the recent ones.
+    pub fn remember_search(&mut self, search: &str) {
+        let search = search.trim();
+        self.searches.retain(|old| !old.eq_ignore_ascii_case(search));
+        self.searches.insert(0, search.to_string());
+        self.searches.truncate(SEARCHES);
+    }
 }
 
 impl Default for Settings {
@@ -120,6 +177,16 @@ impl Default for Settings {
                 Theme::built_in("Large", 7, Spacing::Normal, true),
                 Theme::built_in("Low Vision", 11, Spacing::Normal, false),
             ],
+            landscape: false,
+            dark: false,
+            about: false,
+            annotation_menu: true,
+            reverse_buttons: false,
+            full_refresh: false,
+            cover_when_asleep: true,
+            sleep_after: 10,
+            searches: Vec::new(),
+            shelf: Shelf::default(),
         }
     }
 }
@@ -147,6 +214,10 @@ pub struct BookState {
     /// Where reading stopped.
     pub place: Option<String>,
     pub percent: usize,
+    /// When it was last opened, in seconds since 1970, or 0.
+    pub opened: u64,
+    /// Read to the end, or marked as read.
+    pub finished: bool,
     pub bookmarks: Vec<Bookmark>,
     pub highlights: Vec<Highlight>,
     pub seconds_per_page: f32,
@@ -155,7 +226,16 @@ pub struct BookState {
 
 impl Default for BookState {
     fn default() -> Self {
-        Self { place: None, percent: 0, bookmarks: Vec::new(), highlights: Vec::new(), seconds_per_page: 60.0, turns_seen: 0 }
+        Self {
+            place: None,
+            percent: 0,
+            opened: 0,
+            finished: false,
+            bookmarks: Vec::new(),
+            highlights: Vec::new(),
+            seconds_per_page: 60.0,
+            turns_seen: 0,
+        }
     }
 }
 

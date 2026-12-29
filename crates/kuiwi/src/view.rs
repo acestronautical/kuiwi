@@ -61,7 +61,7 @@ fn answer(mut stream: TcpStream, app: &mut App, frame: &mut u64) -> Result<()> {
         }
         "/frame" if query == format!("seen={frame}") => reply(&mut stream, "204 No Content", "text/plain", "", b"")?,
         "/frame" => {
-            let (w, h) = (app.width, app.height);
+            let (w, h) = app.canvas.size();
             reply(&mut stream, "200 OK", "application/octet-stream", &format!("X-Frame: {w} {h} {frame}\r\n"), &app.canvas.gray)?;
         }
         "/" => reply(&mut stream, "200 OK", "text/html; charset=utf-8", "", include_bytes!("view.html"))?,
@@ -84,8 +84,8 @@ pub fn serve(app: &mut App, port: u16) -> Result<()> {
                 }
             }
             Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                app.save()?;
-                if app.reader.idle()? {
+                app.shell.save()?;
+                if app.shell.idle()? {
                     app.draw()?;
                     frame += 1;
                 }

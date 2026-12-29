@@ -7,12 +7,12 @@ use std::{
 };
 
 use anyhow::{Context, Result};
+use kuiwi_book::Page;
 use kuiwi_ui::state::{BookState, Settings};
 use serde::{Serialize, de::DeserializeOwned};
 
 pub struct Store {
     folder: PathBuf,
-    book: PathBuf,
 }
 
 fn read<T: DeserializeOwned + Default>(path: &Path) -> T {
@@ -28,17 +28,21 @@ fn read<T: DeserializeOwned + Default>(path: &Path) -> T {
 }
 
 /// Replaces the file in one step, so losing power never leaves half of one.
-fn write(path: &Path, value: &impl Serialize) -> Result<()> {
+fn write(path: &Path, bytes: &[u8]) -> Result<()> {
     let new = path.with_extension("new");
     let mut file = fs::File::create(&new).with_context(|| format!("cannot write {}", new.display()))?;
-    file.write_all(&serde_json::to_vec_pretty(value)?)?;
+    file.write_all(bytes)?;
     file.sync_all()?;
     fs::rename(&new, path)?;
     Ok(())
 }
 
+fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
+    write(path, &serde_json::to_vec_pretty(value)?)
+}
+
 /// Names a book by its contents, so moving or renaming the file keeps its highlights.
-fn fingerprint(book: &Path) -> Result<String> {
+pub fn fingerprint(book: &Path) -> Result<String> {
     let mut file = fs::File::open(book).with_context(|| format!("cannot open {}", book.display()))?;
     let mut start = vec![0; 64 * 1024];
     let mut read = 0;
@@ -57,23 +61,63 @@ fn fingerprint(book: &Path) -> Result<String> {
 }
 
 impl Store {
-    pub fn open(folder: &Path, book: &Path) -> Result<Self> {
-        let books = folder.join("books");
-        fs::create_dir_all(&books).with_context(|| format!("cannot create {}", books.display()))?;
-        Ok(Self { folder: folder.into(), book: books.join(fingerprint(book)?).with_extension("json") })
+    pub fn open(folder: &Path) -> Result<Self> {
+        for name in ["books", "covers"] {
+            let folder = folder.join(name);
+            fs::create_dir_all(&folder).with_context(|| format!("cannot create {}", folder.display()))?;
+        }
+        Ok(Self { folder: folder.into() })
     }
 
-    fn settings_file(&self) -> PathBuf {
-        self.folder.join("settings.json")
+    fn book_file(&self, id: &str) -> PathBuf {
+        self.folder.join("books").join(id).with_extension("json")
     }
 
-    pub fn load(&self) -> (Settings, BookState) {
-        (read(&self.settings_file()), read(&self.book))
+    pub fn settings(&self) -> Settings {
+        read(&self.folder.join("settings.json"))
     }
 
-    pub fn save(&self, settings: &Settings, state: &BookState) -> Result<()> {
-        write(&self.settings_file(), settings)?;
-        write(&self.book, state)
+    pub fn save_settings(&self, settings: &Settings) -> Result<()> {
+        write_json(&self.folder.join("settings.json"), settings)
+    }
+
+    pub fn book(&self, id: &str) -> BookState {
+        read(&self.book_file(id))
+    }
+
+    pub fn save_book(&self, id: &str, state: &BookState) -> Result<()> {
+        write_json(&self.book_file(id), state)
+    }
+
+    pub fn index<T: DeserializeOwned + Default>(&self) -> T {
+        read(&self.folder.join("library.json"))
+    }
+
+    pub fn save_index(&self, index: &impl Serialize) -> Result<()> {
+        write_json(&self.folder.join("library.json"), index)
+    }
+
+    /// A cover made earlier. The inner value is empty for a book that has none.
+    pub fn cover(&self, name: &str) -> Option<Option<Page>> {
+        let mut bytes = fs::read(self.folder.join("covers").join(name)).ok()?;
+        if bytes.is_empty() {
+            return Some(None);
+        }
+        let number = |at: usize| Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
+        let (width, height) = (number(0)?, number(4)?);
+        let gray = bytes.split_off(8);
+        // Anything else is damaged, and is made again.
+        (gray.len() == width as usize * height as usize).then_some(Some(Page { width, height, gray, cover: true }))
+    }
+
+    pub fn save_cover(&self, name: &str, cover: Option<&Page>) -> Result<()> {
+        let mut bytes = Vec::new();
+        if let Some(cover) = cover {
+            bytes.extend(cover.width.to_le_bytes());
+            bytes.extend(cover.height.to_le_bytes());
+            bytes.extend(&cover.gray);
+        }
+        write(&self.folder.join("covers").join(name), &bytes)
     }
 }
 
@@ -83,20 +127,28 @@ mod tests {
 
     #[test]
     fn what_is_saved_comes_back_even_after_renaming_the_book() {
-        let folder = std::env::temp_dir().join(format!("kuiwi-test-{}", std::process::id()));
-        fs::create_dir_all(&folder).unwrap();
+        let folder = std::env::temp_dir().join(format!("kuiwi-store-{}", std::process::id()));
+        let store = Store::open(&folder).unwrap();
         let (a, b) = (folder.join("a.md"), folder.join("b.md"));
         fs::write(&a, "a book").unwrap();
         let settings = Settings { clock: true, ..Settings::default() };
         let state = BookState { percent: 42, ..BookState::default() };
-        Store::open(&folder, &a).unwrap().save(&settings, &state).unwrap();
+        store.save_settings(&settings).unwrap();
+        store.save_book(&fingerprint(&a).unwrap(), &state).unwrap();
         fs::rename(&a, &b).unwrap();
-        let store = Store::open(&folder, &b).unwrap();
-        assert_eq!(store.load(), (settings, state));
+        let id = fingerprint(&b).unwrap();
+        assert_eq!((store.settings(), store.book(&id)), (settings, state));
 
-        fs::write(&store.book, "{ broken").unwrap();
-        assert_eq!(store.load().1, BookState::default());
-        assert!(store.book.with_extension("unreadable").exists());
+        fs::write(store.book_file(&id), "{ broken").unwrap();
+        assert_eq!(store.book(&id), BookState::default());
+        assert!(store.book_file(&id).with_extension("unreadable").exists());
+
+        let cover = Page { width: 2, height: 1, gray: vec![7, 9], cover: true };
+        store.save_cover("with", Some(&cover)).unwrap();
+        store.save_cover("without", None).unwrap();
+        assert_eq!(store.cover("with").unwrap().unwrap().gray, [7, 9]);
+        assert!(store.cover("without").unwrap().is_none());
+        assert!(store.cover("unknown").is_none());
         fs::remove_dir_all(&folder).unwrap();
     }
 }

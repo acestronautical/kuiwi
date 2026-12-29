@@ -1,14 +1,22 @@
 //! Kuiwi's screens. Knows nothing about the hardware.
 
 pub mod canvas;
+mod device;
 mod icons;
 mod keyboard;
+mod library;
+mod quick;
 mod reader;
+mod settings;
+mod shell;
 pub mod state;
+mod widgets;
 
 pub use canvas::Canvas;
+pub use device::{BookInfo, Host, Lights, Status};
 pub use keyboard::Key;
 pub use reader::Reader;
+pub use shell::Shell;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {
@@ -40,13 +48,8 @@ pub enum Input {
 pub enum Outcome {
     Nothing,
     Redraw,
+    /// Go to one of the other screens.
     Library,
-}
-
-/// What the top of the screen shows.
-#[derive(Clone, Debug)]
-pub struct Status {
-    pub time: String,
-    pub battery: u8,
-    pub charging: bool,
+    Quick,
+    Settings,
 }

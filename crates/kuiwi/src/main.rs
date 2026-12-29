@@ -1,25 +1,28 @@
 //! Kuiwi on a computer.
 //!
-//! kuiwi BOOK [--port 8780] [--screen 1264x1680@300] [--data DIR] [--font NAME] [--fonts DIR]... [--no-kerning]
+//! kuiwi FOLDER|BOOK... [--port 8780] [--screen 1264x1680@300] [--data DIR] [--font NAME] [--fonts DIR]... [--no-kerning]
 //!
-//! Opens in a web browser. With --do, runs steps instead and then ends:
+//! Shows a library of everything given, or opens it if it is one book. Opens in a web browser. With --do, runs steps instead and then ends:
 //! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  shot:FILE.pgm
 
+mod shelf;
 mod store;
 mod view;
 
 use std::{io::Write, path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
-use kuiwi_book::{Book, PageStyle, families};
-use kuiwi_ui::{Canvas, Input, Key, Outcome, Reader, Status, Way};
+use kuiwi_book::{Book, Family, Page, PageStyle, families};
+use kuiwi_ui::state::{BookState, Settings};
+use kuiwi_ui::{BookInfo, Canvas, Host, Input, Key, Lights, Reader, Shell, Status, Way};
+use shelf::Shelf;
 use store::Store;
 
 /// How far a finger may slip and still tap, in pixels.
 const SLOP: f32 = 28.0;
 
 struct Options {
-    book: PathBuf,
+    books: Vec<PathBuf>,
     port: u16,
     screen: (u32, u32, u32),
     data: PathBuf,
@@ -32,7 +35,7 @@ struct Options {
 
 fn options() -> Result<Options> {
     let mut found = Options {
-        book: PathBuf::new(),
+        books: Vec::new(),
         port: 8780,
         screen: (1264, 1680, 300),
         data: std::env::var_os("HOME").map_or_else(|| ".kuiwi".into(), |home| PathBuf::from(home).join(".kuiwi")),
@@ -57,11 +60,12 @@ fn options() -> Result<Options> {
             "--fonts" => found.fonts.push(value()?.into()),
             "--no-kerning" => found.kerning = false,
             "--do" => found.steps.push(value()?),
-            _ => found.book = arg.into(),
+            _ if arg.starts_with("--") => bail!("there is no option {arg}"),
+            _ => found.books.push(arg.into()),
         }
     }
-    if found.book.as_os_str().is_empty() {
-        bail!("usage: kuiwi BOOK [--port 8780] [--screen 1264x1680@300] [--font NAME] [--fonts DIR]");
+    if found.books.is_empty() {
+        bail!("usage: kuiwi FOLDER|BOOK... [--port 8780] [--screen 1264x1680@300] [--font NAME] [--fonts DIR]");
     }
     Ok(found)
 }
@@ -80,12 +84,95 @@ fn finger(from: (f32, f32), to: (f32, f32)) -> Input {
     Input::Swipe { way, from, to }
 }
 
+/// A computer standing in for a Kindle. The lights and airplane mode only pretend.
+struct Desktop {
+    shelf: Shelf,
+    families: Vec<Family>,
+    style: PageStyle,
+    font: Option<String>,
+    lights: Lights,
+    airplane: bool,
+}
+
+impl Host for Desktop {
+    fn status(&self) -> Status {
+        let now = chrono::Local::now();
+        Status {
+            time: now.format("%-I:%M %p").to_string(),
+            date: now.format("%b %-d, %Y").to_string(),
+            battery: 80,
+            charging: false,
+            airplane: self.airplane,
+            lights: self.lights,
+            buttons: true,
+        }
+    }
+
+    fn set_lights(&mut self, lights: Lights) {
+        self.lights = lights;
+    }
+
+    fn set_airplane(&mut self, on: bool) {
+        self.airplane = on;
+    }
+
+    fn books(&mut self) -> Vec<BookInfo> {
+        self.shelf.books()
+    }
+
+    fn look_into(&mut self, book: &BookInfo) -> BookInfo {
+        self.shelf.look_into(&book.path)
+    }
+
+    fn cover(&mut self, book: &BookInfo, width: u32, height: u32) -> Option<Page> {
+        self.shelf.cover(&book.path, width, height)
+    }
+
+    fn open(&mut self, book: &BookInfo, settings: &Settings) -> Result<Reader> {
+        let mut settings = settings.clone();
+        if let Some(font) = &self.font {
+            settings.look.family.clone_from(font);
+        }
+        // A font that has been taken away should not stop the book opening.
+        if self.font.is_none() && !self.families.iter().any(|family| family.name == settings.look.family) {
+            settings.look.family = "Literata".into();
+        }
+        let mut style = self.style.clone();
+        settings.look.apply(&mut style);
+        if settings.landscape {
+            (style.width, style.height) = (style.height, style.width);
+        }
+        let font = self
+            .families
+            .iter()
+            .find(|family| family.name == style.family)
+            .with_context(|| format!("there is no font called {}", style.family))?;
+        let mut state = self.shelf.state(&book.path)?;
+        state.opened = shelf::now();
+        Reader::new(Book::open(&book.path, style, &font.files)?, book.clone(), self.families.clone(), settings, state)
+    }
+
+    fn delete(&mut self, book: &BookInfo) -> Result<()> {
+        self.shelf.delete(&book.path)
+    }
+
+    fn set_finished(&mut self, book: &BookInfo, finished: bool) -> Result<()> {
+        let state = BookState { finished, ..self.shelf.state(&book.path)? };
+        self.shelf.save(&book.path, &state)
+    }
+
+    fn save_settings(&mut self, settings: &Settings) -> Result<()> {
+        self.shelf.store.save_settings(settings)
+    }
+
+    fn save_book(&mut self, book: &BookInfo, state: &BookState) -> Result<()> {
+        self.shelf.save(&book.path, state)
+    }
+}
+
 struct App {
-    reader: Reader,
-    store: Store,
+    shell: Shell<Desktop>,
     canvas: Canvas,
-    width: u32,
-    height: u32,
 }
 
 impl App {
@@ -96,37 +183,26 @@ impl App {
         for family in &families {
             canvas.add_font(&family.files[0]);
         }
-        let store = Store::open(&options.data, &options.book)?;
-        let (mut settings, state) = store.load();
-        if let Some(font) = &options.font {
-            settings.look.family.clone_from(font);
-        }
-        // A font that has been taken away should not stop the book opening.
-        if options.font.is_none() && !families.iter().any(|family| family.name == settings.look.family) {
-            settings.look.family = "Literata".into();
-        }
         let mut style = PageStyle::new(width, height, dpi);
         style.kerning = options.kerning;
-        settings.look.apply(&mut style);
-        let font = families
-            .iter()
-            .find(|family| family.name == style.family)
-            .with_context(|| format!("there is no font called {}", style.family))?;
-        let book = Book::open(&options.book, style, &font.files)?;
-        let reader = Reader::new(book, families, settings, state)?;
-        Ok(Self { reader, store, canvas, width, height })
+        let shelf = Shelf::new(options.books.clone(), Store::open(&options.data)?);
+        let settings = shelf.store.settings();
+        let lights = Lights { brightness: Some(12), warmth: Some(8) };
+        let host = Desktop { shelf, families, style, font: options.font.clone(), lights, airplane: true };
+        let mut shell = Shell::new(host, settings);
+        if let [book] = &options.books[..]
+            && !book.is_dir()
+        {
+            if !book.is_file() {
+                bail!("there is no book at {}", book.display());
+            }
+            shell.read(book)?;
+        }
+        Ok(Self { shell, canvas })
     }
 
     fn draw(&mut self) -> Result<()> {
-        let status = Status { time: "9:41 PM".into(), battery: 80, charging: false };
-        self.reader.draw(&mut self.canvas, &status)
-    }
-
-    fn save(&mut self) -> Result<()> {
-        match self.reader.changes() {
-            Some((settings, state)) => self.store.save(settings, state),
-            None => Ok(()),
-        }
+        self.shell.draw(&mut self.canvas)
     }
 
     /// Does one step. Returns whether the screen should be drawn again.
@@ -148,36 +224,33 @@ impl App {
             ("type", _) => {
                 let mut redraw = false;
                 for letter in rest.chars() {
-                    redraw |= self.reader.input(&self.canvas, Input::Key(Key::Char(letter)))? == Outcome::Redraw;
+                    redraw |= self.shell.input(&self.canvas, Input::Key(Key::Char(letter)))?;
                 }
                 return Ok(redraw);
             }
             ("next", _) => Input::Forward,
             ("back", _) => Input::Back,
-            ("page", [n]) => return self.reader.go_to(*n as usize).map(|()| true),
+            ("page", [n]) => {
+                let reader = self.shell.reader().context("no book is open")?;
+                return reader.go_to(*n as usize).map(|()| true);
+            }
             ("shot", _) => {
                 let mut file = std::fs::File::create(rest)?;
-                write!(file, "P5\n{} {}\n255\n", self.width, self.height)?;
+                let (width, height) = self.canvas.size();
+                write!(file, "P5\n{width} {height}\n255\n")?;
                 file.write_all(&self.canvas.gray)?;
-                println!("{rest}: page {}", self.reader.page());
+                println!("{rest}");
                 return Ok(false);
             }
             _ => bail!("unknown step {step:?}"),
         };
-        match self.reader.input(&self.canvas, input)? {
-            Outcome::Nothing => Ok(false),
-            Outcome::Redraw => Ok(true),
-            Outcome::Library => {
-                println!("the library comes next");
-                Ok(false)
-            }
-        }
+        self.shell.input(&self.canvas, input)
     }
 
     /// Waits until everything has been drawn.
     fn settle(&mut self) -> Result<()> {
         self.draw()?;
-        while self.reader.idle()? || !self.reader.settled() {
+        while self.shell.idle()? || !self.shell.settled() {
             std::thread::sleep(Duration::from_millis(5));
         }
         self.draw()
@@ -195,5 +268,5 @@ fn main() -> Result<()> {
         app.step(step)?;
         app.settle()?;
     }
-    app.save()
+    app.shell.save()
 }

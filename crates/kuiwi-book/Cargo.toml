@@ -7,6 +7,11 @@ license.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+cre-epub.workspace = true
 cre-lib.workspace = true
+cre-pdb.workspace = true
 image.workspace = true
+# Already part of cre-lib.
+resvg = { version = "0.51", default-features = false, features = ["raster-images"] }
+roxmltree = "0.21"
 serde.workspace = true

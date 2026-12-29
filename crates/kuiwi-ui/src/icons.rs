@@ -25,9 +25,141 @@ pub fn chevron(c: &mut Canvas, x: f32, y: f32, size: f32) {
     c.lines(&[(x - size / 2.0, y - half), (x + size / 2.0, y), (x - size / 2.0, y + half)], 5.0, BLACK);
 }
 
-/// The handle at the top edge.
-pub fn handle(c: &mut Canvas, x: f32, y: f32) {
-    c.lines(&[(x - 62.0, y - 6.0), (x, y + 6.0), (x + 62.0, y - 6.0)], 6.0, BLACK);
+/// A wide arrow for pulling something down, or for pushing it up when `way` is -1.
+pub fn handle(c: &mut Canvas, x: f32, y: f32, way: f32) {
+    c.lines(&[(x - 62.0, y - 6.0 * way), (x, y + 6.0 * way), (x + 62.0, y - 6.0 * way)], 6.0, BLACK);
+}
+
+/// The kind of icon that can be drawn on black too.
+pub type Icon = fn(&mut Canvas, f32, f32, u8);
+
+pub fn forward(c: &mut Canvas, x: f32, y: f32) {
+    c.lines(&[(x - 18.0, y), (x + 17.0, y)], 4.0, BLACK);
+    c.lines(&[(x - 1.0, y - 17.0), (x + 16.0, y), (x - 1.0, y + 17.0)], 4.0, BLACK);
+}
+
+/// Closes a whole screen, where `close` closes a window.
+pub fn cross(c: &mut Canvas, x: f32, y: f32) {
+    c.lines(&[(x - 16.0, y - 16.0), (x + 16.0, y + 16.0)], 4.0, BLACK);
+    c.lines(&[(x + 16.0, y - 16.0), (x - 16.0, y + 16.0)], 4.0, BLACK);
+}
+
+pub fn dots(c: &mut Canvas, x: f32, y: f32) {
+    for dot in [-14.0, 0.0, 14.0] {
+        c.dot(x, y + dot, 4.5, BLACK);
+    }
+}
+
+/// Dots that show up on any picture.
+pub fn dots_on_cover(c: &mut Canvas, x: f32, y: f32) {
+    for dot in [-18.0, 0.0, 18.0] {
+        c.dot(x, y + dot, 7.5, BLACK);
+        c.dot(x, y + dot, 5.5, WHITE);
+    }
+}
+
+pub fn filters(c: &mut Canvas, x: f32, y: f32) {
+    for (row, knob) in [(-14.0, 9.0), (0.0, -9.0), (14.0, 9.0)] {
+        c.fill(Rect::new(x - 21.0, y + row - 2.0, 42.0, 4.0), BLACK);
+        c.dot(x + knob, y + row, 6.5, BLACK);
+        c.dot(x + knob, y + row, 3.0, WHITE);
+    }
+}
+
+pub fn sort(c: &mut Canvas, x: f32, y: f32) {
+    for (row, wide) in [(-14.0, 43.0), (-2.0, 28.0), (10.0, 14.0)] {
+        c.fill(Rect::new(x - 21.0, y + row, wide, 4.5), BLACK);
+    }
+}
+
+pub fn grid(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    for n in 0..9 {
+        c.fill(Rect::new(x - 16.0 + (n % 3) as f32 * 12.0, y - 16.0 + (n / 3) as f32 * 12.0, 9.0, 9.0), ink);
+    }
+}
+
+pub fn list(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    for row in [-13.0, 0.0, 13.0] {
+        c.fill(Rect::new(x - 16.0, y + row - 2.0, 4.0, 4.0), ink);
+        c.fill(Rect::new(x - 8.0, y + row - 2.0, 25.0, 4.0), ink);
+    }
+}
+
+/// A closed book, for one without a cover.
+pub fn book(c: &mut Canvas, x: f32, y: f32, size: f32) {
+    let k = size / 52.0;
+    let at = |dx: f32, dy: f32| (x + dx * k, y + dy * k);
+    let line = 4.0 * k;
+    c.panel(Rect::new(x - 22.0 * k, y - 17.0 * k, 44.0 * k, 43.0 * k), 5.0 * k, line, BLACK, WHITE);
+    c.lines(&[at(-20.0, -10.0), at(-20.0, -24.0), at(16.0, -24.0), at(16.0, -16.0)], line, BLACK);
+    c.lines(&[at(-20.0, -24.0), at(-13.0, -15.0)], line, BLACK);
+}
+
+/// A sheet of paper with a folded corner.
+pub fn document(c: &mut Canvas, x: f32, y: f32, size: f32) {
+    let k = size / 52.0;
+    let at = |dx: f32, dy: f32| (x + dx * k, y + dy * k);
+    c.lines(&[at(-3.0, -24.0), at(16.0, -24.0), at(16.0, 24.0), at(-16.0, 24.0), at(-16.0, -10.0), at(-3.0, -24.0), at(-3.0, -10.0), at(-16.0, -10.0)], 4.0 * k, BLACK);
+}
+
+/// An open book, seen from above.
+pub fn open_book(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    for side in [-1.0, 1.0] {
+        c.shape(&[(x + side * 1.5, y - 11.0), (x + side * 18.0, y - 16.0), (x + side * 18.0, y + 11.0), (x + side * 1.5, y + 16.0)], ink);
+    }
+}
+
+pub fn airplane(c: &mut Canvas, x: f32, y: f32, size: f32, ink: u8) {
+    let half = [
+        (0.0, -1.0), (0.13, -0.82), (0.15, -0.3), (1.0, 0.18), (1.0, 0.36), (0.15, 0.12), (0.12, 0.62), (0.42, 0.84), (0.42, 0.97), (0.0, 0.85),
+    ];
+    let points: Vec<(f32, f32)> = half
+        .iter()
+        .copied()
+        .chain(half.iter().rev().map(|(dx, dy)| (-dx, *dy)))
+        .map(|(dx, dy)| (x + dx * size, y + dy * size))
+        .collect();
+    c.shape(&points, ink);
+}
+
+pub fn half_moon(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    c.ring(x, y, 27.0, 4.0, ink);
+    let arc: Vec<(f32, f32)> = (0..=16)
+        .map(|n| {
+            let turn = std::f32::consts::PI * (0.5 + n as f32 / 16.0);
+            (x + 25.0 * turn.cos(), y + 25.0 * turn.sin())
+        })
+        .collect();
+    c.shape(&arc, ink);
+}
+
+pub fn gear(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    c.ring(x, y, 23.0, 5.0, ink);
+    for n in 0..8 {
+        let turn = std::f32::consts::PI * (n as f32 + 0.5) / 4.0;
+        let (dx, dy) = (turn.cos(), turn.sin());
+        c.lines(&[(x + dx * 20.0, y + dy * 20.0), (x + dx * 28.0, y + dy * 28.0)], 10.0, ink);
+    }
+}
+
+pub fn sun(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    c.ring(x, y, 8.0, 3.0, ink);
+    for n in 0..8 {
+        let turn = std::f32::consts::PI * n as f32 / 4.0;
+        let (dx, dy) = (turn.cos(), turn.sin());
+        c.lines(&[(x + dx * 12.0, y + dy * 12.0), (x + dx * 18.0, y + dy * 18.0)], 3.5, ink);
+    }
+}
+
+pub fn device(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    c.panel(Rect::new(x - 13.0, y - 18.0, 26.0, 36.0), 4.0, 3.0, ink, WHITE);
+    c.fill(Rect::new(x - 12.0, y + 11.0, 24.0, 4.0), ink);
+}
+
+pub fn info(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    c.ring(x, y, 18.0, 3.0, ink);
+    c.fill(Rect::new(x - 2.0, y - 2.0, 4.0, 11.0), ink);
+    c.dot(x, y - 8.0, 2.8, ink);
 }
 
 /// Skips to the next chapter, or the last when `way` is -1.

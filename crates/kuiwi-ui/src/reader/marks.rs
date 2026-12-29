@@ -86,6 +86,10 @@ impl Reader {
         Ok(Outcome::Redraw)
     }
 
+    pub(super) fn several_selected(&self) -> bool {
+        self.selected.as_ref().is_some_and(|selected| selected.span != selected.first)
+    }
+
     /// Opens a highlight that was tapped.
     pub(super) fn touch_mark(&mut self, x: f32, y: f32) -> Result<bool> {
         let hit = self.page_marks()?.highlights.iter().find(|(_, areas)| {

@@ -12,7 +12,7 @@ use kuiwi_book::{Area, BOLD_STEPS, Book, Chapter, FONT_SIZES, Family, Hit, Margi
 use crate::canvas::{Canvas, Rect};
 use crate::keyboard::{Key, Keyboard};
 use crate::state::{BookState, Look, Progress, Settings, Theme};
-use crate::{Input, Outcome, Status, Way};
+use crate::{BookInfo, Input, Outcome, Status, Way};
 use marks::Selected;
 
 /// Turns to watch before saying how long the rest will take.
@@ -30,6 +30,9 @@ enum Tab {
 enum Panel {
     None,
     Menu,
+    /// The menu, with more choices from its three dots.
+    More,
+    About,
     /// Looking at another page without leaving this one.
     Flip { page: usize },
     /// Nine pages at once, from `top`.
@@ -43,9 +46,18 @@ enum Panel {
     Bookmarks,
     /// Words are selected.
     Selected,
-    Search { top: usize, typing: bool },
+    Search { top: usize, typing: bool, only: Only },
     /// Typing something short: a note, a name or a page number.
     Edit,
+}
+
+/// Which search results to show.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Only {
+    #[default]
+    All,
+    Notes,
+    Book,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +79,8 @@ enum Action {
     /// Swallows taps on a panel's empty parts.
     Nothing,
     Library,
+    Quick,
+    Settings,
     Open(Panel),
     GoTo(usize),
     GoToHit(usize),
@@ -90,6 +104,11 @@ enum Action {
     Justify(bool),
     Progress(Progress),
     Clock,
+    AboutFirst,
+    AnnotationMenu,
+    Landscape(bool),
+    Recent(usize),
+    ForgetSearches,
     Bookmark,
     Highlight,
     Unhighlight,
@@ -112,7 +131,7 @@ struct Marks {
 
 pub struct Reader {
     book: Book,
-    title: String,
+    info: BookInfo,
     families: Vec<Family>,
     chapters: Vec<Chapter>,
     page: usize,
@@ -125,7 +144,7 @@ pub struct Reader {
     small_size: (usize, usize),
     panel: Panel,
     touch: Vec<(Rect, Action)>,
-    settings: Settings,
+    pub(crate) settings: Settings,
     state: BookState,
     changed: bool,
     turned: Instant,
@@ -142,6 +161,8 @@ pub struct Reader {
     keyboard: Keyboard,
     query: String,
     hits: Vec<Hit>,
+    /// Highlights that match the search.
+    note_hits: Vec<usize>,
     /// A search is about to run. It can take seconds, so the screen says so first.
     searching: bool,
     /// How many rows the open list shows, and how many it has.
@@ -150,11 +171,12 @@ pub struct Reader {
 
 impl Reader {
     /// `families` must include the reading font in `settings`, which the book must already use.
-    pub fn new(mut book: Book, families: Vec<Family>, settings: Settings, state: BookState) -> Result<Self> {
+    pub fn new(mut book: Book, info: BookInfo, families: Vec<Family>, settings: Settings, state: BookState) -> Result<Self> {
         let page = state.place.as_ref().and_then(|place| book.page_of(place).ok()).unwrap_or(1);
         let shown = book.draw(page)?;
         Ok(Self {
-            title: book.title().unwrap_or_else(|| "Untitled".into()),
+            panel: if settings.about && info.opened == 0 { Panel::About } else { Panel::None },
+            info,
             chapters: book.chapters(),
             book,
             families,
@@ -164,11 +186,11 @@ impl Reader {
             preview: None,
             small: BTreeMap::new(),
             small_size: (1, 1),
-            panel: Panel::None,
             touch: Vec::new(),
             settings,
             state,
-            changed: false,
+            // When it was opened is new.
+            changed: true,
             turned: Instant::now(),
             marks: None,
             selected: None,
@@ -179,6 +201,7 @@ impl Reader {
             keyboard: Keyboard::default(),
             query: String::new(),
             hits: Vec::new(),
+            note_hits: Vec::new(),
             searching: false,
             rows: (1, 1),
         })
@@ -186,6 +209,11 @@ impl Reader {
 
     pub fn page(&self) -> usize {
         self.page
+    }
+
+    /// Whether the time is on the screen.
+    pub fn shows_time(&self) -> bool {
+        self.settings.clock || matches!(self.panel, Panel::Menu | Panel::More | Panel::Search { .. })
     }
 
     /// What to save, if anything has changed since the last time.
@@ -197,6 +225,7 @@ impl Reader {
         self.show(page)?;
         self.state.place = Some(self.book.place(self.page)?);
         self.state.percent = self.percent(self.page);
+        self.state.finished |= self.book.is_laid_out() && self.page == self.book.pages();
         self.changed = true;
         self.found = None;
         Ok(())
@@ -298,6 +327,9 @@ impl Reader {
         let files = family.files.clone();
         let mut style = self.book.style().clone();
         look.apply(&mut style);
+        if self.settings.landscape != (style.width > style.height) {
+            (style.width, style.height) = (style.height, style.width);
+        }
         // The place stays as it was, so trying sizes back and forth ends on the same page.
         let place = match &self.state.place {
             Some(place) => place.clone(),
@@ -338,7 +370,10 @@ impl Reader {
             Input::Drag { x, y } if self.holding => self.stretch(x, y),
             Input::Drag { .. } => Ok(Outcome::Nothing),
             Input::Drop => {
-                self.holding = false;
+                if std::mem::take(&mut self.holding) && !self.settings.annotation_menu && self.several_selected() {
+                    self.highlight();
+                    return Ok(Outcome::Redraw);
+                }
                 Ok(Outcome::Nothing)
             }
             Input::Key(key) if self.typing() => self.act(Action::Key(key), 0.0, 0.0),
@@ -360,7 +395,7 @@ impl Reader {
             Panel::Contents { top } => Panel::Contents { top: along(top) },
             Panel::Notes { top } => Panel::Notes { top: along(top) },
             Panel::ManageThemes { top } => Panel::ManageThemes { top: along(top) },
-            Panel::Search { top, typing: false } => Panel::Search { top: along(top), typing: false },
+            Panel::Search { top, typing: false, only } => Panel::Search { top: along(top), typing: false, only },
             Panel::Grid { top } if forward => {
                 Panel::Grid { top: if top + 9 <= self.book.pages() { top + 9 } else { top } }
             }
@@ -417,7 +452,7 @@ impl Reader {
             return self.drag_handle((from.0 * s, from.1 * s), (to.0 * s, to.1 * s));
         }
         match (self.panel, way) {
-            (Panel::None, Way::Down) if from.1 < 200.0 => self.act(Action::Open(Panel::Menu), 0.0, 0.0),
+            (Panel::None | Panel::Menu, Way::Down) if from.1 < 200.0 => Ok(Outcome::Quick),
             (Panel::None, Way::Up | Way::Down) => Ok(Outcome::Nothing),
             (Panel::None | Panel::Flip { .. } | Panel::Grid { .. }, _) => self.scroll(matches!(way, Way::Left | Way::Up)),
             (Panel::Contents { .. } | Panel::Notes { .. } | Panel::Search { .. } | Panel::ManageThemes { .. }, Way::Up | Way::Down) => {
@@ -436,6 +471,11 @@ impl Reader {
         match action {
             Action::Nothing => return Ok(Outcome::Nothing),
             Action::Library => return Ok(Outcome::Library),
+            Action::Quick => return Ok(Outcome::Quick),
+            Action::Settings => {
+                self.panel = Panel::None;
+                return Ok(Outcome::Settings);
+            }
             Action::Open(panel) => self.open(panel),
             Action::GoTo(page) => self.jump(page)?,
             Action::GoToHit(index) => {
@@ -503,6 +543,30 @@ impl Reader {
             }
             Action::Clock => {
                 self.settings.clock = !self.settings.clock;
+                self.changed = true;
+            }
+            Action::AboutFirst => {
+                self.settings.about = !self.settings.about;
+                self.changed = true;
+            }
+            Action::AnnotationMenu => {
+                self.settings.annotation_menu = !self.settings.annotation_menu;
+                self.changed = true;
+            }
+            Action::Landscape(landscape) => {
+                if landscape != self.settings.landscape {
+                    self.settings.landscape = landscape;
+                    self.restyle(look.clone())?;
+                }
+            }
+            Action::Recent(index) => {
+                if let Some(search) = self.settings.searches.get(index) {
+                    self.query.clone_from(search);
+                    self.start_search();
+                }
+            }
+            Action::ForgetSearches => {
+                self.settings.searches.clear();
                 self.changed = true;
             }
             Action::Bookmark => self.toggle_bookmark()?,
@@ -612,6 +676,11 @@ impl Reader {
         match self.panel {
             Panel::None => {}
             Panel::Menu => self.draw_menu(c, status),
+            Panel::More => {
+                self.draw_menu(c, status);
+                self.draw_more_menu(c);
+            }
+            Panel::About => self.draw_about(c),
             Panel::Flip { page } => self.draw_flip(c, page)?,
             Panel::Grid { top } => self.draw_grid(c, top),
             Panel::Contents { top } => self.draw_contents(c, top),
@@ -622,7 +691,7 @@ impl Reader {
             Panel::ManageThemes { top } => self.draw_manage_themes(c, top),
             Panel::Bookmarks => self.draw_bookmarks(c),
             Panel::Selected => self.draw_selected(c)?,
-            Panel::Search { top, typing } => self.draw_search(c, top, typing),
+            Panel::Search { top, typing, only } => self.draw_search(c, status, top, typing, only),
             Panel::Edit => self.draw_edit(c),
         }
         Ok(())
@@ -638,14 +707,14 @@ mod tests {
     use super::{Action, BookState, Panel, Purpose, Reader, Settings};
     use crate::canvas::Canvas;
     use crate::keyboard::Key;
-    use crate::{Input, Status};
+    use crate::{BookInfo, Input, Status};
 
     fn reader(state: BookState) -> Reader {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR"));
         let families = families(&folder.join("../../assets/fonts"));
         let font = families.iter().find(|family| family.name == "Literata").unwrap().files.clone();
         let book = Book::open(&folder.join("tests/chapters.md"), PageStyle::new(1264, 1680, 300), &font).unwrap();
-        Reader::new(book, families, Settings::default(), state).unwrap()
+        Reader::new(book, BookInfo::default(), families, Settings::default(), state).unwrap()
     }
 
     fn find(reader: &mut Reader, text: &str) -> usize {
@@ -703,7 +772,7 @@ mod tests {
     fn a_held_word_can_be_highlighted_with_a_note() {
         let mut reader = reader(BookState::default());
         let mut canvas = Canvas::new(1264, 1680, 300);
-        let status = Status { time: String::new(), battery: 50, charging: false };
+        let status = Status::default();
         reader.go_to(2).unwrap();
         reader.input(&canvas, Input::Hold { x: 400.0, y: 400.0 }).unwrap();
         reader.input(&canvas, Input::Drag { x: 700.0, y: 500.0 }).unwrap();
@@ -735,6 +804,35 @@ mod tests {
         let words: Vec<usize> = reader.state.highlights.iter().map(|h| h.text.split(' ').count()).collect();
         assert_eq!(words.len(), 2, "the first two overlap: {:?}", reader.state.highlights);
         assert!(words[0] > words[1]);
+    }
+
+    #[test]
+    fn without_the_annotation_menu_several_words_are_highlighted_at_once() {
+        let mut reader = reader(BookState::default());
+        let canvas = Canvas::new(1264, 1680, 300);
+        reader.settings.annotation_menu = false;
+        reader.go_to(2).unwrap();
+        reader.input(&canvas, Input::Hold { x: 400.0, y: 400.0 }).unwrap();
+        reader.input(&canvas, Input::Drop).unwrap();
+        assert_eq!((reader.panel, reader.state.highlights.len()), (Panel::Selected, 0), "one word still asks");
+        reader.input(&canvas, Input::Drag { x: 700.0, y: 500.0 }).unwrap();
+        reader.input(&canvas, Input::Hold { x: 400.0, y: 400.0 }).unwrap();
+        reader.input(&canvas, Input::Drag { x: 700.0, y: 500.0 }).unwrap();
+        reader.input(&canvas, Input::Drop).unwrap();
+        assert_eq!((reader.panel, reader.state.highlights.len()), (Panel::None, 1));
+    }
+
+    #[test]
+    fn turning_the_screen_keeps_the_place() {
+        let mut reader = reader(BookState::default());
+        reader.go_to(4).unwrap();
+        let first = |reader: &Reader| reader.book.text(reader.page()).unwrap().split_whitespace().take(3).collect::<Vec<_>>().join(" ");
+        let start = first(&reader);
+        reader.act(Action::Landscape(true), 0.0, 0.0).unwrap();
+        assert_eq!((reader.shown.width, reader.shown.height), (1680, 1264));
+        assert!(reader.book.text(reader.page()).unwrap().contains(start.split(' ').next().unwrap()));
+        reader.act(Action::Landscape(false), 0.0, 0.0).unwrap();
+        assert_eq!((reader.page(), first(&reader)), (4, start));
     }
 
     #[test]

@@ -3,10 +3,10 @@
 use anyhow::Result;
 use kuiwi_book::{BOLD_STEPS, FONT_SIZES, Margins, Spacing};
 
-use super::{Action, Panel, Purpose, Reader, TURNS_TO_LEARN, Tab};
+use super::{Action, Only, Panel, Purpose, Reader, TURNS_TO_LEARN, Tab};
 use crate::canvas::{Align, BLACK, Canvas, GRAY, Rect, Type, WHITE, bold, plain};
 use crate::state::{Progress, Theme};
-use crate::{Status, icons};
+use crate::{Status, icons, widgets};
 
 const TABS: [(Tab, &str); 4] = [(Tab::Themes, "Themes"), (Tab::Font, "Font"), (Tab::Layout, "Layout"), (Tab::More, "More")];
 const PROGRESS: [(Progress, &str); 4] = [
@@ -58,28 +58,27 @@ impl Reader {
         let (w, h) = (c.width(), c.height());
         c.fill(Rect::new(0.0, 0.0, w, 338.0), WHITE);
         self.touch.push((Rect::new(0.0, 0.0, w, 338.0), Action::Nothing));
-        c.text(29.0, 60.0, &status.time, plain(29.0), Align::Left);
-        icons::handle(c, w / 2.0 - 3.0, 34.0);
-        icons::battery(c, w - 29.0, 51.0, status.battery, status.charging);
-        c.text(w - 93.0, 60.0, &format!("{}%", status.battery), plain(29.0), Align::Right);
+        let quick = widgets::status_bar(c, status);
+        self.touch.push((quick, Action::Quick));
 
         icons::back(c, 58.0, 158.0);
         let name = c.text(109.0, 171.0, "Library", plain(36.0), Align::Left);
         self.touch.push((Rect::new(0.0, 100.0, 130.0 + name, 112.0), Action::Library));
         let here = self.chapter(self.page).unwrap_or(0).saturating_sub(3);
-        let tools: [(f32, fn(&mut Canvas, f32, f32), Panel); 5] = [
-            (460.0, |c, x, y| { c.text(x, y + 13.0, "Aa", plain(36.0), Align::Center); }, Panel::Aa(Tab::Font)),
-            (359.0, icons::contents, Panel::Contents { top: here }),
-            (258.0, icons::notebook, Panel::Notes { top: 0 }),
-            (159.0, |c, x, y| icons::ribbon(c, x, y - 19.0, 28.0, 38.0, false), Panel::Bookmarks),
-            (58.0, |c, x, y| icons::search(c, x, y, 40.0), Panel::Search { top: 0, typing: true }),
+        let tools: [(f32, fn(&mut Canvas, f32, f32), Panel); 6] = [
+            (560.0, |c, x, y| { c.text(x, y + 13.0, "Aa", plain(36.0), Align::Center); }, Panel::Aa(Tab::Font)),
+            (459.0, icons::contents, Panel::Contents { top: here }),
+            (358.0, icons::notebook, Panel::Notes { top: 0 }),
+            (258.0, |c, x, y| icons::ribbon(c, x, y - 19.0, 28.0, 38.0, false), Panel::Bookmarks),
+            (159.0, |c, x, y| icons::search(c, x, y, 40.0), Panel::Search { top: 0, typing: true, only: Only::All }),
+            (58.0, icons::dots, Panel::More),
         ];
         for (from_right, icon, open) in tools {
             icon(c, w - from_right, 158.0);
             self.touch.push((Rect::new(w - from_right - 50.0, 100.0, 100.0, 112.0), Action::Open(open)));
         }
         c.fill(Rect::new(0.0, 212.0, w, 4.0), GRAY + 40);
-        let title = c.fit(&self.title.clone(), bold(32.0), w - 74.0);
+        let title = c.fit(&self.info.title.clone(), bold(32.0), w - 74.0);
         c.text(37.0, 288.0, &title, bold(32.0), Align::Left);
         c.fill(Rect::new(0.0, 338.0, w, 4.0), BLACK);
 
@@ -105,6 +104,19 @@ impl Reader {
             self.touch.push((Rect::new(0.0, h - 120.0, wide + 100.0, 120.0), Action::GoBack));
         }
         self.view_buttons(c, self.page);
+    }
+
+    pub(super) fn draw_more_menu(&mut self, c: &mut Canvas) {
+        let (r, places) = widgets::menu(c, c.width() - 37.0, 222.0, &["About This Book", "Settings"]);
+        self.touch.push((Rect::new(0.0, 0.0, c.width(), c.height()), Action::Open(Panel::Menu)));
+        self.touch.push((r, Action::Nothing));
+        self.touch.extend(places.into_iter().zip([Action::Open(Panel::About), Action::Settings]));
+    }
+
+    pub(super) fn draw_about(&mut self, c: &mut Canvas) {
+        let about = widgets::about(c, &self.info);
+        self.touch.push((about.frame, Action::Nothing));
+        self.touch.push((about.close, Action::Open(Panel::None)));
     }
 
     /// `page` is the one being looked at.
@@ -310,7 +322,8 @@ impl Reader {
     /// The lower part of the screen, with its top line. Returns where it starts.
     fn sheet(&mut self, c: &mut Canvas) -> f32 {
         let (w, h) = (c.width(), c.height());
-        let top = (h * 0.4).round();
+        // Low screens, such as one on its side, need more of their height.
+        let top = (h * 0.4).min(h - 860.0).round();
         c.fill(Rect::new(0.0, top, w, h - top), WHITE);
         self.touch.push((Rect::new(0.0, top, w, h - top), Action::Nothing));
         c.fill(Rect::new(0.0, top, w, 5.0), BLACK);
@@ -507,16 +520,23 @@ impl Reader {
         let evenly = |left: f32, right: f32, from: f32, gap: f32, n: usize| -> Vec<(f32, f32, f32)> {
             (0..n).map(|line| (left, right, from + gap * line as f32)).collect()
         };
+        c.text(80.0, top + 177.0, "Orientation", plain(34.0), Align::Left);
+        let landscape = self.settings.landscape;
+        for (x, wide, tall, sideways) in [(80.0, 88.0, 118.0, false), (197.0, 118.0, 88.0, true)] {
+            let lines = if sideways { evenly(18.0, wide - 17.0, 18.0, 12.5, 5) } else { evenly(16.0, wide - 15.0, 20.0, 16.0, 6) };
+            let r = Rect::new(x, top + 226.0, wide, tall);
+            icons::page_choice(c, r, &lines, sideways == landscape);
+            self.touch.push((Rect::new(x - 14.0, r.y - 25.0, wide + 29.0, 165.0), Action::Landscape(sideways)));
+        }
         let mut choice = |c: &mut Canvas, column: f32, row: f32, n: usize, lines: &[(f32, f32, f32)], on: bool, action| {
             let r = Rect::new(column + n as f32 * 169.0, top + row, 140.0, 79.0);
             icons::page_choice(c, r, lines, on);
             self.touch.push((Rect::new(r.x - 14.0, r.y - 30.0, 169.0, 139.0), action));
         };
-
-        c.text(80.0, top + 199.0, "Alignment", plain(34.0), Align::Left);
+        c.text(80.0, top + 438.0, "Alignment", plain(34.0), Align::Left);
         let ragged = [(22.0, 118.0, 22.0), (22.0, 110.0, 33.0), (22.0, 100.0, 44.0), (22.0, 118.0, 55.0)];
-        choice(c, 80.0, 246.0, 0, &evenly(22.0, 118.0, 22.0, 11.0, 4), style.justify, Action::Justify(true));
-        choice(c, 80.0, 246.0, 1, &ragged, !style.justify, Action::Justify(false));
+        choice(c, 80.0, 485.0, 0, &evenly(22.0, 118.0, 22.0, 11.0, 4), style.justify, Action::Justify(true));
+        choice(c, 80.0, 485.0, 1, &ragged, !style.justify, Action::Justify(false));
 
         c.text(544.0, top + 199.0, "Margins", plain(34.0), Align::Left);
         for (n, (margins, inset)) in [(Margins::Narrow, 10.0), (Margins::Medium, 22.0), (Margins::Wide, 38.0)].into_iter().enumerate() {
@@ -531,16 +551,36 @@ impl Reader {
     }
 
     fn draw_more(&mut self, c: &mut Canvas, top: f32) {
-        let w = c.width();
-        let name = PROGRESS.iter().find(|(progress, _)| *progress == self.settings.progress).map_or("", |(_, name)| name);
-        c.text(63.0, top + 235.0, "Reading Progress", plain(34.0), Align::Left);
-        c.text(w - 126.0, top + 234.0, name, plain(33.0), Align::Right);
-        icons::chevron(c, w - 85.0, top + 221.0, 20.0);
-        self.touch.push((Rect::new(0.0, top + 111.0, w, 225.0), Action::Open(Panel::Progress)));
-        c.fill(Rect::new(63.0, top + 335.0, w - 126.0, 2.0), BLACK);
-        c.text(63.0, top + 461.0, "Show Clock While Reading", plain(34.0), Align::Left);
-        icons::switch(c, Rect::new(w - 169.0, top + 421.0, 106.0, 56.0), self.settings.clock);
-        self.touch.push((Rect::new(0.0, top + 337.0, w, 225.0), Action::Clock));
+        let (w, h) = (c.width(), c.height());
+        let progress = PROGRESS.iter().find(|(progress, _)| *progress == self.settings.progress).map_or("", |(_, name)| name);
+        let rows = [
+            ("Reading Progress", "", None, Action::Open(Panel::Progress)),
+            ("Show Clock While Reading", "", Some(self.settings.clock), Action::Clock),
+            ("About This Book", "Show information about the book when opened for the first time.", Some(self.settings.about), Action::AboutFirst),
+            ("Annotation Menu", "Show the annotation menu when you select a passage. Otherwise, highlight it.", Some(self.settings.annotation_menu), Action::AnnotationMenu),
+        ];
+        let tall = ((h - top - 111.0) / rows.len() as f32).min(225.0);
+        for (n, (name, detail, switch, action)) in rows.into_iter().enumerate() {
+            let y = top + 111.0 + n as f32 * tall;
+            let middle = y + tall / 2.0;
+            if n > 0 {
+                c.fill(Rect::new(63.0, y - 1.0, w - 126.0, 2.0), BLACK);
+            }
+            if detail.is_empty() {
+                c.text(63.0, middle + 12.0, name, plain(34.0), Align::Left);
+            } else {
+                c.text(63.0, middle - 28.0, name, plain(34.0), Align::Left);
+                c.paragraph(63.0, middle + 14.0, w - 330.0, 42.0, 2, detail, plain(31.0), None);
+            }
+            match switch {
+                Some(on) => icons::switch(c, Rect::new(w - 169.0, middle - 28.0, 106.0, 56.0), on),
+                None => {
+                    c.text(w - 126.0, middle + 11.0, progress, plain(33.0), Align::Right);
+                    icons::chevron(c, w - 85.0, middle, 20.0);
+                }
+            }
+            self.touch.push((Rect::new(0.0, y, w, tall), action));
+        }
     }
 
     pub(super) fn draw_fonts(&mut self, c: &mut Canvas) {
