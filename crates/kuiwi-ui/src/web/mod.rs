@@ -256,7 +256,7 @@ impl Browser {
             News::Gone => {
                 self.loading = None;
                 self.stopped = true;
-                return Wish::Say("The page stopped", "It may have needed more memory than there is. Reading View or hiding pictures can help.".into());
+                return Wish::Say("The page stopped", "It may need too much memory. Try Reading View, or hide pictures.".into());
             }
             News::Nothing => return Wish::Nothing,
         }

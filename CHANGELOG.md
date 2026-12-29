@@ -9,9 +9,10 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - HTML files, such as saved web pages, open like books
 - The web browser shows arrows, ticks, stars and emoji instead of empty boxes
 - Tap an author's name in a book's menu to see their other books
-- How long is left in a chapter is off to begin with. Turn on Reading speed in Settings, Reading options, to have it back.
+- How long is left in a chapter is off to begin with. Turn on Show time left in chapter in Settings, Reading options, to have it back.
 - SSH over Wi-Fi or a cable, with nothing else to install, from the power menu under Advanced
-- Under Advanced too: restart only Kuiwi, save a report about a problem, and check that Amazon's software is offline
+- Less text in menus and settings
+- Under Advanced too: reload only Kuiwi, save a report about a problem, and check that Amazon's software is offline
 - Download fonts, and dictionaries for 29 languages, in Settings, Reading options, Fonts and dictionaries
 - Fewer fonts come with Kuiwi. Alegreya, Crimson Pro, IBM Plex Serif, Lora and PT Serif are now among those to download.
 

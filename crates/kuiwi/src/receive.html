@@ -26,7 +26,7 @@
 </head>
 <body>
 <h1>Send to Kuiwi</h1>
-<p id="about">Books go to your library: EPUB, MOBI, AZW3, FB2, HTML and plain text. You can send fonts and dictionaries too.</p>
+<p id="about">Send books, fonts and dictionaries to your Kindle.</p>
 <div id="state" role="status" hidden><b></b><span></span></div>
 <ul id="list"></ul>
 <label id="drop"><input type="file" id="files" multiple><span>Choose files</span></label>
@@ -43,7 +43,7 @@ function count() {
   drop.lastChild.textContent = "Choose more files";
   if (left) {
     title.textContent = all === 1 ? "Sending…" : `Sending ${all - left + 1} of ${all}…`;
-    text.textContent = "Keep this page and the one on the Kindle open.";
+    text.textContent = "Keep both pages open.";
   } else {
     title.textContent = failed ? `${sent} of ${all} sent` : all === 1 ? "Sent" : `All ${all} sent`;
     text.textContent = failed ? "See below for what went wrong." : "You can close this page.";

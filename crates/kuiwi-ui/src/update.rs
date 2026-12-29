@@ -366,11 +366,11 @@ impl Update {
                     .map(Field::name)
                     .collect();
                 let names = replaced.join(", ").to_lowercase();
-                let text = format!("This replaces the {names} you have now. The book file stays as it is, and you can go back to its own details later.");
+                let text = format!("This replaces the {names} you have now. The book file is not changed.");
                 ("Replace these details?", text, "REPLACE", Step::Choose(n), Action::Use(n))
             }
             Step::SureOwn => {
-                let text = "The cover and details you chose for this book are forgotten.".to_string();
+                let text = "This removes the cover and details you chose.".to_string();
                 ("Use the book’s own details?", text, "USE", Step::Offers, Action::Own)
             }
             _ => return,
@@ -397,7 +397,7 @@ impl Update {
             self.touch.push((r, Action::Step(Step::SureOwn)));
         }
         let hint = if self.online && self.step == Step::Offers && !self.offers.is_empty() {
-            "Tap the one that is your book."
+            "Tap the right book."
         } else {
             "Searching sends the title and author to Open Library, Inventaire and Wikipedia."
         };

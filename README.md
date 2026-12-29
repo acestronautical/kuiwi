@@ -2,8 +2,8 @@
 
 # Kuiwi
 
-A calm, private, open-source reading app for jailbroken Kindles, without Amazon. It takes the place of the Kindle's own
-interface, opens EPUB, MOBI and AZW3, and works with Calibre.
+An open-source reading app for jailbroken Kindles, without Amazon. It replaces the Kindle's own interface and works with
+Calibre.
 
 It runs under [Unkindle](https://github.com/acestronautical/unkindle), which shuts down Amazon's software and starts a
 reading app in its place.
@@ -19,14 +19,14 @@ reading app in its place.
 **Tested on one Kindle only so far: an Oasis from 2019 (10th generation), with firmware 5.18.2.** The Oasis from 2017 has
 the same kind of screen and may work. Other Kindles are not supported yet, as Kuiwi cannot draw on their screens.
 
-## What to expect
+## Features
 
-- A library of covers, clear pages and simple menus that feel familiar if you have used an e-reader before.
-- Hyphenation, themes, footnotes, notes you can export, and your own fonts and dictionaries.
-- A web browser made for reading, which puts the books you download straight into the library.
-- Wi-Fi, brightness, warmth, dark mode, and the page buttons in either hand.
-- No Home screen, account, store, Goodreads, Audible, sync or anything else that needs Amazon.
-- EPUB, MOBI and AZW3 without DRM.
+- EPUB, MOBI, AZW3, FB2, HTML and plain text, without DRM.
+- Books from Calibre, over a cable or Wi-Fi, and from a phone.
+- Highlights, notes, footnotes, themes, fonts and dictionaries.
+- A web browser that can download books.
+- Wi-Fi, brightness, warmth, dark mode and page buttons.
+- No account, store or anything else that needs Amazon.
 
 ## Installing it
 
@@ -41,8 +41,7 @@ You need a jailbroken Kindle with [Unkindle](https://github.com/acestronautical/
 If anything goes wrong, press the power button seven times to bring back Amazon's software.
 
 **Not there yet:** Bluetooth page turners, PDF and comics, and Amazon's own KFX and DRM books.
-
-The rest of what is planned is in the [roadmap](ROADMAP.md).
+ See the [roadmap](ROADMAP.md).
 
 To build it yourself, see [tools/kindle/build.sh](tools/kindle/build.sh), or [tools/demo/build.sh](tools/demo/build.sh) for the demo.
 
@@ -55,7 +54,7 @@ cargo run --release -- ~/Books
 ```
 
 Give it a folder for a library, or one book to open it straight away. **Delete** in the library deletes the real file, so
-try it on copies. The lights and airplane mode only pretend.
+try it on copies.
 
 Then open http://127.0.0.1:8780/. Click to tap, drag to swipe, hold down on a word to select it, and use the arrow keys as
 page buttons. Add `--screen 758x1024@212` to see it on an older Kindle's screen.
@@ -78,14 +77,14 @@ Kuiwi makes two folders beside its settings, which is `.kuiwi` in your home fold
 - **`fonts`**: `.ttf` and `.otf` files, loose or in folders. Kuiwi puts regular, bold and italic together by the names
   inside them.
 - **`dictionaries`**: StarDict dictionaries, unpacked. Each is an `.ifo`, an `.idx` or `.idx.gz`, and a `.dict` or
-  `.dict.dz` file, and sometimes a `.syn`. [FreeDict](https://freedict.org/downloads/) has free ones for many languages.
+  `.dict.dz` file, and sometimes a `.syn`. Many can also be downloaded in Settings.
 
 In the browser you can also drop files, or a whole dictionary folder, onto the page. New ones show up the next time you go
 to the library. Dictionaries from Amazon do not work.
 
 ## Licence and credits
 
-Kuiwi is [AGPL-3.0-or-later](LICENSE). It stands on [cre-rust](https://github.com/frankyifei/cre-rust), which is copied into
+Kuiwi is [AGPL-3.0-or-later](LICENSE). It uses [cre-rust](https://github.com/frankyifei/cre-rust), which is copied into
 [vendor/](vendor/cre-rust) with [a few changes](vendor/CHANGES.md). The fonts in
 [assets/fonts](assets/fonts) are under the SIL Open Font License, each with its licence beside it. The dictionary is made from
 Open English WordNet and Simple English Wiktionary, and has [its own licences](assets/dictionary/LICENSE.md). The Wi-Fi

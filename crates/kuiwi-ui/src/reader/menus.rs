@@ -566,25 +566,20 @@ impl Reader {
         let (w, h) = (c.width(), c.height());
         let progress = PROGRESS.iter().find(|(progress, _)| *progress == self.settings.progress).map_or("", |(_, name)| name);
         let rows = [
-            ("Reading Progress", "", None, Action::Open(Panel::Progress)),
-            ("Show Clock While Reading", "", Some(self.settings.clock), Action::Clock),
-            ("Hyphenation", "Break long words at the ends of lines, for more even spacing.", Some(self.settings.look.hyphenate), Action::Hyphenate),
-            ("About This Book", "Show information about the book when opened for the first time.", Some(self.settings.about), Action::AboutFirst),
-            ("Annotation Menu", "Show the annotation menu when you select a passage. Otherwise, highlight it.", Some(self.settings.annotation_menu), Action::AnnotationMenu),
+            ("Reading Progress", None, Action::Open(Panel::Progress)),
+            ("Show Clock While Reading", Some(self.settings.clock), Action::Clock),
+            ("Hyphenation", Some(self.settings.look.hyphenate), Action::Hyphenate),
+            ("Show Details of New Books", Some(self.settings.about), Action::AboutFirst),
+            ("Ask Before Highlighting", Some(self.settings.annotation_menu), Action::AnnotationMenu),
         ];
-        let tall = ((h - top - 111.0) / rows.len() as f32).min(225.0);
-        for (n, (name, detail, switch, action)) in rows.into_iter().enumerate() {
+        let tall = ((h - top - 111.0) / rows.len() as f32).min(150.0);
+        for (n, (name, switch, action)) in rows.into_iter().enumerate() {
             let y = top + 111.0 + n as f32 * tall;
             let middle = y + tall / 2.0;
             if n > 0 {
                 c.fill(Rect::new(63.0, y - 1.0, w - 126.0, 2.0), BLACK);
             }
-            if detail.is_empty() {
-                c.text(63.0, middle + 12.0, name, plain(34.0), Align::Left);
-            } else {
-                c.text(63.0, middle - 28.0, name, plain(34.0), Align::Left);
-                c.paragraph(63.0, middle + 14.0, w - 330.0, 42.0, 2, detail, plain(31.0), None);
-            }
+            c.text(63.0, middle + 12.0, name, plain(34.0), Align::Left);
             match switch {
                 Some(on) => icons::switch(c, Rect::new(w - 169.0, middle - 28.0, 106.0, 56.0), on),
                 None => {
@@ -615,7 +610,7 @@ impl Reader {
             c.text(x + 43.0, y + 12.0, &name, t, Align::Left);
             self.touch.push((Rect::new(x - 50.0, y - 54.0, wide - 20.0, ROW), Action::Family(from * 2 + n)));
         }
-        let hint = "Add your own by putting .ttf or .otf files in the fonts folder.";
+        let hint = "More fonts are in Settings, Reading options.";
         c.text(w / 2.0, h - 34.0, hint, Type { gray: 90, ..plain(27.0) }, Align::Center);
         self.scroll_bar(c, w - 40.0, top + 150.0, rows as f32 * ROW, from);
     }

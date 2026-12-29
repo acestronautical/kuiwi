@@ -24,17 +24,17 @@ impl SettingsScreen {
         let button = |name: &str, action: Action| Row { action, ..fact(name, "") };
         match page {
             Page::Wireless => {
-                let mut rows = vec![Row::switch("Airplane mode", "Turn off everything wireless, and save the battery.", wireless.airplane, Action::Airplane)];
+                let mut rows = vec![Row::switch("Airplane mode", "", wireless.airplane, Action::Airplane)];
                 if !wireless.airplane {
                     let now = match &wireless.link {
                         Link::Connected { name, .. } => name.as_str(),
                         Link::Connecting(_) => "Connecting…",
                         Link::None | Link::Failed { .. } => "Not connected",
                     };
-                    rows.push(Row::more("Wi-Fi", "Choose a network.", now, Action::Open(Page::Wifi)));
+                    rows.push(Row::more("Wi-Fi", "", now, Action::Open(Page::Wifi)));
                     if let Some(bluetooth) = &wireless.bluetooth {
                         let now = if bluetooth.on { "On" } else { "Off" };
-                        rows.push(Row::more("Bluetooth", "Connect other devices.", now, Action::Open(Page::Bluetooth)));
+                        rows.push(Row::more("Bluetooth", "", now, Action::Open(Page::Bluetooth)));
                     }
                 }
                 rows
@@ -205,7 +205,7 @@ impl SettingsScreen {
         let wide = c.text(field.x + 34.0, field.y + 67.0, &shown, plain(40.0), Align::Left);
         c.fill(Rect::new(field.x + 38.0 + wide, field.y + 26.0, 3.0, 52.0), BLACK);
         let hint = match (naming, self.known().is_none()) {
-            (true, _) => "Exactly as it is written, with capital letters.",
+            (true, _) => "Capital letters matter.",
             (false, true) => "At least 8 characters, or empty for an open network.",
             (false, false) => "At least 8 characters.",
         };

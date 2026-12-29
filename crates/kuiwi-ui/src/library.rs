@@ -565,7 +565,7 @@ impl Library {
                     1 => "the file".into(),
                     count => format!("all {count} files of this book"),
                 };
-                let text = format!("This deletes {files}. Your highlights and notes are kept, and come back if you add the book again.");
+                let text = format!("This deletes {files}. Your highlights and notes are kept.");
                 let (r, places) = widgets::dialog(c, &format!("Delete {title}?"), &text, &["CANCEL", "DELETE"]);
                 self.cover_all(c, r);
                 self.touch.extend(places.into_iter().zip([Action::Show(Panel::None), Action::Delete(index)]));
@@ -611,7 +611,7 @@ impl Library {
         let (first, second) = if self.found {
             (format!("Nothing found for “{}”.", self.query), "")
         } else if self.books.is_empty() {
-            ("There are no books yet.".into(), "Connect to a computer and add some, with Calibre or by hand.")
+            ("There are no books yet.".into(), "Connect to a computer to add some.")
         } else {
             ("No books match these filters.".into(), "")
         };
@@ -868,7 +868,7 @@ impl Library {
         self.cover_all(c, Rect::new(0.0, top, w, height));
         self.touch.push((Rect::new(0.0, top, w, 100.0), Action::Show(Panel::None)));
         c.text(52.0, top + 126.0, "Formats", bold(38.0), Align::Left);
-        let hint = "Tap one to read it from the same place. Highlights and notes stay with the format they were made in.";
+        let hint = "Tap one to read it. Highlights and notes stay with their own format.";
         c.paragraph(52.0, top + 178.0, w - 104.0, 40.0, 2, hint, plain(27.0), None);
         for (row, copy) in formats.into_iter().enumerate() {
             let (y, book) = (top + HEAD + ROW * row as f32, &self.books[copy]);

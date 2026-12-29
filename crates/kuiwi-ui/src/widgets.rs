@@ -174,17 +174,18 @@ pub fn qr_code(c: &mut Canvas, text: &str, r: Rect) {
 /// A list to choose from in the middle of the screen: names, with a few words about each or none. Returns where each is.
 pub fn choices(c: &mut Canvas, title: &str, rows: &[(&str, &str)]) -> Vec<Rect> {
     const HEAD: f32 = 140.0;
-    const ROW: f32 = 136.0;
+    // Names by themselves need less room.
+    let each = if rows.iter().all(|(_, about)| about.is_empty()) { 116.0 } else { 136.0 };
     let (w, h) = (c.width(), c.height());
     let wide = (w - 200.0).min(900.0);
-    let tall = HEAD + ROW * rows.len() as f32 + 12.0;
+    let tall = HEAD + each * rows.len() as f32 + 12.0;
     let r = Rect::new((w - wide) / 2.0, (h - tall) / 2.0, wide, tall);
     c.panel(r, 8.0, 6.0, BLACK, WHITE);
     c.text(r.x + 60.0, r.y + 88.0, title, bold(42.0), Align::Left);
     let row = |(n, (name, about)): (usize, &(&str, &str))| {
-        let place = Rect::new(r.x, r.y + HEAD + ROW * n as f32, wide, ROW);
+        let place = Rect::new(r.x, r.y + HEAD + each * n as f32, wide, each);
         c.fill(Rect::new(place.x + 30.0, place.y - 1.0, wide - 60.0, 2.0), LIGHT);
-        let y = place.y + if about.is_empty() { 81.0 } else { 60.0 };
+        let y = place.y + if about.is_empty() { each / 2.0 + 13.0 } else { 60.0 };
         c.text(place.x + 60.0, y, name, plain(38.0), Align::Left);
         c.text(place.x + 60.0, y + 42.0, about, plain(27.0), Align::Left);
         place

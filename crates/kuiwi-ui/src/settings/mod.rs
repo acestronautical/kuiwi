@@ -415,28 +415,28 @@ impl SettingsScreen {
             ],
             Page::More => {
                 let row = |icon: icons::Icon, name, detail, action| Row { icon: Some(icon), ..Row::more(name, detail, "", action) };
-                let mut rows = vec![row(icons::globe, "Web browser", "Read web pages, and download books to your library.", Action::Web)];
+                let mut rows = vec![row(icons::globe, "Web browser", "", Action::Web)];
                 if !status.has_web {
                     rows.retain(|_| status.demo);
-                    rows.iter_mut().for_each(|row| (row.value, row.detail) = (Value::Missing, "Read web pages and download books. Not in this demo."));
+                    rows.iter_mut().for_each(|row| (row.value, row.detail) = (Value::Missing, "Not in this demo"));
                 }
-                rows.push(row(icons::phone, "Send from a phone", "Send books from a phone or computer on the same Wi-Fi.", Action::Open(Page::Receive)));
-                rows.push(row(icons::wireless, "Calibre", "Get books from Calibre on your computer, over Wi-Fi.", Action::Open(Page::Calibre)));
+                rows.push(row(icons::phone, "Send from a phone", "", Action::Open(Page::Receive)));
+                rows.push(row(icons::wireless, "Calibre over Wi-Fi", "", Action::Open(Page::Calibre)));
                 rows
             }
             Page::Calibre | Page::Receive => Vec::new(),
             Page::Device => vec![
-                Row::more("Date and time", "Set the date and time.", &status.time, Action::Open(Page::Time)),
-                Row::more("Storage", "See how much room there is for books.", "", Action::Open(Page::Storage)),
+                Row::more("Date and time", "", &status.time, Action::Open(Page::Time)),
+                Row::more("Storage", "", "", Action::Open(Page::Storage)),
                 Row::more(
                 "Sleep timer",
-                "Set how long to wait before turning off the screen.",
+                "",
                 &minutes(settings.sleep_after),
                 Action::Open(Page::Sleep),
             ),
-                Row::more("Restart or leave", "You can also hold the power button until a menu appears.", "", Action::Power),
+                Row::more("Power menu", "", "", Action::Power),
             ],
-            Page::Time => vec![Row::switch("24-hour clock", "Show 21:00 instead of 9:00 PM.", settings.whole_day_clock, Action::WholeDay)],
+            Page::Time => vec![Row::switch("24-hour clock", "", settings.whole_day_clock, Action::WholeDay)],
             Page::Storage => {
                 let fact = |name: &str, value: String| Row { icon: None, name: name.into(), detail: "", value: Value::Fact(value), action: Action::Nothing };
                 match status.storage {
@@ -453,7 +453,7 @@ impl SettingsScreen {
                     value: Value::Steps(time(at), action(false), action(true)),
                     action: action(true),
                 };
-                let mut rows = vec![Row::switch("Warm the screen at night", "Turn warm in the evening, and back in the morning.", settings.night.on, Action::Night)];
+                let mut rows = vec![Row::switch("Warm the screen at night", "", settings.night.on, Action::Night)];
                 if settings.night.on {
                     rows.push(steps("From", settings.night.from, Action::NightFrom));
                     rows.push(steps("Until", settings.night.to, Action::NightTo));
@@ -464,14 +464,14 @@ impl SettingsScreen {
             Page::Screen => {
                 let mut rows = vec![
                     Row::switch(
-                        "Show covers on lock screen",
-                        "Show the cover of the book you’re reading while asleep.",
+                        "Show book cover while asleep",
+                        "",
                         settings.cover_when_asleep,
                         Action::CoverWhenAsleep,
                     ),
                     Row::more(
                         "Appearance",
-                        "Set your screen to light or dark mode.",
+                        "",
                         if settings.dark { "Dark mode" } else { "Light mode" },
                         Action::Open(Page::Appearance),
                     ),
@@ -480,16 +480,16 @@ impl SettingsScreen {
                     let warm = status.lights.warmth.is_some();
                     rows.push(Row::more(
                         if warm { "Brightness and warmth" } else { "Brightness" },
-                        if warm { "Adjust your screen’s brightness and warmth." } else { "Adjust your screen’s brightness." },
+                        "",
                         "",
                         Action::Quick,
                     ));
                     if let Some(auto) = status.lights.auto {
-                        rows.push(Row::switch("Auto brightness", "Match the brightness to the light around you.", auto, Action::AutoBrightness));
+                        rows.push(Row::switch("Auto brightness", "", auto, Action::AutoBrightness));
                     }
                     if warm {
                         let now = if settings.night.on { "On" } else { "Off" };
-                        rows.push(Row::more("Warmth schedule", "Turn the screen warm at night.", now, Action::Open(Page::Night)));
+                        rows.push(Row::more("Warmth schedule", "", now, Action::Open(Page::Night)));
                     }
                 }
                 rows
@@ -500,13 +500,13 @@ impl SettingsScreen {
             ],
             Page::Reading => {
                 let mut rows =
-                    vec![Row::more("Page refresh", "How often the page flashes to clear away traces of others.", &flashes(settings.flash_every), Action::Open(Page::Flashes))];
+                    vec![Row::more("Page refresh", "", &flashes(settings.flash_every), Action::Open(Page::Flashes))];
                 if status.buttons {
                     let now = if settings.upper_goes_back { "Top goes back" } else { "Top goes forward" };
-                    rows.push(Row::more("Page-turn buttons", "Configure page-turn buttons at the side of the screen.", now, Action::Open(Page::Buttons)));
+                    rows.push(Row::more("Page-turn buttons", "", now, Action::Open(Page::Buttons)));
                 }
-                rows.push(Row::switch("Reading speed", "Learn how fast you read, and show how long is left.", settings.times(), Action::ReadingSpeed));
-                rows.push(Row::more("Fonts and dictionaries", "See which there are, and download more.", "", Action::Open(Page::Extras)));
+                rows.push(Row::switch("Show time left in chapter", "", settings.times(), Action::ReadingSpeed));
+                rows.push(Row::more("Fonts and dictionaries", "", "", Action::Open(Page::Extras)));
                 rows
             }
             Page::Flashes => FLASHES.iter().map(|n| Row::choice(&flashes(*n), *n == settings.flash_every, Action::Flashes(*n))).collect(),
@@ -659,17 +659,17 @@ impl SettingsScreen {
             Page::Topic(topic) => help::draw(c, topic, 216.0),
             Page::Offered(kind) => {
                 let text = match kind {
-                    ExtraKind::Font => "Tap one to download it. To use it, open a book and tap Aa.",
-                    ExtraKind::Dictionary => "Tap one to download it. They explain the words of a language in English, and are made from Wiktionary, which is under CC BY-SA.",
+                    ExtraKind::Font => "Tap one to download it.",
+                    ExtraKind::Dictionary => "Tap one to download it. Definitions are in English, from Wiktionary (CC BY-SA).",
                 };
                 icons::info(c, 86.0, h - 103.0, BLACK);
                 c.paragraph(137.0, h - 115.0, w - 200.0, 40.0, 3, text, plain(29.0), None);
             }
             Page::Extra(kind) => {
                 let text = match kind {
-                    ExtraKind::Font => "To add your own, put .ttf or .otf files in the fonts folder. To choose one, open a book and tap Aa.",
+                    ExtraKind::Font => "To choose one, open a book and tap Aa. Your own .ttf and .otf files go in the fonts folder.",
                     ExtraKind::Dictionary => {
-                        "Each word is looked up in dictionaries for the book’s language first. To add your own, put StarDict dictionaries in the dictionaries folder."
+                        "Your own StarDict dictionaries go in the dictionaries folder."
                     }
                 };
                 icons::info(c, 86.0, h - 103.0, BLACK);
@@ -685,7 +685,7 @@ impl SettingsScreen {
             Some(Ask::Extra(index)) => {
                 let Some(extra) = self.extras.get(*index) else { return };
                 let text = match extra.kind {
-                    ExtraKind::Font => "This deletes its files. Books that use it change to Libron.",
+                    ExtraKind::Font => "Books that use it change to Libron.",
                     ExtraKind::Dictionary => "This deletes its files.",
                 };
                 (format!("Delete {}?", extra.name), text, "DELETE")
@@ -758,7 +758,7 @@ impl SettingsScreen {
         let Receiving::On { address, received, now } = &self.receiving else {
             let (title, text) = match &self.receiving {
                 Receiving::Failed(why) => ("That did not work", why.as_str()),
-                _ => ("Not receiving", "Files can only be sent while this page is open and the Kindle is awake."),
+                _ => ("Not receiving", "Files can only be sent while this page is open."),
             };
             c.text(65.0, 320.0, title, bold(44.0), Align::Left);
             let (lines, _) = c.paragraph(65.0, 392.0, w - 130.0, 50.0, 4, text, plain(33.0), None);
@@ -776,8 +776,8 @@ impl SettingsScreen {
         let shown = address.trim_start_matches("http://");
         c.text(w / 2.0, 890.0, "or open this address in a web browser:", plain(31.0), Align::Center);
         c.text(w / 2.0, 950.0, shown, bold(44.0), Align::Center);
-        c.text(w / 2.0, 1010.0, "Both must be on the same Wi-Fi. Leaving this page ends it.", plain(29.0), Align::Center);
-        let warning = "Your phone may warn that this page is not secure. It is safe to go on: your files go straight to the Kindle.";
+        c.text(w / 2.0, 1010.0, "Use the same Wi-Fi, and keep this page open.", plain(29.0), Align::Center);
+        let warning = "If your phone says the page is not secure, continue anyway. Files go straight to the Kindle.";
         c.paragraph(105.0, 1066.0, w - 210.0, 42.0, 2, warning, plain(29.0), None);
     }
 
@@ -825,7 +825,7 @@ impl SettingsScreen {
         c.text(385.0, foot + 100.0, "Send more", bold(38.0), Align::Left);
         c.text(385.0, foot + 158.0, "Scan the code, or open this address:", plain(31.0), Align::Left);
         c.text(385.0, foot + 214.0, address.trim_start_matches("http://"), bold(36.0), Align::Left);
-        c.text(385.0, foot + 290.0, "Leaving this page ends it.", plain(29.0), Align::Left);
+        c.text(385.0, foot + 290.0, "Keep this page open.", plain(29.0), Align::Left);
     }
 
     fn draw_calibre(&mut self, c: &mut Canvas) {
@@ -837,7 +837,7 @@ impl SettingsScreen {
             Calibre::Connected { name, received, now } => {
                 let text = match (now, received) {
                     (Some(title), _) => format!("Receiving {title}…"),
-                    (None, 0) => format!("To Calibre on {name}. Choose books there and send them to the device. They show up in your library."),
+                    (None, 0) => format!("To Calibre on {name}. Send books to the device from there."),
                     (None, 1) => format!("To Calibre on {name}. 1 book received."),
                     (None, count) => format!("To Calibre on {name}. {count} books received."),
                 };
@@ -855,7 +855,7 @@ impl SettingsScreen {
         self.touch.push((place, Action::Calibre(button.1)));
         y += 160.0;
         let steps: &[&str] = if connected {
-            &["You can leave this page and go on reading. The connection ends when the Kindle sleeps."]
+            &["You can leave this page. The connection ends when the Kindle sleeps."]
         } else {
             &[
                 "1.  Put the computer and the Kindle on the same Wi-Fi.",
@@ -886,7 +886,7 @@ impl SettingsScreen {
             Some(Update::Newer { version, size, .. }) => {
                 (Some(("Update Kuiwi", Action::GetUpdate)), format!("Version {version} is here ({} MB).", size.div_ceil(1_000_000)))
             }
-            Some(Update::Getting(percent)) => (None, format!("Downloading… {percent}%. You can keep reading.")),
+            Some(Update::Getting(percent)) => (None, format!("Downloading… {percent}%")),
             Some(Update::Restart) => (None, line("Starting again…")),
             Some(Update::Failed(_)) => (Some(("Try Again", Action::LookForUpdate)), line("The update did not work.")),
         };

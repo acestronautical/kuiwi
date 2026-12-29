@@ -6,9 +6,9 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
     (
         "Turning pages",
         &[
-            ("Forward and back", "Tap the right side of the page to go on, and the left edge to go back. You can also swipe, or use the page buttons if your Kindle has them."),
-            ("Jumping", "Tap the top of the page for the menu. The two buttons at the bottom of it show pages in a row or nine at once, with a slider to move through the book."),
-            ("Going back", "After a jump, the menu offers to take you back to where you were."),
+            ("Forward and back", "Tap the right side of the page to go forward, and the left edge to go back. You can also swipe or use the page buttons."),
+            ("Jumping", "Tap the top of the page for the menu. The two icons at the bottom show one page at a time or nine at once."),
+            ("Going back", "After a jump, the menu has a way back."),
         ],
     ),
     (
@@ -21,60 +21,60 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
     (
         "Your library",
         &[
-            ("Finding books", "Tap the sliders to filter your books, or the lines on the right to sort them. The book you are reading is always at the bottom."),
-            ("A book’s cover and details", "Tap the dots on its cover, then Update Covers and Metadata. Choose from what is found, or tap Edit by Hand. The book file is not changed."),
+            ("Finding books", "Tap the sliders to filter, or the lines on the right to sort. The book you are reading is at the bottom."),
+            ("A book’s cover and details", "Tap the dots on its cover, then Update Covers and Metadata. The book file is not changed."),
         ],
     ),
     (
         "Words, highlights and notes",
         &[
-            ("Looking up a word", "Hold down on it. If you have several dictionaries, the arrow beside “Dictionary” switches between them. Your choice is remembered for books in the same language."),
-            ("Highlighting", "Hold down on a word and drag to the end of the passage. Tap a highlight to change or delete it."),
-            ("Taking notes with you", "Open the contents from the menu, choose Notes & Highlights, and tap Export. This saves everything as a text file in the notes folder."),
+            ("Looking up a word", "Hold down on it. The arrow beside “Dictionary” switches to another one."),
+            ("Highlighting", "Hold down on a word and drag. Tap a highlight to change or delete it."),
+            ("Exporting notes", "Open the contents, choose Notes & Highlights, and tap Export. This saves a text file in the notes folder."),
             ("Bookmarks", "Tap the top right corner of the page."),
         ],
     ),
     (
         "How the text looks",
         &[
-            ("Text settings", "Tap the top of the page, then Aa. You can change the font, its size and weight, the margins, the spacing, and whether long words are broken at the ends of lines."),
-            ("Themes", "Save settings you like as a theme, and switch with one tap."),
+            ("Text settings", "Tap the top of the page, then Aa."),
+            ("Themes", "Save your text settings as a theme to switch between them."),
         ],
     ),
     (
         "Adding books",
         &[
-            ("Which books work", "EPUB, MOBI and AZW3 without DRM, FB2, and plain text. Books in Amazon’s KFX format and books locked with DRM do not open."),
-            ("From a phone", "Open Settings, then Extras, then Send from a phone. Scan the code with your phone’s camera and choose the files. This works from a computer’s web browser too, and also takes fonts and dictionaries."),
-            ("From Calibre over Wi-Fi", "Open Settings, then Extras, then Calibre, and follow the steps there."),
-            ("With a cable", "Connect to a computer, tap Connect, and copy them by hand or with Calibre. They show up in the library by themselves. If Kuiwi does not ask, hold the power button until a menu appears and tap Connect to Computer."),
+            ("Which books work", "EPUB, MOBI, AZW3, FB2, HTML and plain text. Books in Amazon’s KFX format or locked with DRM do not open."),
+            ("From a phone", "Open Settings, Extras, Send from a phone. This also works from a computer, and for fonts and dictionaries."),
+            ("From Calibre over Wi-Fi", "Open Settings, Extras, Calibre."),
+            ("With a cable", "Plug it in and tap Connect. If Kuiwi does not ask, hold the power button and tap Connect to Computer."),
         ],
     ),
     (
         "Adding fonts and dictionaries",
         &[
-            ("Fonts", "Put .ttf or .otf files in the fonts folder. Kuiwi sorts out which is bold and which is italic."),
-            ("Dictionaries", "Put StarDict dictionaries in the dictionaries folder. Unpack them first. Each is a few files that end in .ifo, .idx and .dict or .dict.dz."),
-            ("Removing them", "Open Settings, then Reading options, then Fonts and dictionaries."),
+            ("Fonts", "Download them in Settings, Reading options, or put .ttf or .otf files in the fonts folder."),
+            ("Dictionaries", "Download them in the same place, or put unpacked StarDict dictionaries in the dictionaries folder."),
+            ("Removing them", "Open Settings, Reading options, Fonts and dictionaries."),
         ],
     ),
     (
         "The web browser",
         &[
-            ("Opening it", "Choose Web browser from the menu in the library, or from Extras in Settings. Tap the bar at the top to search or to enter an address."),
-            ("Getting around", "Tap links, and turn pages with the page buttons or a swipe. Swipe sideways to see the rest of something wide. The arrow at the top goes back."),
-            ("Books", "Tap a link to an EPUB, MOBI or other book to download it. Kuiwi asks first, and then puts it in your library."),
-            ("What to expect", "It is made for reading. There is no video, and sites that work like apps may not. If a page is slow or hard to read, try Reading View or Hide Pictures in its menu."),
+            ("Opening it", "Choose Web browser from the library’s menu. Tap the bar at the top to search or enter an address."),
+            ("Getting around", "Swipe or use the page buttons to scroll. Swipe sideways to see the rest of something wide."),
+            ("Books", "Tap a link to a book to add it to your library."),
+            ("What to expect", "There is no video, and some sites do not work. If a page is slow or hard to read, try Reading View or Hide Pictures."),
         ],
     ),
     (
         "If something goes wrong",
         &[
-            ("Going back to Amazon’s interface", "Hold the power button until a menu appears, then tap Amazon’s Interface. Or press the power button seven times quickly, which works even if Kuiwi is stuck. Kuiwi comes back at the next restart."),
-            ("Restarting", "Hold the power button until a menu appears, then tap Restart. If nothing responds, hold it for about 40 seconds instead."),
-            ("Updating Kuiwi", "Open Settings, then About Kuiwi, and tap Check for Updates. If a new version does not start, Kuiwi goes back to the one before by itself."),
-            ("A book will not open", "It may be damaged, or locked with DRM. Try converting it to EPUB with Calibre."),
-            ("Reporting a problem", "Tell us what you did and what happened at github.com/acestronautical/kuiwi/issues."),
+            ("Going back to Amazon’s interface", "Press the power button seven times quickly. This works even if Kuiwi is stuck. Kuiwi comes back at the next restart."),
+            ("Restarting", "Hold the power button and tap Restart. If nothing responds, hold it for about 40 seconds."),
+            ("Updating Kuiwi", "Open Settings, About Kuiwi, and tap Check for Updates."),
+            ("A book will not open", "It may be damaged or locked with DRM."),
+            ("Reporting a problem", "Hold the power button, tap Advanced, then Save a Report. Send it to github.com/acestronautical/kuiwi/issues."),
         ],
     ),
 ];
