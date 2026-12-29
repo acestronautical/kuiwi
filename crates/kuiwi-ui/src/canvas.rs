@@ -1,9 +1,9 @@
 //! Drawing. Positions are in units of 1/300 inch, which are pixels on newer Kindles, so everything keeps its physical
 //! size on older screens.
 
-use std::{path::Path as FilePath, sync::Arc};
+use std::{ops::Range, path::Path as FilePath, sync::Arc};
 
-use cosmic_text::{Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, Style, SwashCache, Weight, fontdb};
+use cosmic_text::{Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, Style, SwashCache, Weight, Wrap, fontdb};
 use kuiwi_book::Page;
 use tiny_skia::{FillRule, LineCap, LineJoin, Mask, Path, PathBuilder, Stroke, Transform};
 
@@ -258,6 +258,91 @@ impl Canvas {
             }
         });
         width / self.scale
+    }
+
+    /// Several lines, the first with its baseline at `y`, cut short with an ellipsis after `most`. Letters in `mark` are
+    /// white on black. Returns how many lines there were, and where the last one ends.
+    #[allow(clippy::too_many_arguments)]
+    pub fn paragraph(
+        &mut self,
+        x: f32,
+        y: f32,
+        width: f32,
+        gap: f32,
+        most: usize,
+        text: &str,
+        t: Type,
+        mark: Option<Range<usize>>,
+    ) -> (usize, f32) {
+        let s = self.scale;
+        let mut text = text.replace(['\n', '\r'], " ");
+        let buffer = loop {
+            let mut buffer = self.typeset(&text, t);
+            let metrics = Metrics::new(buffer.metrics().font_size, gap * s);
+            buffer.set_metrics(&mut self.fonts, metrics);
+            buffer.set_wrap(&mut self.fonts, Wrap::WordOrGlyph);
+            buffer.set_size(&mut self.fonts, Some(width * s), None);
+            buffer.shape_until_scroll(&mut self.fonts, false);
+            let ends: Vec<usize> =
+                buffer.layout_runs().map(|run| run.glyphs.last().map_or(0, |glyph| glyph.end)).collect();
+            if ends.len() <= most {
+                break buffer;
+            }
+            // Leave room for the ellipsis, and try again if that was not enough.
+            let mut end = ends[most - 1].min(text.trim_end_matches('…').len()).saturating_sub(2);
+            while !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            text.truncate(end);
+            text.truncate(text.trim_end().len());
+            text.push('…');
+        };
+        let first = buffer.layout_runs().next().map_or(0.0, |run| run.line_y);
+        let (left, top) = ((x * s).round() as i32, (y * s - first).round() as i32);
+        let (w, h, pixels) = (self.width as i32, self.height as i32, &mut self.gray);
+        buffer.draw(&mut self.fonts, &mut self.glyphs, Color::rgb(0, 0, 0), |gx, gy, gw, gh, color| {
+            for y in (top + gy).max(0)..(top + gy + gh as i32).min(h) {
+                for x in (left + gx).max(0)..(left + gx + gw as i32).min(w) {
+                    blend(&mut pixels[(y * w + x) as usize], t.gray, color.a());
+                }
+            }
+        });
+        let (mut lines, mut end) = (0, 0.0);
+        let mut marks = Vec::new();
+        for run in buffer.layout_runs() {
+            lines += 1;
+            end = run.line_w / s;
+            let mut marked =
+                run.glyphs.iter().filter(|glyph| mark.as_ref().is_some_and(|mark| mark.contains(&glyph.start)));
+            if let Some(a) = marked.next() {
+                let b = marked.next_back().unwrap_or(a);
+                let top = y + (run.line_top - first) / s;
+                marks.push(Rect::new(x + a.x / s - 2.0, top + gap * 0.08, (b.x + b.w - a.x) / s + 4.0, gap * 0.88));
+            }
+        }
+        for r in marks {
+            self.invert(r);
+        }
+        (lines, end)
+    }
+
+    fn each_pixel(&mut self, r: Rect, change: impl Fn(u8) -> u8) {
+        let edge = |v: f32, max: usize| ((v * self.scale).round().max(0.0) as usize).min(max);
+        let (x0, x1) = (edge(r.x, self.width), edge(r.x + r.w, self.width));
+        for y in edge(r.y, self.height)..edge(r.y + r.h, self.height) {
+            for pixel in &mut self.gray[y * self.width + x0..y * self.width + x1] {
+                *pixel = change(*pixel);
+            }
+        }
+    }
+
+    /// Shades the paper and leaves the ink.
+    pub fn shade(&mut self, r: Rect, gray: u8) {
+        self.each_pixel(r, |pixel| (u16::from(pixel) * u16::from(gray) / 255) as u8);
+    }
+
+    pub fn invert(&mut self, r: Rect) {
+        self.each_pixel(r, |pixel| 255 - pixel);
     }
 
     /// The text, shortened with an ellipsis to fit.

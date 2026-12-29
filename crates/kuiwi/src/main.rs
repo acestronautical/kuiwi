@@ -1,17 +1,19 @@
 //! Kuiwi on a computer.
 //!
-//! kuiwi BOOK [--port 8780] [--screen 1264x1680@300] [--font NAME] [--fonts DIR]... [--no-kerning]
+//! kuiwi BOOK [--port 8780] [--screen 1264x1680@300] [--data DIR] [--font NAME] [--fonts DIR]... [--no-kerning]
 //!
 //! Opens in a web browser. With --do, runs steps instead and then ends:
-//! tap:X,Y  swipe:X,Y,X,Y  next  back  page:N  find:TEXT  shot:FILE.pgm
+//! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  shot:FILE.pgm
 
+mod store;
 mod view;
 
 use std::{io::Write, path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use kuiwi_book::{Book, PageStyle, families};
-use kuiwi_ui::{Canvas, Input, Outcome, Reader, ReaderSettings, Status, Way};
+use kuiwi_ui::{Canvas, Input, Key, Outcome, Reader, Status, Way};
+use store::Store;
 
 /// How far a finger may slip and still tap, in pixels.
 const SLOP: f32 = 28.0;
@@ -20,7 +22,9 @@ struct Options {
     book: PathBuf,
     port: u16,
     screen: (u32, u32, u32),
-    font: String,
+    data: PathBuf,
+    /// Instead of the font in the settings.
+    font: Option<String>,
     fonts: Vec<PathBuf>,
     kerning: bool,
     steps: Vec<String>,
@@ -31,7 +35,8 @@ fn options() -> Result<Options> {
         book: PathBuf::new(),
         port: 8780,
         screen: (1264, 1680, 300),
-        font: "Literata".into(),
+        data: std::env::var_os("HOME").map_or_else(|| ".kuiwi".into(), |home| PathBuf::from(home).join(".kuiwi")),
+        font: None,
         fonts: vec![PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts"))],
         kerning: true,
         steps: Vec::new(),
@@ -47,7 +52,8 @@ fn options() -> Result<Options> {
                 let [w, h, dpi] = numbers[..] else { bail!("--screen looks like 1264x1680@300") };
                 found.screen = (w, h, dpi);
             }
-            "--font" => found.font = value()?,
+            "--data" => found.data = value()?.into(),
+            "--font" => found.font = Some(value()?),
             "--fonts" => found.fonts.push(value()?.into()),
             "--no-kerning" => found.kerning = false,
             "--do" => found.steps.push(value()?),
@@ -76,6 +82,7 @@ fn finger(from: (f32, f32), to: (f32, f32)) -> Input {
 
 struct App {
     reader: Reader,
+    store: Store,
     canvas: Canvas,
     width: u32,
     height: u32,
@@ -89,21 +96,37 @@ impl App {
         for family in &families {
             canvas.add_font(&family.files[0]);
         }
+        let store = Store::open(&options.data, &options.book)?;
+        let (mut settings, state) = store.load();
+        if let Some(font) = &options.font {
+            settings.look.family.clone_from(font);
+        }
+        // A font that has been taken away should not stop the book opening.
+        if options.font.is_none() && !families.iter().any(|family| family.name == settings.look.family) {
+            settings.look.family = "Literata".into();
+        }
         let mut style = PageStyle::new(width, height, dpi);
         style.kerning = options.kerning;
-        style.family.clone_from(&options.font);
+        settings.look.apply(&mut style);
         let font = families
             .iter()
             .find(|family| family.name == style.family)
             .with_context(|| format!("there is no font called {}", style.family))?;
         let book = Book::open(&options.book, style, &font.files)?;
-        let reader = Reader::new(book, families, ReaderSettings::default())?;
-        Ok(Self { reader, canvas, width, height })
+        let reader = Reader::new(book, families, settings, state)?;
+        Ok(Self { reader, store, canvas, width, height })
     }
 
     fn draw(&mut self) -> Result<()> {
         let status = Status { time: "9:41 PM".into(), battery: 80, charging: false };
         self.reader.draw(&mut self.canvas, &status)
+    }
+
+    fn save(&mut self) -> Result<()> {
+        match self.reader.changes() {
+            Some((settings, state)) => self.store.save(settings, state),
+            None => Ok(()),
+        }
     }
 
     /// Does one step. Returns whether the screen should be drawn again.
@@ -113,13 +136,25 @@ impl App {
         let input = match (what, &numbers[..]) {
             ("tap", [x, y]) => Input::Tap { x: *x, y: *y },
             ("swipe", [x, y, to_x, to_y]) => finger((*x, *y), (*to_x, *to_y)),
+            ("hold", [x, y]) => Input::Hold { x: *x, y: *y },
+            ("drag", [x, y]) => Input::Drag { x: *x, y: *y },
+            ("drop", _) => Input::Drop,
+            ("scroll", _) => Input::Scroll(rest == "down"),
+            ("key", _) => Input::Key(match rest {
+                "enter" => Key::Enter,
+                "backspace" => Key::Backspace,
+                _ => bail!("unknown key {rest:?}"),
+            }),
+            ("type", _) => {
+                let mut redraw = false;
+                for letter in rest.chars() {
+                    redraw |= self.reader.input(&self.canvas, Input::Key(Key::Char(letter)))? == Outcome::Redraw;
+                }
+                return Ok(redraw);
+            }
             ("next", _) => Input::Forward,
             ("back", _) => Input::Back,
             ("page", [n]) => return self.reader.go_to(*n as usize).map(|()| true),
-            ("find", _) => {
-                let page = self.reader.find(rest)?.with_context(|| format!("{rest:?} is not in the book"))?;
-                return self.reader.go_to(page).map(|()| true);
-            }
             ("shot", _) => {
                 let mut file = std::fs::File::create(rest)?;
                 write!(file, "P5\n{} {}\n255\n", self.width, self.height)?;
@@ -160,5 +195,5 @@ fn main() -> Result<()> {
         app.step(step)?;
         app.settle()?;
     }
-    Ok(())
+    app.save()
 }

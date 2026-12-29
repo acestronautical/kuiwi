@@ -2,8 +2,8 @@
 
 A reading app for jailbroken Kindles that looks and works like the Kindle's own, without Amazon.
 
-**This is early work.** You can read a book and change how it looks, on a computer. There is no library yet, and nothing
-to install on a Kindle.
+**This is early work.** You can read a book on a computer, with highlights, notes, bookmarks, search and themes. There is
+no library or dictionary yet, and nothing to install on a Kindle.
 
 It will run under [Unkindle](https://github.com/acestronautical/unkindle), which shuts down Amazon's software and starts a
 reading app in its place.
@@ -23,13 +23,15 @@ You need [Rust](https://rustup.rs) 1.99 or later.
 cargo run --release -- book.epub
 ```
 
-Then open http://127.0.0.1:8780/. Click to tap, drag to swipe, and use the arrow keys as page buttons. Add
-`--screen 758x1024@212` to see it on an older Kindle's screen.
+Then open http://127.0.0.1:8780/. Click to tap, drag to swipe, hold down on a word to select it, and use the arrow keys as
+page buttons. Add `--screen 758x1024@212` to see it on an older Kindle's screen.
+
+Your place, highlights and settings are kept in `.kuiwi` in your home folder, or wherever `--data` says.
 
 To save a picture instead, give it steps:
 
 ```sh
-cargo run --release -- book.epub --do "find:some words" --do shot:page.pgm
+cargo run --release -- book.epub --do page:12 --do shot:page.pgm
 ```
 
 With the same font and `--no-kerning`, lines break at the same words as on a Kindle showing a MOBI book.

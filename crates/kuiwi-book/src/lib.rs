@@ -1,6 +1,7 @@
 //! Opens books and draws their pages.
 
 mod fonts;
+mod marks;
 mod style;
 
 use std::path::{Path, PathBuf};
@@ -9,6 +10,7 @@ use anyhow::Result;
 use cre_lib::{Document, DocumentOptions, PageMargins};
 
 pub use fonts::{Family, families};
+pub use marks::{Area, Hit, Span};
 pub use style::{FONT_SIZES, Margins, PageStyle, Spacing};
 
 /// A drawn page: one byte per pixel, 0 is black.
@@ -19,6 +21,20 @@ pub struct Page {
     pub gray: Vec<u8>,
     /// A cover fills the screen, with nothing drawn over it.
     pub cover: bool,
+}
+
+impl Page {
+    /// Cuts away most of the paper around the text, for small copies. Covers stay whole.
+    pub fn without_margins(&self) -> Page {
+        if self.cover {
+            return self.clone();
+        }
+        let (w, h) = (self.width as usize, self.height as usize);
+        // The narrowest margins, less a little.
+        let (side, top, bottom) = (w * 4 / 100, h * 2 / 100, h * 4 / 100);
+        let gray = (top..h - bottom).flat_map(|y| &self.gray[y * w + side..(y + 1) * w - side]).copied().collect();
+        Page { width: (w - 2 * side) as u32, height: (h - top - bottom) as u32, gray, cover: false }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -63,9 +79,8 @@ impl Book {
         Ok(Self { doc, style })
     }
 
-    /// Changes how pages look. Returns the page that now holds the text at the top of `page`.
-    pub fn restyle(&mut self, style: PageStyle, fonts: &[PathBuf], page: usize) -> Result<usize> {
-        let place = self.doc.xpointer_from_page(page)?;
+    /// Changes how pages look. Returns the page that now holds `place`, which is on `page`.
+    pub fn restyle(&mut self, style: PageStyle, fonts: &[PathBuf], page: usize, place: &str) -> Result<usize> {
         self.doc.go_to_page(page)?;
         let options = options(&style, fonts);
         if style.family != self.style.family {
@@ -75,8 +90,7 @@ impl Book {
         self.doc.set_page_margins(margins(&style));
         self.doc.relayout(&options)?;
         self.style = style;
-        self.doc.ensure_xpointer_layout(&place)?;
-        self.doc.page_from_xpointer(&place)
+        self.page_of(place)
     }
 
     pub fn style(&self) -> &PageStyle {
@@ -147,9 +161,5 @@ impl Book {
 
     pub fn text(&self, page: usize) -> Result<String> {
         self.doc.page_text(page)
-    }
-
-    pub fn find(&self, text: &str) -> Result<Vec<usize>> {
-        Ok(self.doc.find_text(text)?.into_iter().map(|hit| hit.page).collect())
     }
 }

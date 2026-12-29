@@ -1,0 +1,732 @@
+//! The reading screen: the page, and the menus over it.
+
+mod marks;
+mod menus;
+mod search;
+
+use std::{collections::BTreeMap, time::Instant};
+
+use anyhow::Result;
+use kuiwi_book::{Area, Book, Chapter, FONT_SIZES, Family, Hit, Margins, Page, Spacing};
+
+use crate::canvas::{Canvas, Rect};
+use crate::keyboard::{Key, Keyboard};
+use crate::state::{BookState, Look, Progress, Settings, Theme};
+use crate::{Input, Outcome, Status, Way};
+use marks::Selected;
+
+/// Turns to watch before saying how long the rest will take.
+const TURNS_TO_LEARN: u32 = 3;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tab {
+    Themes,
+    Font,
+    Layout,
+    More,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Panel {
+    None,
+    Menu,
+    /// Looking at another page without leaving this one.
+    Flip { page: usize },
+    /// Nine pages at once, from `top`.
+    Grid { top: usize },
+    Contents { top: usize },
+    Notes { top: usize },
+    Aa(Tab),
+    Fonts,
+    Progress,
+    ManageThemes { top: usize },
+    Bookmarks,
+    /// Words are selected.
+    Selected,
+    Search { top: usize, typing: bool },
+    /// Typing something short: a note, a name or a page number.
+    Edit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Purpose {
+    Note,
+    NewTheme,
+    RenameTheme(usize),
+    Page,
+}
+
+#[derive(Clone, Debug)]
+struct Edit {
+    purpose: Purpose,
+    text: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Action {
+    /// Swallows taps on a panel's empty parts.
+    Nothing,
+    Library,
+    Open(Panel),
+    GoTo(usize),
+    GoToHit(usize),
+    GoToHighlight(usize),
+    GoToBookmark(usize),
+    /// Undoes the last jump.
+    GoBack,
+    FlipTo(usize),
+    /// Along the page slider: where it starts, and its length.
+    Slide(f32, f32),
+    /// Along a scroll bar.
+    Scroll(f32, f32),
+    Size(usize),
+    Family(usize),
+    Theme(usize),
+    ShowTheme(usize),
+    DeleteTheme(usize),
+    Margins(Margins),
+    Spacing(Spacing),
+    Justify(bool),
+    Progress(Progress),
+    Clock,
+    Bookmark,
+    Highlight,
+    Unhighlight,
+    SearchSelected,
+    Edit(Purpose),
+    Save,
+    Cancel,
+    Key(Key),
+}
+
+/// What is drawn on the page being read.
+#[derive(Default)]
+struct Marks {
+    /// Each highlight on this page, by its number.
+    highlights: Vec<(usize, Vec<Area>)>,
+    found: Vec<Area>,
+    /// The bookmark on this page.
+    bookmark: Option<usize>,
+}
+
+pub struct Reader {
+    book: Book,
+    title: String,
+    families: Vec<Family>,
+    chapters: Vec<Chapter>,
+    page: usize,
+    shown: Page,
+    /// The next page, drawn while nothing else is happening.
+    ahead: Option<(usize, Page)>,
+    preview: Option<(usize, Page)>,
+    /// Small pages for the grid, drawn one at a time so that slow Kindles stay responsive.
+    small: BTreeMap<usize, Page>,
+    small_size: (usize, usize),
+    panel: Panel,
+    touch: Vec<(Rect, Action)>,
+    settings: Settings,
+    state: BookState,
+    changed: bool,
+    turned: Instant,
+    /// Worked out when first needed, and forgotten when anything moves.
+    marks: Option<Marks>,
+    selected: Option<Selected>,
+    /// A finger is choosing words.
+    holding: bool,
+    /// The search result just opened.
+    found: Option<(String, String)>,
+    /// Where a jump came from.
+    came_from: Option<String>,
+    edit: Option<Edit>,
+    keyboard: Keyboard,
+    query: String,
+    hits: Vec<Hit>,
+    /// A search is about to run. It can take seconds, so the screen says so first.
+    searching: bool,
+    /// How many rows the open list shows, and how many it has.
+    rows: (usize, usize),
+}
+
+impl Reader {
+    /// `families` must include the reading font in `settings`, which the book must already use.
+    pub fn new(mut book: Book, families: Vec<Family>, settings: Settings, state: BookState) -> Result<Self> {
+        let page = state.place.as_ref().and_then(|place| book.page_of(place).ok()).unwrap_or(1);
+        let shown = book.draw(page)?;
+        Ok(Self {
+            title: book.title().unwrap_or_else(|| "Untitled".into()),
+            chapters: book.chapters(),
+            book,
+            families,
+            page,
+            shown,
+            ahead: None,
+            preview: None,
+            small: BTreeMap::new(),
+            small_size: (1, 1),
+            panel: Panel::None,
+            touch: Vec::new(),
+            settings,
+            state,
+            changed: false,
+            turned: Instant::now(),
+            marks: None,
+            selected: None,
+            holding: false,
+            found: None,
+            came_from: None,
+            edit: None,
+            keyboard: Keyboard::default(),
+            query: String::new(),
+            hits: Vec::new(),
+            searching: false,
+            rows: (1, 1),
+        })
+    }
+
+    pub fn page(&self) -> usize {
+        self.page
+    }
+
+    /// What to save, if anything has changed since the last time.
+    pub fn changes(&mut self) -> Option<(&Settings, &BookState)> {
+        std::mem::take(&mut self.changed).then_some((&self.settings, &self.state))
+    }
+
+    pub fn go_to(&mut self, page: usize) -> Result<()> {
+        self.show(page)?;
+        self.state.place = Some(self.book.place(self.page)?);
+        self.state.percent = self.percent(self.page);
+        self.changed = true;
+        self.found = None;
+        Ok(())
+    }
+
+    fn show(&mut self, page: usize) -> Result<()> {
+        let page = page.clamp(1, self.book.pages().max(1));
+        self.shown = match self.ahead.take() {
+            Some((ready, drawn)) if ready == page => drawn,
+            _ => self.book.draw(page)?,
+        };
+        self.page = page;
+        self.turned = Instant::now();
+        self.marks = None;
+        // Going there may have laid out more of the book, which moves later chapters.
+        self.chapters = self.book.chapters();
+        Ok(())
+    }
+
+    /// Goes somewhere far, leaving a way back.
+    fn jump(&mut self, page: usize) -> Result<()> {
+        if page != self.page {
+            self.came_from.clone_from(&self.state.place);
+        }
+        self.panel = Panel::None;
+        self.go_to(page)
+    }
+
+    /// Work for quiet moments. Returns whether the screen should be drawn again.
+    pub fn idle(&mut self) -> Result<bool> {
+        if self.searching {
+            self.searching = false;
+            self.run_search()?;
+            return Ok(true);
+        }
+        if let Some(page) = self.book.catch_up(self.page)? {
+            self.page = page;
+            self.chapters = self.book.chapters();
+            self.forget_drawn();
+            // Page numbers settle quietly under a plain page, and at once where they are the point.
+            return Ok(self.panel != Panel::None || self.settings.progress == Progress::Page);
+        }
+        if let Panel::Grid { top } = self.panel {
+            let last = (top + 8).min(self.book.pages());
+            if let Some(page) = (top..=last).find(|page| !self.small.contains_key(page)) {
+                let drawn = self.book.draw(page)?;
+                let (w, h) = self.small_size;
+                self.small.insert(page, Canvas::shrink(&drawn.without_margins(), w, h));
+                // A row at a time, as each redraw makes an e-ink screen flicker.
+                return Ok((page - top) % 3 == 2 || page == last);
+            }
+        }
+        let next = self.page + 1;
+        let ready = self.ahead.as_ref().is_some_and(|(page, _)| *page == next);
+        if self.panel == Panel::None && next <= self.book.pages() && !ready {
+            self.ahead = Some((next, self.book.draw(next)?));
+            self.chapters = self.book.chapters();
+        }
+        Ok(false)
+    }
+
+    /// Whether page numbers are final and nothing on the screen is still to be drawn.
+    pub fn settled(&self) -> bool {
+        let drawn = match self.panel {
+            Panel::Grid { top } => (top..=(top + 8).min(self.book.pages())).all(|page| self.small.contains_key(&page)),
+            _ => true,
+        };
+        drawn && !self.searching && self.book.is_laid_out()
+    }
+
+    fn forget_drawn(&mut self) {
+        self.ahead = None;
+        self.preview = None;
+        self.small.clear();
+        self.marks = None;
+    }
+
+    fn turn(&mut self, forward: bool) -> Result<Outcome> {
+        let to = if forward { self.page + 1 } else { self.page.saturating_sub(1) };
+        if to < 1 || to > self.book.pages() {
+            return Ok(Outcome::Nothing);
+        }
+        let took = self.turned.elapsed().as_secs_f32();
+        // Shorter is skimming, and longer is a break.
+        if forward && (5.0..300.0).contains(&took) {
+            let seen = self.state.turns_seen;
+            let share = if seen < TURNS_TO_LEARN { 1.0 / (seen + 1) as f32 } else { 0.1 };
+            self.state.seconds_per_page += (took - self.state.seconds_per_page) * share;
+            self.state.turns_seen += 1;
+        }
+        self.go_to(to)?;
+        Ok(Outcome::Redraw)
+    }
+
+    fn restyle(&mut self, look: Look) -> Result<()> {
+        let Some(family) = self.families.iter().find(|family| family.name == look.family) else {
+            return Ok(());
+        };
+        let files = family.files.clone();
+        let mut style = self.book.style().clone();
+        look.apply(&mut style);
+        // The place stays as it was, so trying sizes back and forth ends on the same page.
+        let place = match &self.state.place {
+            Some(place) => place.clone(),
+            None => self.book.place(self.page)?,
+        };
+        let page = self.book.restyle(style, &files, self.page, &place)?;
+        self.settings.look = look;
+        self.changed = true;
+        self.forget_drawn();
+        self.show(page)
+    }
+
+    fn chapter(&self, page: usize) -> Option<usize> {
+        self.chapters.iter().rposition(|chapter| chapter.page.is_some_and(|start| start <= page))
+    }
+
+    /// The last page before the next chapter.
+    fn chapter_end(&self, page: usize) -> usize {
+        self.chapters
+            .iter()
+            .filter_map(|chapter| chapter.page)
+            .find(|start| *start > page)
+            .map_or(self.book.pages(), |start| start - 1)
+    }
+
+    fn percent(&self, page: usize) -> usize {
+        (page * 100).div_ceil(self.book.pages().max(1)).min(100)
+    }
+
+    pub fn input(&mut self, canvas: &Canvas, input: Input) -> Result<Outcome> {
+        let s = canvas.scale();
+        match input {
+            Input::Forward | Input::Back => self.scroll(input == Input::Forward),
+            Input::Scroll(forward) => self.scroll(forward),
+            Input::Tap { x, y } => self.tap(x / s, y / s, canvas),
+            Input::Swipe { way, from, to } => self.swipe(way, (from.0 / s, from.1 / s), (to.0 / s, to.1 / s), s),
+            Input::Hold { x, y } => self.hold(x, y),
+            Input::Drag { x, y } if self.holding => self.stretch(x, y),
+            Input::Drag { .. } => Ok(Outcome::Nothing),
+            Input::Drop => {
+                self.holding = false;
+                Ok(Outcome::Nothing)
+            }
+            Input::Key(key) if self.typing() => self.act(Action::Key(key), 0.0, 0.0),
+            Input::Key(_) => Ok(Outcome::Nothing),
+        }
+    }
+
+    fn typing(&self) -> bool {
+        matches!(self.panel, Panel::Edit | Panel::Search { typing: true, .. })
+    }
+
+    /// Moves through whatever is open: a list, the grid, or the book.
+    fn scroll(&mut self, forward: bool) -> Result<Outcome> {
+        let (rows, total) = self.rows;
+        // One row stays in sight.
+        let step = rows.saturating_sub(1).max(1);
+        let along = |top: usize| if forward { (top + step).min(total.saturating_sub(rows)) } else { top.saturating_sub(step) };
+        let panel = match self.panel {
+            Panel::Contents { top } => Panel::Contents { top: along(top) },
+            Panel::Notes { top } => Panel::Notes { top: along(top) },
+            Panel::ManageThemes { top } => Panel::ManageThemes { top: along(top) },
+            Panel::Search { top, typing: false } => Panel::Search { top: along(top), typing: false },
+            Panel::Grid { top } if forward => {
+                Panel::Grid { top: if top + 9 <= self.book.pages() { top + 9 } else { top } }
+            }
+            Panel::Grid { top } => Panel::Grid { top: top.saturating_sub(9).max(1) },
+            Panel::Flip { page } if forward => Panel::Flip { page: (page + 1).min(self.book.pages()) },
+            Panel::Flip { page } => Panel::Flip { page: page.saturating_sub(1).max(1) },
+            Panel::Edit | Panel::Search { .. } => return Ok(Outcome::Nothing),
+            Panel::None => return self.turn(forward),
+            _ => {
+                self.panel = Panel::None;
+                self.selected = None;
+                self.turn(forward)?;
+                return Ok(Outcome::Redraw);
+            }
+        };
+        let moved = panel != self.panel;
+        self.panel = panel;
+        Ok(if moved { Outcome::Redraw } else { Outcome::Nothing })
+    }
+
+    fn tap(&mut self, x: f32, y: f32, canvas: &Canvas) -> Result<Outcome> {
+        let hit = self.touch.iter().rev().find(|(area, _)| area.contains(x, y)).map(|(_, action)| *action);
+        if let Some(action) = hit {
+            return self.act(action, x, y);
+        }
+        if self.panel != Panel::None {
+            self.panel = Panel::None;
+            self.selected = None;
+            return Ok(Outcome::Redraw);
+        }
+        if x > canvas.width() - 170.0 && y < 130.0 {
+            return self.act(Action::Open(Panel::Bookmarks), x, y);
+        }
+        if y < canvas.height() * 0.12 {
+            return self.act(Action::Open(Panel::Menu), x, y);
+        }
+        let s = canvas.scale();
+        if self.touch_mark(x * s, y * s)? {
+            return Ok(Outcome::Redraw);
+        }
+        if let Some(page) = self.book.link(self.page, x * s, y * s)? {
+            self.jump(page)?;
+            return Ok(Outcome::Redraw);
+        }
+        self.turn(x > canvas.width() * 0.25)
+    }
+
+    fn swipe(&mut self, way: Way, from: (f32, f32), to: (f32, f32), s: f32) -> Result<Outcome> {
+        let start = self.touch.iter().rev().find(|(area, _)| area.contains(from.0, from.1)).map(|(_, action)| *action);
+        if let Some(action @ (Action::Slide(..) | Action::Scroll(..))) = start {
+            return self.act(action, to.0, to.1);
+        }
+        if self.panel == Panel::Selected {
+            return self.drag_handle((from.0 * s, from.1 * s), (to.0 * s, to.1 * s));
+        }
+        match (self.panel, way) {
+            (Panel::None, Way::Down) if from.1 < 200.0 => self.act(Action::Open(Panel::Menu), 0.0, 0.0),
+            (Panel::None, Way::Up | Way::Down) => Ok(Outcome::Nothing),
+            (Panel::None | Panel::Flip { .. } | Panel::Grid { .. }, _) => self.scroll(matches!(way, Way::Left | Way::Up)),
+            (Panel::Contents { .. } | Panel::Notes { .. } | Panel::Search { .. } | Panel::ManageThemes { .. }, Way::Up | Way::Down) => {
+                self.scroll(way == Way::Up)
+            }
+            (Panel::Aa(_) | Panel::Fonts | Panel::Progress | Panel::Menu, Way::Down) => {
+                self.panel = Panel::None;
+                Ok(Outcome::Redraw)
+            }
+            _ => Ok(Outcome::Nothing),
+        }
+    }
+
+    fn act(&mut self, action: Action, x: f32, y: f32) -> Result<Outcome> {
+        let mut look = self.settings.look.clone();
+        match action {
+            Action::Nothing => return Ok(Outcome::Nothing),
+            Action::Library => return Ok(Outcome::Library),
+            Action::Open(panel) => self.open(panel),
+            Action::GoTo(page) => self.jump(page)?,
+            Action::GoToHit(index) => {
+                if let Some(hit) = self.hits.get(index).cloned() {
+                    self.jump(hit.page)?;
+                    self.found = Some((hit.start, hit.end));
+                }
+            }
+            Action::GoToHighlight(index) => {
+                if let Some(highlight) = self.state.highlights.get(index) {
+                    let page = self.book.page_of(&highlight.start.clone())?;
+                    self.jump(page)?;
+                }
+            }
+            Action::GoToBookmark(index) => {
+                if let Some(bookmark) = self.state.bookmarks.get(index) {
+                    let page = self.book.page_of(&bookmark.place.clone())?;
+                    self.jump(page)?;
+                }
+            }
+            Action::GoBack => {
+                if let Some(place) = self.came_from.take() {
+                    let page = self.book.page_of(&place)?;
+                    self.panel = Panel::None;
+                    self.go_to(page)?;
+                }
+            }
+            Action::FlipTo(page) => self.look_at(page),
+            Action::Slide(start, length) => {
+                let along = ((x - start) / length).clamp(0.0, 1.0);
+                let page = 1 + (along * self.book.pages().saturating_sub(1) as f32).round() as usize;
+                self.look_at(page);
+            }
+            Action::Scroll(start, length) => self.scroll_to(((y - start) / length).clamp(0.0, 1.0)),
+            Action::Size(size) => look.size = size.clamp(1, FONT_SIZES.len()),
+            Action::Family(index) => {
+                if let Some(family) = self.families.get(index) {
+                    look.family.clone_from(&family.name);
+                }
+            }
+            Action::Theme(index) => {
+                if let Some(theme) = self.settings.themes.get(index) {
+                    theme.apply(&mut look);
+                }
+            }
+            Action::ShowTheme(index) => {
+                if let Some(theme) = self.settings.themes.get_mut(index) {
+                    theme.shown = !theme.shown;
+                    self.changed = true;
+                }
+            }
+            Action::DeleteTheme(index) => {
+                if self.settings.themes.get(index).is_some_and(|theme| theme.own) {
+                    self.settings.themes.remove(index);
+                    self.changed = true;
+                }
+            }
+            Action::Margins(margins) => look.margins = margins,
+            Action::Spacing(spacing) => look.spacing = spacing,
+            Action::Justify(justify) => look.justify = justify,
+            Action::Progress(progress) => {
+                self.settings.progress = progress;
+                self.changed = true;
+            }
+            Action::Clock => {
+                self.settings.clock = !self.settings.clock;
+                self.changed = true;
+            }
+            Action::Bookmark => self.toggle_bookmark()?,
+            Action::Highlight => self.highlight(),
+            Action::Unhighlight => self.unhighlight(),
+            Action::SearchSelected => self.search_selected(),
+            Action::Edit(purpose) => self.start_edit(purpose),
+            Action::Save => self.finish_edit()?,
+            Action::Cancel => {
+                self.edit = None;
+                self.selected = None;
+                self.panel = Panel::None;
+            }
+            Action::Key(key) => self.press(key)?,
+        }
+        if look != self.settings.look {
+            self.restyle(look)?;
+        }
+        Ok(Outcome::Redraw)
+    }
+
+    fn open(&mut self, panel: Panel) {
+        if matches!(panel, Panel::Search { typing: true, .. }) {
+            self.keyboard = Keyboard::default();
+        }
+        if panel == Panel::None {
+            self.selected = None;
+        }
+        self.panel = panel;
+    }
+
+    /// Moves page flip or the grid, whichever is open.
+    fn look_at(&mut self, page: usize) {
+        let page = page.clamp(1, self.book.pages().max(1));
+        self.panel = if matches!(self.panel, Panel::Grid { .. }) { Panel::Grid { top: page } } else { Panel::Flip { page } };
+    }
+
+    fn scroll_to(&mut self, along: f32) {
+        let (rows, total) = self.rows;
+        let to = (along * total as f32 - rows as f32 / 2.0).max(0.0) as usize;
+        let to = to.min(total.saturating_sub(rows));
+        match &mut self.panel {
+            Panel::Contents { top } | Panel::Notes { top } | Panel::ManageThemes { top } | Panel::Search { top, .. } => *top = to,
+            _ => {}
+        }
+    }
+
+    fn start_edit(&mut self, purpose: Purpose) {
+        let text = match purpose {
+            Purpose::Note => self.selected_note(),
+            Purpose::RenameTheme(index) => self.settings.themes.get(index).map_or(String::new(), |theme| theme.name.clone()),
+            Purpose::NewTheme | Purpose::Page => String::new(),
+        };
+        self.keyboard = Keyboard { shift: text.is_empty() && purpose != Purpose::Page, signs: purpose == Purpose::Page };
+        self.edit = Some(Edit { purpose, text });
+        self.panel = Panel::Edit;
+    }
+
+    fn finish_edit(&mut self) -> Result<()> {
+        let Some(Edit { purpose, text }) = self.edit.take() else {
+            return Ok(());
+        };
+        let text = text.trim().to_string();
+        self.changed = true;
+        match purpose {
+            Purpose::Note => self.save_note(text),
+            Purpose::NewTheme => {
+                let name = if text.is_empty() { "My theme".into() } else { text };
+                // The newest first, as on a Kindle.
+                self.settings.themes.insert(0, Theme::save(name, &self.settings.look));
+                self.panel = Panel::Aa(Tab::Themes);
+            }
+            Purpose::RenameTheme(index) => {
+                if let Some(theme) = self.settings.themes.get_mut(index)
+                    && !text.is_empty()
+                {
+                    theme.name = text;
+                }
+                self.panel = Panel::ManageThemes { top: 0 };
+            }
+            Purpose::Page => match text.parse() {
+                Ok(page) => self.jump(page)?,
+                Err(_) => self.panel = Panel::Contents { top: 0 },
+            },
+        }
+        Ok(())
+    }
+
+    fn press(&mut self, key: Key) -> Result<()> {
+        if let Some(edit) = &mut self.edit {
+            if self.keyboard.press(key, &mut edit.text) {
+                self.finish_edit()?;
+            }
+        } else if self.keyboard.press(key, &mut self.query) {
+            self.start_search();
+        }
+        Ok(())
+    }
+
+    pub fn draw(&mut self, c: &mut Canvas, status: &Status) -> Result<()> {
+        self.touch.clear();
+        c.page(&self.shown);
+        self.draw_marks(c)?;
+        if !self.shown.cover {
+            self.draw_footer(c, status);
+        }
+        match self.panel {
+            Panel::None => {}
+            Panel::Menu => self.draw_menu(c, status),
+            Panel::Flip { page } => self.draw_flip(c, page)?,
+            Panel::Grid { top } => self.draw_grid(c, top),
+            Panel::Contents { top } => self.draw_contents(c, top),
+            Panel::Notes { top } => self.draw_notes(c, top),
+            Panel::Aa(tab) => self.draw_aa(c, tab),
+            Panel::Fonts => self.draw_fonts(c),
+            Panel::Progress => self.draw_progress(c),
+            Panel::ManageThemes { top } => self.draw_manage_themes(c, top),
+            Panel::Bookmarks => self.draw_bookmarks(c),
+            Panel::Selected => self.draw_selected(c)?,
+            Panel::Search { top, typing } => self.draw_search(c, top, typing),
+            Panel::Edit => self.draw_edit(c),
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use kuiwi_book::{Book, PageStyle, families};
+
+    use super::{Action, BookState, Panel, Purpose, Reader, Settings};
+    use crate::canvas::Canvas;
+    use crate::keyboard::Key;
+    use crate::{Input, Status};
+
+    fn reader(state: BookState) -> Reader {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let families = families(&folder.join("../../assets/fonts"));
+        let font = families.iter().find(|family| family.name == "Literata").unwrap().files.clone();
+        let book = Book::open(&folder.join("tests/chapters.md"), PageStyle::new(1264, 1680, 300), &font).unwrap();
+        Reader::new(book, families, Settings::default(), state).unwrap()
+    }
+
+    fn find(reader: &mut Reader, text: &str) -> usize {
+        reader.query = text.into();
+        reader.run_search().unwrap();
+        reader.hits[0].page
+    }
+
+    #[test]
+    fn jumping_ahead_at_once_finds_the_right_chapter() {
+        let mut reader = reader(BookState::default());
+        let page = find(&mut reader, "The last chapter starts here");
+        reader.go_to(page).unwrap();
+        let chapter = reader.chapter(reader.page()).unwrap();
+        assert_eq!(reader.chapters[chapter].title, "Three");
+        assert!(reader.chapters[0].page < reader.chapters[1].page, "{:?}", reader.chapters);
+    }
+
+    #[test]
+    fn a_book_reopens_where_it_was_left() {
+        let mut first = reader(BookState::default());
+        let page = find(&mut first, "The last chapter starts here");
+        first.go_to(page).unwrap();
+        let state = first.changes().unwrap().1.clone();
+        assert_eq!(reader(state).page(), page);
+    }
+
+    #[test]
+    fn trying_sizes_comes_back_to_the_same_page() {
+        let mut reader = reader(BookState::default());
+        reader.go_to(4).unwrap();
+        for size in [9, 1, 12, 3] {
+            reader.act(Action::Size(size), 0.0, 0.0).unwrap();
+        }
+        assert_eq!(reader.page(), 4);
+    }
+
+    #[test]
+    fn a_held_word_can_be_highlighted_with_a_note() {
+        let mut reader = reader(BookState::default());
+        let mut canvas = Canvas::new(1264, 1680, 300);
+        let status = Status { time: String::new(), battery: 50, charging: false };
+        reader.go_to(2).unwrap();
+        reader.input(&canvas, Input::Hold { x: 400.0, y: 400.0 }).unwrap();
+        reader.input(&canvas, Input::Drag { x: 700.0, y: 500.0 }).unwrap();
+        reader.input(&canvas, Input::Drop).unwrap();
+        assert_eq!(reader.panel, Panel::Selected);
+        reader.draw(&mut canvas, &status).unwrap();
+        reader.act(Action::Edit(Purpose::Note), 0.0, 0.0).unwrap();
+        for key in [Key::Char('H'), Key::Char('i'), Key::Enter] {
+            reader.input(&canvas, Input::Key(key)).unwrap();
+        }
+        let highlight = &reader.state.highlights[0];
+        assert_eq!(highlight.note, "Hi");
+        assert!(highlight.text.split(' ').count() > 5, "{:?}", highlight.text);
+        reader.draw(&mut canvas, &status).unwrap();
+        assert_eq!(reader.marks.as_ref().unwrap().highlights.len(), 1);
+    }
+
+    #[test]
+    fn highlighting_the_same_words_again_does_not_repeat_them() {
+        let mut reader = reader(BookState::default());
+        let canvas = Canvas::new(1264, 1680, 300);
+        reader.go_to(2).unwrap();
+        for (from, to) in [((400.0, 400.0), (700.0, 400.0)), ((600.0, 400.0), (300.0, 500.0)), ((400.0, 900.0), (700.0, 900.0))] {
+            reader.input(&canvas, Input::Hold { x: from.0, y: from.1 }).unwrap();
+            reader.input(&canvas, Input::Drag { x: to.0, y: to.1 }).unwrap();
+            reader.input(&canvas, Input::Drop).unwrap();
+            reader.act(Action::Highlight, 0.0, 0.0).unwrap();
+        }
+        let words: Vec<usize> = reader.state.highlights.iter().map(|h| h.text.split(' ').count()).collect();
+        assert_eq!(words.len(), 2, "the first two overlap: {:?}", reader.state.highlights);
+        assert!(words[0] > words[1]);
+    }
+
+    #[test]
+    fn a_bookmark_goes_on_and_off() {
+        let mut reader = reader(BookState::default());
+        reader.go_to(3).unwrap();
+        reader.act(Action::Bookmark, 0.0, 0.0).unwrap();
+        assert_eq!(reader.state.bookmarks.len(), 1);
+        reader.act(Action::Size(8), 0.0, 0.0).unwrap();
+        reader.act(Action::Bookmark, 0.0, 0.0).unwrap();
+        assert_eq!(reader.state.bookmarks.len(), 0, "it should still be on this page at another size");
+    }
+}

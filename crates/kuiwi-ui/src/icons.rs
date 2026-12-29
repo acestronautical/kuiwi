@@ -103,3 +103,84 @@ pub fn views(c: &mut Canvas, r: Rect, flipping: bool, grid: bool) {
         c.fill(Rect::new(x - 15.0 + (n % 3) as f32 * 11.0, y - 15.0 + (n / 3) as f32 * 11.0, 9.0, 9.0), ink);
     }
 }
+
+pub fn search(c: &mut Canvas, x: f32, y: f32, size: f32) {
+    let r = size * 0.38;
+    c.ring(x - size * 0.1, y - size * 0.1, r + 2.0, size * 0.1, BLACK);
+    let (from, to) = (r * 0.72 - size * 0.1, size * 0.48);
+    c.lines(&[(x + from, y + from), (x + to, y + to)], size * 0.11, BLACK);
+}
+
+pub fn notebook(c: &mut Canvas, x: f32, y: f32) {
+    c.panel(Rect::new(x - 13.0, y - 17.0, 29.0, 35.0), 4.0, 4.0, BLACK, WHITE);
+    for ring in [-10.0, 0.0, 10.0] {
+        c.fill(Rect::new(x - 18.0, y + ring - 1.5, 9.0, 4.0), BLACK);
+    }
+    c.fill(Rect::new(x + 4.0, y - 15.0, 6.0, 13.0), BLACK);
+}
+
+/// A ribbon hanging down from `y`.
+pub fn ribbon(c: &mut Canvas, x: f32, y: f32, w: f32, h: f32, solid: bool) {
+    let notch = w * 0.38;
+    let at = |inset: f32| {
+        let (l, r, b) = (x - w / 2.0 + inset, x + w / 2.0 - inset, y + h - inset * 1.9);
+        [(l, y + inset), (r, y + inset), (r, b), (x, b - notch), (l, b)]
+    };
+    c.shape(&at(0.0), BLACK);
+    if !solid {
+        c.shape(&at(4.0), WHITE);
+    }
+}
+
+pub fn pencil(c: &mut Canvas, x: f32, y: f32) {
+    let shaft = [(x - 15.0, y + 9.0), (x + 9.0, y - 15.0), (x + 16.0, y - 8.0), (x - 8.0, y + 16.0)];
+    let tip = [(x - 18.0, y + 18.0), shaft[0], shaft[1]];
+    c.lines(&[&shaft[..], &tip[..]].concat(), 3.0, BLACK);
+}
+
+pub fn bin(c: &mut Canvas, x: f32, y: f32) {
+    c.fill(Rect::new(x - 20.0, y - 17.0, 40.0, 4.0), BLACK);
+    c.fill(Rect::new(x - 7.0, y - 23.0, 14.0, 7.0), BLACK);
+    c.panel(Rect::new(x - 15.0, y - 13.0, 30.0, 36.0), 3.0, 4.0, BLACK, WHITE);
+    for bar in [-6.0, 0.0, 6.0] {
+        c.fill(Rect::new(x + bar - 1.5, y - 5.0, 3.0, 20.0), BLACK);
+    }
+}
+
+/// A round button with a plus, or a minus when there is something to take away.
+pub fn add(c: &mut Canvas, x: f32, y: f32, adding: bool) {
+    c.dot(x, y, 23.0, BLACK);
+    c.fill(Rect::new(x - 12.0, y - 3.0, 24.0, 6.0), WHITE);
+    if adding {
+        c.fill(Rect::new(x - 3.0, y - 12.0, 6.0, 24.0), WHITE);
+    }
+}
+
+pub fn shift(c: &mut Canvas, x: f32, y: f32, on: bool) {
+    let arrow = [
+        (x, y - 22.0),
+        (x + 22.0, y + 2.0),
+        (x + 10.0, y + 2.0),
+        (x + 10.0, y + 20.0),
+        (x - 10.0, y + 20.0),
+        (x - 10.0, y + 2.0),
+        (x - 22.0, y + 2.0),
+    ];
+    if on {
+        c.shape(&arrow, BLACK);
+    } else {
+        c.lines(&[&arrow[..], &arrow[..2]].concat(), 4.0, BLACK);
+    }
+}
+
+pub fn backspace(c: &mut Canvas, x: f32, y: f32) {
+    let (l, r, t, b) = (x - 32.0, x + 30.0, y - 18.0, y + 18.0);
+    c.lines(&[(l, y), (l + 18.0, t), (r, t), (r, b), (l + 18.0, b), (l, y), (l + 18.0, t)], 3.5, BLACK);
+    c.lines(&[(x - 5.0, y - 9.0), (x + 13.0, y + 9.0)], 4.0, BLACK);
+    c.lines(&[(x + 13.0, y - 9.0), (x - 5.0, y + 9.0)], 4.0, BLACK);
+}
+
+pub fn enter(c: &mut Canvas, x: f32, y: f32) {
+    c.lines(&[(x + 24.0, y - 18.0), (x + 24.0, y + 6.0), (x - 14.0, y + 6.0)], 6.0, BLACK);
+    c.shape(&[(x - 27.0, y + 6.0), (x - 8.0, y - 8.0), (x - 8.0, y + 20.0)], BLACK);
+}

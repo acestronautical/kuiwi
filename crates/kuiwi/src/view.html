@@ -8,11 +8,11 @@
   canvas { max-width: calc(100vw - 32px); max-height: calc(100vh - 60px); border-radius: 4px; box-shadow: 0 2px 16px #0008; touch-action: none; cursor: pointer; }
 </style>
 <canvas id="screen" width="1" height="1"></canvas>
-<div>Click to tap, drag to swipe. Arrow keys are the page buttons.</div>
+<div>Click to tap, drag to swipe or scroll, and hold down on a word to select it. Arrow keys are the page buttons.</div>
 <script>
   const screen = document.getElementById("screen");
   const ink = screen.getContext("2d");
-  let seen = 0, down = null;
+  let seen = 0, down = null, now = null, holding = false, timer = 0, sending = false, wheeled = 0;
 
   async function refresh() {
     const reply = await fetch(`frame?seen=${seen}`);
@@ -26,15 +26,47 @@
     ink.putImageData(image, 0, 0);
     seen = n;
   }
-  const send = async (step) => { await fetch(`do?${encodeURIComponent(step)}`, { method: "POST" }); await refresh(); };
+  const send = async (step) => {
+    sending = true;
+    try { await fetch(`do?${encodeURIComponent(step)}`, { method: "POST" }); await refresh(); } finally { sending = false; }
+  };
   const at = (e) => {
     const box = screen.getBoundingClientRect();
     return [(e.clientX - box.x) / box.width * screen.width, (e.clientY - box.y) / box.height * screen.height].map(Math.round);
   };
-  screen.onpointerdown = (e) => { down = at(e); screen.setPointerCapture(e.pointerId); };
-  screen.onpointerup = (e) => { if (down) send(`swipe:${[...down, ...at(e)]}`); down = null; };
+  screen.onpointerdown = (e) => {
+    down = now = at(e);
+    holding = false;
+    screen.setPointerCapture(e.pointerId);
+    timer = setTimeout(() => { holding = true; send(`hold:${down}`); }, 500);
+  };
+  screen.onpointermove = (e) => {
+    if (!down) return;
+    now = at(e);
+    if (Math.hypot(now[0] - down[0], now[1] - down[1]) > 28) clearTimeout(timer);
+    // One at a time, so a slow answer does not leave a queue behind it.
+    if (holding && !sending) send(`drag:${now}`);
+  };
+  screen.onpointerup = async (e) => {
+    clearTimeout(timer);
+    if (!down) return;
+    const from = down;
+    down = null;
+    if (!holding) return send(`swipe:${[...from, ...at(e)]}`);
+    await send(`drag:${at(e)}`);
+    await send("drop");
+  };
+  screen.onwheel = (e) => {
+    e.preventDefault();
+    // A trackpad sends dozens of small movements for one flick.
+    if (Math.abs(e.deltaY) < 4 || Date.now() - wheeled < 180) return;
+    wheeled = Date.now();
+    send(`scroll:${e.deltaY > 0 ? "down" : "up"}`);
+  };
   onkeydown = (e) => {
-    const step = { ArrowRight: "next", PageDown: "next", ArrowLeft: "back", PageUp: "back" }[e.key];
+    if (e.metaKey || e.ctrlKey) return;
+    const step = { ArrowRight: "next", PageDown: "next", ArrowLeft: "back", PageUp: "back", ArrowDown: "scroll:down", ArrowUp: "scroll:up",
+      Enter: "key:enter", Backspace: "key:backspace" }[e.key] || (e.key.length === 1 && `type:${e.key}`);
     if (step) { e.preventDefault(); send(step); }
   };
   (async function poll() {

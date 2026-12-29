@@ -5,14 +5,14 @@ pub const FONT_SIZES: [f32; 14] = [
     30.0, 33.0, 35.0, 39.5, 44.0, 48.0, 52.5, 58.5, 66.0, 76.0, 89.0, 105.0, 125.0, 150.0,
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Margins {
     Narrow,
     Medium,
     Wide,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Spacing {
     Tight,
     Normal,

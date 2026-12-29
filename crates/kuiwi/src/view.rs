@@ -84,6 +84,7 @@ pub fn serve(app: &mut App, port: u16) -> Result<()> {
                 }
             }
             Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                app.save()?;
                 if app.reader.idle()? {
                     app.draw()?;
                     frame += 1;
