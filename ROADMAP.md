@@ -58,6 +58,9 @@ In a book's own menu, so that the library stays as it is.
       and other public-domain books, Calibre-Web, Kavita and people's own
 - [ ] Sending from a phone where there is no Wi-Fi, by the Kindle making a network of its own, if its Wi-Fi can do that
 - [ ] BookDrop without going through the browser
+- [ ] Later: sending a book from one Kuiwi to another on the same network, from the book's own menu. The other one has to be on its
+      Send from a phone page, or say yes first, so that nobody gets books they did not ask for. Only for books without DRM,
+      which are the only ones Kuiwi opens anyway.
 
 ## Sync
 
