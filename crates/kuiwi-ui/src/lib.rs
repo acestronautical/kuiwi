@@ -31,6 +31,8 @@ pub enum Way {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Input {
     Tap { x: f32, y: f32 },
+    /// A finger on its way, for sliders to follow. A swipe or a tap comes once it lifts.
+    Move { from: (f32, f32), to: (f32, f32) },
     Swipe { way: Way, from: (f32, f32), to: (f32, f32) },
     /// A finger that has stayed still for half a second, then where it moves to, and when it lifts.
     Hold { x: f32, y: f32 },

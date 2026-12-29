@@ -3,7 +3,7 @@
 //! kuiwi FOLDER|BOOK... [--port 8780] [--screen 1264x1680@300] [--data DIR] [--font NAME] [--fonts DIR]... [--no-kerning]
 //!
 //! Shows a library of everything given, or opens it if it is one book. Opens in a web browser. With --do, runs steps instead and then ends:
-//! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  shot:FILE.pgm
+//! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  move:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  shot:FILE.pgm
 
 mod covers;
 mod extras;
@@ -292,6 +292,7 @@ impl App {
         let input = match (what, &numbers[..]) {
             ("tap", [x, y]) => Input::Tap { x: *x, y: *y },
             ("swipe", [x, y, to_x, to_y]) => finger((*x, *y), (*to_x, *to_y)),
+            ("move", [x, y, to_x, to_y]) => Input::Move { from: (*x, *y), to: (*to_x, *to_y) },
             ("hold", [x, y]) => Input::Hold { x: *x, y: *y },
             ("drag", [x, y]) => Input::Drag { x: *x, y: *y },
             ("drop", _) => Input::Drop,

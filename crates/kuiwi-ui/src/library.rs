@@ -266,6 +266,10 @@ impl Library {
                 Some(Action::Read(index)) => self.act(settings, Action::Show(Panel::Book(index)), 0.0),
                 _ => Wish::Nothing,
             },
+            Input::Move { from, to } if self.panel == Panel::None => match widgets::hit(&self.touch, from.0 / s, from.1 / s) {
+                Some(bar @ Action::Scroll(Scroll::To(..))) => self.act(settings, bar, to.1 / s),
+                _ => Wish::Nothing,
+            },
             Input::Swipe { way, from, to } => {
                 let bar = widgets::hit(&self.touch, from.0 / s, from.1 / s);
                 match (self.panel, way) {

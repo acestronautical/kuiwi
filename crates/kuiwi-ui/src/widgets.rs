@@ -14,7 +14,7 @@ pub fn hit<A: Copy>(touch: &[(Rect, A)], x: f32, y: f32) -> Option<A> {
 pub fn status_bar(c: &mut Canvas, status: &Status) -> Rect {
     let w = c.width();
     c.text(29.0, 60.0, &status.time, plain(29.0), Align::Left);
-    icons::handle(c, w / 2.0 - 3.0, 34.0, 1.0);
+    icons::handle(c, w / 2.0, 28.0);
     icons::battery(c, w - 29.0, 51.0, status.battery, status.charging);
     let wide = c.text(w - 93.0, 60.0, &format!("{}%", status.battery), plain(29.0), Align::Right);
     if status.airplane {
@@ -87,7 +87,7 @@ pub fn sheet(c: &mut Canvas, height: f32) -> f32 {
     let top = h - height;
     c.fill(Rect::new(0.0, top, w, height), WHITE);
     c.fill(Rect::new(0.0, top, w, 8.0), BLACK);
-    icons::handle(c, w / 2.0, top + 46.0, 1.0);
+    icons::handle(c, w / 2.0, top + 42.0);
     top
 }
 

@@ -15,7 +15,7 @@
 <script>
   const screen = document.getElementById("screen");
   const ink = screen.getContext("2d");
-  let seen = 0, down = null, now = null, holding = false, timer = 0, sending = false, wheeled = 0;
+  let seen = 0, down = null, now = null, holding = false, moving = false, timer = 0, sending = false, wheeled = 0;
 
   async function refresh() {
     const reply = await fetch(`frame?seen=${seen}`);
@@ -39,16 +39,18 @@
   };
   screen.onpointerdown = (e) => {
     down = now = at(e);
-    holding = false;
+    holding = moving = false;
     screen.setPointerCapture(e.pointerId);
     timer = setTimeout(() => { holding = true; send(`hold:${down}`); }, 500);
   };
   screen.onpointermove = (e) => {
     if (!down) return;
     now = at(e);
-    if (Math.hypot(now[0] - down[0], now[1] - down[1]) > 28) clearTimeout(timer);
+    if (Math.hypot(now[0] - down[0], now[1] - down[1]) > 28) { clearTimeout(timer); moving = true; }
     // One at a time, so a slow answer does not leave a queue behind it.
-    if (holding && !sending) send(`drag:${now}`);
+    if (sending) return;
+    if (holding) send(`drag:${now}`);
+    else if (moving) send(`move:${[...down, ...now]}`);
   };
   screen.onpointerup = async (e) => {
     clearTimeout(timer);

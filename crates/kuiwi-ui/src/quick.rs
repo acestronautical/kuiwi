@@ -52,7 +52,7 @@ pub fn draw(c: &mut Canvas, settings: &Settings, status: &Status) -> Vec<(Rect, 
     ];
     c.fill(Rect::new(0.0, 0.0, w, bottom), WHITE);
     c.fill(Rect::new(0.0, bottom, w, 9.0), BLACK);
-    icons::handle(c, w / 2.0, bottom - 50.0, -1.0);
+    icons::handle(c, w / 2.0, bottom - 40.0);
 
     c.text(36.0, 70.0, &status.time, bold(38.0), Align::Left);
     c.text(36.0, 122.0, &status.clock.date(), plain(34.0), Align::Left);

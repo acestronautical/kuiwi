@@ -25,9 +25,9 @@ pub fn chevron(c: &mut Canvas, x: f32, y: f32, size: f32) {
     c.lines(&[(x - size / 2.0, y - half), (x + size / 2.0, y), (x - size / 2.0, y + half)], 5.0, BLACK);
 }
 
-/// A wide arrow for pulling something down, or for pushing it up when `way` is -1.
-pub fn handle(c: &mut Canvas, x: f32, y: f32, way: f32) {
-    c.lines(&[(x - 62.0, y - 6.0 * way), (x, y + 6.0 * way), (x + 62.0, y - 6.0 * way)], 6.0, BLACK);
+/// A short round-ended bar, on anything that can be pulled or pushed away.
+pub fn handle(c: &mut Canvas, x: f32, y: f32) {
+    c.panel(Rect::new(x - 55.0, y - 5.0, 110.0, 10.0), 5.0, 1.0, BLACK, BLACK);
 }
 
 /// The kind of icon that can be drawn on black too.

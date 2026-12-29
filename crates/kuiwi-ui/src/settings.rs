@@ -174,6 +174,10 @@ impl SettingsScreen {
                 Some(action) => (action, y / s),
                 None => return Wish::Nothing,
             },
+            Input::Move { from, to } => match widgets::hit(&self.touch, from.0 / s, from.1 / s) {
+                Some(action @ Action::Scroll(Scroll::To(..))) => (action, to.1 / s),
+                _ => return Wish::Nothing,
+            },
             Input::Swipe { way: Way::Down, from, .. } if from.1 / s < 200.0 => return Wish::Quick,
             Input::Swipe { from, to, way } => match widgets::hit(&self.touch, from.0 / s, from.1 / s) {
                 Some(action @ Action::Scroll(Scroll::To(..))) => (action, to.1 / s),

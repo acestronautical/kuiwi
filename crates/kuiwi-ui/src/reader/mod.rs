@@ -57,6 +57,13 @@ enum Panel {
     Edit,
 }
 
+impl Panel {
+    /// Page flip may be past the end while pages are still being counted.
+    fn within(self, pages: usize) -> Self {
+        if let Panel::Flip { page } = self { Panel::Flip { page: page.min(pages) } } else { self }
+    }
+}
+
 /// Which search results to show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Only {
@@ -157,6 +164,8 @@ pub struct Reader {
     /// The next page, drawn while nothing else is happening.
     ahead: Option<(usize, Page)>,
     preview: Option<(usize, Page)>,
+    /// A finger is on a slider, so the preview may lag behind.
+    sliding: bool,
     /// Small pages for the grid, drawn one at a time so that slow Kindles stay responsive.
     small: BTreeMap<usize, Page>,
     small_size: (usize, usize),
@@ -210,6 +219,7 @@ impl Reader {
             shown,
             ahead: None,
             preview: None,
+            sliding: false,
             small: BTreeMap::new(),
             small_size: (1, 1),
             touch: Vec::new(),
@@ -301,6 +311,12 @@ impl Reader {
             self.run_search()?;
             return Ok(true);
         }
+        if let Panel::Flip { page } = self.panel.within(self.book.pages())
+            && self.preview.as_ref().is_none_or(|(ready, _)| *ready != page)
+        {
+            self.preview = Some((page, self.book.draw(page)?));
+            return Ok(true);
+        }
         if let Some(page) = self.book.catch_up(self.page)? {
             self.page = page;
             self.chapters = self.book.chapters();
@@ -329,8 +345,9 @@ impl Reader {
 
     /// Whether page numbers are final and nothing on the screen is still to be drawn.
     pub fn settled(&self) -> bool {
-        let drawn = match self.panel {
+        let drawn = match self.panel.within(self.book.pages()) {
             Panel::Grid { top } => (top..=(top + 8).min(self.book.pages())).all(|page| self.small.contains_key(&page)),
+            Panel::Flip { page } => self.preview.as_ref().is_some_and(|(ready, _)| *ready == page),
             _ => true,
         };
         drawn && !self.searching && self.book.is_laid_out()
@@ -401,7 +418,9 @@ impl Reader {
 
     pub fn input(&mut self, canvas: &Canvas, input: Input) -> Result<Outcome> {
         let s = canvas.scale();
+        self.sliding = matches!(input, Input::Move { .. });
         match input {
+            Input::Move { from, to } => self.slide((from.0 / s, from.1 / s), (to.0 / s, to.1 / s)),
             Input::Forward | Input::Back => self.scroll(input == Input::Forward),
             Input::Scroll(forward) if matches!(self.panel, Panel::Selected | Panel::Note) && self.card.is_some() => {
                 Ok(self.scroll_card(Scroll::Page(forward), 0.0))
@@ -496,6 +515,15 @@ impl Reader {
             return Ok(Outcome::Redraw);
         }
         self.turn(x > canvas.width() * 0.25)
+    }
+
+    fn slide(&mut self, from: (f32, f32), to: (f32, f32)) -> Result<Outcome> {
+        let before = self.panel;
+        match crate::widgets::hit(&self.touch, from.0, from.1) {
+            Some(action @ (Action::Slide(..) | Action::Scroll(..))) => self.act(action, to.0, to.1)?,
+            _ => return Ok(Outcome::Nothing),
+        };
+        Ok(if self.panel == before { Outcome::Nothing } else { Outcome::Redraw })
     }
 
     fn swipe(&mut self, way: Way, from: (f32, f32), to: (f32, f32), s: f32) -> Result<Outcome> {
@@ -846,6 +874,29 @@ mod tests {
         assert_eq!((reader.page(), reader.book.text(2).unwrap()), (2, text));
         reader.act(Action::Bold(0), 0.0, 0.0).unwrap();
         assert_eq!(ink(&reader), thin);
+    }
+
+    #[test]
+    fn page_flip_follows_a_finger_along_the_slider() {
+        let mut reader = reader(BookState::default());
+        let mut canvas = Canvas::new(1264, 1680, 300);
+        let status = Status::default();
+        reader.open(Panel::Flip { page: 1 });
+        reader.draw(&mut canvas, &status).unwrap();
+        let (bar, _) = reader.touch.iter().rev().find(|(_, action)| matches!(action, Action::Slide(..))).unwrap();
+        let (y, last) = (bar.y + bar.h / 2.0, reader.book.pages());
+        let from = (130.0, y);
+
+        assert_eq!(reader.input(&canvas, Input::Move { from, to: (1200.0, y) }).unwrap(), crate::Outcome::Redraw);
+        assert_eq!(reader.panel, Panel::Flip { page: last });
+        reader.draw(&mut canvas, &status).unwrap();
+        assert_eq!(reader.preview.as_ref().unwrap().0, 1);
+        assert_eq!(reader.input(&canvas, Input::Move { from, to: (1210.0, y) }).unwrap(), crate::Outcome::Nothing);
+        assert!(reader.idle().unwrap());
+        assert_eq!(reader.preview.as_ref().unwrap().0, last);
+
+        // Anywhere else, nothing happens until the finger lifts.
+        assert_eq!(reader.input(&canvas, Input::Move { from: (600.0, 600.0), to: (300.0, 600.0) }).unwrap(), crate::Outcome::Nothing);
     }
 
     #[test]

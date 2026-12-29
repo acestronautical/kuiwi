@@ -32,6 +32,8 @@ pub struct Shell<H: Host> {
     night: Option<bool>,
     /// Only the buttons work.
     touch_off: bool,
+    /// Where a finger is being held down.
+    held: Option<(f32, f32)>,
     /// When it last looked for new books.
     looked: Instant,
 }
@@ -41,7 +43,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(3);
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, settings_screen: None, quick: None, message: None, time: String::new(), night: None, touch_off: false, looked: Instant::now() }
+        Self { host, settings, unsaved: false, library, reader: None, settings_screen: None, quick: None, message: None, time: String::new(), night: None, touch_off: false, held: None, looked: Instant::now() }
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -201,6 +203,19 @@ impl<H: Host> Shell<H> {
             Input::Back if self.settings().reverse_buttons => Input::Forward,
             other => other,
         };
+        match input {
+            Input::Hold { x, y } => self.held = Some((x, y)),
+            Input::Drag { x, y } => {
+                // Resting on a slider before moving it is still moving it.
+                if let Some(from) = self.held
+                    && self.input(c, Input::Move { from, to: (x, y) })?
+                {
+                    return Ok(true);
+                }
+            }
+            Input::Move { .. } => {}
+            _ => self.held = None,
+        }
         if self.touch_off && self.message.is_none() {
             match input {
                 Input::Forward | Input::Back => {}
@@ -324,6 +339,10 @@ impl<H: Host> Shell<H> {
                 Some(slide @ (quick::Action::Brightness(..) | quick::Action::Warmth(..))) => (Some(slide), to.0 / s),
                 _ => ((way == Way::Up).then_some(quick::Action::Close), 0.0),
             },
+            Input::Move { from, to } => match widgets::hit(touch, from.0 / s, from.1 / s) {
+                Some(slide @ (quick::Action::Brightness(..) | quick::Action::Warmth(..))) => (Some(slide), to.0 / s),
+                _ => return false,
+            },
             _ => return false,
         };
         match action.unwrap_or(quick::Action::Nothing) {
@@ -347,7 +366,7 @@ impl<H: Host> Shell<H> {
                 self.set_lights(Lights { warmth: Some(quick::step(x, start, length)), ..lights });
             }
         }
-        true
+        !matches!(input, Input::Move { .. }) || self.host.status().lights != lights
     }
 
     pub fn draw(&mut self, c: &mut Canvas) -> Result<()> {

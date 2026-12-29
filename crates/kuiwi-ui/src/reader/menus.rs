@@ -183,9 +183,9 @@ impl Reader {
         let (w, h) = (c.width(), c.height());
         c.fill(Rect::new(0.0, 0.0, w, h), WHITE);
         self.touch.push((Rect::new(0.0, 0.0, w, h), Action::Nothing));
-        let gap = 18.0;
+        let (gap, label) = (18.0, 42.0);
         // Room for the arrows at the sides, and for the slider below.
-        let small_h = ((h - 321.0 - 24.0 - 3.0 * gap) / 3.0).min((w - 220.0 - 2.0 * gap) / 3.0 * GRID_SHAPE);
+        let small_h = ((h - 321.0 - 24.0 - 3.0 * (gap + label)) / 3.0).min((w - 220.0 - 2.0 * gap) / 3.0 * GRID_SHAPE);
         let small_w = small_h / GRID_SHAPE;
         let left = (w - 3.0 * small_w - 2.0 * gap) / 2.0;
         let s = c.scale();
@@ -197,7 +197,7 @@ impl Reader {
         for page in top..=(top + 8).min(self.book.pages()) {
             let n = page - top;
             let x = left + (n % 3) as f32 * (small_w + gap);
-            let y = 24.0 + (n / 3) as f32 * (small_h + gap);
+            let y = 24.0 + (n / 3) as f32 * (small_h + label + gap);
             let here = page == self.page;
             let edge = if here { 7.0 } else { 2.0 };
             c.fill(Rect::new(x - edge, y - edge, small_w + 2.0 * edge, small_h + 2.0 * edge), if here { BLACK } else { GRAY });
@@ -205,11 +205,9 @@ impl Reader {
             if let Some(small) = self.small.get(&page) {
                 c.place(small, x, y);
             }
-            let number = page.to_string();
-            let wide = c.text_width(&number, bold(29.0)) + 24.0;
-            c.fill(Rect::new(x - edge, y - edge, wide, 42.0), BLACK);
-            c.text(x - edge + wide / 2.0, y - edge + 32.0, &number, Type { gray: WHITE, ..bold(29.0) }, Align::Center);
-            self.touch.push((Rect::new(x - gap / 2.0, y - gap / 2.0, small_w + gap, small_h + gap), Action::GoTo(page)));
+            let number = if here { bold(29.0) } else { plain(29.0) };
+            c.text(x + small_w / 2.0, y + small_h + 39.0, &page.to_string(), number, Align::Center);
+            self.touch.push((Rect::new(x - gap / 2.0, y - gap / 2.0, small_w + gap, small_h + label + gap), Action::GoTo(page)));
         }
         let back = (top > 1).then(|| top.saturating_sub(9).max(1));
         let on = (top + 9 <= self.book.pages()).then_some(top + 9);
@@ -225,7 +223,7 @@ impl Reader {
         let (w, h) = (c.width(), c.height());
         let pages = self.book.pages();
         let page = page.min(pages);
-        if self.preview.as_ref().is_none_or(|(ready, _)| *ready != page) {
+        if self.preview.as_ref().is_none_or(|(ready, _)| *ready != page && !self.sliding) {
             self.preview = Some((page, self.book.draw(page)?));
         }
         self.page_slider(c, page);
