@@ -203,6 +203,17 @@ mod app {
             Ok(())
         }
 
+        /// Leaves something to look at while the computer has the drive.
+        fn share(&mut self) -> Result<()> {
+            self.shell.draw_sharing(&mut self.canvas);
+            self.turn_picture(false);
+            self.screen.show(&self.panel, self.foot, |_| How::Flash)?;
+            self.screen.wait();
+            // Without this, Unkindle writes a message of its own over it.
+            let _ = std::fs::write("/var/tmp/unkindle/drawn", "");
+            Ok(())
+        }
+
         fn wake(&mut self) -> Result<()> {
             if self.shell.is_touch_off() {
                 self.shell.input(&self.canvas, Input::Power)?;
@@ -337,6 +348,7 @@ mod app {
             }
             if app.shell.leaving {
                 app.shell.save()?;
+                app.share()?;
                 println!("closing for a computer");
                 return Ok(());
             }

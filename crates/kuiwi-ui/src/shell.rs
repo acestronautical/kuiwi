@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 
-use crate::canvas::{Canvas, Rect, WHITE};
+use crate::canvas::{Align, Canvas, Rect, WHITE, bold, plain};
 use crate::library::{self, Library};
 use crate::quick;
 use crate::settings::{self, SettingsScreen};
@@ -382,6 +382,25 @@ impl<H: Host> Shell<H> {
         let size = w * 3 / 5;
         if let Some(icon) = kuiwi_book::fit_cover(crate::ICON, size, size) {
             c.place(&icon, c.width() * 0.2, c.height() * 0.3);
+        }
+    }
+
+    /// What the screen shows while a computer has the drive and Kuiwi is closed.
+    pub fn draw_sharing(&mut self, c: &mut Canvas) {
+        c.set_landscape(false);
+        c.dark = false;
+        let (w, h) = (c.width(), c.height());
+        c.fill(Rect::new(0.0, 0.0, w, h), WHITE);
+        let size = c.size().0 * 2 / 5;
+        if let Some(icon) = kuiwi_book::fit_cover(crate::ICON, size, size) {
+            c.place(&icon, w * 0.3, h * 0.24);
+        }
+        let top = h * 0.24 + w * 0.4 + 130.0;
+        c.text(w / 2.0, top, "Connected to your computer", bold(48.0), Align::Center);
+        c.text(w / 2.0, top + 76.0, "Add or remove books on the drive called Kindle.", plain(34.0), Align::Center);
+        c.text(w / 2.0, top + 126.0, "Eject it there when you are done, and you are back to reading.", plain(34.0), Align::Center);
+        if self.settings().dark {
+            c.invert(Rect::new(0.0, 0.0, w, h));
         }
     }
 

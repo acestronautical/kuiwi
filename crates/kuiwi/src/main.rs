@@ -260,7 +260,15 @@ impl App {
                 let reader = self.shell.reader().context("no book is open")?;
                 return reader.go_to(*n as usize).map(|()| true);
             }
+            // "shot:sharing=FILE" is what stays on the screen while a computer has the drive.
             ("shot", _) => {
+                let rest = match rest.strip_prefix("sharing=") {
+                    Some(file) => {
+                        self.shell.draw_sharing(&mut self.canvas);
+                        file
+                    }
+                    None => rest,
+                };
                 let mut file = std::fs::File::create(rest)?;
                 let (width, height) = self.canvas.size();
                 write!(file, "P5\n{width} {height}\n255\n")?;
