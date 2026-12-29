@@ -462,7 +462,9 @@ impl Reader {
     }
 
     fn chapter(&self, page: usize) -> Option<usize> {
-        self.chapters.iter().rposition(|chapter| chapter.page.is_some_and(|start| start <= page))
+        // Not every book lists its chapters in the order they come.
+        let starts = self.chapters.iter().enumerate().filter_map(|(index, chapter)| Some((chapter.page?, index)));
+        starts.filter(|(start, _)| *start <= page).max().map(|(_, index)| index)
     }
 
     /// The last page before the next chapter.
@@ -470,7 +472,8 @@ impl Reader {
         self.chapters
             .iter()
             .filter_map(|chapter| chapter.page)
-            .find(|start| *start > page)
+            .filter(|start| *start > page)
+            .min()
             .map_or(self.book.pages(), |start| start - 1)
     }
 
@@ -936,6 +939,17 @@ mod tests {
         assert_eq!((reader.page(), reader.book.text(2).unwrap()), (2, text));
         reader.act(Action::Bold(0), 0.0, 0.0).unwrap();
         assert_eq!(ink(&reader), thin);
+    }
+
+    #[test]
+    fn the_chapter_is_the_nearest_one_before_whatever_order_they_are_listed_in() {
+        let mut reader = reader(BookState::default());
+        reader.chapters = [("One", 2), ("Two", 5), ("Copyright", 1)]
+            .map(|(title, page)| kuiwi_book::Chapter { title: title.into(), page: Some(page), ..reader.chapters[0].clone() })
+            .into();
+        let name = |page: usize| reader.chapter(page).map(|index| reader.chapters[index].title.as_str());
+        assert_eq!([name(1), name(4), name(5)], [Some("Copyright"), Some("One"), Some("Two")]);
+        assert_eq!((reader.chapter_end(1), reader.chapter_end(3)), (1, 4));
     }
 
     #[test]

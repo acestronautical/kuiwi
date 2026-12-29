@@ -154,8 +154,8 @@ impl Reader {
             c.text(w / 2.0, top + 63.0, &name, plain(42.0), Align::Center);
         }
         let starts: Vec<usize> = self.chapters.iter().filter_map(|chapter| chapter.page).collect();
-        let last = starts.iter().rev().find(|start| **start < page).copied();
-        let next = starts.iter().find(|start| **start > page).copied();
+        let last = starts.iter().filter(|start| **start < page).max().copied();
+        let next = starts.iter().filter(|start| **start > page).min().copied();
         for (x, way, to) in [(75.0, -1.0, last), (w - 75.0, 1.0, next)] {
             if let Some(to) = to {
                 icons::skip(c, x, top + 43.0, way);
