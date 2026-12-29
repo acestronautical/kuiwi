@@ -20,16 +20,14 @@ someone wants it.
 - [ ] Changing the font, size or margins without a wait
 - [ ] Moving into the next chapter without a pause
 - [ ] Sharper bold text
-- [ ] Choosing how often the page flashes to clear away traces of earlier ones, in Settings
 - [ ] Comparing text and pictures side by side with Amazon's reader, and closing any gap
 
 ## Formats
 
-Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, TXT and MD.
+Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, HTML, TXT and MD.
 
 - [ ] PDF, with cropping and zoom, and one column at a time for pages with two
 - [ ] Comics: CBZ and CBR, panel by panel for those who like it, and right to left for manga
-- [ ] HTML files
 - [ ] DOCX and RTF, which the engine cannot read yet
 - [ ] KFX without DRM, if there is a good way to read it
 - [ ] Books with messy formatting, as many downloaded ones have
@@ -47,7 +45,6 @@ There today: sending books over a cable, and over Wi-Fi from Settings, Extras, C
 
 In a book's own menu, so that the library stays as it is.
 
-- [ ] Tapping an author's name to see their other books in the library
 - [ ] Combine into One Book: several books as one EPUB, in an order to choose, each with its own part of the contents. The books it
       is made from stay, unless someone wants them gone.
 

@@ -103,6 +103,21 @@ pub enum Progress {
     Nothing,
 }
 
+/// Up to 1.1 this was a switch, for every page or not.
+fn flashes<'de, D: serde::Deserializer<'de>>(from: D) -> Result<u32, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Either {
+        Switch(bool),
+        Every(u32),
+    }
+    Ok(match Either::deserialize(from)? {
+        Either::Switch(true) => 1,
+        Either::Switch(false) => 12,
+        Either::Every(pages) => pages,
+    })
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -119,8 +134,9 @@ pub struct Settings {
     pub annotation_menu: bool,
     /// The upper page button goes back and the lower one forward, or the other way around.
     pub upper_goes_back: bool,
-    /// Clear the screen with every page turn, which removes traces of the last page.
-    pub full_refresh: bool,
+    /// After how many pages the screen flashes, which clears away traces of earlier ones. 0 is only at new chapters.
+    #[serde(alias = "full_refresh", deserialize_with = "flashes")]
+    pub flash_every: u32,
     /// While asleep, show the cover of the book being read.
     pub cover_when_asleep: bool,
     /// Minutes without a touch.
@@ -248,7 +264,7 @@ impl Default for Settings {
             about: false,
             annotation_menu: true,
             upper_goes_back: true,
-            full_refresh: false,
+            flash_every: 12,
             cover_when_asleep: true,
             sleep_after: 10,
             searches: Vec::new(),

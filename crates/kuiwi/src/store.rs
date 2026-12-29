@@ -234,6 +234,14 @@ mod tests {
     }
 
     #[test]
+    fn how_often_it_flashes_survives_from_when_it_was_a_switch() {
+        let read = |text: &str| serde_json::from_str::<Settings>(text).unwrap().flash_every;
+        assert_eq!([read(r#"{"full_refresh":true}"#), read(r#"{"full_refresh":false}"#), read("{}")], [1, 12, 12]);
+        let chosen = Settings { flash_every: 0, ..Settings::default() };
+        assert_eq!(read(&serde_json::to_string(&chosen).unwrap()), 0);
+    }
+
+    #[test]
     fn what_is_saved_comes_back_even_after_renaming_the_book() {
         let folder = std::env::temp_dir().join(format!("kuiwi-store-{}", std::process::id()));
         let store = Store::open(&folder).unwrap();

@@ -257,6 +257,8 @@ pub fn progress(c: &mut Canvas, x: f32, y: f32, book: &BookInfo) {
 
 pub struct About {
     pub frame: Rect,
+    /// The author's name, where there are things to do.
+    pub author: Option<Rect>,
     /// Where each thing to do is.
     pub actions: Vec<Rect>,
     pub scroll: Vec<(Rect, Scroll)>,
@@ -285,9 +287,15 @@ pub fn about(c: &mut Canvas, book: &BookInfo, picture: Option<&Page>, actions: &
     let (used, _) = c.paragraph(left, top + 145.0, wide, 44.0, 2, &book.title, bold(33.0), None);
     let mut y = top + 145.0 + used.max(1) as f32 * 44.0;
     let by: Vec<&str> = [Some(book.author.as_str()), book.year()].into_iter().flatten().filter(|text| !text.is_empty()).collect();
+    let mut author = None;
     if !by.is_empty() {
         let by = c.fit(&by.join("  |  "), plain(29.0), wide);
         c.text(left, y, &by, plain(29.0), Align::Left);
+        if !actions.is_empty() && !book.author.is_empty() {
+            let long = c.text_width(&book.author, plain(29.0)).min(wide);
+            c.fill(Rect::new(left, y + 7.0, long, 2.0), BLACK);
+            author = Some(Rect::new(left - 20.0, y - 44.0, long.max(160.0) + 40.0, 70.0));
+        }
         y += 16.0;
     } else {
         y -= 28.0;
@@ -313,7 +321,7 @@ pub fn about(c: &mut Canvas, book: &BookInfo, picture: Option<&Page>, actions: &
             place
         })
         .collect();
-    About { frame: Rect::new(0.0, top, w, height), actions, scroll }
+    About { frame: Rect::new(0.0, top, w, height), author, actions, scroll }
 }
 
 /// The search field at the top of the screen. Returns the field, the place to press for searching, and the close button.

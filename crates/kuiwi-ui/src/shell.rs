@@ -335,6 +335,11 @@ impl<H: Host> Shell<H> {
             }
     }
 
+    /// Which chapter of a book is on the screen.
+    pub fn chapter(&self) -> Option<usize> {
+        self.reader.as_ref().and_then(|(_, reader)| reader.chapter_here())
+    }
+
     pub fn place(&self) -> Place {
         if self.web.is_some() {
             Place::Web

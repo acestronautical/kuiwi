@@ -31,6 +31,7 @@ enum Page {
     Night,
     Appearance,
     Reading,
+    Flashes,
     Buttons,
     /// Fonts and dictionaries, or only one of them.
     Extras,
@@ -63,6 +64,7 @@ impl Page {
             Page::Screen => "Screen and brightness",
             Page::Appearance => "Appearance",
             Page::Reading => "Reading options",
+            Page::Flashes => "Page refresh",
             Page::Buttons => "Page-turn buttons",
             Page::Extras => "Fonts and dictionaries",
             Page::Extra(ExtraKind::Font) => "Fonts",
@@ -94,7 +96,7 @@ enum Action {
     Sleep(u32),
     UpperBack(bool),
     CoverWhenAsleep,
-    FullRefresh,
+    Flashes(u32),
     WholeDay,
     Clock(Part, bool),
     Night,
@@ -207,6 +209,17 @@ fn shift(minutes: u32, later: bool) -> u32 {
 
 fn gigabytes(bytes: u64) -> String {
     format!("{:.1} GB", bytes as f64 / 1e9)
+}
+
+/// Pages between flashes to choose from. 0 is only at new chapters.
+const FLASHES: [u32; 5] = [1, 6, 12, 24, 0];
+
+fn flashes(every: u32) -> String {
+    match every {
+        0 => "At new chapters".into(),
+        1 => "Every page".into(),
+        n => format!("Every {n} pages"),
+    }
 }
 
 fn minutes(minutes: u32) -> String {
@@ -341,7 +354,7 @@ impl SettingsScreen {
             Action::Sleep(minutes) => settings.sleep_after = minutes,
             Action::UpperBack(back) => settings.upper_goes_back = back,
             Action::CoverWhenAsleep => settings.cover_when_asleep = !settings.cover_when_asleep,
-            Action::FullRefresh => settings.full_refresh = !settings.full_refresh,
+            Action::Flashes(pages) => settings.flash_every = pages,
             Action::WholeDay => settings.whole_day_clock = !settings.whole_day_clock,
             Action::Clock(part, up) => return Wish::SetClock(self.clock.adjust(part, up)),
             Action::Night => settings.night.on = !settings.night.on,
@@ -470,7 +483,7 @@ impl SettingsScreen {
             ],
             Page::Reading => {
                 let mut rows =
-                    vec![Row::switch("Page refresh", "Refresh the display with every page turn.", settings.full_refresh, Action::FullRefresh)];
+                    vec![Row::more("Page refresh", "How often the page flashes to clear away traces of others.", &flashes(settings.flash_every), Action::Open(Page::Flashes))];
                 if status.buttons {
                     let now = if settings.upper_goes_back { "Top goes back" } else { "Top goes forward" };
                     rows.push(Row::more("Page-turn buttons", "Configure page-turn buttons at the side of the screen.", now, Action::Open(Page::Buttons)));
@@ -478,6 +491,7 @@ impl SettingsScreen {
                 rows.push(Row::more("Fonts and dictionaries", "See which there are, and delete those you added.", "", Action::Open(Page::Extras)));
                 rows
             }
+            Page::Flashes => FLASHES.iter().map(|n| Row::choice(&flashes(*n), *n == settings.flash_every, Action::Flashes(*n))).collect(),
             Page::Extras => {
                 let count = |kind: ExtraKind| self.extras.iter().filter(|extra| extra.kind == kind).count().to_string();
                 let row = |kind: ExtraKind| Row::more(Page::Extra(kind).name(), "", &count(kind), Action::Open(Page::Extra(kind)));

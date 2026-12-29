@@ -88,6 +88,8 @@ fn find(folder: &Path, books: &mut Vec<PathBuf>) {
             continue;
         }
         match entry.file_type() {
+            // Browsers keep the parts of a saved page in a folder beside it.
+            Ok(kind) if kind.is_dir() && name.ends_with("_files") => {}
             Ok(kind) if kind.is_dir() => find(&path, books),
             Ok(kind) if kind.is_file() && is_book(&path) => books.push(path),
             _ => {}

@@ -298,6 +298,11 @@ impl Reader {
         self.settings.clock || matches!(self.panel, Panel::Menu | Panel::More | Panel::Search { .. })
     }
 
+    /// Which chapter the page is in, where that is known.
+    pub fn chapter_here(&self) -> Option<usize> {
+        self.chapter(self.page)
+    }
+
     /// Whether it is known how many pages there are.
     pub fn is_counted(&self) -> bool {
         self.book.is_laid_out()

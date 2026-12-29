@@ -48,6 +48,8 @@ enum Action {
     Delete(usize),
     DeleteFormat(usize),
     Update(usize),
+    /// Every book by the author of this one.
+    By(usize),
     Scroll(Scroll),
     ScrollAbout(Scroll),
     Sort(Sort),
@@ -414,6 +416,13 @@ impl Library {
                 self.panel = Panel::Update;
                 self.update = Some(Update::new(index, self.cover(&self.books[index]).is_some()));
                 return Wish::FindDetails(index, false);
+            }
+            Action::By(index) => {
+                // The first of several, as the others may not have written the rest with them.
+                self.query = self.books[index].author.split(['&', ';']).next().unwrap_or("").trim().into();
+                self.found = true;
+                self.panel = Panel::None;
+                self.start_over();
             }
             Action::Delete(index) => {
                 self.panel = Panel::None;
@@ -845,6 +854,7 @@ impl Library {
         self.touch.push((about.frame, Action::ScrollAbout(Scroll::Page(true))));
         self.touch.push((Rect { h: 100.0, ..about.frame }, Action::Show(Panel::None)));
         self.touch.extend(about.scroll.into_iter().map(|(place, scroll)| (place, Action::ScrollAbout(scroll))));
+        self.touch.extend(about.author.map(|place| (place, Action::By(index))));
         self.touch.extend(about.actions.into_iter().zip(actions.into_iter().map(|(_, action)| action)));
     }
 

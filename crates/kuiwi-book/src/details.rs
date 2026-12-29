@@ -1,6 +1,6 @@
 //! What the library shows about a book, read without laying it out.
 
-use std::path::Path;
+use std::{fs::File, io::Read, path::Path};
 
 use anyhow::{Result, bail};
 use cre_epub::EpubBook;
@@ -29,12 +29,30 @@ fn kind(path: &Path) -> String {
 
 /// Whether this is a file Kuiwi can open.
 pub fn is_book(path: &Path) -> bool {
-    matches!(kind(path).as_str(), "epub" | "mobi" | "azw" | "azw3" | "prc" | "fb2" | "txt" | "md")
+    matches!(kind(path).as_str(), "epub" | "mobi" | "azw" | "azw3" | "prc" | "fb2" | "txt" | "md" | "html" | "htm" | "xhtml")
 }
 
-/// Plain text rather than a published book.
+/// Plain text or a web page rather than a published book.
 pub fn is_document(path: &Path) -> bool {
-    matches!(kind(path).as_str(), "txt" | "md")
+    matches!(kind(path).as_str(), "txt" | "md") || is_page(path)
+}
+
+fn is_page(path: &Path) -> bool {
+    matches!(kind(path).as_str(), "html" | "htm" | "xhtml")
+}
+
+/// The title of a web page, which comes near its beginning.
+fn page_title(path: &Path) -> Result<Option<String>> {
+    let mut start = Vec::new();
+    File::open(path)?.take(256 * 1024).read_to_end(&mut start)?;
+    let start = String::from_utf8_lossy(&start);
+    let small = start.to_ascii_lowercase();
+    let title = || {
+        let from = small.find("<title")?;
+        let from = from + small[from..].find('>')? + 1;
+        Some(unmarked(&start[from..from + small[from..].find("</title")?]))
+    };
+    Ok(title())
 }
 
 fn is_mobi(path: &Path) -> bool {
@@ -86,6 +104,8 @@ pub fn details(path: &Path) -> Result<Details> {
         let package = package.as_deref().and_then(|text| roxmltree::Document::parse(text).ok());
         let published = package.as_ref().and_then(|package| element(package, "date")).map(str::to_string);
         Details { title: book.title, author: book.creator, published, description: book.description, language: book.language }
+    } else if is_page(path) {
+        Details { title: page_title(path)?, ..Details::default() }
     } else {
         Details::default()
     };
@@ -216,6 +236,18 @@ mod tests {
         let mut picture = GrayImage::from_pixel(500, 500, Luma([255]));
         picture.put_pixel(0, 250, Luma([0]));
         assert!(fill(&picture, 343, 529).pixels().any(|pixel| pixel[0] < 200));
+    }
+
+    #[test]
+    fn a_web_page_has_a_title() {
+        let file = std::env::temp_dir().join(format!("kuiwi-page-{}.html", std::process::id()));
+        let title = |text: &str| {
+            std::fs::write(&file, text).unwrap();
+            super::details(&file).unwrap().title
+        };
+        assert_eq!(title("<HTML><head><TITLE lang=en>\u{130} Tea &amp;\n cake</TITLE>").unwrap(), "\u{130} Tea & cake");
+        assert_eq!((title("<title>"), title("<p>None</p>"), title("<title> </title>")), (None, None, None));
+        std::fs::remove_file(&file).unwrap();
     }
 
     #[test]

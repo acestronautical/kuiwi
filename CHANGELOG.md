@@ -5,6 +5,9 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 ## 1.2.0
 
 - Books you have read before open at once, on the page you left
+- Choose how often the page flashes to clear away traces, in Settings, Reading options
+- HTML files, such as saved web pages, open like books
+- Tap an author's name in a book's menu to see their other books
 - Fewer fonts to choose from: Alegreya, Crimson Pro, IBM Plex Serif, Lora and PT Serif are gone, as others do the same job better
 
 ## 1.1.0

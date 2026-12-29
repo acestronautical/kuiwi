@@ -34,7 +34,6 @@ mod app {
 
     const BOOKS: &str = "/mnt/us/documents";
     /// Pages between flashes, which clear away what is left of the pages before.
-    const PAGES_BETWEEN_FLASHES: u32 = 12;
     /// How often to look at the clock, the battery and the cable.
     const TICK: Duration = Duration::from_secs(1);
     /// How long the Kindle must be held another way before the page turns.
@@ -129,7 +128,11 @@ mod app {
         foot: Area,
         /// Drawn quickly, and still to be tidied.
         rough: Option<Area>,
+        /// How many since the last flash.
         pages: u32,
+        /// The next picture flashes, whatever the count.
+        due: bool,
+        chapter: Option<usize>,
         /// What was on the screen last, and whether it was only a page.
         place: Place,
         reading: bool,
@@ -158,16 +161,18 @@ mod app {
             let (w, h) = self.canvas.size();
             self.turn_picture(w > h);
             let whole = self.screen.size.0 * self.screen.size.1;
-            let always = self.shell.settings().full_refresh;
+            let every = self.shell.settings().flash_every;
             let reading = self.shell.shows_page();
+            let chapter = self.shell.chapter();
+            let new_chapter = reading && std::mem::replace(&mut self.chapter, chapter) != chapter;
             let was_reading = std::mem::replace(&mut self.reading, reading);
             let place = self.shell.place();
             // Covers leave traces that only a flash takes away.
             let elsewhere = std::mem::replace(&mut self.place, place) != place;
-            let pages = &mut self.pages;
+            let (pages, due) = (&mut self.pages, &mut self.due);
             let area = self.screen.show(&self.panel, self.foot, |area| {
                 if elsewhere {
-                    *pages = PAGES_BETWEEN_FLASHES + 1;
+                    (*pages, *due) = (0, false);
                     return How::Flash;
                 }
                 if moving {
@@ -177,17 +182,21 @@ mod app {
                     return How::Quiet;
                 }
                 *pages += 1;
-                match (*pages > PAGES_BETWEEN_FLASHES, reading) {
-                    (true, _) => How::Flash,
-                    (_, true) if always => How::Flash,
-                    (_, true) if was_reading => How::Page,
+                let enough = match every {
+                    0 => new_chapter,
+                    1 => reading,
+                    _ => *pages > every,
+                };
+                if enough || *due {
+                    (*pages, *due) = (0, false);
+                    How::Flash
+                } else if reading && was_reading {
+                    How::Page
+                } else {
                     // Pictures and menus need every gray.
-                    _ => How::Quiet,
+                    How::Quiet
                 }
             })?;
-            if self.pages > PAGES_BETWEEN_FLASHES {
-                self.pages = 0;
-            }
             if let Some(area) = area {
                 if moving {
                     self.rough = Some(self.rough.map_or(area, |rough| rough.both(area)));
@@ -255,7 +264,7 @@ mod app {
                 self.shell.input(&self.canvas, Input::Power)?;
             }
             self.screen.forget();
-            self.pages = PAGES_BETWEEN_FLASHES;
+            self.due = true;
             self.draw(false)
         }
     }
@@ -294,7 +303,9 @@ mod app {
             foot: Area { x: 0, y: h - 1, w, h: 1 },
             rough: None,
             // Whatever was there before goes with a flash.
-            pages: PAGES_BETWEEN_FLASHES,
+            pages: 0,
+            due: true,
+            chapter: None,
             place: Place::Library,
             reading: false,
         };
@@ -398,7 +409,7 @@ mod app {
                 true
             }) {
                 // All of the last picture is in the wrong place.
-                app.pages = PAGES_BETWEEN_FLASHES;
+                app.due = true;
                 app.draw(false)?;
             }
             let busy = !inputs.is_empty();
