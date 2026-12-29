@@ -340,10 +340,16 @@ mod app {
             }
 
             let mut inputs = Vec::new();
+            let mut held = false;
             for hand in hands.read()? {
                 if let Hand::Held { sideways, flipped } = hand {
                     let (w, h) = app.canvas.size();
                     turning = (sideways == (w > h) && flipped != app.flipped).then_some((flipped, now));
+                    continue;
+                }
+                if hand == Hand::PowerHeld {
+                    // Unless the menu is there already.
+                    held = !std::mem::replace(&mut holding, true);
                     continue;
                 }
                 if let Hand::Power { down } = hand {
@@ -363,12 +369,14 @@ mod app {
                     Hand::Up => inputs.extend(gestures.up()),
                     // Upside down, the lower button is the upper one.
                     Hand::Button { upper } => inputs.push(if upper != app.flipped { Input::Forward } else { Input::Back }),
-                    Hand::Held { .. } | Hand::Power { .. } => {}
+                    Hand::Held { .. } | Hand::Power { .. } | Hand::PowerHeld => {}
                 }
             }
-            if pressed.take_if(|since| now.duration_since(*since) >= HOLD).is_some() {
+            let long = pressed.take_if(|since| now.duration_since(*since) >= HOLD).is_some() && !holding;
+            if long || held {
                 println!("the power button is held");
-                (holding, touched) = (true, now);
+                holding |= long;
+                touched = now;
                 gestures.clear();
                 app.shell.show_power_menu();
                 if asleep {

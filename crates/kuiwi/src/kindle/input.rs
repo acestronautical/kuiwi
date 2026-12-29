@@ -1,12 +1,13 @@
 //! The touchscreen, page buttons and motion sensor, straight from the kernel.
 
 use std::{
-    fs::{File, OpenOptions, read_dir},
+    fs::{File, OpenOptions, canonicalize, read_dir},
     io::{ErrorKind, Read},
     os::{
-        fd::{AsRawFd, RawFd},
+        fd::{AsRawFd, FromRawFd, RawFd},
         unix::fs::OpenOptionsExt,
     },
+    path::Path,
 };
 
 use anyhow::{Context, Result};
@@ -96,6 +97,59 @@ impl Device {
     }
 }
 
+/// What the kernel says about devices. The Oasis 3 can be late to report its power button as pressed, but says here that it is
+/// being held, after about four seconds.
+struct News {
+    file: File,
+    /// The power buttons, as the kernel names them.
+    buttons: Vec<String>,
+}
+
+impl News {
+    fn listen(buttons: Vec<String>) -> Option<Self> {
+        let kind = libc::SOCK_DGRAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC;
+        // SAFETY: plain numbers.
+        let fd = unsafe { libc::socket(libc::AF_NETLINK, kind, libc::NETLINK_KOBJECT_UEVENT) };
+        if fd < 0 {
+            return None;
+        }
+        // SAFETY: the socket was just made, and nothing else has it.
+        let file = unsafe { File::from_raw_fd(fd) };
+        // SAFETY: all zeros is a valid address.
+        let mut address: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
+        address.nl_family = libc::AF_NETLINK as _;
+        address.nl_groups = 1;
+        // SAFETY: the address and its size belong together.
+        let bound = unsafe { libc::bind(fd, (&raw const address).cast(), size_of_val(&address) as _) };
+        (bound == 0).then_some(Self { file, buttons })
+    }
+
+    /// Whether a power button is being held, which is said once.
+    fn read(&mut self) -> bool {
+        let (mut held, mut bytes) = (false, [0u8; 4096]);
+        loop {
+            match self.file.read(&mut bytes) {
+                Ok(n) if n > 0 => {
+                    let text = String::from_utf8_lossy(&bytes[..n]);
+                    let Some((what, device)) = text.split('\0').next().and_then(|first| first.split_once('@')) else { continue };
+                    if self.buttons.iter().any(|button| button == device) {
+                        println!("the kernel says {what} of the power button");
+                        held |= says_held(what);
+                    }
+                }
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                // Nothing more, or too much at once, of which the rest is still to come.
+                _ => return held,
+            }
+        }
+    }
+}
+
+/// The Oasis 3 says "change" after four seconds, and older Kindles say "offline". "online" is letting go.
+fn says_held(what: &str) -> bool {
+    matches!(what, "change" | "offline")
+}
+
 /// What a hand did. Places are on the panel.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Hand {
@@ -106,6 +160,8 @@ pub enum Hand {
     Button { upper: bool },
     /// The power button, going down or up. The Kindle hears it too, and sleeps or wakes.
     Power { down: bool },
+    /// The power button has been down for a while.
+    PowerHeld,
     /// Held another way: upside down or not, from upright or from sideways with the buttons at the bottom.
     Held { sideways: bool, flipped: bool },
 }
@@ -168,6 +224,7 @@ pub struct Hands {
     buttons: Option<Device>,
     motion: Option<Device>,
     power: Vec<Device>,
+    news: Option<News>,
     touch: Touch,
     /// The least and most of each axis.
     range: ((i32, i32), (i32, i32)),
@@ -176,7 +233,8 @@ pub struct Hands {
 
 impl Hands {
     pub fn open(size: (usize, usize)) -> Result<Self> {
-        let (mut screen, mut buttons, mut motion, mut power) = (None, None, None, Vec::new());
+        let (mut screen, mut buttons, mut motion) = (None, None, None);
+        let (mut power, mut names) = (Vec::new(), Vec::new());
         for entry in read_dir("/dev/input").context("cannot look for the touchscreen")?.flatten() {
             if !entry.file_name().to_string_lossy().starts_with("event") {
                 continue;
@@ -193,6 +251,8 @@ impl Hands {
             } else if device.has(EV_KEY, POWER) {
                 // Never grabbed: the Kindle and Unkindle need it as well.
                 power.push(device);
+                let behind = canonicalize(Path::new("/sys/class/input").join(entry.file_name()).join("device/device"));
+                names.extend(behind.ok().and_then(|path| Some(path.to_str()?.strip_prefix("/sys")?.to_string())));
             }
         }
         let screen = screen.context("cannot find the touchscreen")?;
@@ -203,7 +263,12 @@ impl Hands {
         let ((_, left, right), (_, top, bottom)) = (screen.axis(X), screen.axis(Y));
         println!("touch: {}, {left} to {right} and {top} to {bottom}", screen.name());
         println!("page buttons: {}, motion: {}, power buttons: {}", buttons.is_some(), motion.is_some(), power.len());
-        Ok(Self { screen, buttons, motion, power, touch: Touch::default(), range: ((left, right), (top, bottom)), size })
+        println!("power buttons: {names:?}");
+        let news = News::listen(names);
+        if news.is_none() {
+            println!("cannot hear when the power button is held");
+        }
+        Ok(Self { screen, buttons, motion, power, news, touch: Touch::default(), range: ((left, right), (top, bottom)), size })
     }
 
     pub fn has_buttons(&self) -> bool {
@@ -212,7 +277,8 @@ impl Hands {
 
     pub fn files(&self) -> Vec<RawFd> {
         let devices = [Some(&self.screen), self.buttons.as_ref(), self.motion.as_ref()].into_iter().flatten();
-        devices.chain(&self.power).map(|device| device.file.as_raw_fd()).collect()
+        let news = self.news.iter().map(|news| news.file.as_raw_fd());
+        devices.chain(&self.power).map(|device| device.file.as_raw_fd()).chain(news).collect()
     }
 
     /// Whether it is upside down now.
@@ -236,6 +302,10 @@ impl Hands {
                 PAGE_DOWN => Some(Hand::Button { upper: false }),
                 _ => None,
             }));
+        }
+        // Before letting go, which can come right after it.
+        if self.news.as_mut().is_some_and(News::read) {
+            hands.push(Hand::PowerHeld);
         }
         for device in &mut self.power {
             let pressed = device.read()?.into_iter().filter(|event| (event.kind, event.code) == (EV_KEY, POWER) && event.value != 2);

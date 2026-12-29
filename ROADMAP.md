@@ -25,8 +25,6 @@ someone wants it.
 - [ ] Moving into the next chapter without a pause
 - [ ] Sharper bold text
 - [ ] Choosing how often the page flashes to clear away traces of earlier ones, in Settings
-- [ ] A display lab in Settings, as in folio-os, for trying the screen's ways of refreshing and seeing what traces they leave.
-      It also helps with getting Kuiwi to work on other Kindles.
 - [ ] Comparing text and pictures side by side with Amazon's reader, and closing any gap
 
 ## Formats
@@ -75,7 +73,13 @@ Your own can be added over USB or from a phone, and deleted in Settings.
 ## Settings
 
 - [ ] A passcode. Unkindle cannot start while Amazon's is on, so today there is none.
+
+In Settings, under Extras, beside Calibre and sending from a phone:
+
+- [ ] Setting up cloud storage, book servers and syncing places, from the parts above
 - [ ] SSH over Wi-Fi without USBNetLite, off unless wanted, showing the address and password to use
+- [ ] A display lab, as in folio-os, for trying the screen's ways of refreshing and seeing what traces they leave. It also helps
+      with getting Kuiwi to work on other Kindles.
 
 ## Web browser
 
@@ -100,7 +104,7 @@ Your own can be added over USB or from a phone, and deleted in Settings.
 - [ ] Dictionaries and public-domain books to choose in Unkindle's setup page
 - [ ] Releases built by GitHub, and a list of the licences of everything built in
 
-## Extras, for fun
+## For fun, also under Extras
 
 - [ ] A flipbook animation program, in the spirit of [Animanatee](https://www.gamebrew.org/wiki/Animanatee) for the Nintendo DS:
       brush, eraser and fill, gray patterns, two layers, the frame before and after showing through, undo and zoom. The page

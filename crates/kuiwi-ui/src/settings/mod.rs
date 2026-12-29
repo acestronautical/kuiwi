@@ -399,7 +399,7 @@ impl SettingsScreen {
                 &minutes(settings.sleep_after),
                 Action::Open(Page::Sleep),
             ),
-                Row::more("Restart or leave", "You can also hold the power button for a second.", "", Action::Power),
+                Row::more("Restart or leave", "You can also hold the power button until a menu appears.", "", Action::Power),
             ],
             Page::Time => vec![Row::switch("24-hour clock", "Show 21:00 instead of 9:00 PM.", settings.whole_day_clock, Action::WholeDay)],
             Page::Storage => {
