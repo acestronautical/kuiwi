@@ -1,0 +1,614 @@
+//! SVG rasterisation, inline-SVG compatibility and image caches.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use percent_encoding::percent_decode_str;
+
+use cre_book::{ResourceSource, plate::normalize_page_images};
+
+use crate::engine::{ImageRaster, default_svg_fonts, render_svg_scaled};
+
+use crate::{DocumentOptions, normalize_path, style::contains_ignore_ascii_case};
+
+/// Rasterizes an SVG document into premultiplied RGBA bytes on a white background.
+///
+/// When `target_width`/`target_height` are provided the intrinsic size is scaled
+/// proportionally to fit inside that box. Returns `None` when the data is not a
+/// valid scalable SVG document.
+pub fn render_svg_image(
+    data: &[u8],
+    target_width: Option<u32>,
+    target_height: Option<u32>,
+) -> Option<(Vec<u8>, u32, u32)> {
+    render_svg_scaled(
+        data,
+        target_width,
+        target_height,
+        true,
+        &default_svg_fonts(),
+    )
+}
+/// Rasterizes an SVG so it fits within `max_width` x `max_height` without ever
+/// enlarging it. Used for page resources: a small icon must stay small, while a
+/// cover taller than the page is scaled down to fit.
+pub fn render_svg_image_fit(
+    data: &[u8],
+    max_width: u32,
+    max_height: u32,
+) -> Option<(Vec<u8>, u32, u32)> {
+    render_svg_scaled(
+        data,
+        Some(max_width),
+        Some(max_height),
+        false,
+        &default_svg_fonts(),
+    )
+}
+
+pub(crate) const SVG_PRESENTATION_PROPERTIES: &[&str] = &[
+    "fill",
+    "fill-opacity",
+    "fill-rule",
+    "stroke",
+    "stroke-width",
+    "stroke-opacity",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "stroke-dasharray",
+    "stroke-dashoffset",
+    "stop-color",
+    "stop-opacity",
+    "flood-color",
+    "flood-opacity",
+    "lighting-color",
+    "paint-order",
+    "marker",
+    "clip-rule",
+    "shape-rendering",
+    "text-rendering",
+    "image-rendering",
+    "color-rendering",
+    "dominant-baseline",
+    "text-anchor",
+    "font-family",
+    "font-size",
+    "font-style",
+    "font-weight",
+    "letter-spacing",
+    "word-spacing",
+    "visibility",
+    "opacity",
+    "color",
+];
+/// Prepares the inline `<svg>` elements of one chunk for Blitz.
+///
+/// Blitz hands an inline `<svg>` to `usvg` as a standalone image
+/// (`BaseDocument::svg_source` -> `SpecialElementData::Image`), so the drawing
+/// never sees the HTML document's stylesheets: `.fil0 { fill: green }` in the
+/// page `<head>` is ignored and the element keeps the SVG defaults. Rules that
+/// describe painting are copied into each element, where `usvg` reads them.
+///
+/// SVG `<text>` stays vector and uses the document's Fontique context
+/// (blitz-dom #1889); `anyrender_svg`'s `Paint::Pattern` is painted by the
+/// tiny-skia backend, so pattern drawings are left as SVG too.
+pub(crate) fn prepare_inline_svgs(html: &str, css: &str) -> String {
+    apply_document_css_to_inline_svgs(html, &svg_presentation_rules(css))
+}
+/// Copies the SVG presentation rules of a document into every inline `<svg>`.
+pub(crate) fn apply_document_css_to_inline_svgs(html: &str, rules: &str) -> String {
+    if rules.is_empty() {
+        return html.to_string();
+    }
+    let ranges = inline_svg_ranges(html);
+    if ranges.is_empty() {
+        return html.to_string();
+    }
+    let style = format!("<style type=\"text/css\">{rules}</style>");
+    let mut out = String::with_capacity(html.len() + ranges.len() * style.len());
+    let mut cursor = 0usize;
+    for (start, _end) in ranges {
+        let Some(open_end) = html[start..].find('>').map(|end| start + end + 1) else {
+            continue;
+        };
+        out.push_str(&html[cursor..open_end]);
+        out.push_str(&style);
+        cursor = open_end;
+    }
+    out.push_str(&html[cursor..]);
+    out
+}
+/// Keeps only the rules whose declarations paint SVG content, with the
+/// `[data-spine-id]` scoping prefix stripped (usvg does not understand
+/// attribute selectors, and inside the SVG the rules are already local).
+pub(crate) fn svg_presentation_rules(css: &str) -> String {
+    if !contains_ignore_ascii_case(css, "fill") && !contains_ignore_ascii_case(css, "stroke") {
+        return String::new();
+    }
+    static RULE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    static SCOPE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let rule = RULE.get_or_init(|| {
+        regex::Regex::new(r"(?is)([^{}]+)\{([^{}]*)\}").expect("CSS rule regex is valid")
+    });
+    let scope = SCOPE.get_or_init(|| {
+        regex::Regex::new(r#"(?i)\[data-spine-id\s*=\s*"[^"]*"\]\s*"#)
+            .expect("CSS scope regex is valid")
+    });
+    let mut out = String::new();
+    for captures in rule.captures_iter(css) {
+        let selectors = captures[1].trim_start();
+        if selectors.starts_with('@') {
+            continue;
+        }
+        let declarations = &captures[2];
+        if !svg_declarations_paint(declarations) {
+            continue;
+        }
+        let selectors = scope.replace_all(&captures[1], "");
+        out.push_str(selectors.trim());
+        out.push('{');
+        out.push_str(declarations);
+        out.push('}');
+    }
+    out
+}
+pub(crate) fn svg_declarations_paint(declarations: &str) -> bool {
+    declarations.split(';').any(|declaration| {
+        let name = declaration
+            .split(':')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        SVG_PRESENTATION_PROPERTIES.contains(&name.as_str())
+    })
+}
+/// Byte ranges of the outermost `<svg>...</svg>` elements.
+pub(crate) fn inline_svg_ranges(html: &str) -> Vec<(usize, usize)> {
+    let lower = html.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let mut ranges = Vec::new();
+    let mut cursor = 0usize;
+    while let Some(pos) = lower[cursor..].find("<svg") {
+        let start = cursor + pos;
+        // `<svgfoo>` is not an svg element.
+        if !svg_tag_boundary(bytes.get(start + 4).copied()) {
+            cursor = start + 4;
+            continue;
+        }
+        let Some(open_end) = html[start..].find('>').map(|end| start + end + 1) else {
+            break;
+        };
+        let mut depth = 1usize;
+        let mut scan = open_end;
+        let mut end = html.len();
+        while depth > 0 {
+            let next_open = lower[scan..].find("<svg").map(|pos| scan + pos);
+            let next_close = lower[scan..].find("</svg").map(|pos| scan + pos);
+            match (next_open, next_close) {
+                (Some(open), Some(close)) if open < close => {
+                    if svg_tag_boundary(bytes.get(open + 4).copied()) {
+                        depth += 1;
+                    }
+                    scan = open + 4;
+                }
+                (_, Some(close)) => {
+                    depth -= 1;
+                    let close_end = lower[close..]
+                        .find('>')
+                        .map(|end| close + end + 1)
+                        .unwrap_or(html.len());
+                    scan = close_end;
+                    if depth == 0 {
+                        end = close_end;
+                    }
+                }
+                _ => return ranges,
+            }
+        }
+        ranges.push((start, end));
+        cursor = end;
+    }
+    ranges
+}
+pub(crate) fn svg_tag_boundary(byte: Option<u8>) -> bool {
+    matches!(byte, Some(b'>') | Some(b'/')) || byte.is_some_and(|b| b.is_ascii_whitespace())
+}
+/// The document's CSS, from its `<style>` blocks and linked stylesheets.
+pub(crate) fn document_css_for_svg(html: &str, resources: &ResourceSource) -> String {
+    if !contains_ignore_ascii_case(html, "<style") && resources.is_empty() {
+        return String::new();
+    }
+    let lower = html.to_ascii_lowercase();
+    let head_end = lower.find("</head").unwrap_or(lower.len());
+    let head = &html[..head_end];
+    let lower_head = &lower[..head_end];
+    let mut css = String::new();
+
+    let mut cursor = 0usize;
+    while let Some(pos) = lower_head[cursor..].find("<style") {
+        let start = cursor + pos;
+        let Some(text_start) = lower_head[start..].find('>').map(|end| start + end + 1) else {
+            break;
+        };
+        let Some(close) = lower_head[text_start..].find("</style") else {
+            break;
+        };
+        css.push_str(&head[text_start..text_start + close]);
+        css.push('\n');
+        cursor = text_start + close + "</style".len();
+    }
+
+    static LINK: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    static HREF: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    static REL: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let link = LINK
+        .get_or_init(|| regex::Regex::new(r"(?is)<link\b[^>]*>").expect("link tag regex is valid"));
+    let href = HREF.get_or_init(|| {
+        regex::Regex::new(r#"(?is)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')"#)
+            .expect("href regex is valid")
+    });
+    let rel = REL.get_or_init(|| {
+        regex::Regex::new(r#"(?is)\brel\s*=\s*(?:"([^"]*)"|'([^']*)')"#)
+            .expect("rel regex is valid")
+    });
+    for tag in link.find_iter(head) {
+        let tag = tag.as_str();
+        let Some(rel_value) = rel
+            .captures(tag)
+            .and_then(|captures| captures.get(1).or_else(|| captures.get(2)))
+        else {
+            continue;
+        };
+        if !rel_value
+            .as_str()
+            .split_ascii_whitespace()
+            .any(|value| value.eq_ignore_ascii_case("stylesheet"))
+        {
+            continue;
+        }
+        let Some(href_value) = href
+            .captures(tag)
+            .and_then(|captures| captures.get(1).or_else(|| captures.get(2)))
+        else {
+            continue;
+        };
+        let href_value = href_value.as_str().trim();
+        // EPUB chunks point at `cre://book/...`; a standalone document keeps
+        // the link relative to its own directory.
+        let key = if let Some(path) = href_value.strip_prefix("cre://book/") {
+            normalize_path(&percent_decode_str(path).decode_utf8_lossy())
+        } else if href_value.contains("://") {
+            continue;
+        } else {
+            normalize_path(&percent_decode_str(href_value).decode_utf8_lossy())
+        };
+        if let Some(bytes) = resources.get(&key) {
+            css.push_str(&String::from_utf8_lossy(&bytes));
+            css.push('\n');
+        }
+    }
+    css
+}
+
+/// Wraps the picture-only parts of a document into page-fit plates.
+///
+/// Called before the document is split into chunks, so the generated
+/// `cre-page-fit-N` keys are in place for every chunk and the chunk budgets see
+/// the small wrapper instead of the picture.
+pub(crate) fn prepare_page_images(
+    body: String,
+    resources: &ResourceSource,
+    options: &DocumentOptions,
+    svg: &Arc<ImageRaster>,
+) -> String {
+    let available = (
+        options.width as f32 - options.page_margin * 2.0,
+        options.height as f32 - options.page_margin * 2.0,
+    );
+    let mut page_fit = HashMap::new();
+    let body = normalize_page_images(body, resources, available, &mut page_fit);
+    svg.set_page_fit_images(page_fit);
+    body
+}
+
+#[cfg(test)]
+mod map_page_image_tests {
+    use super::*;
+    use crate::engine::image_dimensions;
+    use crate::{MapResources, ResourceSource};
+
+    fn jpeg(width: u32, height: u32) -> Vec<u8> {
+        let image = image::RgbImage::from_pixel(width, height, image::Rgb([16, 16, 16]));
+        let mut out = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80);
+        encoder
+            .encode(
+                image.as_raw(),
+                width,
+                height,
+                image::ExtendedColorType::Rgb8,
+            )
+            .expect("encode jpeg");
+        out
+    }
+
+    fn book_body(src: &str) -> String {
+        format!(
+            "<section class=\"cre-spine\" data-spine-index=\"0\" id=\"cre-sec-1\">\
+             <div class=\"fs\" id=\"k8-0-326\"><div><img src=\"{src}\" width=\"600\" \
+             height=\"800\"/></div></div>\
+             </section>\
+             <section class=\"cre-spine\" data-spine-index=\"1\" id=\"cre-sec-2\">\
+             <p>text</p></section>"
+        )
+    }
+
+    fn source_with(image: Vec<u8>) -> ResourceSource {
+        let mut map = HashMap::new();
+        map.insert("page.jpg".to_string(), image);
+        ResourceSource::map(MapResources::owned(map))
+    }
+
+    #[test]
+    fn a_picture_part_becomes_a_page_fit_plate() {
+        let resources = source_with(jpeg(600, 800));
+        let mut page_fit = HashMap::new();
+        let out = normalize_page_images(
+            book_body("page.jpg"),
+            &resources,
+            (600.0, 800.0),
+            &mut page_fit,
+        );
+        assert!(out.contains("src=\"cre-page-fit-0\""), "{out}");
+        // The picture itself is not copied into the document any more.
+        assert!(!out.contains("page.jpg"), "{out}");
+        // The part's TOC anchor stays: navigation entries point at `#k8-0-326`,
+        // so dropping the element would lose the page. It is re-emitted as an
+        // empty anchor, because the `<div class="fs">` around it also carries
+        // the book's page-box CSS.
+        assert!(out.contains("<a id=\"k8-0-326\"></a>"), "{out}");
+        assert!(!out.contains("class=\"fs\""), "{out}");
+        // A part with text is left alone.
+        assert!(out.contains("<p>text</p>"), "{out}");
+
+        let plate = page_fit.get("cre-page-fit-0").expect("plate");
+        assert_eq!(plate.source, "page.jpg");
+        assert_eq!((plate.width, plate.height), (600, 800));
+        assert!(
+            plate.contain,
+            "a plate keeps its aspect inside the page box"
+        );
+        // The wrapper is a generated resource, like every other resource kind:
+        // the painter and the net provider read it back through `get`.
+        let svg = String::from_utf8(resources.get("cre-page-fit-0").unwrap().to_vec()).unwrap();
+        assert!(svg.contains("viewBox=\"0 0 600 800\""), "{svg}");
+        assert!(!svg.contains("<image"), "{svg}");
+    }
+
+    #[test]
+    fn an_inlined_data_uri_becomes_a_plate() {
+        // A standalone HTML document can inline its pictures; the painter still
+        // needs bytes under a key, so the pass decodes them once.
+        let encoded = cre_book::base64_encode(&jpeg(300, 400));
+        let src = format!("data:image/jpeg;base64,{encoded}");
+        let resources = ResourceSource::empty();
+        let mut page_fit = HashMap::new();
+        let out = normalize_page_images(book_body(&src), &resources, (600.0, 800.0), &mut page_fit);
+        assert!(out.contains("src=\"cre-page-fit-0\""), "{out}");
+        assert!(!out.contains("base64"), "{out}");
+        let plate = page_fit.get("cre-page-fit-0").expect("plate");
+        assert_eq!((plate.width, plate.height), (300, 400));
+        // The decoded picture is readable through the same table.
+        let bytes = resources.get(&plate.source).expect("decoded picture");
+        assert_eq!(image_dimensions(&bytes), Some((300, 400)));
+    }
+
+    #[test]
+    fn plate_rewriting_is_idempotent() {
+        let resources = source_with(jpeg(600, 800));
+        let once = normalize_page_images(
+            book_body("page.jpg"),
+            &resources,
+            (600.0, 800.0),
+            &mut HashMap::new(),
+        );
+        let twice = normalize_page_images(
+            once.clone(),
+            &resources,
+            (600.0, 800.0),
+            &mut HashMap::new(),
+        );
+        assert_eq!(twice, once, "a generated plate must not be wrapped again");
+    }
+
+    #[test]
+    fn a_picture_with_unknown_size_is_left_as_it_is() {
+        let resources = ResourceSource::empty();
+        let out = normalize_page_images(
+            book_body("page.jpg"),
+            &resources,
+            (600.0, 800.0),
+            &mut HashMap::new(),
+        );
+        assert_eq!(out, book_body("page.jpg"));
+    }
+}
+
+#[cfg(test)]
+mod inline_svg_tests {
+    use super::*;
+
+    use crate::{load_font_blob, svg_font_database};
+
+    #[test]
+    fn only_painting_rules_are_copied_into_an_svg() {
+        let css = r#"[data-spine-id="ch1"] p { margin: 0; }
+[data-spine-id="ch1"] .fil0 { fill: url(#star); stroke: green; }
+body { font-size: 12px; }
+[data-spine-id="ch1"] .hint { color: red; }"#;
+        let rules = svg_presentation_rules(css);
+        assert!(rules.contains(".fil0{ fill: url(#star); stroke: green; }"));
+        assert!(rules.contains(".hint{ color: red; }"));
+        assert!(!rules.contains("margin"));
+        assert!(!rules.contains("data-spine-id"));
+    }
+
+    #[test]
+    fn svg_blocks_include_nested_svg_elements() {
+        let html =
+            r#"<svg viewBox="0 0 10 10"><svg viewBox="0 0 5 5"><path/></svg><path/></svg><p>x</p>"#;
+        let ranges = inline_svg_ranges(html);
+        assert_eq!(ranges.len(), 1);
+        assert_eq!(
+            &html[ranges[0].0..ranges[0].1],
+            &html[..html.find("<p>").unwrap()]
+        );
+    }
+
+    #[test]
+    fn document_rules_are_inserted_inside_the_svg_element() {
+        let html = r#"<p>text</p><svg viewBox="0 0 10 10"><rect class="fil0"/></svg>"#;
+        let rules = ".fil0{fill:url(#star)}";
+        let out = apply_document_css_to_inline_svgs(html, rules);
+        let svg_start = out.find("<svg").unwrap();
+        let style = out.find("<style type=\"text/css\">.fil0").unwrap();
+        let rect = out.find("<rect").unwrap();
+        assert!(svg_start < style && style < rect, "{out}");
+        // Nothing outside the element is touched.
+        assert!(out.starts_with("<p>text</p><svg"));
+    }
+
+    /// SVG `<text>` is converted to paths while parsing, using the fonts in
+    /// the database we build. On a device that database has no system fonts,
+    /// so the reader's font must be the one that draws the words - including
+    /// when the drawing asks for a family nobody has.
+    #[test]
+    fn svg_text_falls_back_to_the_reader_font() {
+        let blob =
+            load_font_blob(&crate::testing::fixture_font("DejaVuSerif.ttf")).expect("test font");
+        let fonts = svg_font_database(std::slice::from_ref(&blob));
+        assert_eq!(fonts.len(), 1, "only the reader font may be registered");
+        assert_eq!(
+            fonts.family_name(&resvg::usvg::fontdb::Family::Serif),
+            "DejaVu Serif",
+            "the generic families must resolve to the reader font"
+        );
+
+        // A 10x10 marker proves the drawing was rasterised; anything above its
+        // 100 pixels is the text.
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120" viewBox="0 0 300 120">
+  <rect x="0" y="0" width="10" height="10" fill="#000000"/>
+  <text x="10" y="80" font-size="40" font-family="No Such Family" fill="#000000">Cover</text>
+</svg>"##;
+        let (rgba, width, height) =
+            render_svg_scaled(svg, None, None, true, &fonts).expect("rasterised");
+        assert_eq!((width, height), (300, 120));
+        let dark = rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|pixel| pixel[0] < 128 && pixel[3] > 0)
+            .count();
+        assert!(
+            dark > 200,
+            "SVG text did not use the reader font: {dark} dark pixels (marker alone is 100)"
+        );
+
+        // Control: the same font without the generic aliases draws nothing,
+        // because usvg only falls back to `serif` and that family is empty.
+        let mut raw = resvg::usvg::fontdb::Database::new();
+        raw.load_font_source(resvg::usvg::fontdb::Source::Binary(blob));
+        let raw = Arc::new(raw);
+        let (control, _, _) = render_svg_scaled(svg, None, None, true, &raw).expect("rasterised");
+        let control_dark = control
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|pixel| pixel[0] < 128 && pixel[3] > 0)
+            .count();
+        assert_eq!(
+            control_dark, 100,
+            "without the generic aliases the text must be dropped (marker only)"
+        );
+    }
+}
+
+#[cfg(test)]
+mod image_placeholder_tests {
+    use super::*;
+
+    use crate::{ChunkSource, ImageRaster};
+
+    /// A valid RGBA PNG of the given size, all pixels transparent.
+    fn png_bytes(width: u32, height: u32) -> Vec<u8> {
+        crate::engine::encode_png(&vec![0u8; (width * height * 4) as usize], width, height)
+            .expect("png data")
+    }
+
+    #[test]
+    fn oversized_content_image_becomes_a_size_placeholder() {
+        let images = ImageRaster::with_fonts(
+            600,
+            800,
+            &[],
+            cre_book::memory::WIDE.image_raster_cache_bytes,
+        );
+        let bytes = png_bytes(1200, 1600);
+        // A CSS background image has no other painter: it keeps its pixels.
+        assert!(images.placeholder("background.png", &bytes).is_none());
+
+        images.set_content_images(["photo.png".to_string()]);
+        let placeholder = images
+            .placeholder("photo.png", &bytes)
+            .expect("oversized content image becomes a placeholder");
+        let text = String::from_utf8(placeholder).expect("placeholder is SVG");
+        assert!(text.contains(r#"width="1200""#), "{text}");
+        assert!(text.contains(r#"height="1600""#), "{text}");
+        assert_eq!(images.placeheld_size("photo.png"), Some((1200, 1600)));
+    }
+
+    #[test]
+    fn chunk_html_survives_compression() {
+        let html = "<p>中文 mixed with emoji 📚 and 0 bytes</p>".repeat(200);
+        let source = ChunkSource::new(html.clone());
+        assert_eq!(source.text_len, html.len());
+        assert_eq!(source.text().expect("decompress"), html);
+    }
+
+    #[test]
+    fn an_empty_page_fit_svg_keeps_the_page_size() {
+        // The generated wrapper has no content; layout relies on usvg reading
+        // its width/height, so a parse failure would collapse the page.
+        let (rgba, width, height) = render_svg_image_fit(
+            b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"520\" height=\"736\"></svg>",
+            520,
+            736,
+        )
+        .expect("an empty SVG with a size must parse");
+        assert_eq!((width, height), (520, 736));
+        assert_eq!(rgba.len(), 520 * 736 * 4);
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn small_content_images_keep_their_intrinsic_size() {
+        let images = ImageRaster::with_fonts(
+            600,
+            800,
+            &[],
+            cre_book::memory::WIDE.image_raster_cache_bytes,
+        );
+        images.set_content_images(["small.png".to_string()]);
+        let bytes = png_bytes(300, 400);
+        // The placeholder declares the raster's own size, so a small image is
+        // replaced too: layout still sees 300x400.
+        let placeholder = images
+            .placeholder("small.png", &bytes)
+            .expect("small content image becomes a placeholder");
+        let text = String::from_utf8(placeholder).expect("placeholder is SVG");
+        assert!(text.contains(r#"width="300""#), "{text}");
+        assert!(text.contains(r#"height="400""#), "{text}");
+        assert_eq!(images.placeheld_size("small.png"), Some((300, 400)));
+    }
+}

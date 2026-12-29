@@ -1,0 +1,14 @@
+[package]
+name = "cre-book"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+base64.workspace = true
+percent-encoding.workspace = true
+regex.workspace = true
+image.workspace = true
+cre-resource = { path = "../cre-resource" }

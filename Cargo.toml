@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = ["crates/kuiwi-book"]
+exclude = ["vendor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+
+[workspace.dependencies]
+anyhow = "1"
+cre-lib = { path = "vendor/cre-rust/crates/cre-lib" }
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1

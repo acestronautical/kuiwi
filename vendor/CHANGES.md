@@ -1,0 +1,13 @@
+# Changes to cre-rust
+
+Copied from commit `e19257d`, without `cre-lua`, `cre-render`, fixtures, examples and integration tests. Four `cre-epub`
+tests need those fixtures and fail here.
+
+- **Paragraph spacing in MOBI books.** `height="0pt" width="2em"` on a paragraph sets its space and indent. These were
+  dropped. EPUBs converted from MOBI carry them too. (`cre-book/src/hints.rs`)
+- **`<font size>` steps** follow the Kindle's, not a web browser's. (`cre-book/src/preprocess.rs`)
+- **Space above the first line of a MOBI section** is kept. (`cre-mobi/src/lib.rs`)
+- **Merged books:** files with different stylesheets no longer share a chunk, so one volume cannot restyle another.
+  (`cre-epub/src/chunk.rs`)
+- **A chapter that starts a new chunk keeps its stylesheet.** The list was cleared after the chapter was added to it.
+  (`cre-epub/src/chunk.rs`)

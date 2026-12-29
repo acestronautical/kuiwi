@@ -1,0 +1,55 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/cre-book",
+    "crates/cre-engine-api",
+    "crates/cre-engine-blitz",
+    "crates/cre-epub", "crates/cre-fb2",
+    "crates/cre-kf8",
+    "crates/cre-mobi",
+    "crates/cre-pdb",
+    "crates/cre-resource",
+    "crates/cre-lib",
+    "crates/cre-markdown",
+    "crates/cre-paint",
+    "crates/cre-text",
+]
+
+[workspace.dependencies]
+# One version for every crate that names it, so it cannot drift between them.
+# The Unicode tables stay on: `cre-lua` compiles search patterns typed by the
+# reader, so `\p{Han}` has to work and `\w` has to match CJK. Turning them off
+# would save 352 KiB on the Kindle build (1.8%) and silently change what those
+# patterns match.
+regex = "1.13.1"
+# Shared by the format crates and cre-lib; centralised so the declared
+# requirement cannot drift between crates (see
+# docs/DEPENDENCY-AUDIT-2026-12-14.md). image's format set and zip's
+# feature set are identical at every declaration site, so they live here
+# in full; the other crates below only ever use the default features.
+anyhow = "1"
+base64 = "0.23"
+percent-encoding = "2"
+url = "2"
+roxmltree = "0.21"
+memmap2 = "0.9"
+image = { version = "0.25", default-features = false, features = [
+    "png",
+    "jpeg",
+    "gif",
+    "webp",
+    "bmp",
+] }
+zip = { version = "4", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# Font reading for glyph outlines and bounds. Kept on the version parley and
+# fontique resolve (skrifa 0.50 -> read-fonts 0.47) so the graph holds one
+# font parser; cre-lib's font list reads the same read-fonts release.
+skrifa = { version = "0.50", default-features = false, features = ["std"] }
+
+[workspace.package]
+edition = "2024"
+license = "AGPL-3.0-or-later"
+rust-version = "1.99"
+
+[profile.release]
+panic = "unwind"

@@ -1,0 +1,102 @@
+//! How a page looks. Sizes are in pixels at 300 dpi, as measured on a Kindle Oasis 3, and scale to other screens.
+
+/// Font sizes for each step of the size slider. Step 3 was measured; the rest follow its spacing.
+pub const FONT_SIZES: [f32; 14] = [
+    27.0, 31.0, 35.0, 39.0, 43.0, 48.0, 54.0, 61.0, 70.0, 81.0, 95.0, 112.0, 133.0, 158.0,
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Margins {
+    Narrow,
+    Medium,
+    Wide,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spacing {
+    Tight,
+    Normal,
+    Loose,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PageStyle {
+    pub width: u32,
+    pub height: u32,
+    /// Older Kindles have 167 or 212 dots per inch, newer ones 300.
+    pub dpi: u32,
+    /// 1 to 14, as on the size slider.
+    pub size: usize,
+    pub margins: Margins,
+    pub spacing: Spacing,
+    pub justify: bool,
+    /// Fits letter pairs such as "To" closer together. Kindles leave it out for MOBI books.
+    pub kerning: bool,
+    /// Family name, as the font file declares it.
+    pub family: String,
+}
+
+impl PageStyle {
+    pub fn new(width: u32, height: u32, dpi: u32) -> Self {
+        Self {
+            width,
+            height,
+            dpi,
+            size: 3,
+            margins: Margins::Narrow,
+            spacing: Spacing::Normal,
+            justify: true,
+            kerning: true,
+            family: "Literata".into(),
+        }
+    }
+
+    fn scaled(&self, px: f32) -> f32 {
+        px * self.dpi as f32 / 300.0
+    }
+
+    pub fn font_px(&self) -> f32 {
+        self.scaled(FONT_SIZES[self.size.clamp(1, FONT_SIZES.len()) - 1])
+    }
+
+    /// Whole pixels, so every gap between lines is the same.
+    pub fn line_px(&self) -> f32 {
+        let ratio = match self.spacing {
+            Spacing::Tight => 1.2,
+            Spacing::Normal => 1.4,
+            Spacing::Loose => 1.7,
+        };
+        (self.font_px() * ratio).round()
+    }
+
+    pub fn side_px(&self) -> f32 {
+        self.scaled(match self.margins {
+            Margins::Narrow => 82.0,
+            Margins::Medium => 142.0,
+            Margins::Wide => 212.0,
+        })
+        .round()
+    }
+
+    /// Space above the text.
+    pub fn top_px(&self) -> f32 {
+        self.scaled(56.0).round()
+    }
+
+    /// Space below the lowest line, where the footer sits.
+    pub fn bottom_px(&self) -> f32 {
+        self.scaled(78.0).round()
+    }
+
+    pub fn css(&self) -> String {
+        let align = if self.justify { "justify" } else { "left" };
+        // A ratio rather than pixels, so headings get taller lines.
+        format!(
+            "body {{ font-feature-settings: \"kern\" {kerning}; }}\n\
+             body, p, li, blockquote, dd {{ line-height: {ratio:.5} !important; }}\n\
+             p {{ text-align: {align}; }}\n",
+            kerning = u8::from(self.kerning),
+            ratio = self.line_px() / self.font_px()
+        )
+    }
+}
