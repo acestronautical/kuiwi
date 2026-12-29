@@ -313,6 +313,18 @@ impl Reader {
         Ok(())
     }
 
+    pub(crate) fn page_text(&self) -> String {
+        self.book.text(self.page).unwrap_or_default()
+    }
+
+    /// Goes on from where another copy of this book was left, with the text of its page.
+    pub(crate) fn carry_on(&mut self, other: &BookInfo, text: &str) -> Result<()> {
+        let page = self.book.page_like(text)?;
+        self.go_to(page.unwrap_or(self.book.pages() * other.percent / 100))?;
+        self.state.finished |= other.finished;
+        Ok(())
+    }
+
     fn show(&mut self, page: usize) -> Result<()> {
         let page = page.clamp(1, self.book.pages().max(1));
         let pages = self.book.pages();

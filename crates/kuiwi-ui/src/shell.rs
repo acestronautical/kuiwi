@@ -121,6 +121,9 @@ impl<H: Host> Shell<H> {
         if !self.library.books[index].known {
             self.library.books[index] = self.host.look_into(&self.library.books[index]);
         }
+        if let Some(shown) = self.library.shown_for(index) {
+            self.carry_on(shown, index)?;
+        }
         let book = self.library.books[index].clone();
         let ready = self.ready.take().filter(|(ready, reader)| ready.path == book.path && reader.suits(&self.settings));
         let mut reader = match ready {
@@ -135,6 +138,39 @@ impl<H: Host> Shell<H> {
         self.library.opening = None;
         self.reader = Some((book, reader));
         self.save()
+    }
+
+    /// Gets another format of a book ready, at the place where the one being read was left.
+    fn carry_on(&mut self, from: usize, to: usize) -> Result<()> {
+        let (from, to) = (self.library.books[from].clone(), self.library.books[to].clone());
+        let ready = self.ready.take().filter(|(ready, _)| ready.path == from.path).map(|(_, reader)| reader);
+        let left = if from.is_new() { None } else { ready.or_else(|| self.host.open(&from, &self.settings).ok()) };
+        let text = left.map(|reader| reader.page_text()).unwrap_or_default();
+        let mut reader = self.host.open(&to, &self.settings)?;
+        if !from.is_new() {
+            reader.carry_on(&from, &text)?;
+            if let Some((_, state)) = reader.changes() {
+                self.host.save_book(&to, state)?;
+            }
+        }
+        self.ready = Some((to, reader));
+        Ok(())
+    }
+
+    /// Deletes one format of a book. If that is the one being read, another takes over.
+    fn delete_format(&mut self, index: usize) {
+        let title = "This format cannot be deleted";
+        if let Some(next) = self.library.next_format(index)
+            && !self.library.books[index].is_new()
+            && let Err(e) = self.carry_on(index, next)
+        {
+            let other = self.library.books[next].format();
+            return self.say(title, format!("Your place could not be moved to the {other}: {e:#}."));
+        }
+        if let Err(e) = self.host.delete(&self.library.books[index]) {
+            self.say(title, format!("{e:#}."));
+        }
+        self.look_again();
     }
 
     fn close_book(&mut self) -> Result<()> {
@@ -436,10 +472,13 @@ impl<H: Host> Shell<H> {
                 }
             }
             library::Wish::ChangeDetails(index, new) => {
-                if let Err(e) = self.host.change_details(&self.library.books[index], new.as_ref()) {
-                    self.say("The details could not be saved", format!("{e:#}."));
+                // Copies are told by their title and author, so those must stay the same.
+                for index in self.library.with_copies(index) {
+                    if let Err(e) = self.host.change_details(&self.library.books[index], new.as_ref()) {
+                        self.say("The details could not be saved", format!("{e:#}."));
+                    }
+                    self.library.forget_cover(index);
                 }
-                self.library.forget_cover(index);
                 self.look_again();
             }
             library::Wish::Finish(index, finished) => {
@@ -458,6 +497,7 @@ impl<H: Host> Shell<H> {
                 }
                 self.look_again();
             }
+            library::Wish::DeleteFormat(index) => self.delete_format(index),
             library::Wish::Quick => self.quick = Some(Vec::new()),
             library::Wish::Settings => self.settings_screen = Some(SettingsScreen::new()),
             library::Wish::Help => self.settings_screen = Some(SettingsScreen::help()),

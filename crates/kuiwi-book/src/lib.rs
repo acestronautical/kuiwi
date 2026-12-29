@@ -192,6 +192,25 @@ mod tests {
     use super::{Book, PageStyle, families};
 
     #[test]
+    fn a_page_is_found_in_another_copy_of_the_book() {
+        let open = |name: &str, text: &str| {
+            let path = std::env::temp_dir().join(format!("kuiwi-{name}-{}.md", std::process::id()));
+            std::fs::write(&path, text).unwrap();
+            let fonts = families(&[Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts")]);
+            Book::open(&path, PageStyle::new(600, 800, 300), &fonts[0].files, None).unwrap()
+        };
+        let story: String = (0..400).map(|n| format!("On day {n} the ship’s crew saw *{} whales* & nothing else.\n\n", n * 7)).collect();
+        let first = open("first", &story);
+        let mut second = open("second", &format!("# About this edition\n\n{}\n\n{}", "Thanks to everyone. ".repeat(200), story.replace('’', "'")));
+        let text = first.text(9).unwrap();
+        let page = second.page_like(&text).unwrap().unwrap();
+        assert!(page > 9, "{page}");
+        let day = text.split("day ").nth(1).unwrap().split(' ').next().unwrap();
+        assert!(second.text(page).unwrap().contains(&format!("day {day} ")), "{day} on {page}");
+        assert_eq!(second.page_like("Something that this book does not say anywhere at all, on any of its many pages.").unwrap(), None);
+    }
+
+    #[test]
     fn a_word_broken_across_lines_is_still_one_word() {
         let path = std::env::temp_dir().join(format!("kuiwi-hyphens-{}.md", std::process::id()));
         let words = 77;

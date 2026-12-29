@@ -13,6 +13,8 @@ use crate::state::{BookState, Settings};
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BookInfo {
     pub path: PathBuf,
+    /// Of the file, in bytes.
+    pub size: u64,
     /// Only the file's name is known until the book has been looked into.
     pub known: bool,
     pub title: String,
@@ -33,6 +35,11 @@ pub struct BookInfo {
 }
 
 impl BookInfo {
+    /// What kind of file it is, such as "EPUB".
+    pub fn format(&self) -> String {
+        self.path.extension().unwrap_or_default().to_string_lossy().to_uppercase()
+    }
+
     /// Not started, or to be started over.
     pub fn is_new(&self) -> bool {
         self.percent == 0

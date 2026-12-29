@@ -83,7 +83,50 @@ fn context(text: &str, query: &str, nth: usize) -> Option<(String, String, Strin
     Some((part(from..at), part(at..end), part(end..to)))
 }
 
+/// Only the letters and digits of some HTML or text, so that the same words match however they are set.
+fn letters(html: &str) -> String {
+    let mut letters = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(c) = rest.chars().next() {
+        // Tags, and names of signs such as "&nbsp;".
+        let skip = match c {
+            '<' => rest.find('>').map(|end| end + 1),
+            '&' => rest.bytes().take(10).position(|b| b == b';').map(|end| end + 1),
+            _ => None,
+        };
+        if skip.is_none() && c.is_alphanumeric() {
+            letters.extend(c.to_lowercase());
+        }
+        rest = &rest[skip.unwrap_or(c.len_utf8())..];
+    }
+    letters
+}
+
+/// Letters that are enough to tell one passage of a book from every other.
+const PASSAGE: usize = 60;
+
 impl Book {
+    /// The page where the text of a page from another copy of this book is.
+    pub fn page_like(&mut self, text: &str) -> Result<Option<usize>> {
+        let text: Vec<char> = letters(text).chars().collect();
+        // The first words may be spelled or split differently there, so later ones do too.
+        let passages: Vec<String> = text.chunks_exact(PASSAGE).map(|passage| passage.iter().collect()).collect();
+        let Some((first, count)) = self.doc.find_chunk(|html| {
+            let html = letters(html);
+            passages.iter().any(|passage| html.contains(passage))
+        })?
+        else {
+            return Ok(None);
+        };
+        let (mut part, mut ends) = (String::new(), Vec::new());
+        for page in first..first + count {
+            part.push_str(&letters(&self.doc.searchable_text(page)?));
+            ends.push(part.len());
+        }
+        let at = passages.iter().find_map(|passage| part.find(passage));
+        Ok(at.map(|at| first + ends.partition_point(|end| *end <= at)))
+    }
+
     /// The place at the top of a page.
     pub fn place(&self, page: usize) -> Result<String> {
         self.doc.xpointer_from_page(page)

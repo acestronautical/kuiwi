@@ -106,6 +106,7 @@ impl Shelf {
         if let Some(entry) = entry {
             let progress = *self.progress.entry(entry.id.clone()).or_insert_with(|| Progress::from(&self.store.book(&entry.id)));
             info.known = true;
+            info.size = entry.size;
             if !entry.title.is_empty() {
                 info.title.clone_from(&entry.title);
             }

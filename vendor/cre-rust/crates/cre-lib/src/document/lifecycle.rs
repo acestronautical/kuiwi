@@ -372,6 +372,22 @@ impl Document {
         Ok(())
     }
 
+    /// The first chunk whose HTML passes a test, as the page it starts on and how many pages it has. Only that one is laid
+    /// out.
+    pub fn find_chunk(&mut self, test: impl Fn(&str) -> bool) -> Result<Option<(usize, usize)>> {
+        for index in 0..self.sources.len() {
+            if !test(&self.sources[index].text()?) {
+                continue;
+            }
+            if self.page_table.needs_layout(index) {
+                let head = self.page_table.first_page(index);
+                self.ensure_page_layout(head)?;
+            }
+            return Ok(Some((self.page_table.first_page(index), self.page_table.pages_in_chunk(index))));
+        }
+        Ok(None)
+    }
+
     /// Lays out every chunk that still lacks a layout for the current settings,
     /// synchronously.
     ///

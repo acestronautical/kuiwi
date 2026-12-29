@@ -29,6 +29,9 @@ enum Panel {
     /// What a book is, and what can be done with it.
     Book(usize),
     Delete(usize),
+    /// The kinds of file there are of a book.
+    Formats(usize),
+    DeleteFormat(usize),
     /// Finding a cover and details for a book.
     Update,
     /// Typing what to look for.
@@ -42,6 +45,7 @@ enum Action {
     Read(usize),
     Finish(usize, bool),
     Delete(usize),
+    DeleteFormat(usize),
     Update(usize),
     Scroll(Scroll),
     ScrollAbout(Scroll),
@@ -68,6 +72,8 @@ pub enum Wish {
     Read(usize),
     Finish(usize, bool),
     Delete(usize),
+    /// Only this file, and none of its copies.
+    DeleteFormat(usize),
     /// Look for covers inside the book, or for everything online.
     FindDetails(usize, bool),
     /// Use these, or the book's own.
@@ -117,6 +123,17 @@ fn surname(author: &str) -> String {
 fn rank(book: &BookInfo) -> usize {
     let kind = book.path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
     ["epub", "azw3", "azw", "mobi", "prc", "fb2"].iter().position(|known| *known == kind).unwrap_or(9)
+}
+
+fn size(bytes: u64) -> String {
+    if bytes < 1_000_000 { format!("{} KB", bytes.div_ceil(1000)) } else { format!("{:.1} MB", bytes as f64 / 1e6) }
+}
+
+/// The folder a book is in, as someone looking at the drive on a computer sees it.
+fn folder(book: &BookInfo) -> String {
+    let parts: Vec<_> = book.path.parent().into_iter().flatten().map(|part| part.to_string_lossy()).collect();
+    let from = parts.iter().position(|part| part == "documents").unwrap_or(parts.len().saturating_sub(1));
+    parts[from..].join("/")
 }
 
 /// Whether every word of the query starts a word of the title or author.
@@ -182,6 +199,35 @@ impl Library {
         std::iter::once(index).chain(same.into_iter().filter(|other| *other != index && hidden.contains(other))).collect()
     }
 
+    /// The copy that is shown while this one is hidden.
+    pub fn shown_for(&self, index: usize) -> Option<usize> {
+        let hidden = self.hidden();
+        if !hidden.contains(&index) {
+            return None;
+        }
+        let same = self.copies().into_values().find(|same| same.contains(&index))?;
+        same.into_iter().filter(|other| !hidden.contains(other)).max_by_key(|other| self.books[*other].opened)
+    }
+
+    /// The copy that will be shown once this one is gone, if none is yet.
+    pub fn next_format(&self, index: usize) -> Option<usize> {
+        let hidden = self.hidden();
+        let same = self.copies().into_values().find(|same| same.contains(&index))?;
+        let mut others = same.into_iter().filter(|other| *other != index);
+        if others.clone().any(|other| !hidden.contains(&other)) { None } else { others.by_ref().min_by_key(|other| rank(&self.books[*other])) }
+    }
+
+    /// A book and its copies, the best kinds first.
+    fn formats(&self, index: usize) -> Vec<usize> {
+        let mut formats = self.with_copies(index);
+        formats.sort_by_key(|index| rank(&self.books[*index]));
+        formats
+    }
+
+    fn is_opening(&self, index: usize) -> bool {
+        self.opening.is_some_and(|opening| self.with_copies(index).contains(&opening))
+    }
+
     /// The books to show, in order.
     fn order(&self, shelf: &Shelf) -> Vec<usize> {
         let hidden = self.hidden();
@@ -225,7 +271,7 @@ impl Library {
 
     /// Whether something is open that counts on the books staying in their order.
     pub fn is_busy(&self) -> bool {
-        matches!(self.panel, Panel::Book(_) | Panel::Delete(_) | Panel::Update)
+        matches!(self.panel, Panel::Book(_) | Panel::Delete(_) | Panel::Formats(_) | Panel::DeleteFormat(_) | Panel::Update)
     }
 
     /// Its pictures take up memory.
@@ -322,7 +368,7 @@ impl Library {
                     (Panel::None, Way::Down) if from.1 / s < 200.0 => Wish::Quick,
                     (Panel::None, _) => self.act(settings, Action::Scroll(Scroll::Page(matches!(way, Way::Up | Way::Left))), 0.0),
                     (Panel::Book(_), Way::Up | Way::Down) if self.about.scroll(Scroll::Page(way == Way::Up), 0.0) => Wish::Redraw,
-                    (Panel::Sort | Panel::Filters | Panel::Book(_), Way::Down) => self.act(settings, Action::Show(Panel::None), 0.0),
+                    (Panel::Sort | Panel::Filters | Panel::Book(_) | Panel::Formats(_), Way::Down) => self.act(settings, Action::Show(Panel::None), 0.0),
                     _ => Wish::Nothing,
                 }
             }
@@ -369,6 +415,10 @@ impl Library {
             Action::Delete(index) => {
                 self.panel = Panel::None;
                 return Wish::Delete(index);
+            }
+            Action::DeleteFormat(index) => {
+                self.panel = Panel::None;
+                return Wish::DeleteFormat(index);
             }
             Action::Scroll(scroll) => return if self.list.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
             Action::ScrollAbout(scroll) => return if self.about.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
@@ -471,6 +521,15 @@ impl Library {
             Panel::Sort => self.draw_sort(c, &settings.shelf),
             Panel::Filters => self.draw_filters(c, &settings.shelf),
             Panel::Book(index) => self.draw_book(c, index),
+            Panel::Formats(index) => self.draw_formats(c, index),
+            Panel::DeleteFormat(index) => {
+                let format = self.books[index].format();
+                let text = "The book stays in the library in its other format, and so does your place. Highlights and notes made in \
+                            this one are kept, but only show if you add it again.";
+                let (r, places) = widgets::dialog(c, &format!("Delete the {format}?"), text, &["CANCEL", "DELETE"]);
+                self.cover_all(c, r);
+                self.touch.extend(places.into_iter().zip([Action::Show(Panel::None), Action::DeleteFormat(index)]));
+            }
             Panel::Update => {
                 if let Some(mut update) = self.update.take() {
                     update.draw(c, &self.books[update.index], self.cover(&self.books[update.index]));
@@ -564,7 +623,7 @@ impl Library {
                 icons::dots_on_cover(c, r.x + r.w - 35.0, r.y + r.h - 35.0);
                 self.touch.push((Rect::new(x, y, wide, tall), Action::Read(index)));
                 self.touch.push((Rect::new(r.x + r.w - 80.0, r.y + r.h - 110.0, 95.0, 125.0), Action::Show(Panel::Book(index))));
-                if self.opening == Some(index) {
+                if self.is_opening(index) {
                     c.fill(Rect::new(r.x, r.y + r.h - 66.0, r.w, 66.0), BLACK);
                     c.text(r.x + r.w / 2.0, r.y + r.h - 23.0, "Opening", Type { gray: WHITE, ..plain(29.0) }, Align::Center);
                 }
@@ -628,7 +687,7 @@ impl Library {
             c.text(208.0, y + 47.0, &title, bold(33.0), Align::Left);
             let author = c.fit(&book.author, plain(29.0), inside);
             c.text(208.0, y + 92.0, &author, plain(29.0), Align::Left);
-            if self.opening == Some(index) {
+            if self.is_opening(index) {
                 c.text(208.0, y + 142.0, "Opening…", plain(29.0), Align::Left);
             } else {
                 widgets::progress(c, 208.0, y + 108.0, &book);
@@ -658,7 +717,7 @@ impl Library {
         let r = self.draw_cover(c, index, Rect::new(42.0, h - 157.0, 94.0, 130.0));
         widgets::outline(c, r, BLACK);
         let book = self.books[index].clone();
-        let more = if self.opening == Some(index) {
+        let more = if self.is_opening(index) {
             "Opening…".into()
         } else if book.finished {
             "Read".into()
@@ -755,6 +814,12 @@ impl Library {
             actions.push(("Mark as Unread", Action::Finish(index, false)));
         }
         actions.push(("Update Covers and Metadata", Action::Update(index)));
+        let formats = self.formats(index);
+        let names = formats.iter().map(|index| self.books[*index].format()).collect::<Vec<_>>().join(", ");
+        let several = format!("Formats: {names}");
+        if formats.len() > 1 {
+            actions.push((&several, Action::Show(Panel::Formats(index))));
+        }
         actions.push(("Delete", Action::Show(Panel::Delete(index))));
         let names: Vec<&str> = actions.iter().map(|(name, _)| *name).collect();
         let mut list = self.about;
@@ -765,6 +830,31 @@ impl Library {
         self.touch.push((Rect { h: 100.0, ..about.frame }, Action::Show(Panel::None)));
         self.touch.extend(about.scroll.into_iter().map(|(place, scroll)| (place, Action::ScrollAbout(scroll))));
         self.touch.extend(about.actions.into_iter().zip(actions.into_iter().map(|(_, action)| action)));
+    }
+
+    fn draw_formats(&mut self, c: &mut Canvas, index: usize) {
+        const HEAD: f32 = 262.0;
+        const ROW: f32 = 136.0;
+        let w = c.width();
+        let formats = self.formats(index);
+        let height = HEAD + ROW * formats.len() as f32;
+        let top = widgets::sheet(c, height);
+        self.cover_all(c, Rect::new(0.0, top, w, height));
+        self.touch.push((Rect::new(0.0, top, w, 100.0), Action::Show(Panel::None)));
+        c.text(52.0, top + 126.0, "Formats", bold(38.0), Align::Left);
+        let hint = "Tap one to read it from the same place. Highlights and notes stay with the format they were made in.";
+        c.paragraph(52.0, top + 178.0, w - 104.0, 40.0, 2, hint, plain(27.0), None);
+        for (row, copy) in formats.into_iter().enumerate() {
+            let (y, book) = (top + HEAD + ROW * row as f32, &self.books[copy]);
+            c.fill(Rect::new(0.0, y - 2.0, w, 2.0), BLACK);
+            icons::radio(c, 75.0, y + ROW / 2.0, copy == index);
+            c.text(130.0, y + 58.0, &book.format(), bold(33.0), Align::Left);
+            let about = c.fit(&format!("{} in {}", size(book.size), folder(book)), plain(27.0), w - 330.0);
+            c.text(130.0, y + 102.0, &about, plain(27.0), Align::Left);
+            icons::bin(c, w - 85.0, y + ROW / 2.0);
+            self.touch.push((Rect::new(0.0, y, w - 170.0, ROW), Action::Read(copy)));
+            self.touch.push((Rect::new(w - 170.0, y, 170.0, ROW), Action::Show(Panel::DeleteFormat(copy))));
+        }
     }
 
     fn draw_search(&mut self, c: &mut Canvas, settings: &Settings, status: &Status) {
@@ -862,6 +952,9 @@ mod tests {
         assert_eq!(shown(vec![file("a.epub", 0), file("b.epub", 0)]).len(), 2, "two editions");
         let library = Library::new(vec![file("a.mobi", 0), file("b.epub", 0), book("Other", "Lewis Carroll", 0)]);
         assert_eq!((library.with_copies(1), library.with_copies(2)), (vec![1, 0], vec![2]));
+        assert_eq!((library.formats(1), library.formats(2)), (vec![1, 0], vec![2]), "one format is nothing to choose from");
+        assert_eq!((library.shown_for(0), library.shown_for(1)), (Some(1), None));
+        assert_eq!((library.next_format(1), library.next_format(0), library.next_format(2)), (Some(0), None, None));
     }
 
     #[test]
