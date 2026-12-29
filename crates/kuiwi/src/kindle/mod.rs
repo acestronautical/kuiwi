@@ -417,10 +417,6 @@ mod app {
                 std::process::exit(143);
             }
             match app.shell.power.take() {
-                Some(PowerChoice::ScreenOff) => {
-                    let_go = None;
-                    app.shell.host.device.sleep();
-                }
                 Some(PowerChoice::Ssh) => app.shell.host.device.start_ssh(),
                 Some(choice) => app.leave(choice)?,
                 None => {}

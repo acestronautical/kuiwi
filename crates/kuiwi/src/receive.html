@@ -10,35 +10,79 @@
   h1 { font-size: 1.7rem; margin: 0 0 .5rem; }
   label { display: block; margin: 1.5rem 0; padding: 2.5rem 1rem; border: 3px dashed; border-radius: 1rem; text-align: center; font-weight: bold; cursor: pointer; }
   label.over, label:focus-within { background: #8883; }
+  label.again { padding: 1rem; }
   input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  #state { margin: 1.5rem 0; }
+  #state b { display: block; font-size: 1.25rem; }
   ul { list-style: none; padding: 0; }
-  li { padding: .7rem 0; border-top: 1px solid #8886; overflow-wrap: anywhere; }
-  li span { display: block; opacity: .75; font-size: .9em; }
+  li { display: grid; grid-template-columns: 1.8rem 1fr; padding: .8rem 0; border-top: 1px solid #8886; overflow-wrap: anywhere; }
+  li i { font-style: normal; font-weight: bold; }
+  li b, li span { grid-column: 2; }
+  li i + b { grid-row: 1; }
+  li span { opacity: .75; font-size: .9em; }
+  li progress { grid-column: 2; width: 100%; margin-top: .4rem; }
   li.bad span { opacity: 1; font-weight: bold; }
 </style>
 </head>
 <body>
 <h1>Send to Kuiwi</h1>
-<p>Books go to your library: EPUB, MOBI, AZW3, FB2 and plain text. You can send fonts and dictionaries too.</p>
-<label id="drop"><input type="file" id="files" multiple>Choose files</label>
-<ul id="list" aria-live="polite"></ul>
-<p>Keep this page and the one on the Kindle open until everything has arrived.</p>
+<p id="about">Books go to your library: EPUB, MOBI, AZW3, FB2 and plain text. You can send fonts and dictionaries too.</p>
+<div id="state" role="status" hidden><b></b><span></span></div>
+<ul id="list"></ul>
+<label id="drop"><input type="file" id="files" multiple><span>Choose files</span></label>
 <script>
-const list = document.getElementById("list"), files = document.getElementById("files"), drop = document.getElementById("drop");
-let line = Promise.resolve();
+const at = (id) => document.getElementById(id);
+const [list, files, drop, state] = ["list", "files", "drop", "state"].map(at);
+let line = Promise.resolve(), all = 0, sent = 0, failed = 0;
+
+function count() {
+  const left = all - sent - failed, [title, text] = state.children;
+  state.hidden = false;
+  at("about").hidden = true;
+  drop.classList.add("again");
+  drop.lastChild.textContent = "Choose more files";
+  if (left) {
+    title.textContent = all === 1 ? "Sending…" : `Sending ${all - left + 1} of ${all}…`;
+    text.textContent = "Keep this page and the one on the Kindle open.";
+  } else {
+    title.textContent = failed ? `${sent} of ${all} sent` : all === 1 ? "Sent" : `All ${all} sent`;
+    text.textContent = failed ? "See below for what went wrong." : "You can close this page.";
+  }
+}
 
 function send(file) {
-  const row = document.createElement("li"), note = document.createElement("span");
-  row.append(file.name, note);
-  list.prepend(row);
+  const row = document.createElement("li");
+  const [mark, name, note, bar] = ["i", "b", "span", "progress"].map((kind) => row.appendChild(document.createElement(kind)));
+  name.textContent = file.name;
   note.textContent = "Waiting";
+  bar.max = 1;
+  bar.hidden = true;
+  list.append(row);
+  all += 1;
   line = line.then(() => new Promise((done) => {
-    const say = (text, bad) => { note.textContent = text; row.classList.toggle("bad", !!bad); };
+    const end = (good, text) => {
+      bar.remove();
+      mark.textContent = good ? "✓" : "✕";
+      row.classList.toggle("bad", !good);
+      note.textContent = text;
+      good ? sent += 1 : failed += 1;
+      count();
+      done();
+    };
     const request = new XMLHttpRequest();
     request.open("POST", location.pathname + "?name=" + encodeURIComponent(file.name));
-    request.upload.onprogress = (e) => e.lengthComputable && say(`Sending, ${Math.round(e.loaded * 100 / e.total)}%`);
-    request.onload = () => { say(request.status === 200 ? request.responseText : `Not sent: ${request.responseText}`, request.status !== 200); done(); };
-    request.onerror = () => { say("Not sent. Is the page on the Kindle still open?", true); done(); };
+    note.textContent = "Sending";
+    bar.hidden = false;
+    bar.value = 0;
+    count();
+    request.upload.onprogress = (e) => { if (e.lengthComputable) bar.value = e.loaded / e.total; };
+    request.onload = () => {
+      if (request.status !== 200) return end(false, `Not sent: ${request.responseText}`);
+      const [title, about] = request.responseText.split("\n");
+      name.textContent = title;
+      end(true, about);
+    };
+    request.onerror = () => end(false, "Not sent. Is the page on the Kindle still open?");
     request.send(file);
   }));
 }

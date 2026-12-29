@@ -327,7 +327,6 @@ impl App {
             redraw |= self.shell.input(&self.canvas, input)?;
         }
         match self.shell.power.take() {
-            Some(PowerChoice::ScreenOff) => return self.sleep(),
             Some(_) => {
                 self.shell.draw_leaving(&mut self.canvas, PowerChoice::Restart);
                 return Ok(DRAWN | RESTART);

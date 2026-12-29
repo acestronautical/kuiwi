@@ -262,12 +262,34 @@ pub enum Receiving {
     On {
         /// Where to send them, as a web address.
         address: String,
-        /// Names of files that are here.
-        received: Vec<String>,
-        /// One that is on its way.
-        now: Option<String>,
+        /// Files that are here, the oldest first.
+        received: Vec<Arrival>,
+        /// The name of one that is on its way, and how much of it is here, in percent.
+        now: Option<(String, u8)>,
     },
     Failed(String),
+}
+
+/// A file that someone sent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Arrival {
+    /// The title of a book, or the name of the file.
+    pub name: String,
+    pub author: String,
+    /// Nothing for a book.
+    pub kind: Option<ExtraKind>,
+}
+
+impl Arrival {
+    /// Whose it is, and where it can be found now.
+    pub fn about(&self) -> String {
+        match self.kind {
+            None if self.author.is_empty() => "In your library".into(),
+            None => format!("{} · In your library", self.author),
+            Some(ExtraKind::Font) => "Added to your fonts".into(),
+            Some(ExtraKind::Dictionary) => "Added to your dictionaries".into(),
+        }
+    }
 }
 
 /// How getting a newer Kuiwi is going.

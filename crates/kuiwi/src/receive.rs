@@ -16,7 +16,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail, ensure};
-use kuiwi_ui::Receiving;
+use kuiwi_ui::{Arrival, Receiving};
 use ring::rand::{SecureRandom, SystemRandom};
 
 use crate::{door::Door, extras::Folders};
@@ -169,7 +169,8 @@ impl Desk {
         match method {
             "GET" => reply(stream, "200 OK", "text/html", PAGE),
             "POST" => match self.take(&decoded(name), length, &mut from) {
-                Ok(()) => reply(stream, "200 OK", "text/plain", "Sent"),
+                // Two lines for the page there.
+                Ok(file) => reply(stream, "200 OK", "text/plain", &format!("{}\n{}", file.name, file.about())),
                 Err(e) => {
                     self.show(|_, now| *now = None);
                     reply(stream, "400 Bad Request", "text/plain", &format!("{e:#}"))
@@ -179,22 +180,22 @@ impl Desk {
         }
     }
 
-    fn show(&self, change: impl FnOnce(&mut Vec<String>, &mut Option<String>)) {
+    fn show(&self, change: impl FnOnce(&mut Vec<Arrival>, &mut Option<(String, u8)>)) {
         if let Receiving::On { received, now, .. } = &mut *lock(&self.state) {
             change(received, now);
         }
     }
 
     /// Puts a file where it belongs.
-    fn take(&self, name: &str, length: Option<u64>, from: &mut impl Read) -> Result<()> {
+    fn take(&self, name: &str, length: Option<u64>, from: &mut impl Read) -> Result<Arrival> {
         let length = length.context("the browser did not say how big it is")?;
         let to = self.folders.place(name)?;
-        ensure!(!to.exists(), "it was already on the Kindle");
+        ensure!(!to.exists(), "the Kindle already has a file with this name");
         let folder = to.parent().context("it has no folder")?;
         fs::create_dir_all(folder)?;
         ensure!(length + SPARE < free(folder), "there is not enough room on the Kindle");
         let name = to.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        self.show(|_, now| *now = Some(name.clone()));
+        self.show(|_, now| *now = Some((name.clone(), 0)));
         // Not a name of a book, so that half of one never shows up in the library.
         let part = folder.join(format!("{name}.part"));
         let copied = self.copy(length, from, &part).and_then(|()| Ok(fs::rename(&part, &to)?));
@@ -202,11 +203,12 @@ impl Desk {
             let _ = fs::remove_file(&part);
         }
         copied?;
+        let file = self.folders.about(&to, name);
         self.show(|received, now| {
-            received.push(name);
+            received.push(file.clone());
             *now = None;
         });
-        Ok(())
+        Ok(file)
     }
 
     fn copy(&self, length: u64, from: &mut impl Read, to: &Path) -> Result<()> {
@@ -223,6 +225,13 @@ impl Desk {
             ensure!(count > 0, "the connection was lost");
             file.write_all(&buffer[..count])?;
             left -= count as u64;
+            // In tenths, as each change is drawn, and the screen is slow.
+            let tenths = ((length - left) * 10 / length) as u8 * 10;
+            self.show(|_, now| {
+                if let Some((_, percent)) = now {
+                    *percent = tenths;
+                }
+            });
         }
         Ok(file.sync_all()?)
     }
@@ -246,7 +255,7 @@ fn reply(mut stream: &TcpStream, status: &str, kind: &str, body: &str) -> Result
 fn finish(mut stream: &TcpStream) {
     let _ = stream.shutdown(std::net::Shutdown::Write);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-    let mut rest = [0; 4096];
+    let mut rest = [0; 64 * 1024];
     // A file that was turned down may still be on its way.
     for _ in 0..4096 {
         match stream.read(&mut rest) {
@@ -258,6 +267,8 @@ fn finish(mut stream: &TcpStream) {
 
 #[cfg(test)]
 mod tests {
+    use kuiwi_ui::ExtraKind;
+
     use super::*;
 
     fn ask(port: u16, request: &str, body: &[u8]) -> String {
@@ -293,7 +304,8 @@ mod tests {
         assert!(folder.join("fonts/a.ttf").exists(), "folders in names do not count");
         assert!(ask(port, "POST /k7q2mm?name=virus.exe", b"abc").starts_with("HTTP/1.1 400"));
         let Receiving::On { received, now: None, .. } = lock(&state).clone() else { panic!() };
-        assert_eq!(received, ["Moby Dick é.epub", "a.ttf"]);
+        let names: Vec<_> = received.iter().map(|file| (file.name.as_str(), file.kind)).collect();
+        assert_eq!(names, [("Moby Dick é", None), ("a.ttf", Some(ExtraKind::Font))]);
 
         stop.store(true, Ordering::Relaxed);
         served.join().unwrap();

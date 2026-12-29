@@ -10,7 +10,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use kuiwi_book::{Family, families, font_files, is_book};
 use kuiwi_dict::Dictionaries;
-use kuiwi_ui::{Extra, ExtraKind};
+use kuiwi_ui::{Arrival, Extra, ExtraKind};
 
 pub struct Extras {
     /// The last of these is where people add theirs.
@@ -143,6 +143,21 @@ impl Folders {
             bail!("it is not a book, a font or a StarDict dictionary")
         };
         Ok(folder.join(name))
+    }
+
+    /// What someone who sent a file to `place` wants to know about it.
+    pub fn about(&self, place: &Path, name: String) -> Arrival {
+        let folder = place.parent();
+        if folder == self.fonts.as_deref() {
+            return Arrival { name, author: String::new(), kind: Some(ExtraKind::Font) };
+        }
+        if folder == Some(&self.dictionaries) {
+            return Arrival { name, author: String::new(), kind: Some(ExtraKind::Dictionary) };
+        }
+        let found = kuiwi_book::details(place).unwrap_or_default();
+        let title = found.title.filter(|title| !title.is_empty());
+        let title = title.or_else(|| Some(place.file_stem()?.to_string_lossy().into_owned())).unwrap_or(name);
+        Arrival { name: title, author: found.author.unwrap_or_default(), kind: None }
     }
 }
 

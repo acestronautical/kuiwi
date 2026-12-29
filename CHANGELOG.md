@@ -4,7 +4,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 ## 1.1.0
 
-- A power menu: hold the power button to restart, turn the screen off or go to Amazon's interface
+- A power menu: hold the power button to restart, or for Amazon's interface under Advanced
 - Send books from a phone, with no app to install
 - Get books from Calibre over Wi-Fi
 - Change a book's title, author, year and description by hand
@@ -13,7 +13,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Libron is the new reading font to begin with, and there are eleven more to choose from
 - Books open faster the first time
 - Clearer screens while connecting to a computer
-- SSH from the power menu, where USBNetLite is installed
+- SSH from the power menu, under Advanced, where USBNetLite is installed
 
 ## 1.0.0
 

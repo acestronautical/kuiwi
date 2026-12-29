@@ -30,6 +30,8 @@ enum Question {
     Read(std::path::PathBuf),
     /// The power menu.
     Power,
+    /// What the power menu keeps out of the way.
+    Advanced,
     /// Whether to turn on SSH, which takes the USB drive away.
     Ssh,
 }
@@ -39,7 +41,7 @@ impl Question {
         match self {
             Self::Share => &["NOT NOW", "CONNECT"],
             Self::Read(_) => &["LATER", "READ NOW"],
-            Self::Power => &[],
+            Self::Power | Self::Advanced => &[],
             Self::Ssh => &["CANCEL", "TURN ON"],
         }
     }
@@ -48,7 +50,8 @@ impl Question {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PowerChoice {
     Restart,
-    ScreenOff,
+    /// The rest of them.
+    Advanced,
     /// Give the drive to a computer.
     Connect,
     /// Back to Amazon's interface, until the next restart.
@@ -287,14 +290,18 @@ impl<H: Host> Shell<H> {
 
     /// What holding the power button brings up.
     pub fn show_power_menu(&mut self) {
-        self.say("Power", String::new());
+        self.ask("Power", String::new(), Question::Power);
+    }
+
+    fn ask(&mut self, title: &str, text: String, question: Question) {
+        self.say(title, text);
         if let Some(message) = &mut self.message {
-            message.question = Some(Question::Power);
+            message.question = Some(question);
         }
     }
 
     pub fn has_power_menu(&self) -> bool {
-        self.message.as_ref().is_some_and(|message| matches!(message.question, Some(Question::Power)))
+        self.message.as_ref().is_some_and(|message| matches!(message.question, Some(Question::Power | Question::Advanced)))
     }
 
     /// Takes the question back, as when the cable has gone.
@@ -596,7 +603,7 @@ impl<H: Host> Shell<H> {
             {
                 match self.message.take().and_then(|message| message.question) {
                     Some(Question::Share) => self.leaving = true,
-                    Some(Question::Power) => {}
+                    Some(Question::Power | Question::Advanced) => {}
                     Some(Question::Ssh) => {
                         self.power = Some(PowerChoice::Ssh);
                         let text = "Wait ten seconds, then plug in the cable. The Kindle is at 192.168.15.244, unless you changed that. For the USB drive, restart the Kindle.";
@@ -607,7 +614,7 @@ impl<H: Host> Shell<H> {
                 }
                 return Ok(true);
             }
-            if let (Input::Tap { x, y }, Some(Question::Power)) = (input, &message.question)
+            if let (Input::Tap { x, y }, Some(Question::Power | Question::Advanced)) = (input, &message.question)
                 && let Some(chosen) = widgets::hit(&message.choices, x / s, y / s)
             {
                 self.message = None;
@@ -622,11 +629,9 @@ impl<H: Host> Shell<H> {
                     }
                     Some(PowerChoice::Ssh) => {
                         let text = "The USB drive will not work until you restart the Kindle, so you cannot copy books with a cable, by hand or with Calibre. Sending books over Wi-Fi still works.";
-                        self.say("Turn on SSH?", text.into());
-                        if let Some(message) = &mut self.message {
-                            message.question = Some(Question::Ssh);
-                        }
+                        self.ask("Turn on SSH?", text.into(), Question::Ssh);
                     }
+                    Some(PowerChoice::Advanced) => self.ask("Advanced", String::new(), Question::Advanced),
                     // As when someone agrees to it once the cable goes in.
                     Some(PowerChoice::Connect) => self.leaving = true,
                     chosen => self.power = chosen,
@@ -844,21 +849,26 @@ impl<H: Host> Shell<H> {
         }
         if self.has_power_menu() {
             let restart = if status.plugged { "Unplug the cable first, or Kuiwi may not start." } else { "Takes a minute or two." };
-            let mut rows = vec![
-                (Some(PowerChoice::Restart), "Restart", restart),
-                (Some(PowerChoice::ScreenOff), "Screen Off", ""),
-                (Some(PowerChoice::Connect), "Connect to Computer", "Add or remove books with the cable."),
-                (Some(PowerChoice::Amazon), "Amazon’s Interface", "Kuiwi comes back at the next restart."),
-                (Some(PowerChoice::Ssh), "SSH", if status.ssh == Some(true) { "On, in place of the USB drive. Restart to turn it off." } else { "For working on Kuiwi. Takes the place of the USB drive." }),
-                (None, "Cancel", ""),
-            ];
+            let advanced = self.message.as_ref().is_some_and(|message| matches!(message.question, Some(Question::Advanced)));
+            let ssh = if status.ssh == Some(true) { "On, in place of the USB drive. Restart to turn it off." } else { "For working on Kuiwi. Takes the place of the USB drive." };
+            let mut rows = if advanced {
+                vec![(Some(PowerChoice::Ssh), "SSH", ssh), (Some(PowerChoice::Amazon), "Amazon’s Interface", "Kuiwi comes back at the next restart.")]
+            } else {
+                let more = if status.ssh.is_some() { "SSH and Amazon’s interface" } else { "Amazon’s interface" };
+                vec![
+                    (Some(PowerChoice::Restart), "Restart", restart),
+                    (Some(PowerChoice::Connect), "Connect to Computer", "Add or remove books with the cable."),
+                    (Some(PowerChoice::Advanced), "Advanced", more),
+                ]
+            };
+            rows.push((None, "Cancel", ""));
             rows.retain(|(choice, ..)| match choice {
                 Some(PowerChoice::Connect) => status.plugged && status.ssh != Some(true),
                 Some(PowerChoice::Ssh) => status.ssh.is_some(),
                 _ => true,
             });
             let words: Vec<(&str, &str)> = rows.iter().map(|(_, name, about)| (*name, *about)).collect();
-            let places = widgets::choices(c, "Power", &words);
+            let places = widgets::choices(c, if advanced { "Advanced" } else { "Power" }, &words);
             if let Some(message) = &mut self.message {
                 message.choices = places.into_iter().zip(rows.iter().map(|(choice, ..)| *choice)).collect();
             }

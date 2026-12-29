@@ -12,7 +12,7 @@ someone wants it.
 ## Now, for 1.1
 
 - [ ] Trying on the Oasis 3: coming back when a computer never answers
-- [ ] Trying on the Oasis 3: SSH from the power menu, and updating from About
+- [ ] Trying on the Oasis 3: updating from About
 - [ ] Releasing 1.1
 
 ## Sharp and fast

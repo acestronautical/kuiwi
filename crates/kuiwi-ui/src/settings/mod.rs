@@ -8,7 +8,7 @@ use crate::widgets::{self, List, Scroll};
 use crate::device::{Extra, ExtraKind, Part};
 use crate::help::{self, TOPICS};
 use crate::keyboard::{Key, Keyboard};
-use crate::{Calibre, Clock, Input, Receiving, Status, Update, Way, Wireless, icons};
+use crate::{Arrival, Calibre, Clock, Input, Receiving, Status, Update, Way, Wireless, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
 
@@ -706,6 +706,10 @@ impl SettingsScreen {
             self.touch.push((place, Action::Receive));
             return;
         };
+        if now.is_some() || !received.is_empty() {
+            self.draw_arrivals(c, address, received, now.as_ref());
+            return;
+        }
         c.text(w / 2.0, 310.0, "Scan this with your phone’s camera", bold(40.0), Align::Center);
         let side = 480.0;
         widgets::qr_code(c, address, Rect::new((w - side) / 2.0, 350.0, side, side));
@@ -714,20 +718,54 @@ impl SettingsScreen {
         c.text(w / 2.0, 950.0, shown, bold(44.0), Align::Center);
         c.text(w / 2.0, 1010.0, "Both must be on the same Wi-Fi. Leaving this page ends it.", plain(29.0), Align::Center);
         let warning = "Your phone may warn that this page is not secure. It is safe to go on: your files go straight to the Kindle.";
-        let (lines, _) = c.paragraph(105.0, 1066.0, w - 210.0, 42.0, 2, warning, plain(29.0), None);
-        let line = 1066.0 + lines as f32 * 42.0;
-        c.fill(Rect::new(65.0, line, w - 130.0, 2.0), LIGHT);
-        let mut y = line + 60.0;
-        let coming = now.as_ref().map(|name| format!("Receiving {name}…"));
-        let here = received.iter().rev().map(|name| format!("{name} is here."));
-        for text in coming.into_iter().chain(here) {
-            if y > c.height() - 40.0 {
-                break;
+        c.paragraph(105.0, 1066.0, w - 210.0, 42.0, 2, warning, plain(29.0), None);
+    }
+
+    /// The page once something has come: that first, and the code smaller below it.
+    fn draw_arrivals(&self, c: &mut Canvas, address: &str, received: &[Arrival], now: Option<&(String, u8)>) {
+        const ROW: f32 = 122.0;
+        let (w, h) = (c.width(), c.height());
+        let books = received.iter().all(|file| file.kind.is_none());
+        let title = match (now, received.len()) {
+            (Some(_), _) => "Receiving…".to_string(),
+            (None, 1) => format!("1 {} received", if books { "book" } else { "file" }),
+            (None, count) => format!("{count} {} received", if books { "books" } else { "files" }),
+        };
+        c.text(65.0, 320.0, &title, bold(44.0), Align::Left);
+        let mut y = 370.0;
+        if let Some((name, percent)) = now {
+            let name = c.fit(name, bold(34.0), w - 280.0);
+            c.text(65.0, y + 50.0, &name, bold(34.0), Align::Left);
+            c.text(w - 65.0, y + 50.0, &format!("{percent}%"), plain(31.0), Align::Right);
+            c.panel(Rect::new(65.0, y + 76.0, w - 130.0, 18.0), 9.0, 3.0, BLACK, WHITE);
+            let full = (w - 130.0) * f32::from(*percent) / 100.0;
+            if full >= 18.0 {
+                c.panel(Rect::new(65.0, y + 76.0, full, 18.0), 9.0, 3.0, BLACK, BLACK);
             }
-            let text = c.fit(&text, plain(31.0), w - 130.0);
-            c.text(65.0, y, &text, plain(31.0), Align::Left);
-            y += 58.0;
+            y += ROW + 10.0;
         }
+        let foot = h - 380.0;
+        let room = ((foot - 20.0 - y) / ROW).max(1.0) as usize;
+        // The last line says how many more there are.
+        let shown = if received.len() > room { room - 1 } else { received.len() };
+        for file in received.iter().rev().take(shown) {
+            c.fill(Rect::new(65.0, y, w - 130.0, 2.0), LIGHT);
+            let name = c.fit(&file.name, bold(34.0), w - 130.0);
+            c.text(65.0, y + 54.0, &name, bold(34.0), Align::Left);
+            let about = c.fit(&file.about(), plain(29.0), w - 130.0);
+            c.text(65.0, y + 96.0, &about, plain(29.0), Align::Left);
+            y += ROW;
+        }
+        if shown < received.len() {
+            c.fill(Rect::new(65.0, y, w - 130.0, 2.0), LIGHT);
+            c.text(65.0, y + 54.0, &format!("And {} more", received.len() - shown), plain(31.0), Align::Left);
+        }
+        c.fill(Rect::new(65.0, foot, w - 130.0, 2.0), BLACK);
+        widgets::qr_code(c, address, Rect::new(65.0, foot + 50.0, 270.0, 270.0));
+        c.text(385.0, foot + 100.0, "Send more", bold(38.0), Align::Left);
+        c.text(385.0, foot + 158.0, "Scan the code, or open this address:", plain(31.0), Align::Left);
+        c.text(385.0, foot + 214.0, address.trim_start_matches("http://"), bold(36.0), Align::Left);
+        c.text(385.0, foot + 290.0, "Leaving this page ends it.", plain(29.0), Align::Left);
     }
 
     fn draw_calibre(&mut self, c: &mut Canvas) {
