@@ -14,6 +14,7 @@ mod reader;
 mod settings;
 mod shell;
 pub mod state;
+mod textbox;
 mod update;
 pub mod web;
 mod widgets;

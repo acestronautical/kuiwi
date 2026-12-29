@@ -1,10 +1,12 @@
-//! Update Covers and Metadata: finds covers and details for a book, and asks which to use.
+//! Update Covers and Metadata: finds covers and details for a book and asks which to use, or lets someone type them.
 
 use kuiwi_book::{Page, fit_cover};
 
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
+use crate::keyboard::{self, Key};
+use crate::textbox::TextBox;
 use crate::widgets::{self, List, Scroll};
-use crate::{BookInfo, Input, Offer, Way};
+use crate::{BookInfo, Input, Offer, Way, icons};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
@@ -17,7 +19,12 @@ enum Step {
     Sure(usize),
     /// Asking before going back to what the book itself says.
     SureOwn,
+    /// Changing details by hand, and typing one of them.
+    Edit,
+    Type(Field),
 }
+
+const TYPED: Type = plain(38.0);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Action {
@@ -29,6 +36,13 @@ enum Action {
     Use(usize),
     Own,
     Scroll(Scroll),
+    Key(Key),
+    /// Taps in the text move where typing goes.
+    Text,
+    Clear,
+    /// Keeps what was typed, and then all that was.
+    Done(Field),
+    Save,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +53,9 @@ enum Field {
     Published,
     Description,
 }
+
+/// Those that can be typed.
+const TEXTS: [Field; 4] = [Field::Title, Field::Author, Field::Published, Field::Description];
 
 const FIELDS: [Field; 5] = [Field::Cover, Field::Title, Field::Author, Field::Published, Field::Description];
 
@@ -60,6 +77,16 @@ impl Field {
             Field::Author => &offer.author,
             Field::Published => &offer.published,
             Field::Description => &offer.description,
+        }
+    }
+
+    fn set(self, offer: &mut Offer, text: String) {
+        match self {
+            Field::Cover => {}
+            Field::Title => offer.title = text,
+            Field::Author => offer.author = text,
+            Field::Published => offer.published = text,
+            Field::Description => offer.description = text,
         }
     }
 
@@ -89,6 +116,11 @@ pub struct Update {
     pub index: usize,
     step: Step,
     online: bool,
+    /// A search is still going on.
+    waiting: bool,
+    /// What was typed by hand and is new.
+    typed: Offer,
+    text: TextBox,
     problem: String,
     /// Each with its cover as it will look.
     offers: Vec<(Option<Page>, Offer)>,
@@ -105,6 +137,9 @@ impl Update {
             index,
             step: Step::Looking,
             online: false,
+            waiting: true,
+            typed: Offer::default(),
+            text: TextBox::default(),
             problem: String::new(),
             offers: Vec::new(),
             ticked: Vec::new(),
@@ -115,13 +150,21 @@ impl Update {
     }
 
     pub fn is_looking(&self) -> bool {
-        self.step == Step::Looking
+        self.waiting
     }
 
     /// Takes in the end of a search. The size is a cover's, in pixels.
     pub fn show(&mut self, found: anyhow::Result<Vec<Offer>>, (w, h): (u32, u32)) {
-        if !self.is_looking() {
+        if !std::mem::take(&mut self.waiting) {
             return;
+        }
+        // Someone who has started typing is left alone.
+        let step = match &found {
+            Ok(_) => Step::Offers,
+            Err(_) => Step::Problem,
+        };
+        if self.step == Step::Looking {
+            self.step = step;
         }
         match found {
             Ok(offers) => {
@@ -134,12 +177,8 @@ impl Update {
                 });
                 self.offers = ready.filter(|(_, offer)| *offer != Offer { source: offer.source.clone(), ..Offer::default() }).collect();
                 self.list = List::default();
-                self.step = Step::Offers;
             }
-            Err(e) => {
-                self.problem = format!("{e:#}.");
-                self.step = Step::Problem;
-            }
+            Err(e) => self.problem = format!("{e:#}."),
         }
     }
 
@@ -173,8 +212,15 @@ impl Update {
 
     pub fn input(&mut self, c: &Canvas, book: &BookInfo, input: Input) -> Wish {
         let s = c.scale();
+        if let (Input::Tap { x, y }, Step::Type(_)) = (input, self.step)
+            && widgets::hit(&self.touch, x / s, y / s) == Some(Action::Text)
+        {
+            self.text.tap(x / s, y / s);
+            return Wish::Redraw;
+        }
         let (action, y) = match input {
             Input::Tap { x, y } => (widgets::hit(&self.touch, x / s, y / s).unwrap_or(Action::Nothing), y / s),
+            Input::Key(key) if matches!(self.step, Step::Type(_)) => (Action::Key(key), 0.0),
             Input::Move { from, to } | Input::Swipe { from, to, .. }
                 if matches!(widgets::hit(&self.touch, from.0 / s, from.1 / s), Some(Action::Scroll(Scroll::To(..)))) =>
             {
@@ -191,9 +237,18 @@ impl Update {
         };
         match action {
             Action::Nothing => return Wish::Nothing,
+            Action::Text => return Wish::Nothing,
+            Action::Clear => self.text.clear(),
+            Action::Key(key) => {
+                if let (true, Step::Type(field)) = (self.text.press(key), self.step) {
+                    self.done(book, field);
+                }
+            }
+            Action::Done(field) => self.done(book, field),
+            Action::Save => return Wish::Change(Some(self.typed.clone())),
             Action::Close => return Wish::Close,
             Action::Online => {
-                (self.step, self.online) = (Step::Looking, true);
+                (self.step, self.online, self.waiting) = (Step::Looking, true, true);
                 return Wish::Search { online: true };
             }
             Action::Step(step) => {
@@ -201,6 +256,10 @@ impl Update {
                     let one = self.news(book, n) == [Field::Cover] && !self.online;
                     // Tapping a cover from inside the book already says what is wanted.
                     self.ticked = self.news(book, n).into_iter().filter(|field| one || self.is_missing(book, *field)).collect();
+                }
+                if let Step::Type(field) = step {
+                    self.text = TextBox::new(self.value(book, field));
+                    self.text.keyboard.signs = field == Field::Published;
                 }
                 self.step = step;
             }
@@ -228,9 +287,27 @@ impl Update {
         Wish::Redraw
     }
 
+    /// As it would be after saving.
+    fn value<'a>(&'a self, book: &'a BookInfo, field: Field) -> &'a str {
+        let typed = field.of(&self.typed);
+        if typed.is_empty() { field.now(book) } else { typed }
+    }
+
+    /// Takes in what was typed. Nothing at all leaves it as it was.
+    fn done(&mut self, book: &BookInfo, field: Field) {
+        let text = self.text.text.trim();
+        if !text.is_empty() {
+            let text = if text == field.now(book) { String::new() } else { text.to_string() };
+            field.set(&mut self.typed, text);
+        }
+        self.step = Step::Edit;
+    }
+
     fn back(&self) -> Action {
         match self.step {
-            Step::Choose(_) | Step::SureOwn => Action::Step(Step::Offers),
+            Step::Type(_) => Action::Step(Step::Edit),
+            Step::Edit if self.waiting => Action::Step(Step::Looking),
+            Step::Choose(_) | Step::SureOwn | Step::Edit => Action::Step(Step::Offers),
             Step::Sure(n) => Action::Step(Step::Choose(n)),
             _ => Action::Close,
         }
@@ -239,13 +316,16 @@ impl Update {
     pub fn draw(&mut self, c: &mut Canvas, book: &BookInfo, cover: Option<&Page>) {
         let (w, h) = (c.width(), c.height());
         self.touch.clear();
-        self.touch.push((Rect::new(0.0, 0.0, w, h), Action::Close));
+        // What was typed is not lost by a tap beside it.
+        let outside = if matches!(self.step, Step::Edit | Step::Type(_)) { Action::Nothing } else { Action::Close };
+        self.touch.push((Rect::new(0.0, 0.0, w, h), outside));
         let height = h * 0.8;
         let top = widgets::sheet(c, height);
         self.touch.push((Rect::new(0.0, top, w, height), Action::Nothing));
         self.touch.push((Rect::new(0.0, top, w, 95.0), self.back()));
         let heading = match self.step {
             Step::Choose(_) | Step::Sure(_) => "Choose What to Use",
+            Step::Edit | Step::Type(_) => "Edit by Hand",
             _ => "Update Covers and Metadata",
         };
         c.text(58.0, top + 147.0, heading, bold(42.0), Align::Left);
@@ -265,6 +345,11 @@ impl Update {
 
         match self.step {
             Step::Choose(n) | Step::Sure(n) => self.draw_choice(c, book, cover, n, area),
+            Step::Edit => self.draw_edit(c, book, area),
+            Step::Type(field) => {
+                self.draw_edit(c, book, area);
+                self.draw_typing(c, field);
+            }
             _ => {
                 if self.step == Step::Offers || self.step == Step::SureOwn {
                     if self.online { self.draw_offers(c, book, area) } else { self.draw_pictures(c, book, area) }
@@ -304,6 +389,9 @@ impl Update {
             self.touch.push((r, Action::Online));
             x += r.w + 15.0;
         }
+        let r = widgets::pill(c, x, h - 174.0, 35.0, "Edit by Hand", None, false, true);
+        self.touch.push((r, Action::Step(Step::Edit)));
+        x += r.w + 15.0;
         if book.updated && matches!(self.step, Step::Offers | Step::SureOwn) {
             let r = widgets::pill(c, x, h - 174.0, 35.0, "Use the Book’s Own", None, false, true);
             self.touch.push((r, Action::Step(Step::SureOwn)));
@@ -315,6 +403,57 @@ impl Update {
         };
         let hint = c.fit(hint, plain(27.0), c.width() - 116.0);
         c.text(58.0, h - 38.0, &hint, Type { gray: 90, ..plain(27.0) }, Align::Left);
+    }
+
+    /// Each detail as it is now. Tapping one opens it for typing.
+    fn draw_edit(&mut self, c: &mut Canvas, book: &BookInfo, area: Rect) {
+        let (w, h) = (area.w, c.height());
+        let mut y = area.y;
+        for field in TEXTS {
+            let most = if field == Field::Description { 9 } else { 2 };
+            let (x, wide) = (300.0, w - 300.0 - 130.0);
+            let value = self.value(book, field).to_string();
+            let (text, gray) = if value.is_empty() { ("None", 90) } else { (value.as_str(), BLACK) };
+            let (lines, _) = c.paragraph(x, y + 64.0, wide, 44.0, most, text, Type { gray, ..plain(32.0) }, None);
+            c.text(58.0, y + 64.0, field.name(), bold(32.0), Align::Left);
+            icons::pencil(c, w - 80.0, y + 53.0);
+            let tall = 62.0 + lines.max(1) as f32 * 44.0;
+            c.fill(Rect::new(0.0, y + tall - 2.0, w, 2.0), LIGHT);
+            self.touch.push((Rect::new(0.0, y, w, tall), Action::Step(Step::Type(field))));
+            y += tall;
+        }
+        let back = widgets::pill(c, 58.0, h - 174.0, 45.0, "Back", None, false, true);
+        self.touch.push((back, self.back()));
+        let any = self.typed != Offer::default();
+        let save = widgets::pill(c, back.x + back.w + 15.0, h - 174.0, 45.0, "Save", None, any, any);
+        self.touch.push((save, if any { Action::Save } else { Action::Nothing }));
+        c.text(58.0, h - 38.0, "The book file is not changed.", Type { gray: GRAY - 38, ..plain(27.0) }, Align::Left);
+    }
+
+    fn draw_typing(&mut self, c: &mut Canvas, field: Field) {
+        let (w, h) = (c.width(), c.height());
+        self.touch.push((Rect::new(0.0, 0.0, w, h), Action::Nothing));
+        let rows = if field == Field::Description { 10.0 } else { 3.0 };
+        let tall = 290.0 + rows * 52.0;
+        let r = Rect::new(58.0, h - keyboard::HEIGHT - 40.0 - tall, w - 116.0, tall);
+        c.panel(r, 10.0, 5.0, BLACK, WHITE);
+        c.text(r.x + 40.0, r.y + 78.0, field.name(), bold(42.0), Align::Left);
+        c.fill(Rect::new(r.x, r.y + 112.0, r.w, 3.0), BLACK);
+        let area = Rect::new(r.x + 40.0, r.y + 140.0, r.w - 80.0, rows * 52.0);
+        self.text.draw(c, area, 52.0, TYPED);
+        self.touch.push((Rect::new(r.x, r.y + 115.0, r.w, area.h + 40.0), Action::Text));
+
+        let y = r.y + r.h - 44.0;
+        let mut right = r.x + r.w - 50.0;
+        for (name, action) in [("DONE", Action::Done(field)), ("CANCEL", Action::Step(Step::Edit))] {
+            let wide = c.text(right, y, name, bold(36.0), Align::Right);
+            self.touch.push((Rect::new(right - wide - 40.0, y - 70.0, wide + 80.0, 114.0), action));
+            right -= wide + 90.0;
+        }
+        let wide = c.text(r.x + 40.0, y, "CLEAR", bold(36.0), Align::Left);
+        self.touch.push((Rect::new(r.x, y - 70.0, wide + 80.0, 114.0), Action::Clear));
+        let keys = self.text.keyboard.draw(c);
+        self.touch.extend(keys.into_iter().map(|(area, key)| (area, Action::Key(key))));
     }
 
     /// Covers from inside the book.
@@ -452,6 +591,27 @@ mod tests {
         assert_eq!(update.step, Step::Sure(0), "a title would be replaced");
         let Wish::Change(Some(chosen)) = tap(&mut update, &mut c, &book, Action::Use(0)) else { panic!("nothing chosen") };
         assert_eq!((chosen.title.as_str(), chosen.author.as_str()), ("Emma", ""));
+    }
+
+    #[test]
+    fn details_can_be_typed_while_a_search_goes_on() {
+        let mut c = Canvas::new(1264, 1680, 300);
+        let book = BookInfo { title: "Emma".into(), author: "Jane".into(), ..BookInfo::default() };
+        let mut update = Update::new(0, true);
+        tap(&mut update, &mut c, &book, Action::Step(Step::Edit));
+        tap(&mut update, &mut c, &book, Action::Step(Step::Type(Field::Author)));
+        update.show(Ok(vec![offer()]), (60, 90));
+        assert_eq!(update.step, Step::Type(Field::Author), "typing goes on");
+        for letter in " A".chars() {
+            update.input(&c, &book, Input::Key(super::Key::Char(letter)));
+        }
+        tap(&mut update, &mut c, &book, Action::Done(Field::Author));
+        // Emptied, which leaves it as it was.
+        tap(&mut update, &mut c, &book, Action::Step(Step::Type(Field::Title)));
+        tap(&mut update, &mut c, &book, Action::Clear);
+        tap(&mut update, &mut c, &book, Action::Done(Field::Title));
+        let new = Offer { author: "Jane A".into(), ..Offer::default() };
+        assert_eq!(tap(&mut update, &mut c, &book, Action::Save), Wish::Change(Some(new)));
     }
 
     #[test]

@@ -47,8 +47,7 @@ Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, TXT and MD.
 
 In a book's own menu, so that the library stays as it is.
 
-- [ ] Changing the title, author and description of a book by hand. The file stays as it is, with a choice to save them into it
-      for an EPUB, so that Calibre sees them too.
+- [ ] Saving a cover and details that were changed into an EPUB itself, for those who want Calibre to see them too
 - [ ] Tapping an author's name to see their other books in the library
 - [ ] Combine into One Book: several books as one EPUB, in an order to choose, each with its own part of the contents. The books it
       is made from stay, unless someone wants them gone.
