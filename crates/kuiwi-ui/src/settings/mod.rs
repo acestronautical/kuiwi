@@ -97,6 +97,7 @@ enum Action {
     UpperBack(bool),
     CoverWhenAsleep,
     Flashes(u32),
+    ReadingSpeed,
     WholeDay,
     Clock(Part, bool),
     Night,
@@ -354,6 +355,7 @@ impl SettingsScreen {
             Action::Sleep(minutes) => settings.sleep_after = minutes,
             Action::UpperBack(back) => settings.upper_goes_back = back,
             Action::CoverWhenAsleep => settings.cover_when_asleep = !settings.cover_when_asleep,
+            Action::ReadingSpeed => settings.set_times(!settings.times()),
             Action::Flashes(pages) => settings.flash_every = pages,
             Action::WholeDay => settings.whole_day_clock = !settings.whole_day_clock,
             Action::Clock(part, up) => return Wish::SetClock(self.clock.adjust(part, up)),
@@ -488,6 +490,7 @@ impl SettingsScreen {
                     let now = if settings.upper_goes_back { "Top goes back" } else { "Top goes forward" };
                     rows.push(Row::more("Page-turn buttons", "Configure page-turn buttons at the side of the screen.", now, Action::Open(Page::Buttons)));
                 }
+                rows.push(Row::switch("Reading speed", "Learn how fast you read, and show how long is left.", settings.times(), Action::ReadingSpeed));
                 rows.push(Row::more("Fonts and dictionaries", "See which there are, and delete those you added.", "", Action::Open(Page::Extras)));
                 rows
             }

@@ -95,13 +95,14 @@ impl Reader {
             let name = c.fit(&self.chapters[chapter].title.clone(), plain(42.0), w - 120.0);
             c.text(w / 2.0, h - 231.0, &name, plain(42.0), Align::Center);
         }
-        let time = self.time_left(self.page, self.chapter_end(self.page), "chapter");
-        let where_at = if self.counted {
-            format!("Page {} of {}  |  {time}  |  {}%", self.page, self.book.pages(), self.percent(self.page))
+        let time = self.settings.times().then(|| self.time_left(self.page, self.chapter_end(self.page), "chapter"));
+        let (page, percent) = if self.counted {
+            (format!("Page {} of {}", self.page, self.book.pages()), Some(format!("{}%", self.percent(self.page))))
         } else {
-            format!("Counting pages…  |  {time}")
+            ("Counting pages…".into(), None)
         };
-        c.text(w / 2.0, h - 167.0, &where_at, plain(33.0), Align::Center);
+        let where_at: Vec<String> = [Some(page), time, percent].into_iter().flatten().collect();
+        c.text(w / 2.0, h - 167.0, &where_at.join("  |  "), plain(33.0), Align::Center);
         if let Some(page) = self.came_from.as_ref().and_then(|place| self.book.page_now(place)) {
             icons::chevron(c, 50.0, h - 65.0, -18.0);
             let wide = c.text(72.0, h - 54.0, &format!("Back to {page}"), plain(33.0), Align::Left);
@@ -621,7 +622,9 @@ impl Reader {
 
     pub(super) fn draw_progress(&mut self, c: &mut Canvas) {
         let top = self.sheet_title(c, "Reading Progress", Tab::More);
-        for (index, (progress, name)) in PROGRESS.into_iter().enumerate() {
+        let times = self.settings.times();
+        let choices = PROGRESS.into_iter().filter(|(progress, _)| times || matches!(progress, Progress::Page | Progress::Nothing));
+        for (index, (progress, name)) in choices.enumerate() {
             let y = top + 211.0 + index as f32 * 109.0;
             icons::radio(c, 147.0, y, progress == self.settings.progress);
             c.text(190.0, y + 12.0, name, plain(36.0), Align::Left);

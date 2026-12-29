@@ -123,6 +123,8 @@ fn flashes<'de, D: serde::Deserializer<'de>>(from: D) -> Result<u32, D::Error> {
 pub struct Settings {
     pub look: Look,
     pub progress: Progress,
+    /// Measure how fast someone reads, and show how long is left. See `times`.
+    pub reading_speed: bool,
     pub clock: bool,
     pub themes: Vec<Theme>,
     pub landscape: bool,
@@ -149,6 +151,20 @@ pub struct Settings {
     /// The dictionary to ask first for books in each language, by name.
     pub dictionaries: BTreeMap<String, String>,
     pub web: Web,
+}
+
+impl Settings {
+    /// Whether to show how long is left. Up to 1.1 that was always on, so someone who has it in the corner of the page keeps it.
+    pub fn times(&self) -> bool {
+        self.reading_speed || matches!(self.progress, Progress::TimeInChapter | Progress::TimeInBook)
+    }
+
+    pub fn set_times(&mut self, on: bool) {
+        self.reading_speed = on;
+        if !on && self.times() {
+            self.progress = Progress::Page;
+        }
+    }
 }
 
 /// Something to open in the web browser.
@@ -252,6 +268,7 @@ impl Default for Settings {
         Self {
             look: Look::default(),
             progress: Progress::default(),
+            reading_speed: false,
             clock: false,
             themes: vec![
                 Theme::built_in("Compact", 2, Spacing::Tight, true),
@@ -336,6 +353,16 @@ mod tests {
         assert_eq!([at(20), at(21), at(0), at(6), at(7)], [false, true, true, true, false]);
         let nap = Night { from: 13 * 60, to: 14 * 60, ..night };
         assert!(nap.holds(13 * 60 + 30) && !nap.holds(0));
+    }
+
+    #[test]
+    fn turning_reading_speed_off_takes_it_off_the_page() {
+        let mut settings = Settings::default();
+        assert!(!settings.times());
+        settings.progress = super::Progress::TimeInBook;
+        assert!(settings.times());
+        settings.set_times(false);
+        assert!(!settings.times() && settings.progress == super::Progress::Page);
     }
 
     #[test]

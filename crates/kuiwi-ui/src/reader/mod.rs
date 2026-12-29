@@ -455,7 +455,7 @@ impl Reader {
         }
         let took = self.turned.elapsed().as_secs_f32();
         // Shorter is skimming, and longer is a break.
-        if forward && (5.0..300.0).contains(&took) {
+        if forward && self.settings.times() && (5.0..300.0).contains(&took) {
             let seen = self.state.turns_seen;
             let share = if seen < TURNS_TO_LEARN { 1.0 / (seen + 1) as f32 } else { 0.1 };
             self.state.seconds_per_page += (took - self.state.seconds_per_page) * share;
