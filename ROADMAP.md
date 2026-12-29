@@ -96,7 +96,6 @@ In Settings, under Extras, beside Calibre and sending from a phone:
 ## Web browser
 
 - [ ] Sites that do not work or look right yet, such as those made with JavaScript modules
-- [ ] Signs that show as empty boxes
 
 ## Bluetooth
 

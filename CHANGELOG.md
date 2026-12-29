@@ -7,6 +7,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Books you have read before open at once, on the page you left
 - Choose how often the page flashes to clear away traces, in Settings, Reading options
 - HTML files, such as saved web pages, open like books
+- The web browser shows arrows, ticks, stars and emoji instead of empty boxes
 - Tap an author's name in a book's menu to see their other books
 - How long is left in a chapter is off to begin with. Turn on Reading speed in Settings, Reading options, to have it back.
 - Fewer fonts to choose from: Alegreya, Crimson Pro, IBM Plex Serif, Lora and PT Serif are gone, as others do the same job better

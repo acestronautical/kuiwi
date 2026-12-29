@@ -54,7 +54,12 @@ impl Web {
             program: program.into(),
             data: data.into(),
             downloads: downloads.into(),
-            fonts: faces.iter().map(|face| fonts.join(format!("{face}.ttf"))).collect(),
+            fonts: faces
+                .iter()
+                .map(|face| fonts.join(format!("{face}.ttf")))
+                // Signs that those do not have. Not for reading, so they are elsewhere.
+                .chain(["DejaVuSans.ttf", "NotoEmoji.ttf"].map(|file| fonts.with_file_name("symbols").join(file)))
+                .collect(),
             running: None,
         })
     }

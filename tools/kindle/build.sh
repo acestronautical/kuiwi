@@ -23,6 +23,6 @@ out=target/kindle/kuiwi
 rm -rf "$out"
 mkdir -p "$out/assets/dictionary" "$out/fonts" "$out/dictionaries"
 cp "web/target/$target/release/kuiwi-web" "target/$target/release/kuiwi" tools/kindle/kuiwi-start LICENSE "$out/"
-cp -R assets/fonts "$out/assets/"
+cp -R assets/fonts assets/symbols "$out/assets/"
 cp assets/dictionary/english.dict assets/dictionary/LICENSE.md "$out/assets/dictionary/"
 du -sh "$out" "$out/kuiwi" "$out/kuiwi-web"

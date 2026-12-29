@@ -139,6 +139,15 @@ fn font_context() -> FontContext {
                 if let Some(id) = ctx.collection.family_id("Noto Serif") {
                     ctx.collection.set_generic_families(parley::GenericFamily::Serif, std::iter::once(id));
                 }
+                // For what those do not have: arrows, ticks, stars, menu signs and emoji.
+                let symbols: Vec<_> = ["DejaVu Sans", "Noto Emoji"].iter().filter_map(|name| ctx.collection.family_id(name)).collect();
+                for generic in [parley::GenericFamily::SansSerif, parley::GenericFamily::SystemUi, parley::GenericFamily::Serif, parley::GenericFamily::Monospace] {
+                    ctx.collection.append_generic_families(generic, symbols.iter().copied());
+                }
+                ctx.collection.append_generic_families(parley::GenericFamily::Emoji, symbols.iter().rev().copied());
+                for script in [*b"Latn", *b"Zyyy", *b"Grek", *b"Cyrl"] {
+                    ctx.collection.append_fallbacks(parley::fontique::Script::from_bytes(script), symbols.iter().copied());
+                }
                 ctx
             })
             .clone()
