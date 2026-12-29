@@ -492,7 +492,9 @@ impl Reader {
         let width = c.text(w - 154.0, top + 219.0, &name, Type { family, ..plain(36.0) }, Align::Right);
         c.text(w - 176.0 - width, top + 238.0, "Aa", Type { family, ..plain(88.0) }, Align::Right);
         icons::chevron(c, w - 90.0, top + 203.0, 20.0);
-        self.touch.push((Rect::new(0.0, top + 120.0, w, 156.0), Action::Open(Panel::Fonts)));
+        // Opens with the font in use in sight.
+        let here = self.families.iter().position(|family| family.name == style.family).unwrap_or(0) / 2;
+        self.touch.push((Rect::new(0.0, top + 120.0, w, 156.0), Action::Open(Panel::Fonts { top: here.saturating_sub(3) })));
         c.fill(Rect::new(63.0, top + 276.0, w - 126.0, 2.0), BLACK);
 
         self.stepper(c, top + 361.0, "Bold", style.bold, BOLD_STEPS, Action::Bold);
@@ -591,17 +593,28 @@ impl Reader {
         }
     }
 
-    pub(super) fn draw_fonts(&mut self, c: &mut Canvas) {
+    pub(super) fn draw_fonts(&mut self, c: &mut Canvas, from: usize) {
+        const ROW: f32 = 109.0;
         let top = self.sheet_title(c, "Font Family", Tab::Font);
+        let (w, h) = (c.width(), c.height());
         let current = self.settings.look.family.clone();
-        let names: Vec<String> = self.families.iter().map(|family| family.name.clone()).collect();
-        for (index, name) in names.iter().enumerate() {
-            let x = 147.0 + (index % 2) as f32 * (c.width() - 190.0) / 2.0;
-            let y = top + 211.0 + (index / 2) as f32 * 109.0;
-            icons::radio(c, x, y, *name == current);
-            c.text(x + 43.0, y + 12.0, name, Type { family: Some(name), ..plain(36.0) }, Align::Left);
-            self.touch.push((Rect::new(x - 50.0, y - 54.0, 520.0, 109.0), Action::Family(index)));
+        let rows = ((h - top - 156.0 - 85.0) / ROW) as usize;
+        let from = self.begin_list(from, rows, self.families.len().div_ceil(2));
+        self.panel = Panel::Fonts { top: from };
+        let wide = (w - 190.0) / 2.0;
+        for (n, family) in self.families.iter().skip(from * 2).take(rows * 2).enumerate() {
+            let x = 147.0 + (n % 2) as f32 * wide;
+            let y = top + 211.0 + (n / 2) as f32 * ROW;
+            c.add_font(&family.files[0]);
+            icons::radio(c, x, y, family.name == current);
+            let t = Type { family: Some(&family.name), ..plain(36.0) };
+            let name = c.fit(&family.name, t, wide - 100.0);
+            c.text(x + 43.0, y + 12.0, &name, t, Align::Left);
+            self.touch.push((Rect::new(x - 50.0, y - 54.0, wide - 20.0, ROW), Action::Family(from * 2 + n)));
         }
+        let hint = "Add your own by putting .ttf or .otf files in the fonts folder.";
+        c.text(w / 2.0, h - 34.0, hint, Type { gray: 90, ..plain(27.0) }, Align::Center);
+        self.scroll_bar(c, w - 40.0, top + 150.0, rows as f32 * ROW, from);
     }
 
     pub(super) fn draw_progress(&mut self, c: &mut Canvas) {

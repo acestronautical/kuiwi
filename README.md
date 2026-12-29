@@ -39,6 +39,18 @@ cargo run --release -- book.epub --do page:12 --do shot:page.pgm
 
 With the same font and `--no-kerning`, lines break at the same words as on a Kindle showing a MOBI book.
 
+## Adding fonts and dictionaries
+
+Kuiwi makes two folders beside its settings, which is `.kuiwi` in your home folder on a computer:
+
+- **`fonts`**: `.ttf` and `.otf` files, loose or in folders. Kuiwi puts regular, bold and italic together by the names
+  inside them.
+- **`dictionaries`**: StarDict dictionaries, unpacked. Each is an `.ifo`, an `.idx` or `.idx.gz`, and a `.dict` or
+  `.dict.dz` file, and sometimes a `.syn`. [FreeDict](https://freedict.org/downloads/) has free ones for many languages.
+
+In the browser you can also drop files, or a whole dictionary folder, onto the page. New ones show up the next time you go
+to the library. Dictionaries from Amazon do not work.
+
 ## Licence and credits
 
 Kuiwi is [AGPL-3.0-or-later](LICENSE). It stands on [cre-rust](https://github.com/frankyifei/cre-rust), which is copied into

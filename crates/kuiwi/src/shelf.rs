@@ -103,6 +103,12 @@ impl Shelf {
         info
     }
 
+    /// Where new books go.
+    pub fn folder(&self) -> &Path {
+        let first = self.roots.first().map_or(Path::new("."), PathBuf::as_path);
+        if first.is_dir() { first } else { first.parent().unwrap_or(Path::new(".")) }
+    }
+
     /// Bytes free where the books are, and in all.
     pub fn storage(&self) -> Option<(u64, u64)> {
         let about = rustix::fs::statvfs(self.roots.first()?).ok()?;

@@ -1,7 +1,12 @@
 //! Drawing. Positions are in units of 1/300 inch, which are pixels on newer Kindles, so everything keeps its physical
 //! size on older screens.
 
-use std::{ops::Range, path::Path as FilePath, sync::Arc};
+use std::{
+    collections::HashSet,
+    ops::Range,
+    path::{Path as FilePath, PathBuf},
+    sync::Arc,
+};
 
 use cosmic_text::{Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, Style, SwashCache, Weight, Wrap, fontdb};
 use kuiwi_book::Page;
@@ -71,6 +76,8 @@ pub struct Canvas {
     /// The finished screen will be inverted, so pictures are inverted first.
     pub dark: bool,
     fonts: FontSystem,
+    /// Reading fonts that are loaded.
+    added: HashSet<PathBuf>,
     glyphs: SwashCache,
 }
 
@@ -92,6 +99,7 @@ impl Canvas {
             gray: vec![WHITE; (width * height) as usize],
             dark: false,
             fonts: FontSystem::new_with_locale_and_db("en-US".into(), db),
+            added: HashSet::new(),
             glyphs: SwashCache::new(),
         }
     }
@@ -108,8 +116,11 @@ impl Canvas {
         (self.width as u32, self.height as u32)
     }
 
-    /// Makes a reading font available to `Type::family`.
+    /// Makes a reading font available to `Type::family`. Does nothing the second time.
     pub fn add_font(&mut self, file: &FilePath) {
+        if !self.added.insert(file.into()) {
+            return;
+        }
         // A font that cannot be read is drawn in the menu font instead.
         let _ = self.fonts.db_mut().load_font_file(file);
     }

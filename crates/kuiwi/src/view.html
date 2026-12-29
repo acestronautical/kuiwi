@@ -5,10 +5,13 @@
 <style>
   html, body { height: 100%; margin: 0; }
   body { background: #57534e; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font: 13px system-ui; color: #e7e5e4; }
+  label { text-decoration: underline; cursor: pointer; }
+  body.dropping { background: #78716c; }
   canvas { max-width: calc(100vw - 32px); max-height: calc(100vh - 60px); border-radius: 4px; box-shadow: 0 2px 16px #0008; touch-action: none; cursor: pointer; }
 </style>
 <canvas id="screen" width="1" height="1"></canvas>
 <div>Click to tap, drag to swipe or scroll, and hold down on a word to select it. Arrow keys are the page buttons, and Esc is the power button.</div>
+<div><span id="added">Drop books, fonts or StarDict dictionaries here to add them, or</span> <label>choose files<input id="files" type="file" multiple hidden></label>.</div>
 <script>
   const screen = document.getElementById("screen");
   const ink = screen.getContext("2d");
@@ -28,7 +31,7 @@
   }
   const send = async (step) => {
     sending = true;
-    try { await fetch(`do?${encodeURIComponent(step)}`, { method: "POST" }); await refresh(); } finally { sending = false; }
+    try { await fetch(`do?${encodeURIComponent(step)}`, { method: "POST", headers: { "X-Kuiwi": "1" } }); await refresh(); } finally { sending = false; }
   };
   const at = (e) => {
     const box = screen.getBoundingClientRect();
@@ -68,6 +71,40 @@
     const step = { ArrowRight: "next", PageDown: "next", ArrowLeft: "back", PageUp: "back", ArrowDown: "scroll:down", ArrowUp: "scroll:up",
       Enter: "key:enter", Escape: "power", Backspace: "key:backspace" }[e.key] || (e.key.length === 1 && `type:${e.key}`);
     if (step) { e.preventDefault(); send(step); }
+  };
+  const added = document.getElementById("added");
+  // Everything in a dropped folder, as StarDict dictionaries come in one.
+  const inside = async (entry) => {
+    if (entry.isFile) return [await new Promise((yes, no) => entry.file(yes, no))];
+    const reader = entry.createReader(), found = [];
+    for (;;) {
+      const some = await new Promise((yes, no) => reader.readEntries(yes, no));
+      if (!some.length) return found;
+      for (const one of some) found.push(...await inside(one));
+    }
+  };
+  const add = async (files) => {
+    let done = 0, problem = "";
+    for (const file of files) {
+      added.textContent = `Adding ${file.name}…`;
+      try {
+        const reply = await fetch(`add?${encodeURIComponent(file.name)}`, { method: "POST", headers: { "X-Kuiwi": "1" }, body: file });
+        if (reply.ok) done++; else problem ||= `${file.name}: ${await reply.text()}`;
+      } catch (e) { problem ||= `${file.name}: ${e.message}`; }
+    }
+    // Licences and the like come along with dictionaries, and are no problem.
+    added.textContent = done ? `Added ${done} file${done > 1 ? "s" : ""}. Drop more, or` : `Could not add ${problem || "that"}. Drop something else, or`;
+    if (done) await send("refresh");
+  };
+  document.getElementById("files").onchange = (e) => { add([...e.target.files]); };
+  ondragover = (e) => { e.preventDefault(); document.body.classList.add("dropping"); };
+  ondragleave = () => document.body.classList.remove("dropping");
+  ondrop = async (e) => {
+    e.preventDefault();
+    document.body.classList.remove("dropping");
+    // Asked for all at once, as they are gone after the first wait.
+    const dropped = [...e.dataTransfer.items].filter((item) => item.kind === "file").map((item) => [item.webkitGetAsEntry(), item.getAsFile()]);
+    add((await Promise.all(dropped.map(([entry, file]) => entry ? inside(entry) : [file]))).flat());
   };
   (async function poll() {
     try { await refresh(); } catch { /* Kuiwi is restarting. */ }

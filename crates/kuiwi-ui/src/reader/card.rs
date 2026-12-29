@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use kuiwi_book::Area;
-use kuiwi_dict::Line;
+use kuiwi_dict::{Entry, Line};
 
 use super::{Action, Panel, Reader};
 use crate::Outcome;
@@ -25,6 +25,7 @@ enum Look {
     Definition,
     Example,
     Similar,
+    Text,
     /// In the font of the book.
     Reading,
 }
@@ -45,11 +46,15 @@ pub(super) struct Card {
     foot: String,
     /// Where a footnote is, for going there.
     page: Option<usize>,
+    /// The dictionary this came from, when there are others.
+    others: bool,
+    /// The list of them is open.
+    choosing: bool,
 }
 
 impl Card {
     fn new(title: String, text: Vec<(Look, String)>, foot: &str, page: Option<usize>) -> Self {
-        Self { title, text, rows: Vec::new(), list: List::default(), foot: foot.into(), page }
+        Self { title, text, rows: Vec::new(), list: List::default(), foot: foot.into(), page, others: false, choosing: false }
     }
 
     pub(super) fn note(name: &str, note: &str, page: usize) -> Self {
@@ -63,7 +68,7 @@ impl Card {
         match look {
             Look::Word => bold(38.0),
             Look::Part => bold(33.0),
-            Look::Definition => plain(34.0),
+            Look::Definition | Look::Text => plain(34.0),
             Look::Example => Type { italic: true, gray: 60, ..plain(33.0) },
             Look::Similar => Type { gray: 90, ..plain(31.0) },
             Look::Reading => Type { family: Some(family), ..plain(35.0) },
@@ -72,7 +77,7 @@ impl Card {
 
     fn indent(look: Look) -> f32 {
         match look {
-            Look::Word | Look::Part | Look::Reading => 0.0,
+            Look::Word | Look::Part | Look::Text | Look::Reading => 0.0,
             Look::Definition | Look::Example | Look::Similar => 30.0,
         }
     }
@@ -93,17 +98,36 @@ impl Reader {
     /// Looks up the words chosen, when there are only a few.
     pub(super) fn look_up(&mut self) -> Result<()> {
         self.card = None;
-        let (Some(dictionary), Some(text)) = (&self.dictionary, self.selected_words()) else {
+        let Some(text) = self.selected_words() else {
             return Ok(());
         };
         let count = text.split_whitespace().count();
         if count == 0 || count > WORDS || !text.chars().any(char::is_alphabetic) {
             return Ok(());
         }
-        let entries = dictionary.look_up(&text)?;
+        let preferred = self.settings.dictionary.as_deref();
+        match self.dictionaries.look_up(preferred, &text)? {
+            Some((name, entries)) => self.show_entries(&name, entries, &text),
+            // Phrases are mostly not in a dictionary, and need no apology.
+            None if count > 1 => {}
+            None => {
+                let names = self.dictionaries.names();
+                let name = names.iter().find(|name| Some(name.as_str()) == preferred).or(names.first()).cloned();
+                if let Some(name) = name {
+                    self.show_entries(&name, Vec::new(), &text);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn show_entries(&mut self, name: &str, entries: Vec<Entry>, text: &str) {
         let mut lines = Vec::new();
         for entry in entries {
-            lines.push((Look::Word, entry.word));
+            // Some dictionaries have several entries for one word.
+            if lines.iter().rev().find(|(look, _)| *look == Look::Word).is_none_or(|(_, word)| *word != entry.word) {
+                lines.push((Look::Word, entry.word));
+            }
             for line in entry.lines {
                 lines.push(match line {
                     Line::Part { name, said } if said.is_empty() => (Look::Part, name),
@@ -111,18 +135,33 @@ impl Reader {
                     Line::Definition(text) => (Look::Definition, text),
                     Line::Example(text) => (Look::Example, format!("“{text}”")),
                     Line::Similar(text) => (Look::Similar, format!("Similar: {text}")),
+                    Line::Text(text) => (Look::Text, text),
                 });
             }
         }
         if lines.is_empty() {
-            // Phrases are mostly not in a dictionary, and need no apology.
-            if count > 1 {
-                return Ok(());
-            }
             let word = text.trim_matches(|c: char| !c.is_alphanumeric());
-            lines.push((Look::Definition, format!("There is no definition for “{word}”.")));
+            lines.push((Look::Text, format!("There is no definition for “{word}”.")));
         }
-        self.card = Some(Card::new("Dictionary".into(), lines, "WordNet and Wiktionary", None));
+        let mut card = Card::new("Dictionary".into(), lines, name, None);
+        card.others = self.dictionaries.names().len() > 1;
+        self.card = Some(card);
+    }
+
+    pub(super) fn choose_dictionary(&mut self) {
+        if let Some(card) = &mut self.card {
+            card.choosing = !card.choosing;
+        }
+    }
+
+    /// Looks in one dictionary only, and asks it first from now on.
+    pub(super) fn use_dictionary(&mut self, index: usize) -> Result<()> {
+        if let (Some(name), Some(text)) = (self.dictionaries.names().get(index), self.selected_words()) {
+            self.settings.dictionary = Some(name.clone());
+            self.changed = true;
+            let entries = self.dictionaries.look_in(name, &text)?;
+            self.show_entries(name, entries, &text);
+        }
         Ok(())
     }
 
@@ -156,7 +195,12 @@ impl Reader {
         let y = if at_bottom { room.y + room.h - height } else { room.y };
         let r = Rect::new(room.x, y, width, height);
         c.panel(r, 0.0, 6.0, BLACK, WHITE);
-        c.text(r.x + 22.0, y + 62.0, &card.title, bold(42.0), Align::Left);
+        let wide = c.text(r.x + 22.0, y + 62.0, &card.title, bold(42.0), Align::Left);
+        let title = Rect::new(r.x, y, wide + 110.0, 100.0);
+        if card.others {
+            let x = r.x + wide + 58.0;
+            c.shape(&[(x - 11.0, y + 38.0), (x + 11.0, y + 38.0), (x, y + 57.0)], BLACK);
+        }
         c.fill(Rect::new(r.x + 22.0, y + 88.0, r.w - 44.0, 2.0), BLACK);
 
         let rows = ((height - TOP - BOTTOM) / ROW).max(1.0) as usize;
@@ -170,6 +214,9 @@ impl Reader {
             c.text(x + Card::indent(row.look), y, &row.text, Card::style(row.look, &family), Align::Left);
         }
         self.touch.push((r, Action::Card));
+        if card.others {
+            self.touch.push((title, Action::ChooseDictionary));
+        }
         let bar = card.list.bar(c, r.x + r.w - 56.0, y + TOP - 10.0, height - TOP - BOTTOM + 20.0);
         self.touch.extend(bar.into_iter().map(|(place, scroll)| (place, Action::ScrollCard(scroll))));
         let foot = r.y + r.h - 34.0;
@@ -180,8 +227,36 @@ impl Reader {
                 self.touch.push((Rect::new(r.x + r.w - wide - 110.0, foot - 56.0, wide + 110.0, 90.0), Action::GoTo(page)));
             }
             None => {
-                c.text(r.x + r.w - 50.0, foot, &card.foot, Type { gray: 90, ..plain(27.0) }, Align::Right);
+                let t = Type { gray: 90, ..plain(27.0) };
+                let name = c.fit(&card.foot, t, r.w - 110.0);
+                c.text(r.x + r.w - 50.0, foot, &name, t, Align::Right);
             }
+        }
+        if card.choosing {
+            let current = card.foot.clone();
+            self.draw_dictionaries(c, r, &current);
+        }
+    }
+
+    /// The list under the card's title, or over it where there is more room.
+    fn draw_dictionaries(&mut self, c: &mut Canvas, card: Rect, current: &str) {
+        const ROW: f32 = 96.0;
+        let names = self.dictionaries.names();
+        let (below, above) = (c.height() - card.y - 88.0 - 30.0, card.y + 6.0 - 30.0);
+        let shown = names.len().min((below.max(above) / ROW) as usize);
+        let height = shown as f32 * ROW + 12.0;
+        let y = if height <= below { card.y + 88.0 } else { card.y + 6.0 - height };
+        let r = Rect::new(card.x, y, card.w - 90.0, height);
+        c.panel(r, 0.0, 6.0, BLACK, WHITE);
+        for (index, name) in names.iter().take(shown).enumerate() {
+            let y = r.y + 6.0 + index as f32 * ROW;
+            if index > 0 {
+                c.fill(Rect::new(r.x + 22.0, y, r.w - 44.0, 2.0), GRAY + 60);
+            }
+            let t = if name == current { bold(33.0) } else { plain(33.0) };
+            let name = c.fit(name, t, r.w - 60.0);
+            c.text(r.x + 28.0, y + 60.0, &name, t, Align::Left);
+            self.touch.push((Rect::new(r.x, y, r.w, ROW), Action::UseDictionary(index)));
         }
     }
 

@@ -8,7 +8,7 @@ mod search;
 use std::{collections::BTreeMap, rc::Rc, time::Instant};
 
 use anyhow::Result;
-use kuiwi_dict::Dictionary;
+use kuiwi_dict::Dictionaries;
 use kuiwi_book::{Area, BOLD_STEPS, Book, Chapter, FONT_SIZES, Family, Hit, Margins, Page, Spacing};
 
 use crate::canvas::{Canvas, Rect};
@@ -46,7 +46,7 @@ enum Panel {
     Contents { top: usize },
     Notes { top: usize },
     Aa(Tab),
-    Fonts,
+    Fonts { top: usize },
     Progress,
     ManageThemes { top: usize },
     Bookmarks,
@@ -92,6 +92,9 @@ enum Action {
     /// The card's own text.
     Card,
     ScrollCard(Scroll),
+    /// Opens or closes the list of dictionaries.
+    ChooseDictionary,
+    UseDictionary(usize),
     ScrollAbout(Scroll),
     GoTo(usize),
     GoToHit(usize),
@@ -145,7 +148,7 @@ pub struct Reader {
     info: BookInfo,
     /// A small one, for About This Book.
     pub(crate) cover: Option<Page>,
-    families: Vec<Family>,
+    pub(crate) families: Vec<Family>,
     chapters: Vec<Chapter>,
     page: usize,
     shown: Page,
@@ -165,7 +168,7 @@ pub struct Reader {
     marks: Option<Marks>,
     selected: Option<Selected>,
     card: Option<Card>,
-    dictionary: Option<Rc<Dictionary>>,
+    pub(crate) dictionaries: Rc<Dictionaries>,
     /// How far the description in About This Book has been scrolled.
     about: List,
     /// A finger is choosing words.
@@ -216,7 +219,7 @@ impl Reader {
             marks: None,
             selected: None,
             card: None,
-            dictionary: None,
+            dictionaries: Rc::default(),
             about: List::default(),
             holding: false,
             found: None,
@@ -229,10 +232,6 @@ impl Reader {
             searching: false,
             rows: (1, 1),
         })
-    }
-
-    pub fn set_dictionary(&mut self, dictionary: Option<Rc<Dictionary>>) {
-        self.dictionary = dictionary;
     }
 
     pub fn page(&self) -> usize {
@@ -433,6 +432,7 @@ impl Reader {
         let panel = match self.panel {
             Panel::Contents { top } => Panel::Contents { top: along(top) },
             Panel::Notes { top } => Panel::Notes { top: along(top) },
+            Panel::Fonts { top } => Panel::Fonts { top: along(top) },
             Panel::ManageThemes { top } => Panel::ManageThemes { top: along(top) },
             Panel::Search { top, typing: false, only } => Panel::Search { top: along(top), typing: false, only },
             Panel::Grid { top } if forward => {
@@ -504,10 +504,10 @@ impl Reader {
             (Panel::None | Panel::Menu, Way::Down) if from.1 < 200.0 => Ok(Outcome::Quick),
             (Panel::None, Way::Up | Way::Down) => Ok(Outcome::Nothing),
             (Panel::None | Panel::Flip { .. } | Panel::Grid { .. }, _) => self.scroll(matches!(way, Way::Left | Way::Up)),
-            (Panel::Contents { .. } | Panel::Notes { .. } | Panel::Search { .. } | Panel::ManageThemes { .. }, Way::Up | Way::Down) => {
+            (Panel::Fonts { .. } | Panel::Contents { .. } | Panel::Notes { .. } | Panel::Search { .. } | Panel::ManageThemes { .. }, Way::Up | Way::Down) => {
                 self.scroll(way == Way::Up)
             }
-            (Panel::Note | Panel::About | Panel::Aa(_) | Panel::Fonts | Panel::Progress | Panel::Menu, Way::Down) => {
+            (Panel::Note | Panel::About | Panel::Aa(_) | Panel::Progress | Panel::Menu, Way::Down) => {
                 self.panel = Panel::None;
                 Ok(Outcome::Redraw)
             }
@@ -531,6 +531,8 @@ impl Reader {
             }
             Action::Card => return Ok(Outcome::Nothing),
             Action::ScrollCard(scroll) => return Ok(self.scroll_card(scroll, y)),
+            Action::ChooseDictionary => self.choose_dictionary(),
+            Action::UseDictionary(index) => self.use_dictionary(index)?,
             Action::ScrollAbout(scroll) => {
                 return Ok(if self.about.scroll(scroll, y) { Outcome::Redraw } else { Outcome::Nothing });
             }
@@ -668,7 +670,7 @@ impl Reader {
         let to = (along * total as f32 - rows as f32 / 2.0).max(0.0) as usize;
         let to = to.min(total.saturating_sub(rows));
         match &mut self.panel {
-            Panel::Contents { top } | Panel::Notes { top } | Panel::ManageThemes { top } | Panel::Search { top, .. } => *top = to,
+            Panel::Contents { top } | Panel::Notes { top } | Panel::Fonts { top } | Panel::ManageThemes { top } | Panel::Search { top, .. } => *top = to,
             _ => {}
         }
     }
@@ -727,6 +729,9 @@ impl Reader {
 
     pub fn draw(&mut self, c: &mut Canvas, status: &Status) -> Result<()> {
         self.touch.clear();
+        if let Some(family) = self.families.iter().find(|family| family.name == self.settings.look.family) {
+            c.add_font(&family.files[0]);
+        }
         c.page(&self.shown);
         self.draw_marks(c)?;
         if !self.shown.cover {
@@ -746,7 +751,7 @@ impl Reader {
             Panel::Contents { top } => self.draw_contents(c, top),
             Panel::Notes { top } => self.draw_notes(c, top),
             Panel::Aa(tab) => self.draw_aa(c, tab),
-            Panel::Fonts => self.draw_fonts(c),
+            Panel::Fonts { top } => self.draw_fonts(c, top),
             Panel::Progress => self.draw_progress(c),
             Panel::ManageThemes { top } => self.draw_manage_themes(c, top),
             Panel::Bookmarks => self.draw_bookmarks(c),
@@ -771,7 +776,7 @@ mod tests {
 
     fn reader(state: BookState) -> Reader {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let families = families(&folder.join("../../assets/fonts"));
+        let families = families(&[folder.join("../../assets/fonts")]);
         let font = families.iter().find(|family| family.name == "Literata").unwrap().files.clone();
         let book = Book::open(&folder.join("tests/chapters.md"), PageStyle::new(1264, 1680, 300), &font).unwrap();
         Reader::new(book, BookInfo::default(), families, Settings::default(), state).unwrap()

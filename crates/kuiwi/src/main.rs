@@ -5,6 +5,7 @@
 //! Shows a library of everything given, or opens it if it is one book. Opens in a web browser. With --do, runs steps instead and then ends:
 //! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  shot:FILE.pgm
 
+mod extras;
 mod shelf;
 mod store;
 mod view;
@@ -13,9 +14,10 @@ use std::{io::Write, path::PathBuf, rc::Rc, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use chrono::{Datelike, Local, TimeDelta, TimeZone, Timelike};
-use kuiwi_book::{Book, Family, Page, PageStyle, families};
+use extras::Extras;
+use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_ui::state::{BookState, Settings};
-use kuiwi_dict::Dictionary;
+use kuiwi_dict::Dictionaries;
 use kuiwi_ui::{BookInfo, Canvas, Clock, Host, Input, Key, Lights, Reader, Shell, Status, Way};
 use shelf::Shelf;
 use store::Store;
@@ -89,12 +91,11 @@ fn finger(from: (f32, f32), to: (f32, f32)) -> Input {
 /// A computer standing in for a Kindle. The lights and airplane mode only pretend.
 struct Desktop {
     shelf: Shelf,
-    families: Vec<Family>,
+    extras: Extras,
     style: PageStyle,
     font: Option<String>,
     lights: Lights,
     airplane: bool,
-    dictionary: Option<Rc<Dictionary>>,
     /// How far the pretend clock is from the real one.
     ahead: TimeDelta,
 }
@@ -128,7 +129,16 @@ impl Host for Desktop {
         Ok(())
     }
 
+    fn families(&self) -> Vec<Family> {
+        self.extras.families.clone()
+    }
+
+    fn dictionaries(&self) -> Rc<Dictionaries> {
+        self.extras.dictionaries.clone()
+    }
+
     fn books(&mut self) -> Vec<BookInfo> {
+        self.extras.refresh();
         self.shelf.books()
     }
 
@@ -146,7 +156,7 @@ impl Host for Desktop {
             settings.look.family.clone_from(font);
         }
         // A font that has been taken away should not stop the book opening.
-        if self.font.is_none() && !self.families.iter().any(|family| family.name == settings.look.family) {
+        if self.font.is_none() && !self.extras.families.iter().any(|family| family.name == settings.look.family) {
             settings.look.family = "Literata".into();
         }
         let mut style = self.style.clone();
@@ -155,6 +165,7 @@ impl Host for Desktop {
             (style.width, style.height) = (style.height, style.width);
         }
         let font = self
+            .extras
             .families
             .iter()
             .find(|family| family.name == style.family)
@@ -162,9 +173,7 @@ impl Host for Desktop {
         let mut state = self.shelf.state(&book.path)?;
         state.opened = shelf::now();
         let pages = Book::open(&book.path, style, &font.files)?;
-        let mut reader = Reader::new(pages, book.clone(), self.families.clone(), settings, state)?;
-        reader.set_dictionary(self.dictionary.clone());
-        Ok(reader)
+        Reader::new(pages, book.clone(), self.families(), settings, state)
     }
 
     fn delete(&mut self, book: &BookInfo) -> Result<()> {
@@ -189,18 +198,6 @@ impl Host for Desktop {
     }
 }
 
-/// Without one, holding down on a word only selects it.
-fn dictionary() -> Option<Rc<Dictionary>> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/dictionary/english.dict");
-    match Dictionary::open(path.as_ref()) {
-        Ok(dictionary) => Some(Rc::new(dictionary)),
-        Err(e) => {
-            eprintln!("{e:#}");
-            None
-        }
-    }
-}
-
 struct App {
     shell: Shell<Desktop>,
     canvas: Canvas,
@@ -209,17 +206,15 @@ struct App {
 impl App {
     fn new(options: &Options) -> Result<Self> {
         let (width, height, dpi) = options.screen;
-        let families: Vec<_> = options.fonts.iter().flat_map(|dir| families(dir)).collect();
-        let mut canvas = Canvas::new(width, height, dpi);
-        for family in &families {
-            canvas.add_font(&family.files[0]);
-        }
+        let canvas = Canvas::new(width, height, dpi);
+        let dictionary = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/dictionary/english.dict");
+        let extras = Extras::new(options.fonts.clone(), dictionary.into(), &options.data)?;
         let mut style = PageStyle::new(width, height, dpi);
         style.kerning = options.kerning;
         let shelf = Shelf::new(options.books.clone(), Store::open(&options.data)?);
         let settings = shelf.store.settings();
         let lights = Lights { brightness: Some(12), warmth: Some(8) };
-        let host = Desktop { shelf, families, style, font: options.font.clone(), lights, airplane: true, dictionary: dictionary(), ahead: TimeDelta::zero() };
+        let host = Desktop { shelf, extras, style, font: options.font.clone(), lights, airplane: true, ahead: TimeDelta::zero() };
         let mut shell = Shell::new(host, settings);
         if let [book] = &options.books[..]
             && !book.is_dir()
@@ -230,6 +225,21 @@ impl App {
             shell.read(book)?;
         }
         Ok(Self { shell, canvas })
+    }
+
+    /// Puts a file someone gave Kuiwi where it belongs. It shows up after a "refresh" step.
+    fn add(&mut self, name: &str, file: &mut impl std::io::Read) -> Result<()> {
+        let to = self.shell.host.extras.place(name, self.shell.host.shelf.folder())?;
+        if to.exists() {
+            bail!("there is one with that name already");
+        }
+        let part = to.with_extension("part");
+        let copied = std::fs::File::create(&part).and_then(|mut out| std::io::copy(file, &mut out));
+        if let Err(e) = copied.and_then(|_| std::fs::rename(&part, &to)) {
+            let _ = std::fs::remove_file(&part);
+            return Err(e.into());
+        }
+        Ok(())
     }
 
     fn draw(&mut self) -> Result<()> {
@@ -262,6 +272,10 @@ impl App {
             ("next", _) => Input::Forward,
             ("back", _) => Input::Back,
             ("power", _) => Input::Power,
+            ("refresh", _) => {
+                self.shell.look_again();
+                return Ok(true);
+            }
             ("page", [n]) => {
                 let reader = self.shell.reader().context("no book is open")?;
                 return reader.go_to(*n as usize).map(|()| true);

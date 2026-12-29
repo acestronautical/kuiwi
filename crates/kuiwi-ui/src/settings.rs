@@ -20,6 +20,7 @@ enum Page {
     Appearance,
     Reading,
     Buttons,
+    Dictionaries,
     About,
 }
 
@@ -36,6 +37,7 @@ impl Page {
             Page::Appearance => "Appearance",
             Page::Reading => "Reading options",
             Page::Buttons => "Page-turn buttons",
+            Page::Dictionaries => "Dictionaries",
             Page::About => "About Kuiwi",
         }
     }
@@ -58,6 +60,7 @@ enum Action {
     Night,
     NightFrom(bool),
     NightTo(bool),
+    Dictionary(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,11 +129,13 @@ pub struct SettingsScreen {
     list: List,
     touch: Vec<(Rect, Action)>,
     clock: Clock,
+    /// Names of the dictionaries there are.
+    pub dictionaries: Vec<String>,
 }
 
 impl SettingsScreen {
     pub fn new() -> Self {
-        Self { pages: vec![Page::Main], list: List::default(), touch: Vec::new(), clock: Clock::default() }
+        Self { pages: vec![Page::Main], list: List::default(), touch: Vec::new(), clock: Clock::default(), dictionaries: Vec::new() }
     }
 
     /// Opens at the times the screen turns warm. Going back leaves settings.
@@ -182,6 +187,7 @@ impl SettingsScreen {
             Action::Clock(part, up) => return Wish::SetClock(self.clock.adjust(part, up)),
             Action::Night => settings.night.on = !settings.night.on,
             Action::NightFrom(later) => settings.night.from = shift(settings.night.from, later),
+            Action::Dictionary(index) => settings.dictionary = self.dictionaries.get(index).cloned(),
             Action::NightTo(later) => settings.night.to = shift(settings.night.to, later),
         }
         Wish::Redraw
@@ -271,7 +277,12 @@ impl SettingsScreen {
                     let now = if settings.reverse_buttons { "Reverse" } else { "Default" };
                     rows.push(Row::more("Page-turn buttons", "Configure page-turn buttons at the side of the screen.", now, Action::Open(Page::Buttons)));
                 }
+                rows.push(Row::more("Dictionaries", "Choose which dictionary to ask first.", "", Action::Open(Page::Dictionaries)));
                 rows
+            }
+            Page::Dictionaries => {
+                let chosen = settings.dictionary.as_ref().and_then(|name| self.dictionaries.iter().position(|other| other == name)).unwrap_or(0);
+                self.dictionaries.iter().enumerate().map(|(index, name)| Row::choice(name, index == chosen, Action::Dictionary(index))).collect()
             }
             Page::Buttons => vec![
                 Row::choice("Default", !settings.reverse_buttons, Action::Reverse(false)),
@@ -302,9 +313,11 @@ impl SettingsScreen {
 
         let rows = self.rows(settings, status);
         let tall = if rows.iter().any(|row| !row.detail.is_empty()) { 153.0 } else { 117.0 };
-        let fits = ((h - 260.0) / tall) as usize;
+        // Room for a few words at the bottom.
+        let below = if page == Page::Dictionaries { 200.0 } else { 0.0 };
+        let fits = ((h - 260.0 - below) / tall) as usize;
         self.list.begin(fits, rows.len());
-        let bar = self.list.bar(c, w - 58.0, 256.0, h - 300.0);
+        let bar = self.list.bar(c, w - 58.0, 256.0, h - 300.0 - below);
         let right = if bar.is_empty() { w - 36.0 } else { w - 140.0 };
         self.touch.extend(bar.into_iter().map(|(place, scroll)| (place, Action::Scroll(scroll))));
         let mut y = 216.0;
@@ -332,7 +345,8 @@ impl SettingsScreen {
             }
             let name = if matches!(row.value, Value::Choice(_)) { plain(34.0) } else { bold(33.0) };
             if row.detail.is_empty() {
-                c.text(left, middle + 12.0, &row.name, name, Align::Left);
+                let text = c.fit(&row.name, name, right - left - 20.0);
+                c.text(left, middle + 12.0, &text, name, Align::Left);
             } else {
                 c.text(left, middle - 9.0, &row.name, name, Align::Left);
                 c.text(left, middle + 30.0, row.detail, plain(29.0), Align::Left);
@@ -355,6 +369,11 @@ impl SettingsScreen {
         match page {
             Page::Buttons => Self::draw_buttons(c, y + 90.0, settings.reverse_buttons),
             Page::About => Self::draw_about(c),
+            Page::Dictionaries => {
+                let text = "When a word is not in the first dictionary, the others are tried. To add more, put StarDict dictionaries in the dictionaries folder.";
+                icons::info(c, 86.0, h - 103.0, BLACK);
+                c.paragraph(137.0, h - 115.0, w - 200.0, 40.0, 3, text, plain(29.0), None);
+            }
             Page::Time => self.draw_clock(c, y + 80.0, settings.whole_day_clock),
             _ => {}
         }

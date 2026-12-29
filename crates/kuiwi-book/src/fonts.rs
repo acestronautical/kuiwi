@@ -1,38 +1,110 @@
-//! Reading fonts: one folder per family, holding Regular, Italic, Bold and BoldItalic files.
+//! Reading fonts. Files can be loose or in folders, and are put together by the names inside them.
 
 use std::path::{Path, PathBuf};
 
+use cre_lib::fonts::{FontFace, parse_font_metadata};
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Family {
-    /// The folder's name, which must be the name the font files declare.
+    /// As the font files declare it.
     pub name: String,
-    /// Regular first.
+    /// The one for plain text first, then bold and italics where there are any.
     pub files: Vec<PathBuf>,
 }
 
-pub fn families(dir: &Path) -> Vec<Family> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
+fn is_font(path: &Path) -> bool {
+    path.extension().is_some_and(|ending| ["ttf", "otf", "ttc"].iter().any(|kind| ending.eq_ignore_ascii_case(kind)))
+}
+
+fn find(folder: &Path, files: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
     };
-    let mut found: Vec<Family> = entries
-        .flatten()
-        .filter_map(|entry| {
-            let files: Vec<PathBuf> = ["Regular", "Italic", "Bold", "BoldItalic"]
-                .iter()
-                .filter_map(|face| {
-                    ["ttf", "otf"]
-                        .iter()
-                        .map(|kind| entry.path().join(format!("{face}.{kind}")))
-                        .find(|path| path.is_file())
-                })
-                .collect();
-            let regular = files.first()?.file_stem()? == "Regular";
-            regular.then(|| Family {
-                name: entry.file_name().to_string_lossy().into_owned(),
-                files,
-            })
-        })
-        .collect();
-    found.sort_by(|a, b| a.name.cmp(&b.name));
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => find(&path, files),
+            Ok(kind) if kind.is_file() && is_font(&path) => files.push(path),
+            _ => {}
+        }
+    }
+}
+
+/// The four files a book needs, from what may be many weights.
+fn choose(faces: &[FontFace]) -> Vec<PathBuf> {
+    let nearest = |italic: bool, weight: i32, at_least: i32| {
+        faces
+            .iter()
+            .filter(|face| face.italic == italic && face.weight >= at_least)
+            .min_by_key(|face| (face.weight - weight).abs())
+            .map(|face| face.path.clone())
+    };
+    let plain = nearest(false, 400, 0).or_else(|| nearest(true, 400, 0));
+    let mut files: Vec<PathBuf> = Vec::new();
+    // A file with several weights in it serves for bold too.
+    for file in [plain, nearest(true, 400, 0), nearest(false, 700, 600), nearest(true, 700, 600)].into_iter().flatten() {
+        if !files.contains(&file) {
+            files.push(file);
+        }
+    }
+    files
+}
+
+/// Every family in these folders and the folders inside them. When two folders have the same one, the later one counts.
+pub fn families(folders: &[PathBuf]) -> Vec<Family> {
+    let mut found: Vec<Family> = Vec::new();
+    for folder in folders {
+        let mut files = Vec::new();
+        find(folder, &mut files);
+        files.sort();
+        // Emoji and pictures are no use for reading.
+        let faces = files.iter().flat_map(|file| parse_font_metadata(file)).filter(|face| !face.color && !face.bitmap);
+        let mut groups: Vec<(String, Vec<FontFace>)> = Vec::new();
+        for face in faces {
+            match groups.iter_mut().find(|(name, _)| *name == face.family) {
+                Some((_, faces)) => faces.push(face),
+                None => groups.push((face.family.clone(), vec![face])),
+            }
+        }
+        for (name, faces) in groups {
+            found.retain(|family| family.name != name);
+            found.push(Family { name, files: choose(&faces) });
+        }
+    }
+    found.sort_by_key(|family| family.name.to_lowercase());
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, path::Path};
+
+    use super::families;
+
+    #[test]
+    fn loose_files_are_put_together_by_the_names_inside_them() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts");
+        let ours = families(std::slice::from_ref(&assets));
+        assert_eq!(ours.len(), 7);
+        assert!(ours.iter().all(|family| family.files.len() == 4 && family.files[0].ends_with("Regular.ttf")), "{ours:?}");
+
+        let folder = std::env::temp_dir().join(format!("kuiwi-fonts-{}", std::process::id()));
+        fs::create_dir_all(folder.join("inside")).unwrap();
+        fs::copy(assets.join("Charis/Bold.ttf"), folder.join("a.TTF")).unwrap();
+        fs::copy(assets.join("Charis/Regular.ttf"), folder.join("inside/z.ttf")).unwrap();
+        fs::write(folder.join("broken.ttf"), "not a font").unwrap();
+        fs::write(folder.join("._a.ttf"), "left by a Mac").unwrap();
+        let found = families(std::slice::from_ref(&folder));
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].name.as_str(), found[0].files.len()), ("Charis", 2));
+        assert!(found[0].files[0].ends_with("z.ttf"), "plain text comes first");
+
+        let both = families(&[assets, folder.clone()]);
+        assert_eq!(both.len(), 7);
+        assert!(both.iter().any(|family| family.files[0].starts_with(&folder)), "an added one replaces ours");
+        fs::remove_dir_all(&folder).unwrap();
+    }
 }

@@ -1,9 +1,10 @@
 //! What the screens need from the machine they run on.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 
 use anyhow::Result;
-use kuiwi_book::Page;
+use kuiwi_book::{Family, Page};
+use kuiwi_dict::Dictionaries;
 
 use crate::Reader;
 use crate::state::{BookState, Settings};
@@ -143,6 +144,10 @@ pub trait Host {
     fn set_lights(&mut self, lights: Lights);
     fn set_airplane(&mut self, on: bool);
     fn set_clock(&mut self, clock: Clock) -> Result<()>;
+
+    /// Fonts to read in, and dictionaries, as they were when `books` was last called.
+    fn families(&self) -> Vec<Family>;
+    fn dictionaries(&self) -> Rc<Dictionaries>;
 
     /// Every book there is now. Quick, so books that are new are not looked into yet.
     fn books(&mut self) -> Vec<BookInfo>;

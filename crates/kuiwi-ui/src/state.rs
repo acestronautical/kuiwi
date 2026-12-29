@@ -126,6 +126,8 @@ pub struct Settings {
     /// Hours up to 24, instead of AM and PM.
     pub whole_day_clock: bool,
     pub night: Night,
+    /// The dictionary to ask first, by name.
+    pub dictionary: Option<String>,
 }
 
 /// When the screen turns warm by itself. Times are in minutes since midnight.
@@ -214,6 +216,7 @@ impl Default for Settings {
             shelf: Shelf::default(),
             whole_day_clock: false,
             night: Night::default(),
+            dictionary: None,
         }
     }
 }

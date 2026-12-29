@@ -101,6 +101,7 @@ impl<H: Host> Shell<H> {
         let book = self.library.books[index].clone();
         let mut reader = self.host.open(&book, &self.settings)?;
         reader.cover = self.library.cover_of(index);
+        reader.dictionaries = self.host.dictionaries();
         self.library.opening = None;
         self.reader = Some((book, reader));
         self.save()
@@ -116,9 +117,13 @@ impl<H: Host> Shell<H> {
         Ok(())
     }
 
-    /// Finds books that have come or gone.
+    /// Finds books, fonts and dictionaries that have come or gone.
     pub fn look_again(&mut self) {
         self.library.books = self.host.books();
+        if let Some((_, reader)) = &mut self.reader {
+            reader.families = self.host.families();
+            reader.dictionaries = self.host.dictionaries();
+        }
     }
 
     fn say(&mut self, title: &str, text: String) {
@@ -155,6 +160,9 @@ impl<H: Host> Shell<H> {
             Some((_, reader)) => reader.idle()?,
             None => self.library.idle(&mut self.host),
         };
+        if !more && self.reader.is_none() && self.library.settled() {
+            self.host.dictionaries().prepare();
+        }
         let reading = self.quick.is_none() && self.settings_screen.is_none();
         let hides_time = reading && self.reader.as_ref().is_some_and(|(_, reader)| !reader.shows_time());
         Ok(more || !hides_time && self.status().time != self.time)
@@ -298,6 +306,7 @@ impl<H: Host> Shell<H> {
         c.set_landscape(self.reader.is_some() && settings.landscape);
         c.dark = settings.dark;
         if let Some(screen) = &mut self.settings_screen {
+            screen.dictionaries = self.host.dictionaries().names();
             screen.draw(c, &settings, &status);
         } else if let Some((_, reader)) = &mut self.reader {
             reader.draw(c, &status)?;

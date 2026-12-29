@@ -1,7 +1,7 @@
 //! Shows Kuiwi in a web browser on this computer, for trying it without a Kindle.
 
 use std::{
-    io::{BufRead, BufReader, ErrorKind, Write},
+    io::{BufRead, BufReader, ErrorKind, Read, Write},
     net::{TcpListener, TcpStream},
     time::Duration,
 };
@@ -45,9 +45,21 @@ fn answer(mut stream: TcpStream, app: &mut App, frame: &mut u64) -> Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut first = String::new();
     reader.read_line(&mut first)?;
+    let (mut ours, mut from_page, mut length) = (false, false, 0);
     let mut line = String::new();
     while reader.read_line(&mut line)? > 2 {
+        let (name, value) = line.split_once(':').unwrap_or((&line, ""));
+        match name.to_ascii_lowercase().as_str() {
+            "host" => ours = matches!(value.trim().rsplit_once(':'), Some(("127.0.0.1" | "localhost", _))),
+            "x-kuiwi" => from_page = true,
+            "content-length" => length = value.trim().parse().unwrap_or(0),
+            _ => {}
+        }
         line.clear();
+    }
+    // Other web pages can reach this too, and must not press buttons or add files. They cannot send this header.
+    if !ours || first.starts_with("POST") && !from_page {
+        return Ok(reply(&mut stream, "403 Forbidden", "text/plain", "", b"")?);
     }
     let path = first.split(' ').nth(1).unwrap_or("/");
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
@@ -58,6 +70,16 @@ fn answer(mut stream: TcpStream, app: &mut App, frame: &mut u64) -> Result<()> {
                 *frame += 1;
             }
             reply(&mut stream, "204 No Content", "text/plain", "", b"")?;
+        }
+        "/add" if first.starts_with("POST") => {
+            let mut file = reader.take(length);
+            let added = app.add(&decode(query), &mut file);
+            // A browser only listens for the answer once it has sent everything.
+            std::io::copy(&mut file, &mut std::io::sink())?;
+            match added {
+                Ok(()) => reply(&mut stream, "204 No Content", "text/plain", "", b"")?,
+                Err(e) => reply(&mut stream, "400 Bad Request", "text/plain; charset=utf-8", "", format!("{e:#}").as_bytes())?,
+            }
         }
         "/frame" if query == format!("seen={frame}") => reply(&mut stream, "204 No Content", "text/plain", "", b"")?,
         "/frame" => {

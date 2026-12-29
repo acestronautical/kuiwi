@@ -1,17 +1,19 @@
-//! Looks words up in a file made by `tools/dictionary/build.py`, which describes its layout. Only the first word of each
-//! block is kept in memory, and a lookup reads one block.
+//! Looks words up in Kuiwi's own dictionary, and in StarDict dictionaries people add.
+
+mod built;
+mod markup;
+mod stardict;
+mod words;
 
 use std::{
-    fs::File,
-    io::{BufReader, Read, Seek, SeekFrom},
-    path::Path,
+    fs,
+    path::{Path, PathBuf},
 };
 
-use anyhow::{Context, Result, bail};
+use anyhow::Result;
 
-const MAGIC: &[u8] = b"KUIWIDICT1\n";
-/// Larger than any block the builder makes. A damaged file should not use up the memory.
-const LARGEST: usize = 4 * 1024 * 1024;
+use built::Built;
+use stardict::StarDict;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Line {
@@ -21,6 +23,8 @@ pub enum Line {
     Example(String),
     /// Words with the same meaning.
     Similar(String),
+    /// Anything else.
+    Text(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,243 +33,151 @@ pub struct Entry {
     pub lines: Vec<Line>,
 }
 
-struct Block {
-    offset: u64,
-    packed: usize,
-    full: usize,
-    first: String,
+const BUILT_IN: &str = "English: WordNet and Wiktionary";
+
+/// Every dictionary there is. The one that comes with Kuiwi is first.
+#[derive(Default)]
+pub struct Dictionaries {
+    built: Option<Built>,
+    added: Vec<StarDict>,
 }
 
-pub struct Dictionary {
-    file: File,
-    blocks: Vec<Block>,
-}
-
-struct Record {
-    word: String,
-    body: String,
-}
-
-/// How words are compared: without capitals, and with plain apostrophes.
-fn key(word: &str) -> String {
-    word.replace('’', "'").to_lowercase()
-}
-
-/// What a word might be a form of, for those the dictionary does not list.
-fn stems(word: &str) -> Vec<String> {
-    // An ending to take off, and what may take its place.
-    const ENDINGS: [(&str, &[&str]); 14] = [
-        ("'s", &[""]),
-        ("s'", &["s", ""]),
-        ("ies", &["y", "ie"]),
-        ("es", &["", "e"]),
-        ("s", &[""]),
-        ("ied", &["y"]),
-        ("ed", &["", "e"]),
-        ("ing", &["", "e"]),
-        ("in'", &["ing"]),
-        ("ier", &["y"]),
-        ("iest", &["y"]),
-        ("er", &["", "e"]),
-        ("est", &["", "e"]),
-        ("ly", &["", "le"]),
-    ];
-    let mut found = Vec::new();
-    for (ending, instead) in ENDINGS {
-        let Some(stem) = word.strip_suffix(ending).filter(|stem| stem.chars().count() >= 2) else {
-            continue;
-        };
-        found.extend(instead.iter().map(|instead| format!("{stem}{instead}")));
-        // "stopped" and "running" doubled their last letter.
-        let mut last = stem.chars().rev();
-        if let (Some(a), Some(b)) = (last.next(), last.next())
-            && a == b
-            && ending.starts_with(['e', 'i'])
-        {
-            found.push(stem[..stem.len() - a.len_utf8()].to_string());
-        }
-    }
-    found
-}
-
-fn parse(record: &Record) -> Entry {
-    let mut lines: Vec<Line> = Vec::new();
-    for line in record.body.split('|') {
-        let Some(kind) = line.chars().next() else { continue };
-        let text = line[kind.len_utf8()..].to_string();
-        match kind {
-            '#' => lines.push(Line::Part { name: text, said: String::new() }),
-            '/' => {
-                if let Some(Line::Part { said, .. }) = lines.last_mut() {
-                    *said = text;
-                }
+/// StarDict descriptions in a folder and those inside it.
+fn descriptions(folder: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let hidden = entry.file_name().to_string_lossy().starts_with('.');
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() && !hidden => descriptions(&path, found),
+            Ok(kind) if kind.is_file() && !hidden && path.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("ifo")) => {
+                found.push(path);
             }
-            '-' => lines.push(Line::Definition(text)),
-            '>' => lines.push(Line::Example(text)),
-            '=' => lines.push(Line::Similar(text)),
             _ => {}
         }
     }
-    Entry { word: record.word.clone(), lines }
 }
 
-fn number(reader: &mut impl Read) -> Result<u32> {
-    let mut bytes = [0; 4];
-    reader.read_exact(&mut bytes)?;
-    Ok(u32::from_le_bytes(bytes))
-}
-
-impl Dictionary {
-    pub fn open(path: &Path) -> Result<Self> {
-        let file = File::open(path).with_context(|| format!("cannot open {}", path.display()))?;
-        let length = file.metadata()?.len();
-        let mut reader = BufReader::new(&file);
-        let mut magic = [0; MAGIC.len()];
-        reader.read_exact(&mut magic)?;
-        if magic != MAGIC {
-            bail!("{} is not a Kuiwi dictionary", path.display());
-        }
-        let mut blocks = Vec::new();
-        for _ in 0..number(&mut reader)? {
-            let (offset, packed, full) = (number(&mut reader)?, number(&mut reader)?, number(&mut reader)?);
-            let mut size = [0; 2];
-            reader.read_exact(&mut size)?;
-            let mut first = vec![0; u16::from_le_bytes(size).into()];
-            reader.read_exact(&mut first)?;
-            blocks.push(Block { offset: offset.into(), packed: packed as usize, full: full as usize, first: String::from_utf8(first)? });
-        }
-        let start = reader.stream_position()?;
-        for block in &mut blocks {
-            block.offset += start;
-            if block.full > LARGEST || block.offset + block.packed as u64 > length {
-                bail!("{} is damaged", path.display());
+impl Dictionaries {
+    /// `cache` is a folder for the indexes of dictionaries in `folder`. One that cannot be read is left out.
+    pub fn open(built: &Path, folder: &Path, cache: &Path) -> Self {
+        let built = Built::open(built).map_err(|e| eprintln!("{e:#}")).ok();
+        let mut paths = Vec::new();
+        descriptions(folder, &mut paths);
+        paths.sort();
+        let added: Vec<StarDict> = paths
+            .iter()
+            .filter_map(|path| StarDict::open(path, cache).map_err(|e| eprintln!("{}: {e:#}", path.display())).ok())
+            .collect();
+        // Indexes of dictionaries that have gone.
+        for file in fs::read_dir(cache).into_iter().flatten().flatten() {
+            let path = file.path();
+            if !added.iter().any(|dictionary| dictionary.index_file().file_stem() == path.file_stem()) {
+                let _ = fs::remove_file(path);
             }
         }
-        Ok(Self { file, blocks })
+        Self { built, added }
     }
 
-    /// Everything listed under exactly this key.
-    fn records(&self, key: &str) -> Result<Vec<Record>> {
-        let after = self.blocks.partition_point(|block| block.first.as_str() <= key);
-        let Some(block) = after.checked_sub(1).map(|index| &self.blocks[index]) else {
-            return Ok(Vec::new());
-        };
-        let mut packed = vec![0; block.packed];
-        let mut file = &self.file;
-        file.seek(SeekFrom::Start(block.offset))?;
-        file.read_exact(&mut packed)?;
-        let mut text = String::with_capacity(block.full);
-        flate2::read::ZlibDecoder::new(&packed[..]).take(block.full as u64).read_to_string(&mut text)?;
-        let found = text.lines().filter_map(|line| {
-            let mut parts = line.splitn(3, '\t');
-            let (this, word, body) = (parts.next()?, parts.next()?, parts.next()?);
-            (this == key).then(|| Record { word: word.into(), body: body.into() })
-        });
-        Ok(found.collect())
+    pub fn names(&self) -> Vec<String> {
+        self.built.iter().map(|_| BUILT_IN.to_string()).chain(self.added.iter().map(|dictionary| dictionary.name.clone())).collect()
     }
 
-    /// The entries listed under a key, following each form to the word it is a form of.
-    fn entries(&self, key_wanted: &str, asked: &str) -> Result<Vec<Entry>> {
-        let mut records = self.records(key_wanted)?;
-        // "March" the month or "march" the walk, as it was written.
-        records.sort_by_key(|record| (record.body.starts_with('@'), record.word != asked));
-        let mut found: Vec<Entry> = Vec::new();
-        for record in records {
-            if let Some(target) = record.body.strip_prefix('@') {
-                let whole = self.records(&key(target))?;
-                found.extend(whole.iter().filter(|other| other.word == target && !other.body.starts_with('@')).map(parse));
-            } else {
-                found.push(parse(&record));
-            }
-        }
-        Ok(found)
+    /// Gets one new dictionary ready, which can take seconds, so that the first lookup does not have to. Returns whether
+    /// there was one.
+    pub fn prepare(&self) -> bool {
+        let next = self.added.iter().find(|dictionary| !dictionary.is_ready());
+        next.inspect(|dictionary| dictionary.prepare()).is_some()
     }
 
-    /// Looks a word up as it stands in a book: with capitals, punctuation or an ending.
-    pub fn look_up(&self, text: &str) -> Result<Vec<Entry>> {
-        let asked = text.replace('’', "'");
-        let asked = asked.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'');
-        let whole = key(asked);
-        // An apostrophe can be part of a word, as in "'tis", or only a quotation mark.
-        let bare = whole.trim_matches('\'').to_string();
-        if bare.is_empty() {
-            return Ok(Vec::new());
+    /// Looks a word up as it stands in a book, in one dictionary.
+    pub fn look_in(&self, name: &str, text: &str) -> Result<Vec<Entry>> {
+        if name == BUILT_IN {
+            return self.built.as_ref().map_or(Ok(Vec::new()), |built| words::find(text, |key, asked| built.entries(key, asked)));
         }
-        let mut tries = vec![whole.clone(), bare.clone()];
-        for word in [&whole, &bare] {
-            let first = stems(word);
-            // Twice, for words such as "meetings".
-            let second: Vec<String> = first.iter().take(4).flat_map(|word| stems(word)).collect();
-            tries.extend(first);
-            tries.extend(second);
+        match self.added.iter().find(|dictionary| dictionary.name == name) {
+            Some(dictionary) => words::find(text, |key, _| dictionary.entries(key)),
+            None => Ok(Vec::new()),
         }
-        if bare.contains('-') {
-            tries.extend([bare.replace('-', " "), bare.replace('-', "")]);
-        }
-        let mut seen: Vec<String> = Vec::new();
-        for word in tries {
-            if seen.contains(&word) {
-                continue;
-            }
-            let found = self.entries(&word, asked)?;
+    }
+
+    /// Looks a word up in the dictionary someone prefers, and then in the others. Returns the first that has it.
+    pub fn look_up(&self, preferred: Option<&str>, text: &str) -> Result<Option<(String, Vec<Entry>)>> {
+        let mut names = self.names();
+        // The preferred one first, and the rest as they were.
+        names.sort_by_key(|name| Some(name.as_str()) != preferred);
+        for name in names {
+            let found = self.look_in(&name, text)?;
             if !found.is_empty() {
-                return Ok(found);
+                return Ok(Some((name, found)));
             }
-            seen.push(word);
         }
-        Ok(Vec::new())
+        Ok(None)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::{fs, io::Write, path::Path};
 
-    use super::{Dictionary, Line};
+    use super::{BUILT_IN, Dictionaries, Line};
 
-    fn dictionary() -> Dictionary {
-        Dictionary::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/dictionary/english.dict")).unwrap()
-    }
-
-    #[test]
-    fn words_are_found_as_books_write_them() {
-        let dictionary = dictionary();
-        for (written, listed) in [
-            ("“Welcome,", "welcome"),
-            ("curtsied", "curtsy"),
-            ("went", "go"),
-            ("Rabbit’s", "rabbit"),
-            ("stopped", "stop"),
-            ("antipathies", "antipathy"),
-            ("whom", "whom"),
-            ("upon", "upon"),
-            ("meetings", "meeting"),
-            ("looking-glass", "looking glass"),
-            ("happiest", "happy"),
-        ] {
-            let found = dictionary.look_up(written).unwrap();
-            let words: Vec<String> = found.iter().map(|entry| entry.word.to_lowercase().replace('-', " ")).collect();
-            assert!(words.iter().any(|word| word == listed), "{written}: {words:?}");
+    /// A small dictionary, with its words out of order and one form of a word.
+    fn write_stardict(folder: &Path, zipped: bool) {
+        fs::create_dir_all(folder).unwrap();
+        let entries = [("Katze", "<b>noun</b><br>cat"), ("Äpfel", "apples"), ("gehen", "<ol><li>to go</li><li>to walk</li></ol>")];
+        let (mut idx, mut dict) = (Vec::new(), Vec::new());
+        for (word, article) in entries {
+            idx.extend(word.as_bytes());
+            idx.push(0);
+            idx.extend((dict.len() as u32).to_be_bytes());
+            idx.extend((article.len() as u32).to_be_bytes());
+            dict.extend(article.as_bytes());
         }
-        assert!(dictionary.look_up("zzyzxq").unwrap().is_empty());
-        assert!(dictionary.look_up("—").unwrap().is_empty());
+        fs::write(folder.join("de.ifo"), "StarDict's dict ifo file\nbookname=German\nwordcount=3\nsametypesequence=h\n").unwrap();
+        let zip = |name: &str, bytes: &[u8]| {
+            let mut out = flate2::write::GzEncoder::new(fs::File::create(folder.join(name)).unwrap(), flate2::Compression::default());
+            out.write_all(bytes).unwrap();
+            out.finish().unwrap();
+        };
+        if zipped {
+            zip("de.idx.gz", &idx);
+            zip("de.dict.dz", &dict);
+        } else {
+            fs::write(folder.join("de.idx"), &idx).unwrap();
+            fs::write(folder.join("de.dict"), &dict).unwrap();
+        }
+        fs::write(folder.join("de.syn"), b"ging\0\0\0\0\x02").unwrap();
     }
 
     #[test]
-    fn what_was_meant_comes_first() {
-        let dictionary = dictionary();
-        let first = |word: &str| dictionary.look_up(word).unwrap()[0].clone();
-        assert!(matches!(&first("he").lines[0], Line::Part { name, .. } if name == "pronoun"), "not helium");
-        assert_eq!(first("march").word, "march");
-        assert_eq!(first("March").word, "March");
-        assert!(first("welcome").lines.iter().any(|line| matches!(line, Line::Definition(_))));
-    }
+    fn an_added_dictionary_answers_what_the_built_in_one_cannot() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-stardict-{}", std::process::id()));
+        let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/dictionary/english.dict");
+        for zipped in [false, true] {
+            let _ = fs::remove_dir_all(&folder);
+            write_stardict(&folder.join("dictionaries/german"), zipped);
+            fs::write(folder.join("dictionaries/broken.ifo"), "bookname=Broken").unwrap();
+            fs::create_dir_all(folder.join("cache")).unwrap();
+            fs::write(folder.join("cache/old.index"), "").unwrap();
+            let open = || Dictionaries::open(&built, &folder.join("dictionaries"), &folder.join("cache"));
+            let all = open();
+            assert_eq!(all.names(), [BUILT_IN, "German"]);
+            assert!(!folder.join("cache/old.index").exists());
+            assert!(all.prepare() && !all.prepare());
 
-    #[test]
-    fn a_damaged_file_is_an_error() {
-        let path = std::env::temp_dir().join(format!("kuiwi-dict-{}", std::process::id()));
-        std::fs::write(&path, b"KUIWIDICT1\n\xff\xff\xff\xff").unwrap();
-        assert!(Dictionary::open(&path).is_err());
-        std::fs::remove_file(&path).unwrap();
+            let (name, found) = all.look_up(None, "„Katze“").unwrap().unwrap();
+            assert_eq!((name.as_str(), found[0].word.as_str()), ("German", "Katze"));
+            assert_eq!(found[0].lines, [Line::Part { name: "noun".into(), said: String::new() }, Line::Text("cat".into())]);
+            assert_eq!(all.look_in("German", "ging").unwrap()[0].word, "gehen");
+            assert_eq!(all.look_in("German", "äpfel").unwrap()[0].word, "Äpfel");
+            assert_eq!(all.look_up(None, "cat").unwrap().unwrap().0, BUILT_IN);
+            assert!(all.look_up(Some("German"), "zzyzxq").unwrap().is_none());
+            // The second time, the index is there already.
+            assert_eq!(open().look_in("German", "gehen").unwrap()[0].lines[1], Line::Definition("to walk".into()));
+        }
+        fs::remove_dir_all(&folder).unwrap();
     }
 }
