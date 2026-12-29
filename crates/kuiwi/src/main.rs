@@ -274,8 +274,15 @@ impl App {
     /// Waits until everything has been drawn.
     fn settle(&mut self) -> Result<()> {
         self.draw()?;
-        while self.shell.idle()? || !self.shell.settled() {
-            std::thread::sleep(Duration::from_millis(5));
+        loop {
+            if self.shell.idle()? {
+                // Or it would say so again and again, as when the minute changes.
+                self.draw()?;
+            } else if self.shell.settled() {
+                break;
+            } else {
+                std::thread::sleep(Duration::from_millis(5));
+            }
         }
         self.draw()
     }

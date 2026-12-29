@@ -5,6 +5,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 ## 1.2.0
 
 - Books you have read before open at once, on the page you left
+- Fewer fonts to choose from: Alegreya, Crimson Pro, IBM Plex Serif, Lora and PT Serif are gone, as others do the same job better
 
 ## 1.1.0
 
