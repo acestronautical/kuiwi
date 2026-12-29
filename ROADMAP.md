@@ -54,8 +54,8 @@ In a book's own menu, so that the library stays as it is.
       things above and below. It works both ways: books in a chosen cloud folder come to the Kindle, and books added on the
       Kindle go there. Deleting a book from the Kindle leaves it in the cloud, unless someone asks for both, and it does not
       come back by itself.
-- [ ] Book servers (OPDS), to browse and download from: Project Gutenberg and other public-domain books, Calibre-Web, Kavita
-      and people's own
+- [ ] Book servers (OPDS), to browse and download from: your own Calibre library through its Content server, Project Gutenberg
+      and other public-domain books, Calibre-Web, Kavita and people's own
 - [ ] Sending from a phone where there is no Wi-Fi, by the Kindle making a network of its own, if its Wi-Fi can do that
 - [ ] BookDrop without going through the browser
 
@@ -67,10 +67,9 @@ In a book's own menu, so that the library stays as it is.
 
 ## Fonts and dictionaries
 
-Your own can be added over USB or from a phone, and deleted in Settings.
+More can be downloaded in Settings, and your own added over USB or from a phone. All of those can be deleted there.
 
-- [ ] Downloading fonts from a list in Settings, and deleting them there
-- [ ] Downloading dictionaries by language in the same way
+- [ ] Dutch, Swedish and Catalan dictionaries to download, and ones that explain English words in other languages
 
 ## More Kindles
 

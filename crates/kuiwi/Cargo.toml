@@ -11,11 +11,13 @@ chrono.workspace = true
 kuiwi-book = { path = "../kuiwi-book" }
 kuiwi-dict = { path = "../kuiwi-dict" }
 kuiwi-ui = { path = "../kuiwi-ui" }
+flate2 = "1"
 lz4_flex = "0.11"
 rustix = { version = "1", features = ["fs"] }
 ring.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tar = { version = "0.4", default-features = false }
 zip.workspace = true
 # With its own certificates, as Kindles have old ones.
 ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }

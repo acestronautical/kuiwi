@@ -547,6 +547,10 @@ impl<H: Host> Shell<H> {
             self.keep_page();
         }
         self.follow_the_night();
+        if self.host.has_fetched() {
+            self.look_again();
+            return Ok(true);
+        }
         self.restarting = self.host.update() == Some(Update::Restart);
         // Nobody can see the code any more.
         if !self.settings_screen.as_ref().is_some_and(SettingsScreen::is_receiving) && self.host.receiving() != Receiving::Off {
@@ -592,6 +596,7 @@ impl<H: Host> Shell<H> {
         let news = match &self.settings_screen {
             Some(screen) if wireless && screen.is_wireless() => screen.wireless != self.host.wireless(),
             Some(screen) if wireless && screen.is_receiving() => screen.receiving != self.host.receiving(),
+            Some(screen) if wireless && screen.is_offering() => screen.offered != self.host.offered(),
             Some(screen) if wireless && screen.is_calibre() => screen.calibre != self.host.calibre(),
             Some(screen) if wireless && screen.is_about() => screen.update != self.host.update(),
             _ => false,
@@ -717,6 +722,13 @@ impl<H: Host> Shell<H> {
                 settings::Wish::Quick => self.quick = Some(Vec::new()),
                 settings::Wish::Calibre(on) if !on || self.has_network() => self.host.connect_calibre(on),
                 settings::Wish::Receive if self.has_network() => self.host.receive(true),
+                settings::Wish::Fetch(index) => {
+                    if self.has_network()
+                        && let Some(wanted) = self.host.offered().get(index)
+                    {
+                        self.host.fetch(wanted.kind, &wanted.name);
+                    }
+                }
                 settings::Wish::Calibre(_) | settings::Wish::Receive => {}
                 settings::Wish::Power => self.show_power_menu(),
                 settings::Wish::LookForUpdate => self.host.look_for_update(),
@@ -893,6 +905,7 @@ impl<H: Host> Shell<H> {
         }
         if let Some(screen) = &mut self.settings_screen {
             screen.extras = self.host.extras();
+            screen.offered = self.host.offered();
             screen.wireless = self.host.wireless();
             screen.update = self.host.update();
             screen.calibre = self.host.calibre();

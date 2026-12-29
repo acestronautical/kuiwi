@@ -61,6 +61,18 @@ fn descriptions(folder: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
+/// Makes the indexes of dictionaries that are about to be added. They are found again after the folder has been moved.
+pub fn prepare(folder: &Path, cache: &Path) {
+    let mut paths = Vec::new();
+    descriptions(folder, &mut paths);
+    for path in paths {
+        match StarDict::open(&path, cache) {
+            Ok(dictionary) => dictionary.prepare(),
+            Err(e) => eprintln!("{}: {e:#}", path.display()),
+        }
+    }
+}
+
 impl Dictionaries {
     /// `cache` is a folder for the indexes of dictionaries in `folder`. One that cannot be read is left out.
     pub fn open(built: &Path, folder: &Path, cache: &Path) -> Self {

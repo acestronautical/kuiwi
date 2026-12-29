@@ -92,8 +92,9 @@ fn look(url: &str) -> Result<Option<Release>> {
     Ok(Some(release).filter(|release| numbers(&release.version) > numbers(env!("CARGO_PKG_VERSION"))))
 }
 
-fn download(release: &Release, to: &Path, mut progress: impl FnMut(u64)) -> Result<()> {
-    let mut from = agent().get(&release.url).call()?.into_reader().take(release.size + 1);
+/// Gets a file, and says how much of it is here about once a second. Fails unless it is exactly what was meant.
+pub fn fetch(url: &str, size: u64, sha256: &str, to: &Path, mut progress: impl FnMut(u64)) -> Result<()> {
+    let mut from = agent().get(url).call()?.into_reader().take(size + 1);
     let mut file = File::create(to)?;
     let mut sum = digest::Context::new(&digest::SHA256);
     let mut buffer = vec![0; 64 * 1024];
@@ -108,11 +109,11 @@ fn download(release: &Release, to: &Path, mut progress: impl FnMut(u64)) -> Resu
         copied += count as u64;
         if told.elapsed() > Duration::from_secs(1) {
             told = Instant::now();
-            progress(copied * 100 / release.size.max(1));
+            progress(copied);
         }
     }
-    ensure!(copied == release.size && hex(sum.finish().as_ref()) == release.sha256.to_lowercase(), "the download is not complete");
-    Ok(())
+    ensure!(copied == size && hex(sum.finish().as_ref()) == sha256.to_lowercase(), "the download is not complete");
+    Ok(file.sync_all()?)
 }
 
 /// Unpacks a release into `to`.
@@ -196,7 +197,8 @@ impl Updater {
                 let _ = fs::remove_dir_all(&folder);
                 fs::create_dir_all(&folder)?;
                 let archive = folder.join("kuiwi.zip");
-                download(&release, &archive, |percent| Self::set(&state, Update::Getting(percent.min(99) as u8)))?;
+                let size = release.size.max(1);
+                fetch(&release.url, release.size, &release.sha256, &archive, |here| Self::set(&state, Update::Getting((here * 100 / size).min(99) as u8)))?;
                 unpack(&archive, &folder.join("new"))?;
                 fs::remove_file(&archive)?;
                 // Last, as it says that all the rest is there.

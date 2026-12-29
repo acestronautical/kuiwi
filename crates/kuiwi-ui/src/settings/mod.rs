@@ -5,7 +5,7 @@ mod wireless;
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
 use crate::state::Settings;
 use crate::widgets::{self, List, Scroll};
-use crate::device::{Extra, ExtraKind, Part};
+use crate::device::{Extra, ExtraKind, Fetch, Offered, Part};
 use crate::help::{self, TOPICS};
 use crate::keyboard::{Key, Keyboard};
 use crate::{Arrival, Calibre, Clock, Input, Receiving, Status, Update, Way, Wireless, icons};
@@ -36,6 +36,8 @@ enum Page {
     /// Fonts and dictionaries, or only one of them.
     Extras,
     Extra(ExtraKind),
+    /// More of them to download.
+    Offered(ExtraKind),
     /// Things besides reading.
     More,
     Calibre,
@@ -69,6 +71,8 @@ impl Page {
             Page::Extras => "Fonts and dictionaries",
             Page::Extra(ExtraKind::Font) => "Fonts",
             Page::Extra(ExtraKind::Dictionary) => "Dictionaries",
+            Page::Offered(ExtraKind::Font) => "Download fonts",
+            Page::Offered(ExtraKind::Dictionary) => "Download dictionaries",
             Page::More => "Extras",
             Page::Calibre => "Calibre",
             Page::Receive => "Send from a phone",
@@ -115,6 +119,8 @@ enum Action {
     Device(usize),
     DeviceLink(bool),
     Key(Key),
+    /// Downloads one of those on offer.
+    Fetch(usize),
     /// Asks before deleting an extra.
     Ask(usize),
     /// Asks before forgetting the network or device on show.
@@ -150,6 +156,8 @@ pub enum Wish {
     SetClock(Clock),
     /// One of the extras.
     Delete(usize),
+    /// One of those on offer.
+    Fetch(usize),
     AutoBrightness,
     Airplane,
     Scan,
@@ -234,6 +242,7 @@ pub struct SettingsScreen {
     touch: Vec<(Rect, Action)>,
     clock: Clock,
     pub extras: Vec<Extra>,
+    pub offered: Vec<Offered>,
     asking: Option<Ask>,
     pub wireless: Wireless,
     /// Nothing where Kuiwi cannot update itself.
@@ -255,6 +264,7 @@ impl SettingsScreen {
             touch: Vec::new(),
             clock: Clock::default(),
             extras: Vec::new(),
+            offered: Vec::new(),
             asking: None,
             wireless: Wireless::default(),
             update: None,
@@ -288,6 +298,10 @@ impl SettingsScreen {
     /// Whether what is on show depends on Wi-Fi or Bluetooth.
     pub fn is_wireless(&self) -> bool {
         matches!(self.page(), Page::Wireless | Page::Wifi | Page::Network | Page::Bluetooth | Page::OneDevice)
+    }
+
+    pub fn is_offering(&self) -> bool {
+        matches!(self.page(), Page::Offered(_))
     }
 
     pub fn is_receiving(&self) -> bool {
@@ -369,6 +383,7 @@ impl SettingsScreen {
             Action::Network(_) | Action::Other | Action::Join | Action::Device(_) | Action::DeviceLink(_) | Action::AskForget | Action::Key(_) => {
                 return self.wireless_act(action);
             }
+            Action::Fetch(index) => return Wish::Fetch(index),
             Action::Ask(index) => self.asking = Some(Ask::Extra(index)),
             Action::Keep => self.asking = None,
             Action::Yes => {
@@ -491,7 +506,7 @@ impl SettingsScreen {
                     rows.push(Row::more("Page-turn buttons", "Configure page-turn buttons at the side of the screen.", now, Action::Open(Page::Buttons)));
                 }
                 rows.push(Row::switch("Reading speed", "Learn how fast you read, and show how long is left.", settings.times(), Action::ReadingSpeed));
-                rows.push(Row::more("Fonts and dictionaries", "See which there are, and delete those you added.", "", Action::Open(Page::Extras)));
+                rows.push(Row::more("Fonts and dictionaries", "See which there are, and download more.", "", Action::Open(Page::Extras)));
                 rows
             }
             Page::Flashes => FLASHES.iter().map(|n| Row::choice(&flashes(*n), *n == settings.flash_every, Action::Flashes(*n))).collect(),
@@ -508,7 +523,27 @@ impl SettingsScreen {
                     let value = if extra.added { Value::Bin(Action::Ask(index)) } else { Value::Fact("Comes with Kuiwi".into()) };
                     Row { icon: None, name: extra.name.clone(), detail: "", value, action: Action::Keep }
                 };
-                some.into_iter().map(row).collect()
+                let mut rows: Vec<Row> = some.into_iter().map(row).collect();
+                let more = Row::more("Download more", "", "", Action::Open(Page::Offered(kind)));
+                if self.offered.iter().any(|offered| offered.kind == kind) {
+                    rows.insert(0, more);
+                } else if status.demo {
+                    rows.insert(0, Row { value: Value::Missing, ..more });
+                }
+                rows
+            }
+            Page::Offered(kind) => {
+                let row = |(index, offered): (usize, &Offered)| {
+                    let (value, action) = match offered.state {
+                        Fetch::Ready => (format!("{:.1} MB", offered.size as f64 / 1e6), Action::Fetch(index)),
+                        Fetch::Waiting => ("Waiting".into(), Action::Nothing),
+                        Fetch::Getting(percent) => (format!("{percent}%"), Action::Nothing),
+                        Fetch::Here => ("Added".into(), Action::Nothing),
+                        Fetch::Failed => ("Try again".into(), Action::Fetch(index)),
+                    };
+                    Row { icon: None, name: offered.name.clone(), detail: "", value: Value::Fact(value), action }
+                };
+                self.offered.iter().enumerate().filter(|(_, offered)| offered.kind == kind).map(row).collect()
             }
             Page::Help => TOPICS.iter().enumerate().map(|(n, (name, _))| Row::more(name, "", "", Action::Open(Page::Topic(n)))).collect(),
             Page::Topic(_) => Vec::new(),
@@ -546,7 +581,7 @@ impl SettingsScreen {
         let tall = if rows.iter().any(|row| !row.detail.is_empty()) { 153.0 } else { 117.0 };
         // Room for a few words at the bottom.
         let below = match page {
-            Page::Extra(_) => 200.0,
+            Page::Extra(_) | Page::Offered(_) => 200.0,
             Page::Wifi | Page::Bluetooth => 240.0,
             _ => 0.0,
         };
@@ -622,11 +657,19 @@ impl SettingsScreen {
             Page::Receive => self.draw_receive(c),
             Page::About => self.draw_about(c),
             Page::Topic(topic) => help::draw(c, topic, 216.0),
+            Page::Offered(kind) => {
+                let text = match kind {
+                    ExtraKind::Font => "Tap one to download it. To use it, open a book and tap Aa.",
+                    ExtraKind::Dictionary => "Tap one to download it. They explain the words of a language in English, and are made from Wiktionary, which is under CC BY-SA.",
+                };
+                icons::info(c, 86.0, h - 103.0, BLACK);
+                c.paragraph(137.0, h - 115.0, w - 200.0, 40.0, 3, text, plain(29.0), None);
+            }
             Page::Extra(kind) => {
                 let text = match kind {
-                    ExtraKind::Font => "To add more, put .ttf or .otf files in the fonts folder. To choose one, open a book and tap Aa.",
+                    ExtraKind::Font => "To add your own, put .ttf or .otf files in the fonts folder. To choose one, open a book and tap Aa.",
                     ExtraKind::Dictionary => {
-                        "Each word is looked up in dictionaries for the book’s language first. To add more, put StarDict dictionaries in the dictionaries folder."
+                        "Each word is looked up in dictionaries for the book’s language first. To add your own, put StarDict dictionaries in the dictionaries folder."
                     }
                 };
                 icons::info(c, 86.0, h - 103.0, BLACK);

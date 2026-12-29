@@ -309,7 +309,7 @@ pub enum Update {
     Failed(String),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ExtraKind {
     Font,
     Dictionary,
@@ -322,6 +322,28 @@ pub struct Extra {
     pub name: String,
     /// Added by the reader, so it can be deleted.
     pub added: bool,
+}
+
+/// A font or a dictionary that can be downloaded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Offered {
+    pub kind: ExtraKind,
+    pub name: String,
+    /// In bytes.
+    pub size: u64,
+    pub state: Fetch,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Fetch {
+    #[default]
+    Ready,
+    /// For another one to end.
+    Waiting,
+    /// In percent.
+    Getting(u8),
+    Here,
+    Failed,
 }
 
 pub trait Host {
@@ -368,6 +390,15 @@ pub trait Host {
     fn dictionaries(&self) -> Rc<Dictionaries>;
     fn extras(&self) -> Vec<Extra>;
     fn delete_extra(&mut self, extra: &Extra) -> Result<()>;
+
+    fn offered(&self) -> Vec<Offered> {
+        Vec::new()
+    }
+    fn fetch(&mut self, _kind: ExtraKind, _name: &str) {}
+    /// Whether something has been downloaded since this was last asked.
+    fn has_fetched(&mut self) -> bool {
+        false
+    }
 
     /// The screen as it was with a book's page on it at `place`, if that is where the book will open and nothing about how
     /// pages look has changed. It is shown while the book itself is opened.

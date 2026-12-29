@@ -7,9 +7,9 @@ use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_dict::Dictionaries;
 use kuiwi_ui::state::{BookState, Settings};
 use kuiwi_ui::web::{Ask, News};
-use kuiwi_ui::{BookInfo, Calibre, Clock, Extra, Host, Lights, Offer, Reader, Receiving, Status, Update, Wireless};
+use kuiwi_ui::{BookInfo, Calibre, Clock, Extra, Host, ExtraKind, Lights, Offer, Offered, Reader, Receiving, Status, Update, Wireless};
 
-use crate::{calibre::Link, extras::Extras, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, update::Updater, web::Web};
+use crate::{calibre::Link, extras::Extras, fetch::Fetcher, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, update::Updater, web::Web};
 
 pub trait Hardware {
     /// Without the storage.
@@ -60,6 +60,7 @@ pub struct Machine<D> {
     pub updater: Option<Updater>,
     calibre: Link,
     receiver: Receiver,
+    pub fetcher: Fetcher,
     /// Files could come or go over Wi-Fi the last time anyone asked.
     open: bool,
 }
@@ -70,7 +71,8 @@ impl<D> Machine<D> {
         let shelf = Shelf::new(places.books.clone(), Store::open(&places.data)?);
         let calibre = Link::new(shelf.folder(), &places.data);
         let web = places.fonts.first().and_then(|fonts| Web::find(&places.web, &places.data.join("web"), &shelf.folder().join("Downloads"), fonts));
-        Ok(Self { device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras), calibre, receiver: Receiver::default(), open: false })
+        let fetcher = extras.fetcher();
+        Ok(Self { fetcher, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras), calibre, receiver: Receiver::default(), open: false })
     }
 }
 
@@ -197,6 +199,19 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn extras(&self) -> Vec<Extra> {
         self.extras.list()
+    }
+
+    fn offered(&self) -> Vec<Offered> {
+        let known: Vec<String> = self.extras.families.iter().map(|family| family.name.clone()).collect();
+        self.fetcher.offered(&known)
+    }
+
+    fn fetch(&mut self, kind: ExtraKind, name: &str) {
+        self.fetcher.get(kind, name);
+    }
+
+    fn has_fetched(&mut self) -> bool {
+        self.fetcher.has_come()
     }
 
     fn delete_extra(&mut self, extra: &Extra) -> Result<()> {

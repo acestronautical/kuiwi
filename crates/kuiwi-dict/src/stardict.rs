@@ -150,8 +150,8 @@ impl StarDict {
         let field = |name: &str| text.lines().find_map(|line| line.strip_prefix(name)?.strip_prefix('=')).map(str::trim);
         let idx = beside(ifo, ".idx").or_else(|| beside(ifo, ".idx.gz")).context("its .idx file is missing")?;
         let dict = beside(ifo, ".dict").or_else(|| beside(ifo, ".dict.dz")).context("its .dict file is missing")?;
-        // A changed dictionary gets a new index.
-        let mut about = ifo.to_string_lossy().into_owned();
+        // A changed dictionary gets a new index, and one that has only been moved keeps its own.
+        let mut about = ifo.file_name().unwrap_or_default().to_string_lossy().into_owned();
         for file in [&idx, &dict] {
             let file = fs::metadata(file)?;
             about += &format!("|{}|{:?}", file.len(), file.modified().ok());

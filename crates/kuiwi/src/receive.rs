@@ -238,7 +238,7 @@ impl Desk {
 }
 
 /// Bytes free where a folder is.
-fn free(folder: &Path) -> u64 {
+pub fn free(folder: &Path) -> u64 {
     rustix::fs::statvfs(folder).map_or(0, |about| about.f_bavail * about.f_frsize)
 }
 

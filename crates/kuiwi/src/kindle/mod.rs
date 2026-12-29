@@ -469,8 +469,9 @@ mod app {
                 if turned {
                     app.draw(false)?;
                 }
-                // Sleep would cut off a book on its way.
-                if matches!(app.shell.host.calibre(), Calibre::Connected { now: Some(_), .. })
+                // Sleep would cut off what is on its way.
+                if app.shell.host.fetcher.is_busy()
+                    || matches!(app.shell.host.calibre(), Calibre::Connected { now: Some(_), .. })
                     || matches!(app.shell.host.receiving(), Receiving::On { now: Some(_), .. })
                 {
                     touched = now;

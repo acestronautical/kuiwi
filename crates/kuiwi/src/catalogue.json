@@ -1,0 +1,502 @@
+{
+ "fonts": [
+  {
+   "name": "Alegreya",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/alegreya/Alegreya%5Bwght%5D.ttf",
+     "size": 425288,
+     "sha256": "ba5564634b93a8f8ba57b48cd4f1ae7417d2b4656fbac779028679b00de3cf12",
+     "file": "Alegreya[wght].ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/alegreya/Alegreya-Italic%5Bwght%5D.ttf",
+     "size": 425852,
+     "sha256": "fa915eec76227935dc5fb678953c94b71287c360928013cfdb441dfe52f5a391",
+     "file": "Alegreya-Italic[wght].ttf"
+    }
+   ]
+  },
+  {
+   "name": "Crimson Pro",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/crimsonpro/CrimsonPro%5Bwght%5D.ttf",
+     "size": 246324,
+     "sha256": "16aa9fb7300a93637da51fac03a071b2ff08b6bbf65f99c794c25f040b58af6a",
+     "file": "CrimsonPro[wght].ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/crimsonpro/CrimsonPro-Italic%5Bwght%5D.ttf",
+     "size": 253176,
+     "sha256": "a74dc11dcf2fbb1452064e42395a40a907ca630b49cff86012223785e52b2559",
+     "file": "CrimsonPro-Italic[wght].ttf"
+    }
+   ]
+  },
+  {
+   "name": "Gelasio",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/gelasio/Gelasio%5Bwght%5D.ttf",
+     "size": 168556,
+     "sha256": "4daecea457258c9ebeb8bc99ed3fd24353618bfad3ea4b93fa0b5d0468fc04e4",
+     "file": "Gelasio[wght].ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/gelasio/Gelasio-Italic%5Bwght%5D.ttf",
+     "size": 174212,
+     "sha256": "52559e845a4d33514e5f93bb9ae7dbeae1894a53f2c565a15f18af40cd337c09",
+     "file": "Gelasio-Italic[wght].ttf"
+    }
+   ]
+  },
+  {
+   "name": "IBM Plex Serif",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexserif/IBMPlexSerif-Regular.ttf",
+     "size": 163068,
+     "sha256": "e882efa9c41949a528ac2369079ec5ef050c1c996bbd0bacce3c3326d44cf80d",
+     "file": "IBMPlexSerif-Regular.ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexserif/IBMPlexSerif-Bold.ttf",
+     "size": 163800,
+     "sha256": "534c02c295999dd86e770457ece1d43db0de9256dd98bf741426f63ae904209e",
+     "file": "IBMPlexSerif-Bold.ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexserif/IBMPlexSerif-Italic.ttf",
+     "size": 173004,
+     "sha256": "4b75b38be4673527231f49c48818d090c913d5042dd5c747b525bf6185d29ecb",
+     "file": "IBMPlexSerif-Italic.ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexserif/IBMPlexSerif-BoldItalic.ttf",
+     "size": 173032,
+     "sha256": "2a32b76ac19c1942bf5942dbbd2a1566e5f1ae9833e421ebcf36d3522715e153",
+     "file": "IBMPlexSerif-BoldItalic.ttf"
+    }
+   ]
+  },
+  {
+   "name": "Inter",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf",
+     "size": 876576,
+     "sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
+     "file": "Inter[opsz,wght].ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/inter/Inter-Italic%5Bopsz%2Cwght%5D.ttf",
+     "size": 906596,
+     "sha256": "acd98e64795781b2058f07b18475e0ecee2a0fe2b42a49e2f9e37d0d6bf66ce6",
+     "file": "Inter-Italic[opsz,wght].ttf"
+    }
+   ]
+  },
+  {
+   "name": "Lora",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/lora/Lora%5Bwght%5D.ttf",
+     "size": 212196,
+     "sha256": "822a6621ccbe8d97d20ac88c1c41f5615c9c2c202eaa75f272cd452aac6475a7",
+     "file": "Lora[wght].ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/lora/Lora-Italic%5Bwght%5D.ttf",
+     "size": 221232,
+     "sha256": "22d8d8854b53807aa664ca34f2031a9ed57a1d0dea296b8b96cdd3aad937a2b3",
+     "file": "Lora-Italic[wght].ttf"
+    }
+   ]
+  },
+  {
+   "name": "Newsreader",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/newsreader/Newsreader%5Bopsz%2Cwght%5D.ttf",
+     "size": 451664,
+     "sha256": "8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1",
+     "file": "Newsreader[opsz,wght].ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/newsreader/Newsreader-Italic%5Bopsz%2Cwght%5D.ttf",
+     "size": 495684,
+     "sha256": "796668611f80b64d5adf182fde3b6f29ed83b4e7cbec7b96937e84ac01364792",
+     "file": "Newsreader-Italic[opsz,wght].ttf"
+    }
+   ]
+  },
+  {
+   "name": "Open Sans",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/opensans/OpenSans%5Bwdth%2Cwght%5D.ttf",
+     "size": 532636,
+     "sha256": "36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878",
+     "file": "OpenSans[wdth,wght].ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/opensans/OpenSans-Italic%5Bwdth%2Cwght%5D.ttf",
+     "size": 583992,
+     "sha256": "fe269381e992f32e135801740998544d6235061e37c93ec067ad2be3edd5b17b",
+     "file": "OpenSans-Italic[wdth,wght].ttf"
+    }
+   ]
+  },
+  {
+   "name": "PT Serif",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ptserif/PT_Serif-Web-Regular.ttf",
+     "size": 359048,
+     "sha256": "a4951fade06ff8f09b7673aa81ffb65a8cd409e24d3289a6dc670bc4dda2557a",
+     "file": "PT_Serif-Web-Regular.ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ptserif/PT_Serif-Web-Bold.ttf",
+     "size": 339996,
+     "sha256": "038ba7336bd7ea14f12ad155bed51a4345cac5153275d521dec3ba04021c526e",
+     "file": "PT_Serif-Web-Bold.ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ptserif/PT_Serif-Web-Italic.ttf",
+     "size": 375356,
+     "sha256": "f57e95ff9dc85691a3b2e193f2028db36f6663939a46c0fc4f286d618b80b7ce",
+     "file": "PT_Serif-Web-Italic.ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ptserif/PT_Serif-Web-BoldItalic.ttf",
+     "size": 337580,
+     "sha256": "f003788ba08981eb0988b3557a6f224a53dab49c20e283e8b74d5af3c466f8be",
+     "file": "PT_Serif-Web-BoldItalic.ttf"
+    }
+   ]
+  },
+  {
+   "name": "Spectral",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/spectral/Spectral-Regular.ttf",
+     "size": 261088,
+     "sha256": "c89021dc20720c8d0dcf40b0b2f6e00c13665fa8041717f581396f51b8c78f5d",
+     "file": "Spectral-Regular.ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/spectral/Spectral-Bold.ttf",
+     "size": 273220,
+     "sha256": "70ddb1ec6ae3b0b8d0c79231f670de786978f19baeba2130757526e407aebf9b",
+     "file": "Spectral-Bold.ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/spectral/Spectral-Italic.ttf",
+     "size": 270468,
+     "sha256": "7ec97244259db4008c4b1224c7914e5371c797c0044af9d85c2d761ba0e5f787",
+     "file": "Spectral-Italic.ttf"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/spectral/Spectral-BoldItalic.ttf",
+     "size": 284356,
+     "sha256": "709fa4f2da9be216fd52125db2d6caa4f90150f48de1a453c9ecf91117ab49b6",
+     "file": "Spectral-BoldItalic.ttf"
+    }
+   ]
+  }
+ ],
+ "dictionaries": [
+  {
+   "name": "Ancient Greek",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Ancient%20Greek-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 3237365,
+     "sha256": "7f973c2c24e70c244e0bcbe31c2f5a2bfa9edbc09dc2f619f0fce9534283724c"
+    }
+   ]
+  },
+  {
+   "name": "Arabic",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Arabic-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 2982353,
+     "sha256": "45b41ea6dd05b357a14feed3a964d7dab58a10be73764cb06c2a67483c912861"
+    }
+   ]
+  },
+  {
+   "name": "Chinese",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Chinese-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 4822174,
+     "sha256": "d7cfeebd4d25cb8799e2103bbb1a5ef013a0a7e86801267893d61da17d911b64"
+    }
+   ]
+  },
+  {
+   "name": "Czech",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Czech-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 1478878,
+     "sha256": "af6779803453700df8f8926eaec80dab11d4c42ea2d1fcccb82d128adc518a4d"
+    }
+   ]
+  },
+  {
+   "name": "Danish",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Danish-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 658798,
+     "sha256": "a7e595bf12b1c0b358d3196700d296685a655ecda6c5c14edba395ff8194326c"
+    }
+   ]
+  },
+  {
+   "name": "Esperanto",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Esperanto-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 756367,
+     "sha256": "30df618dfbb23c47b3482e3c5e4c2d7cccf18aaa2ac42fc28eee31b963718270"
+    }
+   ]
+  },
+  {
+   "name": "Finnish",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Finnish-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 22064761,
+     "sha256": "fe228840cb10ecb6f4668ebad98f594c4f9229ef5d76a9babca2fcee6f49f5e9"
+    }
+   ]
+  },
+  {
+   "name": "French",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/French-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 3370636,
+     "sha256": "86a5f3c7e4734ec1cb0013fa32486cfb1c962b7b331b850d0b8a60d71f01f026"
+    }
+   ]
+  },
+  {
+   "name": "German",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/German-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 7276356,
+     "sha256": "830edffc02d9750cb48027c94f54e9a34bb2e4a1dbc76f47d0a64347f101d8ca"
+    }
+   ]
+  },
+  {
+   "name": "Greek",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Greek-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 2212542,
+     "sha256": "48ed155897fd04a1b943ff5f1159b491d3b37c17142b0273fb6329791acfd341"
+    }
+   ]
+  },
+  {
+   "name": "Hebrew",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Hebrew-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 670071,
+     "sha256": "a9839f09db85caf109079473854592f8002af792e28dc11ecd06626bce9c84f5"
+    }
+   ]
+  },
+  {
+   "name": "Hindi",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Hindi-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 1059616,
+     "sha256": "6618a905c120903126c61705ce46b5450367c73538a44286291909c7489fdbc0"
+    }
+   ]
+  },
+  {
+   "name": "Hungarian",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Hungarian-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 5260050,
+     "sha256": "5cdd985bc7cf5b6586fffa5f4f7199865bd1fa91f764d13e40ab621d4890c3eb"
+    }
+   ]
+  },
+  {
+   "name": "Indonesian",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Indonesian-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 638328,
+     "sha256": "94b865fbcd37bf401fb765eba66ab082db794b09b68bdbd5ae32b07cbcd94a81"
+    }
+   ]
+  },
+  {
+   "name": "Irish",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Irish-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 1862275,
+     "sha256": "bac78267422bf1e62bfa2e6652db4290451d5cf402ee1c03f39236b0f7c5ceb8"
+    }
+   ]
+  },
+  {
+   "name": "Italian",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Italian-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 5563368,
+     "sha256": "5e1bc8cbdc36199c868f526ec789396bb16cfa52d1f3527964b61452f3cc2af5"
+    }
+   ]
+  },
+  {
+   "name": "Japanese",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Japanese-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 6224775,
+     "sha256": "041339f3f772d8d25afdd94ddfbff3a6c7b800f031bd73bb007fff26fff9b00d"
+    }
+   ]
+  },
+  {
+   "name": "Korean",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Korean-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 2167218,
+     "sha256": "8e2add978e487cd2e7fb518125b4c89fbe0c341120954283f3e8f07ae2f23ba1"
+    }
+   ]
+  },
+  {
+   "name": "Latin",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Latin-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 5504363,
+     "sha256": "92ef433b3771ba18cf53716dce663ac9e3bef6edcbd70e627760f537362fd0c8"
+    }
+   ]
+  },
+  {
+   "name": "Norwegian Bokmål",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Norwegian%20Bokm%C3%A5l-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 737851,
+     "sha256": "888f2e8b69bcc75fb2fdbb0cfce28b865a17f300e2bbc02e82030c62477d5413"
+    }
+   ]
+  },
+  {
+   "name": "Polish",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Polish-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 5971034,
+     "sha256": "1acdde862ec68b6c61a4c1ce3fb7ae57387bdb6f8aa9c49cc516424862049c8c"
+    }
+   ]
+  },
+  {
+   "name": "Portuguese",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Portuguese-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 2702376,
+     "sha256": "7d47bc3c076407d5bbdea50dcda9f8ce64c7c1eb65bdcd1c941a83f0ef14a3d7"
+    }
+   ]
+  },
+  {
+   "name": "Romanian",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Romanian-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 3562489,
+     "sha256": "222ef7d49b766cb491d0a21764abefe8fd51f5a91966224e4d95d257acdad193"
+    }
+   ]
+  },
+  {
+   "name": "Russian",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Russian-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 4389956,
+     "sha256": "744eabbf49e216ce901e7f398092af3378d42e0c84d4fb0086116713d8e8dd4c"
+    }
+   ]
+  },
+  {
+   "name": "Spanish",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Spanish-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 4860349,
+     "sha256": "8bfc767dceb72a64d9fb573792263ec7e0c513f8cba21f5c3e6e389f1f0ee3b4"
+    }
+   ]
+  },
+  {
+   "name": "Turkish",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Turkish-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 2038941,
+     "sha256": "e7b49bd2cf515212659335b78ea48c5c26c12b9b15319861d8f45afa65d9b730"
+    }
+   ]
+  },
+  {
+   "name": "Ukrainian",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Ukrainian-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 1175731,
+     "sha256": "bccad4ada97a1519dcd3e9d101782feb7e22e74617101c70b1e562fb4720e8e7"
+    }
+   ]
+  },
+  {
+   "name": "Vietnamese",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Vietnamese-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 941362,
+     "sha256": "fc5ea9c7c5d1ff51c3d28966bd230e1e78f02cf241c4fa290da1a5ae42230e42"
+    }
+   ]
+  },
+  {
+   "name": "Welsh",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Welsh-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 483997,
+     "sha256": "80cfe689496f119896cae7f4bbf7f25c4a3c76c5d484ad4ca34521de815e3c15"
+    }
+   ]
+  }
+ ]
+}
