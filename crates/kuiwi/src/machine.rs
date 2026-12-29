@@ -176,6 +176,7 @@ impl<D: Hardware> Host for Machine<D> {
     }
 
     fn open(&mut self, book: &BookInfo, settings: &Settings) -> Result<Reader> {
+        let began = std::time::Instant::now();
         let mut settings = settings.clone();
         if let Some(font) = &self.font {
             settings.look.family.clone_from(font);
@@ -197,8 +198,11 @@ impl<D: Hardware> Host for Machine<D> {
             .with_context(|| format!("there is no font called {}", style.family))?;
         let mut state = self.shelf.state(&book.path)?;
         state.opened = shelf::now();
-        let pages = Book::open(&book.path, style, &font.files)?;
-        Reader::new(pages, book.clone(), self.families(), settings, state)
+        let pages = Book::open(&book.path, style, &font.files, state.place.as_deref())?;
+        let laid_out = began.elapsed();
+        let reader = Reader::new(pages, book.clone(), self.families(), settings, state)?;
+        println!("opened a book in {} + {} ms", laid_out.as_millis(), (began.elapsed() - laid_out).as_millis());
+        Ok(reader)
     }
 
     fn delete(&mut self, book: &BookInfo) -> Result<()> {

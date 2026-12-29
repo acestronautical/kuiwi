@@ -7,7 +7,7 @@
 //! runs on a Kindle's own screen, from the folder it is in.
 //!
 //! Shows a library of everything given, or opens it if it is one book. Opens in a web browser. With --do, runs steps instead and then ends:
-//! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  move:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  wait:MS  shot:FILE.pgm
+//! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  move:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  size:N  wait:MS  shot:FILE.pgm
 
 mod extras;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -247,6 +247,13 @@ impl App {
             }
             ("wait", [milliseconds]) => {
                 std::thread::sleep(Duration::from_millis(*milliseconds as u64));
+                return Ok(true);
+            }
+            ("size", [n]) => {
+                let reader = self.shell.reader().context("no book is open")?;
+                let began = std::time::Instant::now();
+                reader.set_size(*n as usize)?;
+                println!("changed the size in {} ms", began.elapsed().as_millis());
                 return Ok(true);
             }
             ("page", [n]) => {

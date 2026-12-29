@@ -257,8 +257,17 @@ impl Reader {
         Ok(())
     }
 
+    pub fn set_size(&mut self, size: usize) -> Result<()> {
+        self.restyle(Look { size: size.clamp(1, FONT_SIZES.len()), ..self.settings.look.clone() })
+    }
+
     pub fn page(&self) -> usize {
         self.page
+    }
+
+    /// Whether there is only a page on the screen.
+    pub fn shows_page(&self) -> bool {
+        self.panel == Panel::None
     }
 
     /// Whether the time is on the screen.
@@ -821,7 +830,7 @@ mod tests {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR"));
         let families = families(&[folder.join("../../assets/fonts")]);
         let font = families.iter().find(|family| family.name == "Literata").unwrap().files.clone();
-        let book = Book::open(&folder.join("tests/chapters.md"), PageStyle::new(1264, 1680, 300), &font).unwrap();
+        let book = Book::open(&folder.join("tests/chapters.md"), PageStyle::new(1264, 1680, 300), &font, None).unwrap();
         Reader::new(book, BookInfo::default(), families, Settings::default(), state).unwrap()
     }
 

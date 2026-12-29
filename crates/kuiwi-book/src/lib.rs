@@ -74,16 +74,16 @@ fn margins(style: &PageStyle) -> PageMargins {
 }
 
 impl Book {
-    /// `fonts` holds the files of the reading font, regular first.
-    pub fn open(path: &Path, style: PageStyle, fonts: &[PathBuf]) -> Result<Self> {
+    /// Opens a book at a place, or at the beginning. `fonts` holds the files of the reading font, regular first.
+    pub fn open(path: &Path, style: PageStyle, fonts: &[PathBuf], place: Option<&str>) -> Result<Self> {
         let options = options(&style, fonts);
-        // The book says its language only once it is open, and opening it lays out the first pages.
+        // The book says its language only once it is open, which is too late for its text.
         let language = details(path).ok().and_then(|details| details.language);
         parley_web::set_hyphenation(language.as_deref().filter(|_| style.hyphenate));
-        let mut doc = Document::with_options_lazy(path, &options)?;
+        let mut doc = Document::with_options_unstarted(path, &options)?;
         doc.set_page_margins(margins(&style));
-        doc.relayout(&options)?;
         doc.set_text_weight(style.weight());
+        doc.start_at(place)?;
         Ok(Self { path: path.into(), language, doc, style })
     }
 
@@ -107,7 +107,7 @@ impl Book {
             self.style = style;
         } else {
             // The engine cannot change the size of its pages.
-            *self = Self::open(&self.path, style, fonts)?;
+            *self = Self::open(&self.path, style, fonts, Some(place))?;
         }
         self.page_of(place)
     }
@@ -196,7 +196,7 @@ mod tests {
         let fonts = families(&[Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts")]);
         let font = fonts.iter().find(|family| family.name == "Literata").unwrap().files.clone();
         let style = PageStyle::new(1264, 1680, 300);
-        let mut book = Book::open(&path, style.clone(), &font).unwrap();
+        let mut book = Book::open(&path, style.clone(), &font, None).unwrap();
         let place = book.place(1).unwrap();
         let broken = |book: &mut Book| {
             let hits = book.search("extraordinary").unwrap();

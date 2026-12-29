@@ -1,17 +1,19 @@
-//! Icons, drawn here rather than copied from the Kindle.
+//! Icons: Material Symbols where there is one, and a few shapes of our own.
 
 use crate::canvas::{BLACK, Canvas, LIGHT, Rect, WHITE};
+use crate::material as m;
+
+/// `size` is that of the whole square, of which most icons fill three quarters.
+fn symbol(c: &mut Canvas, d: &str, x: f32, y: f32, size: f32, ink: u8) {
+    c.outline(d, (0.0, -960.0, 960.0), x, y, size, ink);
+}
 
 pub fn back(c: &mut Canvas, x: f32, y: f32) {
-    c.lines(&[(x - 17.0, y), (x + 18.0, y)], 4.0, BLACK);
-    c.lines(&[(x + 1.0, y - 17.0), (x - 16.0, y), (x + 1.0, y + 17.0)], 4.0, BLACK);
+    symbol(c, m::BACK, x, y, 54.0, BLACK);
 }
 
 pub fn contents(c: &mut Canvas, x: f32, y: f32) {
-    for row in [-14.0, 0.0, 14.0] {
-        c.fill(Rect::new(x - 18.0, y + row - 2.0, 5.0, 4.0), BLACK);
-        c.fill(Rect::new(x - 8.0, y + row - 2.0, 26.0, 4.0), BLACK);
-    }
+    symbol(c, m::CONTENTS, x, y, 52.0, BLACK);
 }
 
 pub fn close(c: &mut Canvas, x: f32, y: f32) {
@@ -34,14 +36,12 @@ pub fn handle(c: &mut Canvas, x: f32, y: f32) {
 pub type Icon = fn(&mut Canvas, f32, f32, u8);
 
 pub fn forward(c: &mut Canvas, x: f32, y: f32) {
-    c.lines(&[(x - 18.0, y), (x + 17.0, y)], 4.0, BLACK);
-    c.lines(&[(x - 1.0, y - 17.0), (x + 16.0, y), (x - 1.0, y + 17.0)], 4.0, BLACK);
+    symbol(c, m::FORWARD, x, y, 54.0, BLACK);
 }
 
 /// Closes a whole screen, where `close` closes a window.
 pub fn cross(c: &mut Canvas, x: f32, y: f32) {
-    c.lines(&[(x - 16.0, y - 16.0), (x + 16.0, y + 16.0)], 4.0, BLACK);
-    c.lines(&[(x + 16.0, y - 16.0), (x - 16.0, y + 16.0)], 4.0, BLACK);
+    symbol(c, m::CLOSE, x, y, 56.0, BLACK);
 }
 
 pub fn dots(c: &mut Canvas, x: f32, y: f32) {
@@ -72,81 +72,46 @@ pub fn pie(c: &mut Canvas, x: f32, y: f32, radius: f32, part: f32) {
 }
 
 pub fn filters(c: &mut Canvas, x: f32, y: f32) {
-    for (row, knob) in [(-14.0, 9.0), (0.0, -9.0), (14.0, 9.0)] {
-        c.fill(Rect::new(x - 21.0, y + row - 2.0, 42.0, 4.0), BLACK);
-        c.dot(x + knob, y + row, 6.5, BLACK);
-        c.dot(x + knob, y + row, 3.0, WHITE);
-    }
+    symbol(c, m::TUNE, x, y, 54.0, BLACK);
 }
 
 pub fn sort(c: &mut Canvas, x: f32, y: f32) {
-    for (row, wide) in [(-14.0, 43.0), (-2.0, 28.0), (10.0, 14.0)] {
-        c.fill(Rect::new(x - 21.0, y + row, wide, 4.5), BLACK);
-    }
+    symbol(c, m::SORT, x, y, 58.0, BLACK);
 }
 
 pub fn grid(c: &mut Canvas, x: f32, y: f32, ink: u8) {
-    for n in 0..9 {
-        c.fill(Rect::new(x - 16.0 + (n % 3) as f32 * 12.0, y - 16.0 + (n / 3) as f32 * 12.0, 9.0, 9.0), ink);
-    }
+    symbol(c, m::GRID, x, y, 46.0, ink);
 }
 
 pub fn list(c: &mut Canvas, x: f32, y: f32, ink: u8) {
-    for row in [-13.0, 0.0, 13.0] {
-        c.fill(Rect::new(x - 16.0, y + row - 2.0, 4.0, 4.0), ink);
-        c.fill(Rect::new(x - 8.0, y + row - 2.0, 25.0, 4.0), ink);
-    }
+    symbol(c, m::LIST, x, y, 48.0, ink);
 }
 
 /// A closed book, for one without a cover.
 pub fn book(c: &mut Canvas, x: f32, y: f32, size: f32) {
-    let k = size / 52.0;
-    let at = |dx: f32, dy: f32| (x + dx * k, y + dy * k);
-    let line = 4.0 * k;
-    c.panel(Rect::new(x - 22.0 * k, y - 17.0 * k, 44.0 * k, 43.0 * k), 5.0 * k, line, BLACK, WHITE);
-    c.lines(&[at(-20.0, -10.0), at(-20.0, -24.0), at(16.0, -24.0), at(16.0, -16.0)], line, BLACK);
-    c.lines(&[at(-20.0, -24.0), at(-13.0, -15.0)], line, BLACK);
+    symbol(c, m::BOOK, x, y, size * 1.3, BLACK);
 }
 
 /// A sheet of paper with a folded corner.
 pub fn document(c: &mut Canvas, x: f32, y: f32, size: f32) {
-    let k = size / 52.0;
-    let at = |dx: f32, dy: f32| (x + dx * k, y + dy * k);
-    c.lines(&[at(-3.0, -24.0), at(16.0, -24.0), at(16.0, 24.0), at(-16.0, 24.0), at(-16.0, -10.0), at(-3.0, -24.0), at(-3.0, -10.0), at(-16.0, -10.0)], 4.0 * k, BLACK);
+    symbol(c, m::DESCRIPTION, x, y, size * 1.3, BLACK);
 }
 
 /// An open book, seen from above.
 pub fn open_book(c: &mut Canvas, x: f32, y: f32, ink: u8) {
-    for side in [-1.0, 1.0] {
-        c.shape(&[(x + side * 1.5, y - 11.0), (x + side * 18.0, y - 16.0), (x + side * 18.0, y + 11.0), (x + side * 1.5, y + 16.0)], ink);
-    }
+    symbol(c, m::MENU_BOOK, x, y, 48.0, ink);
 }
 
 pub fn airplane(c: &mut Canvas, x: f32, y: f32, size: f32, ink: u8) {
-    let half = [
-        (0.0, -1.0), (0.13, -0.82), (0.15, -0.3), (1.0, 0.18), (1.0, 0.36), (0.15, 0.12), (0.12, 0.62), (0.42, 0.84), (0.42, 0.97), (0.0, 0.85),
-    ];
-    let points: Vec<(f32, f32)> = half
-        .iter()
-        .copied()
-        .chain(half.iter().rev().map(|(dx, dy)| (-dx, *dy)))
-        .map(|(dx, dy)| (x + dx * size, y + dy * size))
-        .collect();
-    c.shape(&points, ink);
+    symbol(c, m::FLIGHT, x, y, size * 2.4, ink);
 }
 
-/// Up to three arcs over a dot. Those that are missing stay pale.
+/// Up to three parts. Those that are missing stay pale.
 pub fn wifi(c: &mut Canvas, x: f32, y: f32, strength: u8, ink: u8) {
-    let y = y + 16.0;
-    for n in 1..=3 {
-        let radius = 2.0 + 10.5 * f32::from(n);
-        let arc: Vec<(f32, f32)> = (0..=12)
-            .map(|step| std::f32::consts::PI * (1.25 + 0.5 * step as f32 / 12.0))
-            .map(|turn| (x + radius * turn.cos(), y + radius * turn.sin()))
-            .collect();
-        c.lines(&arc, 5.0, if n <= strength { ink } else { LIGHT });
+    for (part, d) in m::WIFI.iter().enumerate() {
+        // It sits above the middle of its square.
+        c.outline(d, (0.0, 0.0, 24.0), x, y + 1.0, 44.0, if part < usize::from(strength) { ink } else { LIGHT });
     }
-    c.dot(x, y, 4.5, ink);
 }
 
 pub fn wireless(c: &mut Canvas, x: f32, y: f32, ink: u8) {
@@ -154,48 +119,27 @@ pub fn wireless(c: &mut Canvas, x: f32, y: f32, ink: u8) {
 }
 
 pub fn half_moon(c: &mut Canvas, x: f32, y: f32, ink: u8) {
-    c.ring(x, y, 27.0, 4.0, ink);
-    let arc: Vec<(f32, f32)> = (0..=16)
-        .map(|n| {
-            let turn = std::f32::consts::PI * (0.5 + n as f32 / 16.0);
-            (x + 25.0 * turn.cos(), y + 25.0 * turn.sin())
-        })
-        .collect();
-    c.shape(&arc, ink);
+    symbol(c, m::CONTRAST, x, y, 66.0, ink);
 }
 
 pub fn gear(c: &mut Canvas, x: f32, y: f32, ink: u8) {
-    c.ring(x, y, 23.0, 5.0, ink);
-    for n in 0..8 {
-        let turn = std::f32::consts::PI * (n as f32 + 0.5) / 4.0;
-        let (dx, dy) = (turn.cos(), turn.sin());
-        c.lines(&[(x + dx * 20.0, y + dy * 20.0), (x + dx * 28.0, y + dy * 28.0)], 10.0, ink);
-    }
+    symbol(c, m::SETTINGS, x, y, 66.0, ink);
 }
 
 pub fn sun(c: &mut Canvas, x: f32, y: f32, ink: u8) {
-    c.ring(x, y, 8.0, 3.0, ink);
-    for n in 0..8 {
-        let turn = std::f32::consts::PI * n as f32 / 4.0;
-        let (dx, dy) = (turn.cos(), turn.sin());
-        c.lines(&[(x + dx * 12.0, y + dy * 12.0), (x + dx * 18.0, y + dy * 18.0)], 3.5, ink);
-    }
+    symbol(c, m::LIGHT_MODE, x, y, 48.0, ink);
 }
 
 pub fn device(c: &mut Canvas, x: f32, y: f32, ink: u8) {
-    c.panel(Rect::new(x - 13.0, y - 18.0, 26.0, 36.0), 4.0, 3.0, ink, WHITE);
-    c.fill(Rect::new(x - 12.0, y + 11.0, 24.0, 4.0), ink);
+    symbol(c, m::TABLET, x, y, 46.0, ink);
 }
 
 pub fn question(c: &mut Canvas, x: f32, y: f32, ink: u8) {
-    c.ring(x, y, 18.0, 3.0, ink);
-    c.text(x, y + 11.0, "?", crate::canvas::Type { gray: ink, ..crate::canvas::bold(30.0) }, crate::canvas::Align::Center);
+    symbol(c, m::HELP, x, y, 48.0, ink);
 }
 
 pub fn info(c: &mut Canvas, x: f32, y: f32, ink: u8) {
-    c.ring(x, y, 18.0, 3.0, ink);
-    c.fill(Rect::new(x - 2.0, y - 2.0, 4.0, 11.0), ink);
-    c.dot(x, y - 8.0, 2.8, ink);
+    symbol(c, m::INFO, x, y, 48.0, ink);
 }
 
 /// Skips to the next chapter, or the last when `way` is -1.
@@ -273,10 +217,11 @@ pub fn views(c: &mut Canvas, r: Rect, flipping: bool, grid: bool) {
 }
 
 pub fn search(c: &mut Canvas, x: f32, y: f32, size: f32) {
-    let r = size * 0.38;
-    c.ring(x - size * 0.1, y - size * 0.1, r + 2.0, size * 0.1, BLACK);
-    let (from, to) = (r * 0.72 - size * 0.1, size * 0.48);
-    c.lines(&[(x + from, y + from), (x + to, y + to)], size * 0.11, BLACK);
+    symbol(c, m::SEARCH, x, y, size * 1.3, BLACK);
+}
+
+pub fn bookmark(c: &mut Canvas, x: f32, y: f32) {
+    symbol(c, m::BOOKMARK, x, y, 50.0, BLACK);
 }
 
 /// A ribbon hanging down from `y`.
@@ -293,18 +238,11 @@ pub fn ribbon(c: &mut Canvas, x: f32, y: f32, w: f32, h: f32, solid: bool) {
 }
 
 pub fn pencil(c: &mut Canvas, x: f32, y: f32) {
-    let shaft = [(x - 15.0, y + 9.0), (x + 9.0, y - 15.0), (x + 16.0, y - 8.0), (x - 8.0, y + 16.0)];
-    let tip = [(x - 18.0, y + 18.0), shaft[0], shaft[1]];
-    c.lines(&[&shaft[..], &tip[..]].concat(), 3.0, BLACK);
+    symbol(c, m::EDIT, x, y, 48.0, BLACK);
 }
 
 pub fn bin(c: &mut Canvas, x: f32, y: f32) {
-    c.fill(Rect::new(x - 20.0, y - 17.0, 40.0, 4.0), BLACK);
-    c.fill(Rect::new(x - 7.0, y - 23.0, 14.0, 7.0), BLACK);
-    c.panel(Rect::new(x - 15.0, y - 13.0, 30.0, 36.0), 3.0, 4.0, BLACK, WHITE);
-    for bar in [-6.0, 0.0, 6.0] {
-        c.fill(Rect::new(x + bar - 1.5, y - 5.0, 3.0, 20.0), BLACK);
-    }
+    symbol(c, m::DELETE, x, y, 54.0, BLACK);
 }
 
 /// A round button with a plus, or a minus when there is something to take away.
@@ -317,30 +255,13 @@ pub fn add(c: &mut Canvas, x: f32, y: f32, adding: bool) {
 }
 
 pub fn shift(c: &mut Canvas, x: f32, y: f32, on: bool) {
-    let arrow = [
-        (x, y - 22.0),
-        (x + 22.0, y + 2.0),
-        (x + 10.0, y + 2.0),
-        (x + 10.0, y + 20.0),
-        (x - 10.0, y + 20.0),
-        (x - 10.0, y + 2.0),
-        (x - 22.0, y + 2.0),
-    ];
-    if on {
-        c.shape(&arrow, BLACK);
-    } else {
-        c.lines(&[&arrow[..], &arrow[..2]].concat(), 4.0, BLACK);
-    }
+    symbol(c, if on { m::SHIFT_FULL } else { m::SHIFT }, x, y, 60.0, BLACK);
 }
 
 pub fn backspace(c: &mut Canvas, x: f32, y: f32) {
-    let (l, r, t, b) = (x - 32.0, x + 30.0, y - 18.0, y + 18.0);
-    c.lines(&[(l, y), (l + 18.0, t), (r, t), (r, b), (l + 18.0, b), (l, y), (l + 18.0, t)], 3.5, BLACK);
-    c.lines(&[(x - 5.0, y - 9.0), (x + 13.0, y + 9.0)], 4.0, BLACK);
-    c.lines(&[(x + 13.0, y - 9.0), (x - 5.0, y + 9.0)], 4.0, BLACK);
+    symbol(c, m::BACKSPACE, x, y, 62.0, BLACK);
 }
 
 pub fn enter(c: &mut Canvas, x: f32, y: f32) {
-    c.lines(&[(x + 24.0, y - 18.0), (x + 24.0, y + 6.0), (x - 14.0, y + 6.0)], 6.0, BLACK);
-    c.shape(&[(x - 27.0, y + 6.0), (x - 8.0, y - 8.0), (x - 8.0, y + 20.0)], BLACK);
+    symbol(c, m::RETURN, x, y, 62.0, BLACK);
 }

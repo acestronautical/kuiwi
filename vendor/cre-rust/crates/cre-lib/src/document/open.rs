@@ -35,6 +35,12 @@ impl Document {
         Self::open_inner(path, options, &font_datas, false, Some(true))
     }
 
+    /// Opens a book without laying anything out, for [`Self::start_at`] to do once everything is set.
+    pub fn with_options_unstarted(path: impl AsRef<Path>, options: &DocumentOptions) -> Result<Self> {
+        let font_datas = collect_font_datas(options)?;
+        Self::open_inner(path, options, &font_datas, true, Some(true))
+    }
+
     /// Opens a book and lays every chunk out before returning, so page numbers
     /// are exact from the first draw even for a book big enough to open lazily
     /// by default.

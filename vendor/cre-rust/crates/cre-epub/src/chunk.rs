@@ -109,7 +109,8 @@ where
             &body_html,
             piece.continuation,
         );
-        let over_text = !self.body.is_empty() && self.body.len() + section.len() > self.max_bytes;
+        let pack = self.max_bytes.min(cre_book::memory::CHUNK_PACK_BYTES);
+        let over_text = !self.body.is_empty() && self.body.len() + section.len() > pack;
         let over_images = self.image_budget.is_some_and(|budget| {
             !self.body.is_empty() && self.body_images > 0 && self.body_images + images > budget
         });

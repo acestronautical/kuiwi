@@ -163,6 +163,12 @@ impl<H: Host> Shell<H> {
         self.message.take_if(|message| message.yes.is_some()).is_some()
     }
 
+    /// Whether there is only a page of a book on the screen.
+    pub fn shows_page(&self) -> bool {
+        let covered = self.quick.is_some() || self.settings_screen.is_some() || self.message.is_some();
+        !covered && self.reader.as_ref().is_some_and(|(_, reader)| reader.shows_page())
+    }
+
     pub fn is_touch_off(&self) -> bool {
         self.touch_off
     }

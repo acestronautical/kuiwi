@@ -83,6 +83,12 @@ pub struct Calibration {
     pub layout_worker_cap: usize,
 }
 
+/// Sections are put together in one chunk up to this size, which is about a chapter.
+///
+/// Opening a book, changing its style and going somewhere far each lay out one chunk while the reader waits, and a Kindle
+/// takes about 7 ms for every kilobyte. A longer section still gets a chunk to itself, up to `chunk_max_bytes`.
+pub const CHUNK_PACK_BYTES: usize = 32 * 1024;
+
 /// 64-bit column (desktop, and any armv8 device).
 pub const WIDE: Calibration = Calibration {
     layout_bytes_per_html_byte: 128,
@@ -220,7 +226,7 @@ impl MemoryPolicy {
             return usize::MAX;
         };
         let max_html = budget / self.calibration.layout_bytes_per_html_byte;
-        if total_html <= max_html {
+        if total_html <= max_html.min(CHUNK_PACK_BYTES) {
             return usize::MAX;
         }
         max_html.clamp(
@@ -366,7 +372,8 @@ mod tests {
     #[test]
     fn a_small_novel_lays_out_in_one_pass() {
         // PW2 with the framework stopped: ~80 MB free, a 250 kB novel.
-        assert_eq!(policy(80).plan_chunk_bytes(250 * 1024), usize::MAX);
+        assert_eq!(policy(80).plan_chunk_bytes(30 * 1024), usize::MAX);
+        assert_eq!(policy(80).plan_chunk_bytes(250 * 1024), 128 * 1024);
         // ... but a 6 MB book does not fit.
         let plan = policy(80).plan_chunk_bytes(6 * MB);
         assert!(plan <= 128 * 1024, "got {plan}");

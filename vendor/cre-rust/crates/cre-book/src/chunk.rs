@@ -282,7 +282,7 @@ where
     for range in sections {
         let section = &body[range.clone()];
         let (text, images) = cost(section);
-        let over_text = prefix.len() + current.len() + text > limit;
+        let over_text = prefix.len() + current.len() + text > limit.min(crate::memory::CHUNK_PACK_BYTES);
         let over_images = current_images + images > image_limit;
         let over_layout =
             (prefix.len() + current.len() + text) * dom_factor + current_images + images

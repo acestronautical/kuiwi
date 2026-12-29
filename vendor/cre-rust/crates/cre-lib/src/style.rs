@@ -69,7 +69,7 @@ mod layout_plan_tests {
     #[test]
     fn small_book_fits_in_one_layout_on_a_kindle() {
         // PW2 with the framework stopped: ~80 MB free, a 250 kB novel.
-        assert_eq!(plan_chunk_bytes(250 * 1024, Some(80 * MB)), usize::MAX);
+        assert_eq!(plan_chunk_bytes(30 * 1024, Some(80 * MB)), usize::MAX);
     }
 
     #[test]

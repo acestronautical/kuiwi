@@ -20,7 +20,22 @@ impl Document {
         self.begin_lazy_open_body()
     }
 
+    /// Lays out the part of the book that holds an XPointer, or the beginning, and leaves the rest to the background.
+    pub fn start_at(&mut self, xpointer: Option<&str>) -> Result<()> {
+        // The map from sections to chunks comes from the markup, so it is there before any layout.
+        self.page_table.reset(self.sources.len());
+        self.rebuild_view();
+        let chunk = xpointer
+            .and_then(|xpointer| parse_text_position(xpointer).ok())
+            .and_then(|position| self.spine_to_chunk.get(&position.spine_index).copied());
+        self.begin_lazy_open_at(chunk.unwrap_or(0))
+    }
+
     fn begin_lazy_open_body(&mut self) -> Result<()> {
+        self.begin_lazy_open_at(0)
+    }
+
+    fn begin_lazy_open_at(&mut self, opening: usize) -> Result<()> {
         self.phase = LayoutPhase::Complete;
         let count = self.sources.len();
         self.page_table.reset(count);
@@ -28,13 +43,14 @@ impl Document {
             self.rebuild_view();
             return Ok(());
         }
-        let (layout, doc, lines, page_starts) = self.layout_chunk(0)?;
+        let (layout, doc, lines, page_starts) = self.layout_chunk(opening)?;
         let opening_pages = layout.pages.len();
-        self.page_table.install(0, layout);
-        self.estimate_provisional_pages(opening_pages);
+        self.page_table.install(opening, layout);
+        self.estimate_provisional_pages(opening, opening_pages);
         self.rebuild_view();
         trim_memory();
-        self.install_active(0, doc, lines, page_starts);
+        self.install_active(opening, doc, lines, page_starts);
+        self.current_page = self.page_table.first_page(opening);
         self.start_background_layout();
         Ok(())
     }
@@ -47,9 +63,9 @@ impl Document {
     /// one page. The number only has to be close: it decides the page index, the
     /// total and the progress bar until the worker replaces it, and the reader
     /// is positioned by XPointer, not by page number.
-    fn estimate_provisional_pages(&mut self, opening_pages: usize) {
+    fn estimate_provisional_pages(&mut self, opening: usize, opening_pages: usize) {
         let bytes_per_page = if opening_pages > 0 {
-            self.sources[0].text_len as f32 / opening_pages as f32
+            self.sources[opening].text_len as f32 / opening_pages as f32
         } else {
             0.0
         };
@@ -186,9 +202,14 @@ impl Document {
         if std::env::var_os("CRE_NO_BACKGROUND_LAYOUT").is_some() {
             return;
         }
-        let indices: Vec<usize> = self.page_table.pending();
+        let mut indices: Vec<usize> = self.page_table.pending();
         if indices.is_empty() {
             return;
+        }
+        // From where the reader is to the end, and then what comes before.
+        if let Some(page) = self.page_table.page_at(self.current_page.saturating_sub(1)) {
+            let behind = indices.partition_point(|index| *index < page.chunk());
+            indices.rotate_left(behind);
         }
         // A pass that is still running belongs to the settings that were in
         // force when it started, so it goes now. `stop` leaves the book

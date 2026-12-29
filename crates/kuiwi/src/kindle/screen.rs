@@ -76,6 +76,8 @@ pub struct Screen {
     inverted: bool,
     pub size: (usize, usize),
     marker: u32,
+    /// The last update flashes, and may still be doing so.
+    flashing: bool,
     /// What is on the screen.
     shown: Vec<u8>,
 }
@@ -112,7 +114,7 @@ impl Screen {
         }
         let start = stride * first_row;
         println!("screen: {w}x{h}, {stride} bytes a row, gray {gray}, turned {}", about[34]);
-        Ok(Self { file, memory: memory.cast(), length, stride, start, inverted: gray == 2, size: (w, h), marker: 0, shown: vec![128; w * h] })
+        Ok(Self { file, memory: memory.cast(), length, stride, start, inverted: gray == 2, size: (w, h), marker: 0, flashing: false, shown: vec![128; w * h] })
     }
 
     /// Shows a picture the size of the panel. Returns the part that was redrawn.
@@ -141,6 +143,10 @@ impl Screen {
 
     /// Redraws what is there.
     pub fn redraw(&mut self, area: Area, how: How) -> Result<()> {
+        // Updates that come during a flash can get lost.
+        if std::mem::replace(&mut self.flashing, how == How::Flash) {
+            self.wait();
+        }
         let (waveform, mode) = match how {
             How::Quick => (DU, PARTIAL),
             How::Quiet => (GC16, PARTIAL),

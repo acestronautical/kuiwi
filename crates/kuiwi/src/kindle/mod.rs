@@ -133,6 +133,7 @@ mod app {
             self.turn.apply(&self.canvas.gray, self.screen.size, &mut self.panel);
             let whole = self.screen.size.0 * self.screen.size.1;
             let always = self.shell.settings().full_refresh;
+            let reading = self.shell.shows_page();
             let pages = &mut self.pages;
             let area = self.screen.show(&self.panel, |area| {
                 if moving {
@@ -142,7 +143,13 @@ mod app {
                     return How::Quiet;
                 }
                 *pages += 1;
-                if always || *pages > PAGES_BETWEEN_FLASHES { How::Flash } else { How::Page }
+                match (*pages > PAGES_BETWEEN_FLASHES, reading) {
+                    (true, _) => How::Flash,
+                    (_, true) if always => How::Flash,
+                    (_, true) => How::Page,
+                    // Pictures and menus need every gray.
+                    (_, false) => How::Quiet,
+                }
             })?;
             if self.pages > PAGES_BETWEEN_FLASHES {
                 self.pages = 0;
@@ -279,7 +286,7 @@ mod app {
             for input in inputs {
                 let began = Instant::now();
                 redraw |= app.shell.input(&app.canvas, input)?;
-                if began.elapsed() > Duration::from_millis(100) {
+                if began.elapsed() > Duration::from_millis(60) {
                     println!("answered {input:?} in {} ms", began.elapsed().as_millis());
                 }
             }

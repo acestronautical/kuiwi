@@ -20,7 +20,7 @@ pub fn status_bar(c: &mut Canvas, status: &Status) -> Rect {
     if status.airplane {
         icons::airplane(c, w - 129.0 - wide, 50.0, 18.0, BLACK);
     } else if status.online {
-        icons::wireless(c, w - 133.0 - wide, 47.0, BLACK);
+        icons::wireless(c, w - 128.0 - wide, 49.0, BLACK);
     }
     Rect::new(0.0, 0.0, w, 95.0)
 }

@@ -19,6 +19,10 @@ tests need those fixtures and fail here.
 - **Hyphenation.** Lines that end inside a word get a hyphen when they are painted, and the word stays whole for looking
   up, selecting and searching. (`cre-engine-blitz/src/hyphens.rs`, `cre-lib/src/reading/text.rs`, `search.rs`)
 - **Searching for a phrase** finds it where it goes on in the next line. (`cre-lib/src/reading/search.rs`)
+- **Smaller chunks.** Sections are only put together up to 32 KB, so opening a book or changing its style lays out about a
+  chapter before the first page shows. (`cre-book/src/memory.rs`, `cre-book/src/chunk.rs`, `cre-epub/src/chunk.rs`)
+- **Opening at a place:** `Document::start_at` lays out the chunk being read first, once, with everything already set. The
+  rest follows from there to the end, and then from the beginning. (`cre-lib/src/document/open.rs`, `lifecycle.rs`)
 
 # Changes to parley_web
 

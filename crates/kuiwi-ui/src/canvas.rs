@@ -86,6 +86,82 @@ fn blend(under: &mut u8, gray: u8, cover: u8) {
     *under = ((u32::from(gray) * cover + u32::from(*under) * (255 - cover) + 127) / 255) as u8;
 }
 
+/// Reads the `d` of an SVG path, as far as icons use it: everything but arcs and smooth cubics.
+fn read_outline(d: &str) -> Option<Path> {
+    let mut path = PathBuilder::new();
+    let (mut at, mut start, mut bend) = ((0.0, 0.0), (0.0, 0.0), None);
+    let mut rest = d.trim_start();
+    let mut command = 'M';
+    while let Some(next) = rest.chars().next() {
+        if next.is_ascii_alphabetic() {
+            command = next;
+            rest = &rest[1..];
+        }
+        let mut number = || -> Option<f32> {
+            rest = rest.trim_start_matches([' ', ',']);
+            let mut dotted = false;
+            let end = rest
+                .char_indices()
+                .find(|(n, c)| {
+                    let second_dot = *c == '.' && std::mem::replace(&mut dotted, true);
+                    second_dot || !(c.is_ascii_digit() || *c == '.' || *n == 0 && *c == '-')
+                })
+                .map_or(rest.len(), |(n, _)| n);
+            let value = rest[..end].parse().ok();
+            rest = &rest[end..];
+            value
+        };
+        let from = if command.is_ascii_lowercase() { at } else { (0.0, 0.0) };
+        let mut point = || Some((from.0 + number()?, from.1 + number()?));
+        let mut bent = None;
+        match command.to_ascii_uppercase() {
+            'M' => {
+                at = point()?;
+                start = at;
+                path.move_to(at.0, at.1);
+                // More points after the first are lines.
+                command = if command == 'm' { 'l' } else { 'L' };
+            }
+            'L' => {
+                at = point()?;
+                path.line_to(at.0, at.1);
+            }
+            'H' => {
+                at.0 = from.0 + number()?;
+                path.line_to(at.0, at.1);
+            }
+            'V' => {
+                at.1 = from.1 + number()?;
+                path.line_to(at.0, at.1);
+            }
+            'Q' => {
+                let (middle, end) = (point()?, point()?);
+                path.quad_to(middle.0, middle.1, end.0, end.1);
+                (at, bent) = (end, Some(middle));
+            }
+            'T' => {
+                let middle = bend.map_or(at, |bend: (f32, f32)| (2.0 * at.0 - bend.0, 2.0 * at.1 - bend.1));
+                let end = point()?;
+                path.quad_to(middle.0, middle.1, end.0, end.1);
+                (at, bent) = (end, Some(middle));
+            }
+            'C' => {
+                let (a, b, end) = (point()?, point()?, point()?);
+                path.cubic_to(a.0, a.1, b.0, b.1, end.0, end.1);
+                at = end;
+            }
+            'Z' => {
+                path.close();
+                at = start;
+            }
+            _ => return None,
+        }
+        bend = bent;
+        rest = rest.trim_start_matches([' ', ',']);
+    }
+    path.finish()
+}
+
 impl Canvas {
     pub fn new(width: u32, height: u32, dpi: u32) -> Self {
         let mut db = fontdb::Database::new();
@@ -198,6 +274,16 @@ impl Canvas {
         }
         path.close();
         if let Some(path) = path.finish() {
+            self.fill_path(&path, gray);
+        }
+    }
+
+    /// Fills an outline written as in SVG. `view` is the left, top and size of the square it is drawn on, which is put
+    /// around a point at the size asked for.
+    pub fn outline(&mut self, d: &str, view: (f32, f32, f32), x: f32, y: f32, size: f32, gray: u8) {
+        let k = size / view.2;
+        let place = Transform::from_row(k, 0.0, 0.0, k, x - size / 2.0 - view.0 * k, y - size / 2.0 - view.1 * k);
+        if let Some(path) = read_outline(d).and_then(|path| path.transform(place)) {
             self.fill_path(&path, gray);
         }
     }
@@ -453,6 +539,19 @@ impl Canvas {
         for (row, line) in picture.gray.chunks_exact(picture.width as usize).enumerate().take(self.height.saturating_sub(y0)) {
             let at = (y0 + row) * self.width + x0;
             self.gray[at..at + w].copy_from_slice(&line[..w]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_icon_can_be_read() {
+        let source = include_str!("material.rs");
+        let outlines: Vec<&str> = source.split('"').skip(1).step_by(2).collect();
+        assert!(outlines.len() > 25);
+        for d in outlines {
+            assert!(super::read_outline(d).is_some(), "{d}");
         }
     }
 }
