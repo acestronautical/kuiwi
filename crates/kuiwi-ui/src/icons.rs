@@ -1,6 +1,6 @@
 //! Icons, drawn here rather than copied from the Kindle.
 
-use crate::canvas::{BLACK, Canvas, GRAY, LIGHT, Rect, WHITE};
+use crate::canvas::{BLACK, Canvas, LIGHT, Rect, WHITE};
 
 pub fn back(c: &mut Canvas, x: f32, y: f32) {
     c.lines(&[(x - 17.0, y), (x + 18.0, y)], 4.0, BLACK);
@@ -269,35 +269,31 @@ pub fn plus(c: &mut Canvas, x: f32, y: f32) {
     c.fill(Rect::new(x - 1.5, y - 16.0, 3.0, 33.0), BLACK);
 }
 
-/// Two buttons: go through pages one at a time, or look at many at once.
+/// Two choices: go through pages one at a time, or look at many at once. A bar is under the one that is on, as with tabs.
 pub fn views(c: &mut Canvas, r: Rect, flipping: bool, grid: bool) {
-    let wide = (r.w - 28.0) / 2.0;
-    let button = |c: &mut Canvas, x: f32, on: bool| {
-        let (ink, paper) = if on { (WHITE, BLACK) } else { (BLACK, WHITE) };
-        c.panel(Rect::new(x, r.y, wide, r.h), r.h / 2.0, 2.0, if on { BLACK } else { GRAY + 40 }, paper);
-        (x + wide / 2.0, r.y + r.h / 2.0, ink, paper)
-    };
+    let y = r.y + r.h / 2.0 - 4.0;
+    let (left, right) = (r.x + r.w * 0.27, r.x + r.w * 0.73);
+    for (x, on) in [(left, flipping), (right, grid)] {
+        if on {
+            c.fill(Rect::new(x - 46.0, r.y + r.h, 92.0, 8.0), BLACK);
+        }
+    }
 
     // A page with an arrow on each side.
-    let (x, y, ink, paper) = button(c, r.x, flipping);
-    c.panel(Rect::new(x - 13.0, y - 18.0, 26.0, 36.0), 7.0, 4.0, ink, paper);
+    frame(c, Rect::new(left - 14.0, y - 19.0, 28.0, 38.0));
     for side in [-1.0, 1.0] {
-        soft_lines(c, &[(x + side * 26.0, y - 9.0), (x + side * 35.0, y), (x + side * 26.0, y + 9.0)], 4.5, ink);
+        c.lines(&[(left + side * 27.0, y - 11.0), (left + side * 38.0, y), (left + side * 27.0, y + 11.0)], 4.0, BLACK);
     }
 
     // Four small pages.
-    let (x, y, ink, paper) = button(c, r.x + r.w - wide, grid);
-    for (left, top) in [(-18.0, -20.0), (3.0, -20.0), (-18.0, 2.0), (3.0, 2.0)] {
-        c.panel(Rect::new(x + left, y + top, 15.0, 18.0), 5.0, 3.5, ink, paper);
+    for (dx, dy) in [(-19.0, -19.0), (3.0, -19.0), (-19.0, 2.0), (3.0, 2.0)] {
+        frame(c, Rect::new(right + dx, y + dy, 16.0, 17.0));
     }
 }
 
-/// Lines with round ends and corners.
-fn soft_lines(c: &mut Canvas, points: &[(f32, f32)], width: f32, ink: u8) {
-    c.lines(points, width, ink);
-    for (x, y) in points {
-        c.dot(*x, *y, width / 2.0, ink);
-    }
+fn frame(c: &mut Canvas, r: Rect) {
+    c.fill(r, BLACK);
+    c.fill(Rect::new(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 8.0), WHITE);
 }
 
 pub fn search(c: &mut Canvas, x: f32, y: f32, size: f32) {
