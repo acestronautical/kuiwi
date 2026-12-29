@@ -277,7 +277,11 @@ mod app {
             let busy = !inputs.is_empty();
             let mut redraw = false;
             for input in inputs {
+                let began = Instant::now();
                 redraw |= app.shell.input(&app.canvas, input)?;
+                if began.elapsed() > Duration::from_millis(100) {
+                    println!("answered {input:?} in {} ms", began.elapsed().as_millis());
+                }
             }
             if app.shell.leaving {
                 app.shell.save()?;
@@ -321,6 +325,9 @@ mod app {
             let began = Instant::now();
             let news = app.shell.idle()?;
             let took = began.elapsed();
+            if took > Duration::from_millis(400) {
+                println!("worked for {} ms", took.as_millis());
+            }
             if news {
                 app.draw(false)?;
             }

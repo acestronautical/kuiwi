@@ -15,7 +15,7 @@ use std::{
 };
 
 use anyhow::{Result, bail};
-use chrono::Local;
+use chrono::{FixedOffset, Offset, Utc};
 use kuiwi_ui::{Clock, Lights, Link, Status, Wireless};
 
 use super::hash;
@@ -77,6 +77,15 @@ fn address() -> Option<String> {
     // SAFETY: from getifaddrs, and nothing points into it any more.
     unsafe { libc::freeifaddrs(first) };
     found
+}
+
+/// From the Kindle's own clock, as its time zone file is not one Kuiwi can read.
+fn zone() -> FixedOffset {
+    let offset = run("date", &["+%z"], None).and_then(|text| text.trim().parse().ok());
+    offset.unwrap_or_else(|| {
+        println!("the time zone is not known");
+        Utc.fix()
+    })
 }
 
 enum Job {
@@ -288,6 +297,9 @@ pub struct Kindle {
     /// Read from files, but still not for every time it is asked.
     online: bool,
     level: (u8, bool),
+    /// How far the time here is from UTC, and when that was asked. It changes twice a year in many places.
+    zone: FixedOffset,
+    zone_asked: Instant,
 }
 
 fn supply(kinds: &[&str], needs: &str) -> Option<PathBuf> {
@@ -323,6 +335,8 @@ impl Kindle {
             looked: Instant::now(),
             online: false,
             level: (100, false),
+            zone: zone(),
+            zone_asked: Instant::now(),
         };
         if lights.auto == Some(true) {
             kindle.ask(Job::Lights(lights));
@@ -339,6 +353,9 @@ impl Kindle {
     /// Reads what changes by itself.
     pub fn refresh(&mut self) {
         self.online = address().is_some();
+        if self.zone_asked.elapsed() > Duration::from_secs(15 * 60) {
+            (self.zone, self.zone_asked) = (zone(), Instant::now());
+        }
         if let Some(battery) = &self.battery {
             let read = |name: &str| fs::read_to_string(battery.join(name)).unwrap_or_default();
             // A full one may say 103.
@@ -373,7 +390,7 @@ impl Hardware for Kindle {
     fn status(&self) -> Status {
         let notes = lock(&self.notes);
         Status {
-            clock: crate::clock(Local::now()),
+            clock: crate::clock(Utc::now().with_timezone(&self.zone)),
             battery: self.level.0,
             charging: self.level.1,
             airplane: notes.wireless.airplane,

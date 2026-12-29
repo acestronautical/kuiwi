@@ -90,7 +90,7 @@ struct Desktop {
 }
 
 /// A clock's reading of a moment.
-fn clock(now: DateTime<Local>) -> Clock {
+fn clock(now: DateTime<impl TimeZone>) -> Clock {
     Clock { year: now.year(), month: now.month(), day: now.day(), hour: now.hour(), minute: now.minute() }
 }
 
