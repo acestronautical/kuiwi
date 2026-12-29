@@ -11,8 +11,7 @@ someone wants it.
 
 ## Now, for 1.1
 
-- [ ] Coming back when a computer never takes the drive. A fix is written, but not tried on a Kindle.
-- [ ] Not saying "Connected" before the computer really has the drive
+- [ ] Trying on the Oasis 3: "Connected" only once a computer has answered, and coming back when none ever does
 - [ ] Trying on the Oasis 3: sending from a phone, joining books that are the same, SSH from the power menu,
       and updating from About
 - [ ] Releasing 1.1
