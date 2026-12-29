@@ -1,9 +1,11 @@
+<img src="assets/icon.svg" alt="" width="160">
+
 # Kuiwi
 
 A calm, private reading app for jailbroken Kindles, without Amazon.
 
 **This is early work.** On a computer you can browse a library and read, with highlights, notes, bookmarks, search,
-themes, footnotes and an offline dictionary. There is no Wi-Fi screen yet, and nothing to install on a Kindle.
+themes, footnotes and an offline dictionary. There is nothing to install on a Kindle.
 
 It will run under [Unkindle](https://github.com/acestronautical/unkindle), which shuts down Amazon's software and starts a
 reading app in its place.

@@ -625,9 +625,13 @@ impl SettingsScreen {
 
     fn draw_about(c: &mut Canvas) {
         let w = c.width();
-        c.text(65.0, 300.0, "Kuiwi", bold(46.0), Align::Left);
-        c.text(65.0, 350.0, &format!("Version {}", env!("CARGO_PKG_VERSION")), plain(31.0), Align::Left);
-        let mut y = 440.0;
+        let size = (300.0 * c.scale()) as u32;
+        if let Some(icon) = kuiwi_book::fit_cover(crate::ICON, size, size) {
+            c.place(&icon, w - 365.0, 236.0);
+        }
+        c.text(65.0, 370.0, "Kuiwi", bold(60.0), Align::Left);
+        c.text(65.0, 430.0, &format!("Version {}", env!("CARGO_PKG_VERSION")), plain(31.0), Align::Left);
+        let mut y = 640.0;
         for text in [
             "Kuiwi is free software, under the GNU AGPL 3.0 or later. You may use, change and share it. The source is at github.com/acestronautical/kuiwi.",
             "Books are laid out by cre-rust. The fonts are under the SIL Open Font License.",
@@ -637,7 +641,7 @@ impl SettingsScreen {
             let (lines, _) = c.paragraph(65.0, y, w - 130.0, 48.0, 5, text, plain(33.0), None);
             y += lines as f32 * 48.0 + 32.0;
         }
-        c.fill(Rect::new(65.0, 385.0, w - 130.0, 2.0), GRAY);
+        c.fill(Rect::new(65.0, 565.0, w - 130.0, 2.0), GRAY);
     }
 }
 

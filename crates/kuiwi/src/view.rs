@@ -86,6 +86,7 @@ fn answer(mut stream: TcpStream, app: &mut App, frame: &mut u64) -> Result<()> {
             let (w, h) = app.canvas.size();
             reply(&mut stream, "200 OK", "application/octet-stream", &format!("X-Frame: {w} {h} {frame}\r\n"), &app.canvas.gray)?;
         }
+        "/icon.svg" => reply(&mut stream, "200 OK", "image/svg+xml", "", kuiwi_ui::ICON)?,
         "/" => reply(&mut stream, "200 OK", "text/html; charset=utf-8", "", include_bytes!("view.html"))?,
         _ => reply(&mut stream, "404 Not Found", "text/plain", "", b"")?,
     }

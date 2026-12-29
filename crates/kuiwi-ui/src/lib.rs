@@ -1,5 +1,8 @@
 //! Kuiwi's screens. Knows nothing about the hardware.
 
+/// A kiwi tapping an e-reader, as an SVG file.
+pub const ICON: &[u8] = include_bytes!("../../../assets/icon.svg");
+
 pub mod canvas;
 mod device;
 mod help;
