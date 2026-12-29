@@ -13,7 +13,7 @@ someone wants it.
 
 - [ ] Trying on the Oasis 3: coming back when a computer never answers
 - [ ] Trying on the Oasis 3: updating from About
-- [ ] Trying on the Oasis 3: SSH over Wi-Fi and over the cable, reports, and starting with a page button held
+- [ ] Trying on the Oasis 3: SSH over Wi-Fi and over the cable, and reports
 
 ## Sharp and fast
 

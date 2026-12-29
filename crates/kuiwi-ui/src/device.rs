@@ -169,10 +169,8 @@ pub struct Status {
     pub ssh: Option<bool>,
     /// A cable makes a network for it, instead of a drive.
     pub ssh_cable: bool,
-    /// Whether Kuiwi starts with the device, where Unkindle sees to that.
-    pub auto_start: Option<bool>,
-    /// Holding a page button while the device starts opens Kuiwi when it would not start by itself.
-    pub hold_to_start: bool,
+    /// Unkindle runs Kuiwi, and keeps other software from the network.
+    pub unkindle: bool,
     pub airplane: bool,
     /// Whether there is a network to search online with.
     pub online: bool,
@@ -352,6 +350,32 @@ pub enum Fetch {
     Failed,
 }
 
+/// What Unkindle keeps from the network, and what it does not.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Blocked {
+    /// Other software cannot send anything.
+    pub offline: bool,
+    /// Packets that were stopped since the device started, and how many of them were only looking up addresses.
+    pub stopped: u64,
+    pub lookups: u64,
+    /// What Kuiwi has sent, in bytes.
+    pub sent: u64,
+    /// Others cannot connect to the device, other than to what Kuiwi opens for a while.
+    pub closed: bool,
+    pub six: Six,
+    /// Programs of Amazon's that were stopped.
+    pub programs: Vec<String>,
+}
+
+/// The newer kind of address, which is a way around rules that are only for the older kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Six {
+    #[default]
+    Off,
+    Blocked,
+    Open,
+}
+
 pub trait Host {
     fn status(&self) -> Status;
     fn set_lights(&mut self, lights: Lights);
@@ -397,17 +421,13 @@ pub trait Host {
     fn extras(&self) -> Vec<Extra>;
     fn delete_extra(&mut self, extra: &Extra) -> Result<()>;
 
-    // Only where the status says whether Kuiwi starts by itself.
+    // Only where the status says there is Unkindle.
     /// Writes what may help with a problem to a file on the drive. Returns its name.
     fn save_report(&mut self) -> Result<String> {
         Ok(String::new())
     }
-    /// How many packets of other software have been kept from the network. Nothing if they are not.
-    fn blocked(&self) -> Option<u64> {
-        None
-    }
-    fn set_auto_start(&mut self, _on: bool) -> Result<()> {
-        Ok(())
+    fn blocked(&self) -> Blocked {
+        Blocked::default()
     }
 
     // Only where the status says there is SSH.

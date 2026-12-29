@@ -7,7 +7,7 @@ use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_dict::Dictionaries;
 use kuiwi_ui::state::{BookState, Settings};
 use kuiwi_ui::web::{Ask, News};
-use kuiwi_ui::{BookInfo, Calibre, Clock, Extra, Host, ExtraKind, Lights, Offer, Offered, Reader, Receiving, Status, Update, Wireless};
+use kuiwi_ui::{Blocked, BookInfo, Calibre, Clock, Extra, Host, ExtraKind, Lights, Offer, Offered, Reader, Receiving, Status, Update, Wireless};
 
 use crate::{calibre::Link, extras::Extras, fetch::Fetcher, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, update::Updater, web::Web};
 
@@ -29,17 +29,13 @@ pub trait Hardware {
     fn link_device(&mut self, _id: &str, _on: bool) {}
     fn forget_device(&mut self, _id: &str) {}
 
-    // Only for devices that say whether Kuiwi starts by itself.
+    // Only for devices that say they have Unkindle.
     /// Writes what may help with a problem to a file on the drive. Returns its name.
     fn save_report(&mut self) -> Result<String> {
         Ok(String::new())
     }
-    /// How many packets of other software have been kept from the network. Nothing if they are not.
-    fn blocked(&self) -> Option<u64> {
-        None
-    }
-    fn set_auto_start(&mut self, _on: bool) -> Result<()> {
-        Ok(())
+    fn blocked(&self) -> Blocked {
+        Blocked::default()
     }
 
     // Only for devices that say they have SSH.
@@ -233,12 +229,8 @@ impl<D: Hardware> Host for Machine<D> {
         self.device.save_report()
     }
 
-    fn blocked(&self) -> Option<u64> {
+    fn blocked(&self) -> Blocked {
         self.device.blocked()
-    }
-
-    fn set_auto_start(&mut self, on: bool) -> Result<()> {
-        self.device.set_auto_start(on)
     }
 
     fn start_ssh(&mut self) -> Result<()> {

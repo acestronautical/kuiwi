@@ -1,22 +1,23 @@
 //! What someone can send along with a problem, without anything about them or their books in it.
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
-/// Takes out names of books, and everything of a web address but the site.
+/// Longer lines are cut, as whatever makes them long is seldom ours.
+const LONGEST: usize = 200;
+
+/// Takes out names of books, web addresses, and text that a crash quotes.
 pub fn clean(line: &str) -> String {
     let mut out = String::new();
     let mut rest = line;
-    while let Some(at) = ["/mnt/us/", "http://", "https://"].iter().filter_map(|start| rest.find(start)).min() {
+    while let Some(at) = ["/mnt/us/", "http://", "https://", "`"].iter().filter_map(|start| rest.find(start)).min() {
         out += &rest[..at];
         rest = &rest[at..];
-        if rest.starts_with("http") {
-            let site = rest.find("://").map_or(0, |at| at + 3);
-            let end = rest[site..].find(['/', '?', ' ', ':']).map_or(rest.len(), |at| at + site);
-            out += &rest[..end];
-            let gone = rest[end..].find([' ', ')', '"']).map_or(rest.len(), |at| at + end);
-            if gone > end {
-                out += "/…";
-            }
-            rest = &rest[gone..];
+        if let Some(quoted) = rest.strip_prefix('`') {
+            // One that does not end here goes on in the next line.
+            out += "(text)";
+            rest = quoted.find('`').map_or("", |end| &quoted[end + 1..]);
+        } else if rest.starts_with("http") {
+            out += "(a web address)";
+            rest = rest.find([' ', ')', '"']).map_or("", |end| &rest[end..]);
         } else {
             // Names there cannot have a colon in them, so one ends the path.
             let end = rest.find(": ").unwrap_or(rest.len());
@@ -31,20 +32,50 @@ pub fn clean(line: &str) -> String {
             rest = &rest[end..];
         }
     }
-    out + rest
+    out += rest;
+    if out.chars().count() > LONGEST { out.chars().take(LONGEST).chain(['…']).collect() } else { out }
 }
 
-/// The last lines of a log, cleaned.
+/// The last lines of a log, cleaned. Lines that do not start like one of ours may be the rest of a quoted text.
 pub fn tail(log: &str, most: usize) -> String {
-    let lines: Vec<&str> = log.lines().filter(|line| !line.starts_with("answered Key")).collect();
-    lines[lines.len().saturating_sub(most)..].iter().map(|line| clean(line) + "\n").collect()
+    let mut quoting = false;
+    let mut lines = Vec::new();
+    for line in log.lines().filter(|line| !line.starts_with("answered Key")) {
+        let odd = line.matches('`').count() % 2 == 1;
+        if quoting {
+            quoting = !odd;
+            continue;
+        }
+        quoting = odd;
+        lines.push(clean(line) + "\n");
+    }
+    lines.split_off(lines.len().saturating_sub(most)).concat()
 }
 
-/// How many packets a chain of the firewall has turned away, from what `iptables -L CHAIN -n -v -x` says. Nothing if it lets
-/// everything through.
-pub fn stopped(listing: &str) -> Option<u64> {
-    let rules = listing.lines().map(|line| line.split_whitespace().collect::<Vec<_>>());
-    rules.filter(|rule| matches!(rule.get(2), Some(&"REJECT" | &"DROP"))).filter_map(|rule| rule[0].parse().ok()).reduce(|a: u64, b: u64| a + b)
+/// Packets a chain of the firewall has turned away, how many of those were lookups, and bytes it let Kuiwi send. From what
+/// `iptables -L CHAIN -n -v -x` says. Nothing if it lets everything through.
+pub fn counts(listing: &str) -> Option<(u64, u64, u64)> {
+    let mut counts = None;
+    let mut sent = 0;
+    for line in listing.lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let number = |at: usize| words.get(at).and_then(|word| word.parse::<u64>().ok()).unwrap_or(0);
+        match words.get(2) {
+            Some(&"REJECT" | &"DROP") => {
+                let (stopped, lookups) = counts.unwrap_or((0, 0));
+                counts = Some((stopped + number(0), lookups + if line.contains("dpt:53") { number(0) } else { 0 }));
+            }
+            Some(&"ACCEPT") if line.contains("GID match") => sent += number(1),
+            _ => {}
+        }
+    }
+    counts.map(|(stopped, lookups)| (stopped, lookups, sent))
+}
+
+/// The programs Unkindle has stopped, from its log since it last started.
+pub fn programs(log: &str) -> Vec<String> {
+    let last = log.rfind("stopping the stock interface").map_or(log, |at| &log[at..]);
+    last.lines().filter_map(|line| line.split_once(" stopped ")).map(|(_, name)| name.trim().to_string()).filter(|name| !name.contains(' ')).collect()
 }
 
 #[cfg(test)]
@@ -56,16 +87,21 @@ mod tests {
         assert_eq!(clean("/mnt/us/documents/A: secret"), "(a file): secret");
         assert_eq!(clean("/mnt/us/documents/My Diary.v2.epub: it is locked with DRM"), "(a file, epub): it is locked with DRM");
         assert_eq!(clean("cannot read /mnt/us/kuiwi/data/settings.json: x"), "cannot read /mnt/us/kuiwi/data/settings.json: x");
-        assert_eq!(clean("web: https://a.org/search?q=my+illness: timed out"), "web: https://a.org/… timed out");
-        assert_eq!(clean("https://a.org failed, then http://b.org:80/x too"), "https://a.org failed, then http://b.org/… too");
+        assert_eq!(clean("web: https://clinic.org/search?q=my+illness: timed out"), "web: (a web address) timed out");
+        assert_eq!(clean("http://b.org:80/x and \"https://a.org\" too"), "(a web address) and \"(a web address)\" too");
+        assert_eq!(clean("byte index 5 is not a char boundary; it is inside 'é' of `Dear diary, é`[...]"), "byte index 5 is not a char boundary; it is inside 'é' of (text)[...]");
+        assert_eq!(clean(&"é".repeat(300)).chars().count(), LONGEST + 1);
         assert_eq!(clean("drew 14x20 in 36 + 32 ms"), "drew 14x20 in 36 + 32 ms");
         assert_eq!(tail("a\nanswered Key(Char('p')) in 70 ms\nb\nc\n", 2), "b\nc\n");
+        assert_eq!(tail("inside `Dear\ndiary\nthe end`[...]\ndrew\n", 9), "inside (text)\ndrew\n");
     }
 
     #[test]
     fn what_was_stopped_is_counted() {
-        let listing = "Chain UNKINDLE_OUT (1 references)\n    pkts      bytes target     prot opt in     out     source               destination\n     812    90112 ACCEPT     all  --  *      lo      0.0.0.0/0            0.0.0.0/0\n    1204   155000 REJECT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            reject-with icmp-port-unreachable\n";
-        assert_eq!(stopped(listing), Some(1204));
-        assert_eq!(stopped("Chain OUTPUT (policy ACCEPT)\n"), None);
+        let listing = "Chain UNKINDLE_OUT (1 references)\n    pkts      bytes target     prot opt in     out     source               destination\n     812    90112 ACCEPT     all  --  *      lo      0.0.0.0/0            0.0.0.0/0\n     300    45000 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            owner GID match 7331\n    1187   150000 REJECT     udp  --  *      *       0.0.0.0/0            0.0.0.0/0            udp dpt:53 reject-with icmp-port-unreachable\n      17     1020 REJECT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            reject-with icmp-port-unreachable\n";
+        assert_eq!(counts(listing), Some((1204, 1187, 45000)));
+        assert_eq!(counts("Chain OUTPUT (policy ACCEPT)\n"), None);
+        let log = "03:37:40 stopped old\n13:30:45 stopping the stock interface\nlab126_gui stop/waiting\n13:30:49 stopped tmd\n13:30:49 stopped rcm\n13:30:50 starting Kuiwi\n";
+        assert_eq!(programs(log), ["tmd", "rcm"]);
     }
 }

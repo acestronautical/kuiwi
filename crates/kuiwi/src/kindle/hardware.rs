@@ -16,16 +16,13 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use chrono::{FixedOffset, Offset, Utc};
-use kuiwi_ui::{Clock, Lights, Link, Status, Wireless};
+use kuiwi_ui::{Blocked, Clock, Lights, Link, Six, Status, Wireless};
 
 use super::{hash, ssh};
 use crate::{machine::Hardware, report};
 
 /// The drive, as computers see it.
 const DRIVE: &str = "/mnt/us";
-/// With this there, Unkindle does not start with the Kindle.
-const OFF: &str = "/mnt/us/UNKINDLE_OFF";
-const AUTO_START: &str = "/mnt/us/unkindle/autostart.sh";
 const POWER: &str = "com.lab126.powerd";
 const WIFI: &str = "com.lab126.wifid";
 const RADIOS: &str = "com.lab126.cmd";
@@ -322,10 +319,7 @@ pub struct Kindle {
     zone_asked: Instant,
     /// The SSH server is here.
     has_ssh: bool,
-    /// Unkindle starts Kuiwi with the Kindle, unless someone turned that off.
     has_unkindle: bool,
-    /// This version of it can be told to start with a page button.
-    can_hold: bool,
 }
 
 fn supply(kinds: &[&str], needs: &str) -> Option<PathBuf> {
@@ -363,8 +357,7 @@ impl Kindle {
             level: (100, false),
             zone: zone(),
             zone_asked: Instant::now(),
-            has_unkindle: Path::new(AUTO_START).exists() && Path::new("/mnt/us/emergency.sh").exists(),
-            can_hold: fs::read_to_string("/mnt/us/emergency.sh").is_ok_and(|script| script.contains("starting although UNKINDLE_OFF")),
+            has_unkindle: Path::new("/mnt/us/unkindle/unkindle.sh").exists(),
             has_ssh: home().is_ok_and(|home| ssh::program(&home).is_file()),
         };
         if lights.auto == Some(true) {
@@ -425,8 +418,7 @@ impl Hardware for Kindle {
             plugged: self.has_cable(),
             ssh: self.has_ssh.then(ssh::is_on),
             ssh_cable: ssh::has_cable_network(),
-            auto_start: self.has_unkindle.then(|| !Path::new(OFF).exists()),
-            hold_to_start: self.can_hold,
+            unkindle: self.has_unkindle,
             airplane: notes.wireless.airplane,
             online: self.online,
             lights: notes.lights,
@@ -498,7 +490,7 @@ impl Hardware for Kindle {
         let model = "case \"$(cut -c1 /proc/usid)\" in B | 9) cut -c3-4 /proc/usid ;; *) cut -c4-6 /proc/usid ;; esac";
         let books = "find /mnt/us/documents -type f | sed -n 's/.*\\.\\([a-zA-Z0-9]\\{2,5\\}\\)$/\\1/p' | sort | uniq -c | sort -rn | head -n 12";
         let text = format!(
-            "Kuiwi {} on a Kindle\n{}\nmodel: {}\nfirmware: {}\nkernel: {}\nup for: {} seconds\nmemory: {}\ndrive: {}\npage buttons: {}\nstarts by itself: {}\nfailed starts: {}\nstopped by the firewall: {:?}\nSSH: {}, over the cable: {}\n\nFiles in documents, by kind:\n{}\n\n== Kuiwi\n{}\n== Unkindle\n{}\n== Starting\n{}",
+            "Look through this before you share it. Titles, web addresses and typed text are taken out, but it says which Kindle this is\nand when it was used, and something may have been missed.\n\nKuiwi {} on a Kindle\n{}\nmodel: {}\nfirmware: {}\nkernel: {}\nup for: {} seconds\nmemory: {}\ndrive: {}\npage buttons: {}\nfailed starts: {}\nblocked: {:?}\nSSH: {}, over the cable: {}\n\nFiles in documents, by kind:\n{}\n\n== Kuiwi\n{}\n== Unkindle\n{}\n== Starting\n{}",
             env!("CARGO_PKG_VERSION"),
             Utc::now().format("%Y-%m-%d %H:%M UTC"),
             shell(model),
@@ -508,7 +500,6 @@ impl Hardware for Kindle {
             shell("grep -E 'MemTotal|MemFree|^Cached' /proc/meminfo | tr -s ' ' | tr '\n' ' '"),
             shell("df -k /mnt/us | tail -n 1 | tr -s ' '"),
             self.buttons,
-            !Path::new(OFF).exists(),
             read("/mnt/us/unkindle/failed-starts").trim(),
             self.blocked(),
             ssh::is_on(),
@@ -522,26 +513,30 @@ impl Hardware for Kindle {
         Ok(NAME.into())
     }
 
-    fn blocked(&self) -> Option<u64> {
-        let list = |program: &str, chain: &str| run(program, &["-L", chain, "-n", "-v", "-x"], None);
-        let closed = |program: &str| list(program, "OUTPUT").is_some_and(|text| text.contains("(policy DROP") && text.contains("UNKINDLE_OUT"));
-        // Unkindle turns IPv6 off where nothing can filter it.
-        let six = fs::read_to_string("/proc/net/if_inet6").is_ok_and(|text| text.lines().any(|line| !line.trim_end().ends_with(" lo")));
-        if !closed("iptables") || six && !closed("ip6tables") {
-            return None;
+    fn blocked(&self) -> Blocked {
+        let list = |program: &str, chain: &str| run(program, &["-L", chain, "-n", "-v", "-x"], None).unwrap_or_default();
+        let shut = |program: &str| {
+            let text = list(program, "OUTPUT");
+            text.contains("(policy DROP") && text.contains("UNKINDLE_OUT")
+        };
+        let counts = report::counts(&list("iptables", "UNKINDLE_OUT")).filter(|_| shut("iptables"));
+        let (stopped, lookups, sent) = counts.unwrap_or_default();
+        // Unkindle turns it off where nothing can filter it.
+        let has_six = fs::read_to_string("/proc/net/if_inet6").is_ok_and(|text| text.lines().any(|line| !line.trim_end().ends_with(" lo")));
+        let six = match has_six {
+            false => Six::Off,
+            true if shut("ip6tables") => Six::Blocked,
+            true => Six::Open,
+        };
+        Blocked {
+            offline: counts.is_some(),
+            stopped,
+            lookups,
+            sent,
+            closed: list("iptables", "INPUT").contains("(policy DROP"),
+            six,
+            programs: report::programs(&fs::read_to_string("/var/tmp/unkindle/unkindle.log").unwrap_or_default()),
         }
-        report::stopped(&list("iptables", "UNKINDLE_OUT")?)
-    }
-
-    fn set_auto_start(&mut self, on: bool) -> Result<()> {
-        if on && Path::new(OFF).exists() {
-            fs::remove_file(OFF)?;
-        } else if !on {
-            fs::write(OFF, "")?;
-        }
-        // It must hold even if the Kindle loses power now.
-        run("sync", &[], None);
-        Ok(())
     }
 
     fn start_ssh(&mut self) -> Result<()> {

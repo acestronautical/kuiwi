@@ -11,7 +11,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Tap an author's name in a book's menu to see their other books
 - How long is left in a chapter is off to begin with. Turn on Reading speed in Settings, Reading options, to have it back.
 - SSH over Wi-Fi or a cable, with nothing else to install, from the power menu under Advanced
-- Under Advanced too: restart only Kuiwi, save a report about a problem, check that Amazon's software is offline, and choose whether Kuiwi starts by itself
+- Under Advanced too: restart only Kuiwi, save a report about a problem, and check that Amazon's software is offline
 - Download fonts, and dictionaries for 29 languages, in Settings, Reading options, Fonts and dictionaries
 - Fewer fonts come with Kuiwi. Alegreya, Crimson Pro, IBM Plex Serif, Lora and PT Serif are now among those to download.
 

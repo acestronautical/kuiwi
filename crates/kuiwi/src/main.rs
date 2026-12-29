@@ -34,7 +34,7 @@ use std::{io::Write, path::PathBuf, time::Duration};
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Datelike, Local, TimeDelta, TimeZone, Timelike};
 use kuiwi_book::PageStyle;
-use kuiwi_ui::{Canvas, Clock, Lights, Shell, Status, Wireless};
+use kuiwi_ui::{Blocked, Canvas, Clock, Lights, Shell, Six, Status, Wireless};
 use machine::{Hardware, Machine, Places};
 use wireless::Pretend;
 
@@ -93,7 +93,6 @@ struct Desktop {
     airplane: bool,
     wireless: Pretend,
     ssh: bool,
-    auto_start: bool,
     /// How far the pretend clock is from the real one.
     ahead: TimeDelta,
 }
@@ -114,8 +113,7 @@ impl Hardware for Desktop {
             buttons: true,
             plugged: true,
             ssh: Some(self.ssh),
-            auto_start: Some(self.auto_start),
-            hold_to_start: true,
+            unkindle: true,
             ..Status::default()
         }
     }
@@ -124,13 +122,9 @@ impl Hardware for Desktop {
         Ok("kuiwi-report.txt".into())
     }
 
-    fn blocked(&self) -> Option<u64> {
-        Some(1204)
-    }
-
-    fn set_auto_start(&mut self, on: bool) -> Result<()> {
-        self.auto_start = on;
-        Ok(())
+    fn blocked(&self) -> Blocked {
+        let programs = ["tmd", "rcm", "archive", "phd", "perfd", "demd"].map(str::to_string).to_vec();
+        Blocked { offline: true, stopped: 1204, lookups: 1187, sent: 310_000, closed: true, six: Six::Off, programs }
     }
 
     fn start_ssh(&mut self) -> Result<()> {
@@ -143,7 +137,7 @@ impl Hardware for Desktop {
     }
 
     fn ssh_login(&self) -> Option<(String, String)> {
-        self.ssh.then(|| ("192.168.0.23".into(), "k7q2mmxpav".into()))
+        self.ssh.then(|| ("192.168.0.23".into(), "otter-maple-drum".into()))
     }
 
     fn set_lights(&mut self, lights: Lights) {
@@ -208,7 +202,7 @@ impl App {
         let mut style = PageStyle::new(width, height, dpi);
         style.kerning = options.kerning;
         let lights = Lights { brightness: Some(12), auto: Some(false), warmth: Some(8) };
-        let device = Desktop { lights, airplane: true, wireless: Pretend::new(), ssh: false, auto_start: true, ahead: TimeDelta::zero() };
+        let device = Desktop { lights, airplane: true, wireless: Pretend::new(), ssh: false, ahead: TimeDelta::zero() };
         let places = Places {
             books: options.books.clone(),
             data: options.data.clone(),

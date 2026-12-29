@@ -41,8 +41,23 @@ fn lock(of: &Mutex<Receiving>) -> MutexGuard<'_, Receiving> {
     of.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Short words that are easy to read and type, joined by hyphens. From the Electronic Frontier Foundation's list for passwords
+/// (CC BY 3.0), without a few that nobody wants to see on a screen.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn words(count: usize) -> Result<String> {
+    let all: Vec<&str> = include_str!("words.txt").lines().collect();
+    let mut chosen = Vec::new();
+    while chosen.len() < count {
+        let mut bytes = [0; 2];
+        SystemRandom::new().fill(&mut bytes).ok().context("no password could be made")?;
+        // Those past the end are drawn again, so that every word is as likely.
+        chosen.extend(all.get(usize::from(u16::from_le_bytes(bytes) & 2047)));
+    }
+    Ok(chosen.join("-"))
+}
+
 /// Letters nobody can guess.
-pub fn code(long: usize) -> Result<String> {
+fn code(long: usize) -> Result<String> {
     let mut bytes = vec![0; long];
     SystemRandom::new().fill(&mut bytes).ok().context("no code could be made")?;
     Ok(bytes.iter().map(|byte| char::from(LETTERS[usize::from(*byte) % LETTERS.len()])).collect())
@@ -312,5 +327,7 @@ mod tests {
         served.join().unwrap();
         fs::remove_dir_all(folder).unwrap();
         assert_eq!(code(CODE).unwrap().len(), CODE);
+        let (one, other) = (words(3).unwrap(), words(3).unwrap());
+        assert!(one != other && one.split('-').count() == 3 && one.len() >= 11 && one.chars().all(|c| c.is_ascii_lowercase() || c == '-'), "{one}");
     }
 }

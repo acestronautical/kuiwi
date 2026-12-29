@@ -18,14 +18,13 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 
-use crate::receive::{code, own_address};
+use crate::receive::{own_address, words};
 
 const PLACE: &str = "/var/tmp/kuiwi-ssh";
 /// Where a cable that makes a network leads. The same as with USBNetLite.
 const CABLE: Ipv4Addr = Ipv4Addr::new(192, 168, 15, 244);
 /// Only from networks at home, whatever else the Kindle may be on.
 const NEAR: &str = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16";
-const LETTERS_IN_PASSWORD: usize = 10;
 
 fn place(name: &str) -> PathBuf {
     Path::new(PLACE).join(name)
@@ -85,7 +84,8 @@ pub fn start(home: &Path) -> Result<()> {
     let program = self::program(home);
     fs::copy(&program, place("kuiwi-ssh")).with_context(|| format!("cannot copy {}", program.display()))?;
     fs::set_permissions(place("kuiwi-ssh"), fs::Permissions::from_mode(0o700))?;
-    write(&place("password"), code(LETTERS_IN_PASSWORD)?.as_bytes())?;
+    // Easy to type, and still a billion or more. Dropbear only lets someone try a few at a time.
+    write(&place("password"), words(3)?.as_bytes())?;
 
     // Keys someone put here, or gave to USBNetLite earlier. The drive has no permissions, and Dropbear wants them right.
     let mut keys = String::new();
