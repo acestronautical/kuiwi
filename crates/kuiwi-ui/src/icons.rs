@@ -1,6 +1,6 @@
 //! Icons, drawn here rather than copied from the Kindle.
 
-use crate::canvas::{BLACK, Canvas, LIGHT, Rect, WHITE};
+use crate::canvas::{BLACK, Canvas, GRAY, LIGHT, Rect, WHITE};
 
 pub fn back(c: &mut Canvas, x: f32, y: f32) {
     c.lines(&[(x - 17.0, y), (x + 18.0, y)], 4.0, BLACK);
@@ -274,24 +274,29 @@ pub fn views(c: &mut Canvas, r: Rect, flipping: bool, grid: bool) {
     let wide = (r.w - 28.0) / 2.0;
     let button = |c: &mut Canvas, x: f32, on: bool| {
         let (ink, paper) = if on { (WHITE, BLACK) } else { (BLACK, WHITE) };
-        c.panel(Rect::new(x, r.y, wide, r.h), r.h / 2.0, 3.0, BLACK, paper);
+        c.panel(Rect::new(x, r.y, wide, r.h), r.h / 2.0, 2.0, if on { BLACK } else { GRAY + 40 }, paper);
         (x + wide / 2.0, r.y + r.h / 2.0, ink, paper)
     };
 
     // A page with an arrow on each side.
     let (x, y, ink, paper) = button(c, r.x, flipping);
-    c.panel(Rect::new(x - 12.0, y - 17.0, 24.0, 34.0), 4.0, 3.5, ink, paper);
-    for line in [-7.0, 0.0, 7.0] {
-        c.fill(Rect::new(x - 5.0, y + line - 1.0, 10.0, 2.0), ink);
-    }
+    c.panel(Rect::new(x - 13.0, y - 18.0, 26.0, 36.0), 7.0, 4.0, ink, paper);
     for side in [-1.0, 1.0] {
-        c.lines(&[(x + side * 24.0, y - 9.0), (x + side * 33.0, y), (x + side * 24.0, y + 9.0)], 4.0, ink);
+        soft_lines(c, &[(x + side * 26.0, y - 9.0), (x + side * 35.0, y), (x + side * 26.0, y + 9.0)], 4.5, ink);
     }
 
     // Four small pages.
     let (x, y, ink, paper) = button(c, r.x + r.w - wide, grid);
-    for (left, top) in [(-17.0, -20.0), (3.0, -20.0), (-17.0, 2.0), (3.0, 2.0)] {
-        c.panel(Rect::new(x + left, y + top, 14.0, 18.0), 3.0, 3.0, ink, paper);
+    for (left, top) in [(-18.0, -20.0), (3.0, -20.0), (-18.0, 2.0), (3.0, 2.0)] {
+        c.panel(Rect::new(x + left, y + top, 15.0, 18.0), 5.0, 3.5, ink, paper);
+    }
+}
+
+/// Lines with round ends and corners.
+fn soft_lines(c: &mut Canvas, points: &[(f32, f32)], width: f32, ink: u8) {
+    c.lines(points, width, ink);
+    for (x, y) in points {
+        c.dot(*x, *y, width / 2.0, ink);
     }
 }
 
