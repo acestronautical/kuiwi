@@ -53,7 +53,10 @@ In a book's own menu, so that the library stays as it is.
 
 ## Getting books onto it
 
-- [ ] Cloud storage: Dropbox, Google Drive and others. Off until someone sets it up.
+- [ ] Cloud storage: Dropbox, Google Drive and others. Off until someone sets it up. A big one, so it comes after the smaller
+      things above and below. It works both ways: books in a chosen cloud folder come to the Kindle, and books added on the
+      Kindle go there. Deleting a book from the Kindle leaves it in the cloud, unless someone asks for both, and it does not
+      come back by itself.
 - [ ] Book servers (OPDS), to browse and download from: Project Gutenberg and other public-domain books, Calibre-Web, Kavita
       and people's own
 - [ ] Sending from a phone where there is no Wi-Fi, by the Kindle making a network of its own, if its Wi-Fi can do that
