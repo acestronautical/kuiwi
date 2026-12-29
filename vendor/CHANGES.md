@@ -12,3 +12,5 @@ tests need those fixtures and fail here.
   (`cre-epub/src/chunk.rs`)
 - **A chapter that starts a new chunk keeps its stylesheet.** The list was cleared after the chapter was added to it.
   (`cre-epub/src/chunk.rs`)
+- **Bolder text:** `Document::set_text_weight` thickens every letter without moving any. (`cre-paint/src/glyphs.rs`,
+  `cre-lib/src/reading/render.rs`)

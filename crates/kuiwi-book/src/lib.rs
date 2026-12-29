@@ -11,7 +11,7 @@ use cre_lib::{Document, DocumentOptions, PageMargins};
 
 pub use fonts::{Family, families};
 pub use marks::{Area, Hit, Span};
-pub use style::{FONT_SIZES, Margins, PageStyle, Spacing};
+pub use style::{BOLD_STEPS, FONT_SIZES, Margins, PageStyle, Spacing};
 
 /// A drawn page: one byte per pixel, 0 is black.
 #[derive(Clone)]
@@ -76,12 +76,19 @@ impl Book {
         let mut doc = Document::with_options_lazy(path, &options)?;
         doc.set_page_margins(margins(&style));
         doc.relayout(&options)?;
+        doc.set_text_weight(style.weight());
         Ok(Self { doc, style })
     }
 
     /// Changes how pages look. Returns the page that now holds `place`, which is on `page`.
     pub fn restyle(&mut self, style: PageStyle, fonts: &[PathBuf], page: usize, place: &str) -> Result<usize> {
         self.doc.go_to_page(page)?;
+        self.doc.set_text_weight(style.weight());
+        // Boldness moves nothing, so there is no need to lay out the book again.
+        if (PageStyle { bold: style.bold, ..self.style.clone() }) == style {
+            self.style = style;
+            return self.page_of(place);
+        }
         let options = options(&style, fonts);
         if style.family != self.style.family {
             self.doc

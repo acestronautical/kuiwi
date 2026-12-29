@@ -7,7 +7,7 @@ mod search;
 use std::{collections::BTreeMap, time::Instant};
 
 use anyhow::Result;
-use kuiwi_book::{Area, Book, Chapter, FONT_SIZES, Family, Hit, Margins, Page, Spacing};
+use kuiwi_book::{Area, BOLD_STEPS, Book, Chapter, FONT_SIZES, Family, Hit, Margins, Page, Spacing};
 
 use crate::canvas::{Canvas, Rect};
 use crate::keyboard::{Key, Keyboard};
@@ -80,6 +80,7 @@ enum Action {
     /// Along a scroll bar.
     Scroll(f32, f32),
     Size(usize),
+    Bold(usize),
     Family(usize),
     Theme(usize),
     ShowTheme(usize),
@@ -470,6 +471,7 @@ impl Reader {
             }
             Action::Scroll(start, length) => self.scroll_to(((y - start) / length).clamp(0.0, 1.0)),
             Action::Size(size) => look.size = size.clamp(1, FONT_SIZES.len()),
+            Action::Bold(bold) => look.bold = bold.min(BOLD_STEPS),
             Action::Family(index) => {
                 if let Some(family) = self.families.get(index) {
                     look.family.clone_from(&family.name);
@@ -679,6 +681,22 @@ mod tests {
             reader.act(Action::Size(size), 0.0, 0.0).unwrap();
         }
         assert_eq!(reader.page(), 4);
+    }
+
+    #[test]
+    fn bolder_text_darkens_the_page_without_moving_words() {
+        let mut reader = reader(BookState::default());
+        reader.go_to(2).unwrap();
+        let ink = |reader: &Reader| reader.shown.gray.iter().map(|gray| 255 - u64::from(*gray)).sum::<u64>();
+        let (text, thin) = (reader.book.text(2).unwrap(), ink(&reader));
+        reader.act(Action::Bold(2), 0.0, 0.0).unwrap();
+        let middle = ink(&reader);
+        reader.act(Action::Bold(9), 0.0, 0.0).unwrap();
+        assert_eq!(reader.settings.look.bold, 5);
+        assert!(thin < middle && middle < ink(&reader));
+        assert_eq!((reader.page(), reader.book.text(2).unwrap()), (2, text));
+        reader.act(Action::Bold(0), 0.0, 0.0).unwrap();
+        assert_eq!(ink(&reader), thin);
     }
 
     #[test]

@@ -5,6 +5,9 @@ pub const FONT_SIZES: [f32; 14] = [
     30.0, 33.0, 35.0, 39.5, 44.0, 48.0, 52.5, 58.5, 66.0, 76.0, 89.0, 105.0, 125.0, 150.0,
 ];
 
+/// Steps of the bold slider, besides none.
+pub const BOLD_STEPS: usize = 5;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Margins {
     Narrow,
@@ -27,6 +30,8 @@ pub struct PageStyle {
     pub dpi: u32,
     /// 1 to 14, as on the size slider.
     pub size: usize,
+    /// 0 to 5, as on the bold slider.
+    pub bold: usize,
     pub margins: Margins,
     pub spacing: Spacing,
     pub justify: bool,
@@ -43,6 +48,7 @@ impl PageStyle {
             height,
             dpi,
             size: 3,
+            bold: 0,
             margins: Margins::Narrow,
             spacing: Spacing::Normal,
             justify: true,
@@ -57,6 +63,11 @@ impl PageStyle {
 
     pub fn font_px(&self) -> f32 {
         self.scaled(FONT_SIZES[self.size.clamp(1, FONT_SIZES.len()) - 1])
+    }
+
+    /// How much thicker each stem is, as a share of the font size. The last step is about as heavy as a bold font.
+    pub(crate) fn weight(&self) -> f32 {
+        self.bold.min(BOLD_STEPS) as f32 * 0.01
     }
 
     /// Whole pixels, so every gap between lines is the same.

@@ -298,6 +298,13 @@ impl Document {
         }
     }
 
+    /// Thickens all text by a share of the font size. Paint-only, like the
+    /// hinting mode.
+    pub fn set_text_weight(&mut self, weight: f32) {
+        self.paint_cache.borrow_mut().set_text_weight(weight);
+        self.clear_page_image_cache();
+    }
+
     pub fn render_page(&mut self, page: usize) -> Result<PageBitmap> {
         let (bitmap, _, _) = self.render_page_with_stats(page)?;
         Ok(bitmap.as_ref().clone())

@@ -1,7 +1,7 @@
 //! The menus over the page.
 
 use anyhow::Result;
-use kuiwi_book::{FONT_SIZES, Margins, Spacing};
+use kuiwi_book::{BOLD_STEPS, FONT_SIZES, Margins, Spacing};
 
 use super::{Action, Panel, Purpose, Reader, TURNS_TO_LEARN, Tab};
 use crate::canvas::{Align, BLACK, Canvas, GRAY, Rect, Type, WHITE, bold, plain};
@@ -474,24 +474,32 @@ impl Reader {
         self.touch.push((Rect::new(0.0, top + 120.0, w, 156.0), Action::Open(Panel::Fonts)));
         c.fill(Rect::new(63.0, top + 276.0, w - 126.0, 2.0), BLACK);
 
-        let y = top + 361.0;
-        c.text(62.0, y + 12.0, "Size", plain(34.0), Align::Left);
+        self.stepper(c, top + 361.0, "Bold", style.bold, BOLD_STEPS, Action::Bold);
+        c.fill(Rect::new(63.0, top + 443.0, w - 126.0, 2.0), BLACK);
+        self.stepper(c, top + 528.0, "Size", style.size, FONT_SIZES.len(), Action::Size);
+    }
+
+    /// A row of boxes filled up to `now`, between a minus and a plus.
+    fn stepper(&mut self, c: &mut Canvas, y: f32, name: &str, now: usize, steps: usize, action: fn(usize) -> Action) {
+        let w = c.width();
+        c.text(62.0, y + 12.0, name, plain(34.0), Align::Left);
         icons::minus(c, 405.0, y);
         icons::plus(c, w - 109.0, y);
-        let sizes = FONT_SIZES.len();
-        let (start, step) = (465.0, (w - 620.0) / sizes as f32);
-        for n in 1..=sizes {
+        let (start, step) = (465.0, (w - 620.0) / steps as f32);
+        for n in 1..=steps {
             let x = start + (n - 1) as f32 * step;
             c.fill(Rect::new(x, y - 7.0, step - 9.0, 15.0), BLACK);
-            if n > style.size {
+            if n > now {
                 c.fill(Rect::new(x + 2.0, y - 5.0, step - 13.0, 11.0), WHITE);
             }
-            self.touch.push((Rect::new(x - 4.0, y - 60.0, step, 120.0), Action::Size(n)));
+            self.touch.push((Rect::new(x - 4.0, y - 60.0, step, 120.0), action(n)));
         }
-        let middle = start + (style.size as f32 - 0.5) * step - 4.5;
-        c.text(middle, y - 16.0, &style.size.to_string(), plain(30.0), Align::Center);
-        self.touch.push((Rect::new(340.0, y - 60.0, 120.0, 120.0), Action::Size(style.size - 1)));
-        self.touch.push((Rect::new(w - 165.0, y - 60.0, 120.0, 120.0), Action::Size(style.size + 1)));
+        if now > 0 {
+            let middle = start + (now as f32 - 0.5) * step - 4.5;
+            c.text(middle, y - 16.0, &now.to_string(), plain(30.0), Align::Center);
+        }
+        self.touch.push((Rect::new(340.0, y - 60.0, 120.0, 120.0), action(now.saturating_sub(1))));
+        self.touch.push((Rect::new(w - 165.0, y - 60.0, 120.0, 120.0), action(now + 1)));
     }
 
     fn draw_layout(&mut self, c: &mut Canvas, top: f32) {

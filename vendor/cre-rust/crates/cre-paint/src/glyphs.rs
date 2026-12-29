@@ -108,6 +108,9 @@ pub struct PaintCache {
     /// Page bitmap kept between renders: `Pixmap::new` zeroes several
     /// megabytes and the rasteriser fills it with the background anyway.
     scratch: Option<Pixmap>,
+
+    /// How much thicker to draw every stem, as a share of the font size.
+    text_weight: f32,
 }
 
 struct CachedGlyph {
@@ -131,6 +134,15 @@ impl PaintCache {
         self.glyphs.clear();
         self.hints.clear();
         self.bytes = 0;
+    }
+
+    /// Thickens all text, for the reader's boldness setting. Paint-only: the
+    /// layout stays as it was.
+    pub fn set_text_weight(&mut self, weight: f32) {
+        if weight != self.text_weight {
+            self.text_weight = weight;
+            self.clear();
+        }
     }
 
     /// A page-sized pixmap to draw into, reused across renders.
@@ -757,9 +769,11 @@ fn for_each_glyph_pixel<'a>(
     if glyph_size <= 0.0 {
         return;
     }
+    // Half on each side of the stem.
+    let extra = f64::from(glyph_cache.text_weight * font_size) / 2.0;
     let embolden = Vec2::new(
-        options.embolden.x * f64::from(scale_x),
-        options.embolden.y * f64::from(scale_y),
+        (options.embolden.x + extra) * f64::from(scale_x),
+        (options.embolden.y + extra) * f64::from(scale_y),
     );
     // The scene's pixel-snap mode says whether the run may be hinted at all
     // (Blitz turns hinting off under a visual zoom). The reader's hinting mode

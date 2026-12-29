@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct Look {
     pub size: usize,
+    pub bold: usize,
     pub margins: Margins,
     pub spacing: Spacing,
     pub justify: bool,
@@ -16,13 +17,14 @@ pub struct Look {
 
 impl Default for Look {
     fn default() -> Self {
-        Self { size: 3, margins: Margins::Narrow, spacing: Spacing::Normal, justify: true, family: "Literata".into() }
+        Self { size: 3, bold: 0, margins: Margins::Narrow, spacing: Spacing::Normal, justify: true, family: "Literata".into() }
     }
 }
 
 impl Look {
     pub fn apply(&self, style: &mut PageStyle) {
         style.size = self.size;
+        style.bold = self.bold;
         style.margins = self.margins;
         style.spacing = self.spacing;
         style.justify = self.justify;
@@ -37,6 +39,8 @@ pub struct Theme {
     pub margins: Margins,
     pub spacing: Spacing,
     /// Built-in themes leave these as they are.
+    #[serde(default)]
+    pub bold: Option<usize>,
     pub justify: Option<bool>,
     pub family: Option<String>,
     /// Saved by the reader, so it can be renamed and deleted.
@@ -46,7 +50,7 @@ pub struct Theme {
 
 impl Theme {
     fn built_in(name: &str, size: usize, spacing: Spacing, shown: bool) -> Self {
-        Self { name: name.into(), size, margins: Margins::Narrow, spacing, justify: None, family: None, own: false, shown }
+        Self { name: name.into(), size, margins: Margins::Narrow, spacing, bold: None, justify: None, family: None, own: false, shown }
     }
 
     pub fn save(name: String, look: &Look) -> Self {
@@ -55,6 +59,7 @@ impl Theme {
             size: look.size,
             margins: look.margins,
             spacing: look.spacing,
+            bold: Some(look.bold),
             justify: Some(look.justify),
             family: Some(look.family.clone()),
             own: true,
@@ -66,6 +71,9 @@ impl Theme {
         look.size = self.size;
         look.margins = self.margins;
         look.spacing = self.spacing;
+        if let Some(bold) = self.bold {
+            look.bold = bold;
+        }
         if let Some(justify) = self.justify {
             look.justify = justify;
         }
@@ -157,7 +165,7 @@ mod tests {
 
     #[test]
     fn a_saved_theme_brings_everything_back() {
-        let look = Look { size: 6, justify: false, family: "Charis".into(), ..Look::default() };
+        let look = Look { size: 6, bold: 2, justify: false, family: "Charis".into(), ..Look::default() };
         let theme = Theme::save("Mine".into(), &look);
         let mut other = Look::default();
         assert!(!theme.matches(&other));
