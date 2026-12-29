@@ -111,7 +111,7 @@ mod tests {
         assert!(found[0].files[0].ends_with("z.ttf"), "plain text comes first");
 
         let both = families(&[assets, folder.clone()]);
-        assert_eq!(both.len(), 7);
+        assert_eq!(both.len(), 8);
         assert!(both.iter().any(|family| family.files[0].starts_with(&folder)), "an added one replaces ours");
         fs::remove_dir_all(&folder).unwrap();
     }
