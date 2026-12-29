@@ -10,6 +10,7 @@
 //! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  move:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  size:N  wait:MS  shot:FILE.pgm
 
 mod calibre;
+mod catalog;
 mod door;
 mod extras;
 mod fetch;

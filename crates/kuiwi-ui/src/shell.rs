@@ -9,6 +9,7 @@ use anyhow::Result;
 use kuiwi_book::Page;
 
 use crate::canvas::{Canvas, Rect};
+use crate::catalog::{self, Catalog};
 use crate::library::{self, Library};
 use crate::quick;
 use crate::settings::{self, SettingsScreen};
@@ -38,6 +39,8 @@ pub struct Shell<H: Host> {
     not_ready: Option<std::path::PathBuf>,
     /// The web browser, over whatever was there before it.
     web: Option<Browser>,
+    /// Books to download, over the settings.
+    catalog: Option<Catalog>,
     settings_screen: Option<SettingsScreen>,
     quick: Option<Vec<(Rect, quick::Action)>>,
     message: Option<Message>,
@@ -79,7 +82,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(3);
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), drawn: None, early: None, early_place: None }
+        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, catalog: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), drawn: None, early: None, early_place: None }
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -340,6 +343,37 @@ impl<H: Host> Shell<H> {
         Ok(())
     }
 
+    /// Opens a book that was downloaded, or is in the library already.
+    fn read_from_catalog(&mut self, path: &std::path::Path) -> Result<()> {
+        self.settings_screen = None;
+        self.close_catalog();
+        self.read_from_web(path)
+    }
+
+    fn close_catalog(&mut self) {
+        self.catalog = None;
+        self.host.stop_catalog();
+    }
+
+    fn do_for_catalog(&mut self, wish: catalog::Wish) -> Result<bool> {
+        match wish {
+            catalog::Wish::Nothing => return Ok(false),
+            catalog::Wish::Redraw => {}
+            catalog::Wish::Close => self.close_catalog(),
+            catalog::Wish::Quick => self.quick = Some(Vec::new()),
+            catalog::Wish::Read(path) => self.read_from_catalog(&path)?,
+            catalog::Wish::Look => self.look_again(),
+        }
+        self.ask_for_catalog();
+        Ok(true)
+    }
+
+    fn ask_for_catalog(&mut self) {
+        for ask in self.catalog.as_mut().map(Catalog::asks).unwrap_or_default() {
+            self.host.ask_catalog(ask);
+        }
+    }
+
     /// Takes in what the web browser has loaded.
     fn follow_web(&mut self) -> bool {
         let mut redraw = false;
@@ -412,6 +446,16 @@ impl<H: Host> Shell<H> {
             self.look_again();
             return Ok(true);
         }
+        let mut heard = false;
+        while let Some(catalog) = &mut self.catalog
+            && let Some(news) = self.host.catalog_news()
+        {
+            let wish = catalog.hear(news);
+            heard |= self.do_for_catalog(wish)?;
+        }
+        if heard {
+            return Ok(true);
+        }
         self.restarting = self.host.update() == Some(Update::Restart);
         // Nobody can see the code any more.
         if !self.settings_screen.as_ref().is_some_and(SettingsScreen::is_receiving) && self.host.receiving() != Receiving::Off {
@@ -455,6 +499,7 @@ impl<H: Host> Shell<H> {
         let faded = self.quick.is_some() && status.lights != self.lights;
         let wireless = self.quick.is_none() && self.message.is_none();
         let news = match &self.settings_screen {
+            _ if self.catalog.is_some() => false,
             Some(screen) if wireless && screen.is_wireless() => screen.wireless != self.host.wireless(),
             Some(screen) if wireless && screen.is_receiving() => screen.receiving != self.host.receiving(),
             Some(screen) if wireless && screen.is_offering() => screen.offered != self.host.offered(),
@@ -467,6 +512,9 @@ impl<H: Host> Shell<H> {
 
     /// Whether nothing on the screen is still to come.
     pub fn settled(&self) -> bool {
+        if self.catalog.as_ref().is_some_and(Catalog::is_busy) {
+            return false;
+        }
         // The library behind the web browser waits until it is on the screen again.
         if let Some(web) = &self.web {
             return !web.is_busy();
@@ -517,6 +565,14 @@ impl<H: Host> Shell<H> {
         if self.quick.is_some() {
             return Ok(self.quick_input(c, input));
         }
+        // It covers the settings it was opened from.
+        if let Some(mut catalog) = self.catalog.take() {
+            let books = std::mem::take(&mut self.library.books);
+            let wish = self.change(|_, settings| catalog.input(c, settings, &books, input));
+            self.library.books = books;
+            self.catalog = Some(catalog);
+            return self.do_for_catalog(wish);
+        }
         if let Some(mut screen) = self.settings_screen.take() {
             let wish = self.change(|_, settings| screen.input(c, settings, input));
             let (closed, moved) = (wish == settings::Wish::Close, wish != settings::Wish::Nothing);
@@ -544,6 +600,11 @@ impl<H: Host> Shell<H> {
                 settings::Wish::Power => self.show_power_menu(),
                 settings::Wish::LookForUpdate => self.host.look_for_update(),
                 settings::Wish::GetUpdate => self.host.get_update(),
+                settings::Wish::Catalog => {
+                    if self.has_network() {
+                        self.catalog = Some(Catalog::default());
+                    }
+                }
                 settings::Wish::Web => {
                     self.open_web();
                     return Ok(true);
@@ -714,7 +775,10 @@ impl<H: Host> Shell<H> {
             c.gray.clone_from(&page.gray);
             return Ok(());
         }
-        if let Some(screen) = &mut self.settings_screen {
+        if let Some(catalog) = &mut self.catalog {
+            catalog.draw(c, &settings, &self.library.books, &status);
+            self.ask_for_catalog();
+        } else if let Some(screen) = &mut self.settings_screen {
             screen.extras = self.host.extras();
             screen.offered = self.host.offered();
             screen.wireless = self.host.wireless();

@@ -171,6 +171,13 @@ pub fn phone(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     c.fill(Rect::new(x - 4.0, y + 11.0, 8.0, 3.0), ink);
 }
 
+/// Something that comes down to stay.
+pub fn download(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    c.lines(&[(x, y - 19.0), (x, y + 6.0)], 4.0, ink);
+    c.lines(&[(x - 11.0, y - 4.0), (x, y + 7.0), (x + 11.0, y - 4.0)], 4.0, ink);
+    c.lines(&[(x - 18.0, y + 6.0), (x - 18.0, y + 17.0), (x + 18.0, y + 17.0), (x + 18.0, y + 6.0)], 4.0, ink);
+}
+
 /// The world, for the web.
 pub fn globe(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     const R: f32 = 19.0;

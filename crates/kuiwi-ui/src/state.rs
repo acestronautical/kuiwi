@@ -155,6 +155,8 @@ pub struct Settings {
     /// The dictionary to ask first for books in each language, by name.
     pub dictionaries: BTreeMap<String, String>,
     pub web: Web,
+    /// Where to get books, besides Project Gutenberg.
+    pub servers: Vec<Site>,
 }
 
 impl Settings {
@@ -348,6 +350,7 @@ impl Default for Settings {
             night: Night::default(),
             dictionaries: BTreeMap::new(),
             web: Web::default(),
+            servers: Vec::new(),
         }
     }
 }

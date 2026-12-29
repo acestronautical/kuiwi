@@ -9,7 +9,7 @@ use kuiwi_ui::state::{BookState, Settings};
 use kuiwi_ui::web::{Ask, News};
 use kuiwi_ui::{Blocked, BookInfo, Calibre, Clock, Extra, Host, ExtraKind, Lights, Offer, Offered, Reader, Receiving, Status, Update, Wireless};
 
-use crate::{calibre::Link, extras::Extras, fetch::Fetcher, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, update::Updater, web::Web};
+use crate::{calibre::Link, catalog::Catalog, extras::Extras, fetch::Fetcher, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, update::Updater, web::Web};
 
 pub trait Hardware {
     /// Without the storage.
@@ -86,6 +86,7 @@ pub struct Machine<D> {
     calibre: Link,
     receiver: Receiver,
     pub fetcher: Fetcher,
+    catalog: Catalog,
     /// Files could come or go over Wi-Fi the last time anyone asked.
     open: bool,
 }
@@ -98,7 +99,8 @@ impl<D> Machine<D> {
         let web = places.fonts.first().and_then(|fonts| Web::find(&places.web, &places.data.join("web"), &shelf.folder().join("Downloads"), fonts));
         let folders = extras.folders(shelf.folder());
         let fetcher = Fetcher::new(folders.fonts, folders.dictionaries, extras.indexes().into());
-        Ok(Self { fetcher, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras), calibre, receiver: Receiver::default(), open: false })
+        let catalog = Catalog::new(shelf.folder().join("Downloads"));
+        Ok(Self { catalog, fetcher, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras), calibre, receiver: Receiver::default(), open: false })
     }
 }
 
@@ -249,6 +251,18 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn ssh_login(&self) -> Option<(String, String)> {
         self.device.ssh_login()
+    }
+
+    fn ask_catalog(&mut self, ask: kuiwi_ui::catalog::Ask) {
+        self.catalog.ask(ask);
+    }
+
+    fn catalog_news(&mut self) -> Option<kuiwi_ui::catalog::News> {
+        self.catalog.news()
+    }
+
+    fn stop_catalog(&mut self) {
+        self.catalog.stop();
     }
 
     fn offered(&self) -> Vec<Offered> {

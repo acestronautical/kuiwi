@@ -5,7 +5,8 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 ## 1.2.0
 
 - Books you have read before open at once, on the page you left
-- Download fonts, and dictionaries for 29 languages, in Settings, Reading options, Fonts and dictionaries
+- Get books from Project Gutenberg, or from your own Calibre library or any other OPDS server, in Settings, Extras
+- Download fonts, each shown as it looks, and dictionaries for 30 languages, in Settings, Reading options, Fonts and dictionaries
 - HTML files, such as saved web pages, open like books
 - Tap an author's name in a book's menu to see their other books
 - Choose how often the page flashes to clear away traces, in Settings, Reading options

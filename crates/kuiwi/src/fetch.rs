@@ -27,6 +27,9 @@ const SPARE: u64 = 40_000_000;
 #[derive(Clone, Debug, Deserialize)]
 struct Item {
     name: String,
+    /// The name written in the font itself, made by `tools/font-names.py`.
+    #[serde(default)]
+    look: String,
     files: Vec<Source>,
 }
 
@@ -139,7 +142,7 @@ impl Fetcher {
                 _ if here() => Fetch::Here,
                 other => other.unwrap_or_default(),
             };
-            Offered { kind: *kind, name: item.name.clone(), size: item.files.iter().map(|file| file.size).sum(), state }
+            Offered { kind: *kind, name: item.name.clone(), look: item.look.clone(), size: item.files.iter().map(|file| file.size).sum(), state }
         };
         self.items.iter().map(offer).collect()
     }
@@ -199,6 +202,7 @@ mod tests {
         assert!(fetcher.items.len() > 30);
         for (kind, item) in &fetcher.items {
             assert!(!item.name.contains(['/', '.']) && !item.files.is_empty(), "{}", item.name);
+            assert_eq!(item.look.is_empty(), *kind == ExtraKind::Dictionary, "{} needs tools/font-names.py", item.name);
             for file in &item.files {
                 assert!(file.url.starts_with("https://") && file.sha256.len() == 64 && file.size > 1000);
                 assert_eq!(file.file.is_none(), *kind == ExtraKind::Dictionary);
@@ -231,7 +235,7 @@ mod tests {
             }
         });
         let sum: String = digest::digest(&digest::SHA256, &archive).as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
-        let item = |sha256: String| Item { name: "Welsh".into(), files: vec![Source { url: url.clone(), size: archive.len() as u64, sha256, file: None }] };
+        let item = |sha256: String| Item { name: "Welsh".into(), look: "".into(), files: vec![Source { url: url.clone(), size: archive.len() as u64, sha256, file: None }] };
         let (into, indexes) = (folder.join("dictionaries"), folder.join("indexes"));
         fs::create_dir_all(&indexes).unwrap();
 

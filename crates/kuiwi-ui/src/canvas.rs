@@ -252,6 +252,14 @@ impl Canvas {
         }
     }
 
+    /// Draws words that are an outline, 1000 units to the em, with their baseline at `y`.
+    pub fn written(&mut self, d: &str, x: f32, y: f32, size: f32, gray: u8) {
+        let k = size / 1000.0;
+        if let Some(path) = read_outline(d).and_then(|path| path.transform(Transform::from_row(k, 0.0, 0.0, k, x, y))) {
+            self.fill_path(&path, gray);
+        }
+    }
+
     pub fn dot(&mut self, x: f32, y: f32, radius: f32, gray: u8) {
         if let Some(path) = PathBuilder::from_circle(x, y, radius) {
             self.fill_path(&path, gray);

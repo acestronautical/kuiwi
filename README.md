@@ -24,7 +24,7 @@ the same kind of screen and may work. Other Kindles are not supported yet, as Ku
 - EPUB, MOBI, AZW3, FB2, HTML and plain text, without DRM.
 - Books from Calibre, over a cable or Wi-Fi, and from a phone.
 - Highlights, notes, footnotes, themes, fonts and dictionaries.
-- A web browser that can download books.
+- Books from Project Gutenberg, your Calibre library or any OPDS server, and a web browser.
 - Wi-Fi, brightness, warmth, dark mode and page buttons.
 - No account, store or anything else that needs Amazon.
 
@@ -120,6 +120,7 @@ Kuiwi goes online when you ask it to, and asks [pool.ntp.org](https://www.ntppoo
 that off in Settings, Device options, Date and time. The web browser visits the sites you open and searches with
 [DuckDuckGo](https://duckduckgo.com). Searching online from **Update Covers and Metadata** sends a book's title and
 author to [Open Library](https://openlibrary.org), [Inventaire](https://inventaire.io) and
-[Wikipedia](https://www.wikipedia.org). Your book files are never changed.
+[Wikipedia](https://www.wikipedia.org). **Get books** visits [Project Gutenberg](https://www.gutenberg.org) and the servers you add. Fonts and
+dictionaries to download come from [GitHub](https://github.com). Your book files are never changed.
 
 Kuiwi is an independent project, not affiliated with, endorsed or supported by Amazon. Kindle is a trademark of Amazon. No Amazon fonts, artwork or code are included.

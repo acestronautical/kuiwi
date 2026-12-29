@@ -92,6 +92,7 @@ enum Action {
     Close,
     Quick,
     Web,
+    Catalog,
     LookForUpdate,
     GetUpdate,
     Power,
@@ -150,6 +151,8 @@ pub enum Wish {
     Close,
     Quick,
     Web,
+    /// Books to download.
+    Catalog,
     LookForUpdate,
     GetUpdate,
     /// The menu to restart from.
@@ -183,6 +186,8 @@ enum Value {
     Steps(String, Action, Action),
     /// Only to be read.
     Fact(String),
+    /// Something to download, and its size.
+    Get(String),
     /// Something that can be deleted.
     Bin(Action),
     /// Something that is not in the demo.
@@ -192,6 +197,8 @@ enum Value {
 struct Row {
     icon: Option<icons::Icon>,
     name: String,
+    /// The name as an outline, when it has a look of its own.
+    look: String,
     detail: &'static str,
     value: Value,
     action: Action,
@@ -199,7 +206,7 @@ struct Row {
 
 impl Row {
     fn more(name: &str, detail: &'static str, value: &str, action: Action) -> Self {
-        Self { icon: None, name: name.into(), detail, value: Value::More(value.into()), action }
+        Self { icon: None, name: name.into(), look: String::new(), detail, value: Value::More(value.into()), action }
     }
 
     fn page(icon: icons::Icon, page: Page) -> Self {
@@ -207,11 +214,11 @@ impl Row {
     }
 
     fn switch(name: &str, detail: &'static str, on: bool, action: Action) -> Self {
-        Self { icon: None, name: name.into(), detail, value: Value::Switch(on), action }
+        Self { icon: None, name: name.into(), look: String::new(), detail, value: Value::Switch(on), action }
     }
 
     fn choice(name: &str, on: bool, action: Action) -> Self {
-        Self { icon: None, name: name.into(), detail: "", value: Value::Choice(on), action }
+        Self { icon: None, name: name.into(), look: String::new(), detail: "", value: Value::Choice(on), action }
     }
 }
 
@@ -364,6 +371,7 @@ impl SettingsScreen {
             Action::Close => return Wish::Close,
             Action::Quick => return Wish::Quick,
             Action::Web => return Wish::Web,
+            Action::Catalog => return Wish::Catalog,
             Action::LookForUpdate => return Wish::LookForUpdate,
             Action::GetUpdate => return Wish::GetUpdate,
             Action::Power => return Wish::Power,
@@ -427,6 +435,8 @@ impl SettingsScreen {
                     rows.retain(|_| status.demo);
                     rows.iter_mut().for_each(|row| (row.value, row.detail) = (Value::Missing, "Not in this demo"));
                 }
+                let books = row(icons::download, "Get books", "", Action::Catalog);
+                rows.insert(0, if status.demo { Row { value: Value::Missing, detail: "Not in this demo", ..books } } else { books });
                 rows.push(row(icons::phone, "Send from a phone", "", Action::Open(Page::Receive)));
                 rows.push(row(icons::wireless, "Calibre over Wi-Fi", "", Action::Open(Page::Calibre)));
                 rows
@@ -456,7 +466,7 @@ impl SettingsScreen {
                 std::iter::once(Row::choice("Default", settings.zone.is_none(), Action::Zone(None))).chain(ZONES.iter().enumerate().map(row)).collect()
             }
             Page::Storage => {
-                let fact = |name: &str, value: String| Row { icon: None, name: name.into(), detail: "", value: Value::Fact(value), action: Action::Nothing };
+                let fact = |name: &str, value: String| Row { icon: None, name: name.into(), look: String::new(), detail: "", value: Value::Fact(value), action: Action::Nothing };
                 match status.storage {
                     Some((free, all)) => vec![fact("Free", gigabytes(free)), fact("Used", gigabytes(all.saturating_sub(free))), fact("Total", gigabytes(all))],
                     None => vec![fact("Free", "Unknown".into())],
@@ -467,6 +477,7 @@ impl SettingsScreen {
                 let steps = |name: &str, at: u32, action: fn(bool) -> Action| Row {
                     icon: None,
                     name: name.into(),
+                    look: String::new(),
                     detail: "",
                     value: Value::Steps(time(at), action(false), action(true)),
                     action: action(true),
@@ -539,7 +550,7 @@ impl SettingsScreen {
                 some.sort_by_key(|(_, extra)| !extra.added);
                 let row = |(index, extra): (usize, &Extra)| {
                     let value = if extra.added { Value::Bin(Action::Ask(index)) } else { Value::Fact("Comes with Kuiwi".into()) };
-                    Row { icon: None, name: extra.name.clone(), detail: "", value, action: Action::Keep }
+                    Row { icon: None, name: extra.name.clone(), look: String::new(), detail: "", value, action: Action::Keep }
                 };
                 let mut rows: Vec<Row> = some.into_iter().map(row).collect();
                 let more = Row::more("Download more", "", "", Action::Open(Page::Offered(kind)));
@@ -553,13 +564,13 @@ impl SettingsScreen {
             Page::Offered(kind) => {
                 let row = |(index, offered): (usize, &Offered)| {
                     let (value, action) = match offered.state {
-                        Fetch::Ready => (format!("{:.1} MB", offered.size as f64 / 1e6), Action::Fetch(index)),
-                        Fetch::Waiting => ("Waiting".into(), Action::Nothing),
-                        Fetch::Getting(percent) => (format!("{percent}%"), Action::Nothing),
-                        Fetch::Here => ("Added".into(), Action::Nothing),
-                        Fetch::Failed => ("Try again".into(), Action::Fetch(index)),
+                        Fetch::Ready => (Value::Get(format!("{:.1} MB", offered.size as f64 / 1e6)), Action::Fetch(index)),
+                        Fetch::Waiting => (Value::Fact("Waiting".into()), Action::Nothing),
+                        Fetch::Getting(percent) => (Value::Fact(format!("{percent}%")), Action::Nothing),
+                        Fetch::Here => (Value::Fact("Added".into()), Action::Nothing),
+                        Fetch::Failed => (Value::Get("Try again".into()), Action::Fetch(index)),
                     };
-                    Row { icon: None, name: offered.name.clone(), detail: "", value: Value::Fact(value), action }
+                    Row { icon: None, name: offered.name.clone(), look: offered.look.clone(), detail: "", value, action }
                 };
                 self.offered.iter().enumerate().filter(|(_, offered)| offered.kind == kind).map(row).collect()
             }
@@ -599,7 +610,7 @@ impl SettingsScreen {
         let tall = if rows.iter().any(|row| !row.detail.is_empty()) { 153.0 } else { 117.0 };
         // Room for a few words at the bottom.
         let below = match page {
-            Page::Extra(_) | Page::Offered(_) => 200.0,
+            Page::Extra(_) | Page::Offered(ExtraKind::Dictionary) => 200.0,
             Page::Wifi | Page::Bluetooth => 240.0,
             _ => 0.0,
         };
@@ -625,6 +636,10 @@ impl SettingsScreen {
                     icons::chevron(c, right - 50.0, middle, 20.0);
                     c.text(right - 100.0, middle + 10.0, value, plain(29.0), Align::Right);
                 }
+                Value::Get(size) => {
+                    icons::download(c, right - 50.0, middle, ink);
+                    c.text(right - 100.0, middle + 11.0, size, plain(31.0), Align::Right);
+                }
                 Value::Steps(..) | Value::Fact(_) | Value::Bin(_) | Value::Missing => {}
                 Value::Switch(on) => icons::switch(c, Rect::new(right - 113.0, middle - 26.0, 97.0, 52.0), *on),
                 Value::Choice(on) => {
@@ -636,12 +651,16 @@ impl SettingsScreen {
             if row.detail.is_empty() {
                 let taken = match &row.value {
                     Value::Fact(value) if value.is_empty() => 40.0,
-                    Value::Fact(_) => 320.0,
+                    Value::Fact(_) | Value::Get(_) => 320.0,
                     Value::More(value) => 140.0 + c.text_width(value, plain(29.0)),
                     _ => 140.0,
                 };
-                let text = c.fit(&row.name, name, right - left - taken);
-                c.text(left, middle + 12.0, &text, name, Align::Left);
+                if row.look.is_empty() {
+                    let text = c.fit(&row.name, name, right - left - taken);
+                    c.text(left, middle + 12.0, &text, name, Align::Left);
+                } else {
+                    c.written(&row.look, left, middle + 14.0, 44.0, ink);
+                }
             } else {
                 c.text(left, middle - 9.0, &row.name, name, Align::Left);
                 c.text(left, middle + 30.0, row.detail, Type { gray: ink, ..plain(29.0) }, Align::Left);
@@ -675,11 +694,8 @@ impl SettingsScreen {
             Page::Receive => self.draw_receive(c),
             Page::About => self.draw_about(c),
             Page::Topic(topic) => help::draw(c, topic, 216.0),
-            Page::Offered(kind) => {
-                let text = match kind {
-                    ExtraKind::Font => "Tap one to download it.",
-                    ExtraKind::Dictionary => "Tap one to download it. Definitions are in English, from Wiktionary (CC BY-SA).",
-                };
+            Page::Offered(ExtraKind::Dictionary) => {
+                let text = "Definitions are in English, from Wiktionary (CC BY-SA).";
                 icons::info(c, 86.0, h - 103.0, BLACK);
                 c.paragraph(137.0, h - 115.0, w - 200.0, 40.0, 3, text, plain(29.0), None);
             }

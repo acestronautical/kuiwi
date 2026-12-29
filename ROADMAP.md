@@ -55,8 +55,7 @@ In a book's own menu, so that the library stays as it is.
       things above and below. It works both ways: books in a chosen cloud folder come to the Kindle, and books added on the
       Kindle go there. Deleting a book from the Kindle leaves it in the cloud, unless someone asks for both, and it does not
       come back by itself.
-- [ ] Book servers (OPDS), to browse and download from: your own Calibre library through its Content server, Project Gutenberg
-      and other public-domain books, Calibre-Web, Kavita and people's own
+- [ ] Book servers: trying it with Calibre's Content server, Calibre-Web and Kavita, and passwords the way Calibre asks for them
 - [ ] Sending from a phone where there is no Wi-Fi, by the Kindle making a network of its own, if its Wi-Fi can do that
 - [ ] BookDrop without going through the browser
 - [ ] Later: sending a book from one Kuiwi to another on the same network, from the book's own menu. The other one has to be on its

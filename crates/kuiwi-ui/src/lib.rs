@@ -4,6 +4,7 @@
 pub const ICON: &[u8] = include_bytes!("../../../assets/icon.svg");
 
 pub mod canvas;
+pub mod catalog;
 mod device;
 mod help;
 mod icons;

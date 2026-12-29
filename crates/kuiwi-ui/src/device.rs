@@ -6,7 +6,7 @@ use anyhow::Result;
 use kuiwi_book::{Family, Page};
 use kuiwi_dict::Dictionaries;
 
-use crate::{Reader, web};
+use crate::{Reader, catalog, web};
 use crate::state::{BookState, Settings};
 
 /// One book in the library.
@@ -333,6 +333,8 @@ pub struct Extra {
 pub struct Offered {
     pub kind: ExtraKind,
     pub name: String,
+    /// For a font, its name as an outline in that font. See `Canvas::written`.
+    pub look: String,
     /// In bytes.
     pub size: u64,
     pub state: Fetch,
@@ -414,6 +416,13 @@ pub trait Host {
     fn web_news(&mut self) -> Option<web::News>;
     /// Ends it at once, whatever it is doing.
     fn stop_web(&mut self);
+
+    /// Asks for lists of books, covers and books. Nothing happens where there is no network.
+    fn ask_catalog(&mut self, _ask: catalog::Ask) {}
+    fn catalog_news(&mut self) -> Option<catalog::News> {
+        None
+    }
+    fn stop_catalog(&mut self) {}
 
     /// Fonts to read in, and dictionaries, as they were when `books` was last called.
     fn families(&self) -> Vec<Family>;

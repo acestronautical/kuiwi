@@ -1489,12 +1489,14 @@ dependencies = [
  "lz4_flex",
  "pbkdf2",
  "ring",
+ "roxmltree",
  "rustix",
  "serde",
  "serde_json",
  "sha1",
  "tar",
  "ureq",
+ "url",
  "zip",
 ]
 

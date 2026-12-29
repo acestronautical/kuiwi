@@ -301,7 +301,10 @@ pub fn about(c: &mut Canvas, book: &BookInfo, picture: Option<&Page>, actions: &
     } else {
         y -= 28.0;
     }
-    progress(c, left, y, book);
+    // Without a file, it is not here to be read.
+    if !book.path.as_os_str().is_empty() {
+        progress(c, left, y, book);
+    }
 
     let mut y = top + HEAD;
     if lines > 0 {
