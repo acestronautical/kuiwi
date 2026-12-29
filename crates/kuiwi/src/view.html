@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Kuiwi</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { background: #57534e; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font: 13px system-ui; color: #e7e5e4; }
+  canvas { max-width: calc(100vw - 32px); max-height: calc(100vh - 60px); border-radius: 4px; box-shadow: 0 2px 16px #0008; touch-action: none; cursor: pointer; }
+</style>
+<canvas id="screen" width="1" height="1"></canvas>
+<div>Click to tap, drag to swipe. Arrow keys are the page buttons.</div>
+<script>
+  const screen = document.getElementById("screen");
+  const ink = screen.getContext("2d");
+  let seen = 0, down = null;
+
+  async function refresh() {
+    const reply = await fetch(`frame?seen=${seen}`);
+    if (reply.status !== 200) return;
+    const [w, h, n] = reply.headers.get("x-frame").split(" ").map(Number);
+    const gray = new Uint8Array(await reply.arrayBuffer());
+    if (screen.width !== w || screen.height !== h) [screen.width, screen.height] = [w, h];
+    const image = ink.createImageData(w, h);
+    const pixels = new Uint32Array(image.data.buffer);
+    for (let i = 0; i < gray.length; i++) pixels[i] = 0xff000000 | (gray[i] * 0x010101);
+    ink.putImageData(image, 0, 0);
+    seen = n;
+  }
+  const send = async (step) => { await fetch(`do?${encodeURIComponent(step)}`, { method: "POST" }); await refresh(); };
+  const at = (e) => {
+    const box = screen.getBoundingClientRect();
+    return [(e.clientX - box.x) / box.width * screen.width, (e.clientY - box.y) / box.height * screen.height].map(Math.round);
+  };
+  screen.onpointerdown = (e) => { down = at(e); screen.setPointerCapture(e.pointerId); };
+  screen.onpointerup = (e) => { if (down) send(`swipe:${[...down, ...at(e)]}`); down = null; };
+  onkeydown = (e) => {
+    const step = { ArrowRight: "next", PageDown: "next", ArrowLeft: "back", PageUp: "back" }[e.key];
+    if (step) { e.preventDefault(); send(step); }
+  };
+  (async function poll() {
+    try { await refresh(); } catch { /* Kuiwi is restarting. */ }
+    setTimeout(poll, 300);
+  })();
+</script>
+</html>

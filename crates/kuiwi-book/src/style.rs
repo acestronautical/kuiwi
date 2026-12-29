@@ -89,12 +89,17 @@ impl PageStyle {
     }
 
     pub fn css(&self) -> String {
-        let align = if self.justify { "justify" } else { "left" };
+        // On the body, so anything the book centres stays that way. MOBI books ask for justified text in each paragraph.
+        let align = if self.justify {
+            "body { text-align: justify; }"
+        } else {
+            "body, [align=justify] { text-align: left; }"
+        };
         // A ratio rather than pixels, so headings get taller lines.
         format!(
             "body {{ font-feature-settings: \"kern\" {kerning}; }}\n\
              body, p, li, blockquote, dd {{ line-height: {ratio:.5} !important; }}\n\
-             p {{ text-align: {align}; }}\n",
+             {align}\n",
             kerning = u8::from(self.kerning),
             ratio = self.line_px() / self.font_px()
         )

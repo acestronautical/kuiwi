@@ -1,0 +1,11 @@
+[package]
+name = "kuiwi"
+description = "A Kindle-style reading app without Amazon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+kuiwi-book = { path = "../kuiwi-book" }
+kuiwi-ui = { path = "../kuiwi-ui" }

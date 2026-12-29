@@ -1,5 +1,6 @@
 //! Opens books and draws their pages.
 
+mod fonts;
 mod style;
 
 use std::path::{Path, PathBuf};
@@ -7,13 +8,23 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use cre_lib::{Document, DocumentOptions, PageMargins};
 
+pub use fonts::{Family, families};
 pub use style::{FONT_SIZES, Margins, PageStyle, Spacing};
 
 /// A drawn page: one byte per pixel, 0 is black.
+#[derive(Clone)]
 pub struct Page {
     pub width: u32,
     pub height: u32,
     pub gray: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chapter {
+    pub title: String,
+    pub depth: usize,
+    /// Unknown until that part of the book has been laid out.
+    pub page: Option<usize>,
 }
 
 pub struct Book {
@@ -35,15 +46,35 @@ fn options(style: &PageStyle, fonts: &[PathBuf]) -> DocumentOptions {
     }
 }
 
+fn margins(style: &PageStyle) -> PageMargins {
+    let side = style.side_px();
+    PageMargins::new(side, style.top_px(), side, style.bottom_px())
+}
+
 impl Book {
-    /// `fonts` holds the regular, italic and bold files of the reading font, regular first.
+    /// `fonts` holds the files of the reading font, regular first.
     pub fn open(path: &Path, style: PageStyle, fonts: &[PathBuf]) -> Result<Self> {
         let options = options(&style, fonts);
         let mut doc = Document::with_options_lazy(path, &options)?;
-        let side = style.side_px();
-        doc.set_page_margins(PageMargins::new(side, style.top_px(), side, style.bottom_px()));
+        doc.set_page_margins(margins(&style));
         doc.relayout(&options)?;
         Ok(Self { doc, style })
+    }
+
+    /// Changes how pages look. Returns the page that now holds the text at the top of `page`.
+    pub fn restyle(&mut self, style: PageStyle, fonts: &[PathBuf], page: usize) -> Result<usize> {
+        let place = self.doc.xpointer_from_page(page)?;
+        self.doc.go_to_page(page)?;
+        let options = options(&style, fonts);
+        if style.family != self.style.family {
+            self.doc
+                .set_fonts(&cre_lib::load_font_datas(&cre_lib::resolve_font_paths(&options)?));
+        }
+        self.doc.set_page_margins(margins(&style));
+        self.doc.relayout(&options)?;
+        self.style = style;
+        self.doc.ensure_xpointer_layout(&place)?;
+        self.doc.page_from_xpointer(&place)
     }
 
     pub fn style(&self) -> &PageStyle {
@@ -54,7 +85,7 @@ impl Book {
         self.doc.metadata().title
     }
 
-    /// Grows until the whole book has been laid out.
+    /// An estimate until the whole book has been laid out.
     pub fn pages(&self) -> usize {
         self.doc.page_count()
     }
@@ -63,13 +94,35 @@ impl Book {
         self.doc.ensure_layout_complete()
     }
 
+    pub fn is_laid_out(&self) -> bool {
+        !self.doc.has_background_layout()
+    }
+
+    /// Takes in pages laid out in the background. If any were, returns where `page` has moved to.
+    pub fn catch_up(&mut self, page: usize) -> Result<Option<usize>> {
+        self.doc.go_to_page(page)?;
+        Ok(self.doc.drain_background_layouts().then(|| self.doc.current_page()))
+    }
+
+    pub fn chapters(&self) -> Vec<Chapter> {
+        self.doc
+            .toc()
+            .into_iter()
+            .map(|entry| Chapter {
+                title: entry.title,
+                depth: entry.depth,
+                page: entry.page,
+            })
+            .collect()
+    }
+
     /// Pages count from 1.
     pub fn draw(&mut self, page: usize) -> Result<Page> {
         let bitmap = self.doc.render_page(page)?;
         Ok(Page {
             width: bitmap.width,
             height: bitmap.height,
-            gray: bitmap.data.to_vec(),
+            gray: bitmap.data,
         })
     }
 

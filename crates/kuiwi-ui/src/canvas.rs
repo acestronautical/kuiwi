@@ -1,0 +1,304 @@
+//! Drawing. Positions are in units of 1/300 inch, which are pixels on newer Kindles, so everything keeps its physical
+//! size on older screens.
+
+use std::{path::Path as FilePath, sync::Arc};
+
+use cosmic_text::{Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, Style, SwashCache, Weight, fontdb};
+use kuiwi_book::Page;
+use tiny_skia::{FillRule, LineCap, LineJoin, Mask, Path, PathBuilder, Stroke, Transform};
+
+pub const BLACK: u8 = 0;
+pub const GRAY: u8 = 128;
+pub const LIGHT: u8 = 208;
+pub const WHITE: u8 = 255;
+
+const UI_FONTS: [&[u8]; 3] = [
+    include_bytes!("../../../assets/fonts/Noto Sans/Regular.ttf"),
+    include_bytes!("../../../assets/fonts/Noto Sans/Bold.ttf"),
+    include_bytes!("../../../assets/fonts/Noto Sans/Italic.ttf"),
+];
+/// Noto Sans has taller letters than the Kindle's menu font at the same size.
+const UI_FONT_SCALE: f32 = 0.95;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl Rect {
+    pub const fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
+        Self { x, y, w, h }
+    }
+
+    pub fn contains(&self, x: f32, y: f32) -> bool {
+        x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Align {
+    Left,
+    Center,
+    Right,
+}
+
+#[derive(Clone, Copy)]
+pub struct Type<'a> {
+    pub size: f32,
+    pub bold: bool,
+    pub italic: bool,
+    pub gray: u8,
+    /// A reading font, or the menu font.
+    pub family: Option<&'a str>,
+}
+
+pub const fn plain(size: f32) -> Type<'static> {
+    Type { size, bold: false, italic: false, gray: BLACK, family: None }
+}
+
+pub const fn bold(size: f32) -> Type<'static> {
+    Type { bold: true, ..plain(size) }
+}
+
+pub struct Canvas {
+    width: usize,
+    height: usize,
+    scale: f32,
+    pub gray: Vec<u8>,
+    fonts: FontSystem,
+    glyphs: SwashCache,
+}
+
+fn blend(under: &mut u8, gray: u8, cover: u8) {
+    let cover = u32::from(cover);
+    *under = ((u32::from(gray) * cover + u32::from(*under) * (255 - cover) + 127) / 255) as u8;
+}
+
+impl Canvas {
+    pub fn new(width: u32, height: u32, dpi: u32) -> Self {
+        let mut db = fontdb::Database::new();
+        for font in UI_FONTS {
+            db.load_font_source(fontdb::Source::Binary(Arc::new(font)));
+        }
+        Self {
+            width: width as usize,
+            height: height as usize,
+            scale: dpi as f32 / 300.0,
+            gray: vec![WHITE; (width * height) as usize],
+            fonts: FontSystem::new_with_locale_and_db("en-US".into(), db),
+            glyphs: SwashCache::new(),
+        }
+    }
+
+    /// Makes a reading font available to `Type::family`.
+    pub fn add_font(&mut self, file: &FilePath) {
+        // A font that cannot be read is drawn in the menu font instead.
+        let _ = self.fonts.db_mut().load_font_file(file);
+    }
+
+    pub fn width(&self) -> f32 {
+        self.width as f32 / self.scale
+    }
+
+    pub fn height(&self) -> f32 {
+        self.height as f32 / self.scale
+    }
+
+    pub fn scale(&self) -> f32 {
+        self.scale
+    }
+
+    /// Fills whole pixels, and at least one, so thin lines are crisp and never vanish.
+    pub fn fill(&mut self, r: Rect, gray: u8) {
+        let edge = |v: f32, max: usize| ((v * self.scale).round().max(0.0) as usize).min(max);
+        let (x0, y0) = (edge(r.x, self.width), edge(r.y, self.height));
+        let x1 = edge(r.x + r.w, self.width).max(x0 + 1).min(self.width);
+        let y1 = edge(r.y + r.h, self.height).max(y0 + 1).min(self.height);
+        for y in y0..y1 {
+            self.gray[y * self.width + x0..y * self.width + x1].fill(gray);
+        }
+    }
+
+    fn fill_path(&mut self, path: &Path, gray: u8) {
+        let Some(path) = path.clone().transform(Transform::from_scale(self.scale, self.scale)) else {
+            return;
+        };
+        let b = path.bounds();
+        let (x0, y0) = (b.left().floor().max(0.0), b.top().floor().max(0.0));
+        let x1 = b.right().ceil().min(self.width as f32);
+        let y1 = b.bottom().ceil().min(self.height as f32);
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
+        let Some(mut mask) = Mask::new((x1 - x0) as u32, (y1 - y0) as u32) else {
+            return;
+        };
+        mask.fill_path(&path, FillRule::Winding, true, Transform::from_translate(-x0, -y0));
+        let w = mask.width() as usize;
+        for (row, line) in mask.data().chunks_exact(w).enumerate() {
+            let at = (y0 as usize + row) * self.width + x0 as usize;
+            for (under, cover) in self.gray[at..at + w].iter_mut().zip(line) {
+                if *cover > 0 {
+                    blend(under, gray, *cover);
+                }
+            }
+        }
+    }
+
+    fn stroke_path(&mut self, path: &Path, width: f32, gray: u8) {
+        let stroke = Stroke { width, line_cap: LineCap::Butt, line_join: LineJoin::Miter, ..Stroke::default() };
+        if let Some(outline) = path.stroke(&stroke, self.scale) {
+            self.fill_path(&outline, gray);
+        }
+    }
+
+    pub fn lines(&mut self, points: &[(f32, f32)], width: f32, gray: u8) {
+        let mut path = PathBuilder::new();
+        for (i, (x, y)) in points.iter().enumerate() {
+            if i == 0 { path.move_to(*x, *y) } else { path.line_to(*x, *y) }
+        }
+        if let Some(path) = path.finish() {
+            self.stroke_path(&path, width, gray);
+        }
+    }
+
+    pub fn shape(&mut self, points: &[(f32, f32)], gray: u8) {
+        let mut path = PathBuilder::new();
+        for (i, (x, y)) in points.iter().enumerate() {
+            if i == 0 { path.move_to(*x, *y) } else { path.line_to(*x, *y) }
+        }
+        path.close();
+        if let Some(path) = path.finish() {
+            self.fill_path(&path, gray);
+        }
+    }
+
+    pub fn dot(&mut self, x: f32, y: f32, radius: f32, gray: u8) {
+        if let Some(path) = PathBuilder::from_circle(x, y, radius) {
+            self.fill_path(&path, gray);
+        }
+    }
+
+    /// `radius` is to the outside of the line.
+    pub fn ring(&mut self, x: f32, y: f32, radius: f32, width: f32, gray: u8) {
+        if let Some(path) = PathBuilder::from_circle(x, y, radius - width / 2.0) {
+            self.stroke_path(&path, width, gray);
+        }
+    }
+
+    fn rounded(r: Rect, radius: f32) -> Option<Path> {
+        let k = radius * 0.447_715; // How far a curve's handles stay from the corner, for a quarter circle.
+        let (l, t, r, b) = (r.x, r.y, r.x + r.w, r.y + r.h);
+        let mut p = PathBuilder::new();
+        p.move_to(l + radius, t);
+        p.line_to(r - radius, t);
+        p.cubic_to(r - k, t, r, t + k, r, t + radius);
+        p.line_to(r, b - radius);
+        p.cubic_to(r, b - k, r - k, b, r - radius, b);
+        p.line_to(l + radius, b);
+        p.cubic_to(l + k, b, l, b - k, l, b - radius);
+        p.line_to(l, t + radius);
+        p.cubic_to(l, t + k, l + k, t, l + radius, t);
+        p.close();
+        p.finish()
+    }
+
+    /// A box with round corners: white inside, or `fill`.
+    pub fn panel(&mut self, r: Rect, radius: f32, width: f32, line: u8, fill: u8) {
+        if let Some(path) = Self::rounded(r, radius) {
+            self.fill_path(&path, line);
+        }
+        let inner = Rect::new(r.x + width, r.y + width, r.w - 2.0 * width, r.h - 2.0 * width);
+        if let Some(path) = Self::rounded(inner, (radius - width).max(0.0)) {
+            self.fill_path(&path, fill);
+        }
+    }
+
+    fn typeset(&mut self, text: &str, t: Type) -> Buffer {
+        let size = t.size * self.scale * if t.family.is_none() { UI_FONT_SCALE } else { 1.0 };
+        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(size, size * 1.4));
+        buffer.set_size(&mut self.fonts, None, None);
+        let attrs = Attrs::new()
+            .family(Family::Name(t.family.unwrap_or("Noto Sans")))
+            .weight(if t.bold { Weight::BOLD } else { Weight::NORMAL })
+            .style(if t.italic { Style::Italic } else { Style::Normal });
+        // One line, whatever a book's title holds.
+        buffer.set_text(&mut self.fonts, &text.replace(['\n', '\r'], " "), attrs, Shaping::Advanced);
+        buffer.shape_until_scroll(&mut self.fonts, false);
+        buffer
+    }
+
+    pub fn text_width(&mut self, text: &str, t: Type) -> f32 {
+        let line = self.typeset(text, t).layout_runs().next().map_or(0.0, |run| run.line_w);
+        line / self.scale
+    }
+
+    /// Draws one line with its baseline at `y`. Returns its width.
+    pub fn text(&mut self, x: f32, y: f32, text: &str, t: Type, align: Align) -> f32 {
+        let buffer = self.typeset(text, t);
+        let Some((width, line_y)) = buffer.layout_runs().next().map(|run| (run.line_w, run.line_y)) else {
+            return 0.0;
+        };
+        let left = x * self.scale
+            - match align {
+                Align::Left => 0.0,
+                Align::Center => width / 2.0,
+                Align::Right => width,
+            };
+        let (left, top) = (left.round() as i32, (y * self.scale - line_y).round() as i32);
+        let (w, h, pixels) = (self.width as i32, self.height as i32, &mut self.gray);
+        buffer.draw(&mut self.fonts, &mut self.glyphs, Color::rgb(0, 0, 0), |gx, gy, gw, gh, color| {
+            for y in (top + gy).max(0)..(top + gy + gh as i32).min(h) {
+                for x in (left + gx).max(0)..(left + gx + gw as i32).min(w) {
+                    blend(&mut pixels[(y * w + x) as usize], t.gray, color.a());
+                }
+            }
+        });
+        width / self.scale
+    }
+
+    /// The text, shortened with an ellipsis to fit.
+    pub fn fit(&mut self, text: &str, t: Type, max: f32) -> String {
+        if self.text_width(text, t) <= max {
+            return text.to_string();
+        }
+        let ends: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+        let shortened = |n: usize| format!("{}…", text[..ends[n]].trim_end());
+        let (mut fits, mut over) = (0, ends.len());
+        while over - fits > 1 {
+            let middle = (fits + over) / 2;
+            if self.text_width(&shortened(middle), t) <= max { fits = middle } else { over = middle }
+        }
+        shortened(fits)
+    }
+
+    /// A page at its own size.
+    pub fn page(&mut self, page: &Page) {
+        let w = self.width.min(page.width as usize);
+        for y in 0..self.height.min(page.height as usize) {
+            let from = y * page.width as usize;
+            self.gray[y * self.width..y * self.width + w].copy_from_slice(&page.gray[from..from + w]);
+        }
+    }
+
+    /// A page shrunk into a box.
+    pub fn small_page(&mut self, page: &Page, r: Rect) {
+        let s = self.scale;
+        let (x0, y0) = ((r.x * s).round() as usize, (r.y * s).round() as usize);
+        let (w, h) = ((r.w * s) as usize, (r.h * s) as usize);
+        let (pw, ph) = (page.width as usize, page.height as usize);
+        for y in 0..h.min(self.height.saturating_sub(y0)) {
+            let (from, to) = (y * ph / h, ((y + 1) * ph / h).max(y * ph / h + 1));
+            for x in 0..w.min(self.width.saturating_sub(x0)) {
+                let (left, right) = (x * pw / w, ((x + 1) * pw / w).max(x * pw / w + 1));
+                let sum: usize = (from..to)
+                    .map(|row| page.gray[row * pw + left..row * pw + right].iter().map(|g| *g as usize).sum::<usize>())
+                    .sum();
+                self.gray[(y0 + y) * self.width + x0 + x] = (sum / ((to - from) * (right - left))) as u8;
+            }
+        }
+    }
+}

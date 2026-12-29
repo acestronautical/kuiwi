@@ -2,7 +2,8 @@
 
 A reading app for jailbroken Kindles that looks and works like the Kindle's own, without Amazon.
 
-**This is early work.** It can lay out and draw the pages of a book. There is no app to install yet.
+**This is early work.** You can read a book and change how it looks, on a computer. There is no library yet, and nothing
+to install on a Kindle.
 
 It will run under [Unkindle](https://github.com/acestronautical/unkindle), which shuts down Amazon's software and starts a
 reading app in its place.
@@ -14,20 +15,29 @@ reading app in its place.
 - EPUB, MOBI and AZW3 without DRM.
 - One build for old and new Kindles, with or without page buttons.
 
-## Comparing pages
+## Trying it on a computer
 
-`kuiwi-page` draws the page that contains some text, to hold against a screenshot of another reader:
+You need [Rust](https://rustup.rs) 1.99 or later.
 
 ```sh
-cargo run --release -- book.epub Literata page.pgm "some words on the page" assets/fonts/Literata.ttf
+cargo run --release -- book.epub
 ```
 
-Add `--no-kerning` first to match how a Kindle sets MOBI books. With the same font, lines then break at the same words.
+Then open http://127.0.0.1:8780/. Click to tap, drag to swipe, and use the arrow keys as page buttons. Add
+`--screen 758x1024@212` to see it on an older Kindle's screen.
+
+To save a picture instead, give it steps:
+
+```sh
+cargo run --release -- book.epub --do "find:some words" --do shot:page.pgm
+```
+
+With the same font and `--no-kerning`, lines break at the same words as on a Kindle showing a MOBI book.
 
 ## Licence and credits
 
 Kuiwi is [AGPL-3.0-or-later](LICENSE). It stands on [cre-rust](https://github.com/frankyifei/cre-rust), which is copied into
-[vendor/](vendor/cre-rust) with [a few changes](vendor/CHANGES.md). The Literata font is under the
-[SIL Open Font License](assets/fonts/Literata-OFL.txt).
+[vendor/](vendor/cre-rust) with [a few changes](vendor/CHANGES.md). The fonts in
+[assets/fonts](assets/fonts) are under the SIL Open Font License, each with its licence beside it.
 
 Kuiwi is not affiliated with Amazon. Kindle is a trademark of Amazon. No Amazon fonts, artwork or code are included.
