@@ -7,9 +7,9 @@ use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_dict::Dictionaries;
 use kuiwi_ui::state::{BookState, Settings};
 use kuiwi_ui::web::{Ask, News};
-use kuiwi_ui::{BookInfo, Clock, Extra, Host, Lights, Offer, Reader, Status, Wireless};
+use kuiwi_ui::{BookInfo, Clock, Extra, Host, Lights, Offer, Reader, Status, Update, Wireless};
 
-use crate::{extras::Extras, lookup, shelf, shelf::Shelf, store::Store, web::Web};
+use crate::{extras::Extras, lookup, shelf, shelf::Shelf, store::Store, update::Updater, web::Web};
 
 pub trait Hardware {
     /// Without the storage.
@@ -57,6 +57,7 @@ pub struct Machine<D> {
     font: Option<String>,
     lookup: Option<lookup::Search>,
     web: Option<Web>,
+    pub updater: Option<Updater>,
 }
 
 impl<D> Machine<D> {
@@ -64,7 +65,7 @@ impl<D> Machine<D> {
         let extras = Extras::new(places.fonts.clone(), places.dictionary.clone(), &places.extras, &places.data)?;
         let shelf = Shelf::new(places.books.clone(), Store::open(&places.data)?);
         let web = places.fonts.first().and_then(|fonts| Web::find(&places.web, &places.data.join("web"), &shelf.folder().join("Downloads"), fonts));
-        Ok(Self { device, shelf, extras, style, font, lookup: None, web })
+        Ok(Self { device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras) })
     }
 }
 
@@ -83,6 +84,22 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn set_clock(&mut self, clock: Clock) -> Result<()> {
         self.device.set_clock(clock)
+    }
+
+    fn update(&self) -> Option<Update> {
+        self.updater.as_ref().map(Updater::state)
+    }
+
+    fn look_for_update(&mut self) {
+        if let Some(updater) = &self.updater {
+            updater.look();
+        }
+    }
+
+    fn get_update(&mut self) {
+        if let Some(updater) = &self.updater {
+            updater.get();
+        }
     }
 
     fn has_web(&self) -> bool {

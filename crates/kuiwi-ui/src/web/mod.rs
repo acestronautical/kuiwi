@@ -70,6 +70,8 @@ pub enum Wish {
     /// Ends whatever it is doing.
     Stop,
     Say(&'static str, String),
+    /// A book has been downloaded, with this file name.
+    Saved(String),
 }
 
 struct Shown {
@@ -245,7 +247,7 @@ impl Browser {
             }
             News::Saved { name } => {
                 self.loading = None;
-                return Wish::Say("Added to your library", format!("{name} is in your library."));
+                return Wish::Saved(name);
             }
             News::Failed { why } => {
                 self.loading = None;
@@ -684,7 +686,7 @@ mod tests {
         browser.hear(offer);
         assert_eq!(browser.act(&mut settings, Action::Save, (0.0, 0.0), 1.0), Wish::Ask(Ask::Save));
         assert!(browser.is_busy());
-        assert!(matches!(browser.hear(News::Saved { name: "Emma.epub".into() }), Wish::Say(..)));
+        assert!(matches!(browser.hear(News::Saved { name: "Emma.epub".into() }), Wish::Saved(_)));
     }
 
     #[test]

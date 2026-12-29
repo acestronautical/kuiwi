@@ -8,7 +8,7 @@ use crate::widgets::{self, List, Scroll};
 use crate::device::{Extra, ExtraKind, Part};
 use crate::help::{self, TOPICS};
 use crate::keyboard::{Key, Keyboard};
-use crate::{Clock, Input, Status, Way, Wireless, icons};
+use crate::{Clock, Input, Status, Update, Way, Wireless, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
 
@@ -79,6 +79,8 @@ enum Action {
     Close,
     Quick,
     Web,
+    LookForUpdate,
+    GetUpdate,
     Scroll(Scroll),
     Dark(bool),
     Sleep(u32),
@@ -126,6 +128,8 @@ pub enum Wish {
     Close,
     Quick,
     Web,
+    LookForUpdate,
+    GetUpdate,
     SetClock(Clock),
     /// One of the extras.
     Delete(usize),
@@ -202,6 +206,8 @@ pub struct SettingsScreen {
     pub extras: Vec<Extra>,
     asking: Option<Ask>,
     pub wireless: Wireless,
+    /// Nothing where Kuiwi cannot update itself.
+    pub update: Option<Update>,
     /// The network or device on show.
     network: String,
     device: String,
@@ -219,6 +225,7 @@ impl SettingsScreen {
             extras: Vec::new(),
             asking: None,
             wireless: Wireless::default(),
+            update: None,
             network: String::new(),
             device: String::new(),
             typed: String::new(),
@@ -247,6 +254,11 @@ impl SettingsScreen {
     /// Whether what is on show depends on Wi-Fi or Bluetooth.
     pub fn is_wireless(&self) -> bool {
         matches!(self.page(), Page::Wireless | Page::Wifi | Page::Network | Page::Bluetooth | Page::OneDevice)
+    }
+
+    /// Whether what is on show depends on an update.
+    pub fn is_about(&self) -> bool {
+        self.page() == Page::About
     }
 
     pub fn input(&mut self, c: &Canvas, settings: &mut Settings, input: Input) -> Wish {
@@ -288,6 +300,8 @@ impl SettingsScreen {
             Action::Close => return Wish::Close,
             Action::Quick => return Wish::Quick,
             Action::Web => return Wish::Web,
+            Action::LookForUpdate => return Wish::LookForUpdate,
+            Action::GetUpdate => return Wish::GetUpdate,
             Action::Scroll(scroll) => return if self.list.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
             Action::Dark(dark) => settings.dark = dark,
             Action::Sleep(minutes) => settings.sleep_after = minutes,
@@ -547,7 +561,7 @@ impl SettingsScreen {
         }
         match page {
             Page::Buttons => Self::draw_buttons(c, y + 90.0, settings.reverse_buttons),
-            Page::About => Self::draw_about(c),
+            Page::About => self.draw_about(c),
             Page::Topic(topic) => help::draw(c, topic, 216.0),
             Page::Extra(kind) => {
                 let text = match kind {
@@ -637,7 +651,7 @@ impl SettingsScreen {
         }
     }
 
-    fn draw_about(c: &mut Canvas) {
+    fn draw_about(&mut self, c: &mut Canvas) {
         let w = c.width();
         let size = (300.0 * c.scale()) as u32;
         if let Some(icon) = kuiwi_book::fit_cover(crate::ICON, size, size) {
@@ -645,7 +659,45 @@ impl SettingsScreen {
         }
         c.text(65.0, 370.0, "Kuiwi", bold(60.0), Align::Left);
         c.text(65.0, 430.0, &format!("Version {}", env!("CARGO_PKG_VERSION")), plain(31.0), Align::Left);
+        let line = |text: &str| text.to_string();
+        let (button, said) = match &self.update {
+            None => (None, String::new()),
+            Some(Update::Unknown) => (Some(("Check for Updates", Action::LookForUpdate)), String::new()),
+            Some(Update::Looking) => (None, line("Looking for updates…")),
+            Some(Update::Latest) => (Some(("Check Again", Action::LookForUpdate)), line("This is the newest version.")),
+            Some(Update::Newer { version, size, .. }) => {
+                (Some(("Update Kuiwi", Action::GetUpdate)), format!("Version {version} is here ({} MB).", size.div_ceil(1_000_000)))
+            }
+            Some(Update::Getting(percent)) => (None, format!("Downloading… {percent}%. You can keep reading.")),
+            Some(Update::Restart) => (None, line("Starting again…")),
+            Some(Update::Failed(_)) => (Some(("Try Again", Action::LookForUpdate)), line("The update did not work.")),
+        };
+        let mut left = 65.0;
+        if let Some((name, action)) = button {
+            let place = widgets::pill(c, left, 462.0, 44.0, name, None, true, true);
+            self.touch.push((place, action));
+            left = place.x + place.w + 30.0;
+        }
+        c.text(left, 516.0, &said, plain(31.0), Align::Left);
         let mut y = 640.0;
+        let news: Option<(&str, Vec<String>)> = match &self.update {
+            Some(Update::Newer { notes, .. }) if !notes.is_empty() => Some(("What’s new", notes.iter().map(|note| format!("•  {note}")).collect())),
+            Some(Update::Failed(why)) => Some(("What happened", vec![why.clone()])),
+            _ => None,
+        };
+        if let Some((title, lines)) = news {
+            c.text(65.0, y, title, bold(36.0), Align::Left);
+            y += 66.0;
+            for text in lines {
+                if y > c.height() - 200.0 {
+                    break;
+                }
+                let (lines, _) = c.paragraph(65.0, y, w - 130.0, 48.0, 4, &text, plain(33.0), None);
+                y += lines as f32 * 48.0 + 14.0;
+            }
+            c.fill(Rect::new(65.0, 565.0, w - 130.0, 2.0), GRAY);
+            return;
+        }
         for text in [
             "Kuiwi is free software, under the GNU AGPL 3.0 or later. You may use, change and share it. The source is at github.com/acestronautical/kuiwi.",
             "Books are laid out by cre-rust. The fonts are under the SIL Open Font License.",

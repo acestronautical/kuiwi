@@ -12,8 +12,10 @@ kuiwi-book = { path = "../kuiwi-book" }
 kuiwi-dict = { path = "../kuiwi-dict" }
 kuiwi-ui = { path = "../kuiwi-ui" }
 rustix = { version = "1", features = ["fs"] }
+ring.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+zip.workspace = true
 # With its own certificates, as Kindles have old ones.
 ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
 

@@ -63,6 +63,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 8] = [
     (
         "If something goes wrong",
         &[
+            ("Updating Kuiwi", "Open Settings, then About Kuiwi, and tap Check for Updates. If a new version does not start, Kuiwi goes back to the one before by itself."),
             ("A book will not open", "It may be damaged, or locked with DRM. Try converting it to EPUB with Calibre."),
             ("Reporting a problem", "Tell us what you did and what happened at github.com/acestronautical/kuiwi/issues."),
         ],

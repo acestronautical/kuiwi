@@ -231,6 +231,23 @@ pub struct Wireless {
     pub bluetooth: Option<Bluetooth>,
 }
 
+/// How getting a newer Kuiwi is going.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Update {
+    /// It has not looked.
+    #[default]
+    Unknown,
+    Looking,
+    /// There is nothing newer.
+    Latest,
+    Newer { version: String, size: u64, notes: Vec<String> },
+    /// In percent.
+    Getting(u8),
+    /// All is ready, and only starting again is left.
+    Restart,
+    Failed(String),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExtraKind {
     Font,
@@ -264,6 +281,11 @@ pub trait Host {
     fn forget_device(&mut self, id: &str);
 
     fn set_clock(&mut self, clock: Clock) -> Result<()>;
+
+    /// Nothing where Kuiwi cannot update itself.
+    fn update(&self) -> Option<Update>;
+    fn look_for_update(&mut self);
+    fn get_update(&mut self);
 
     /// Whether the program that loads web pages is here.
     fn has_web(&self) -> bool;

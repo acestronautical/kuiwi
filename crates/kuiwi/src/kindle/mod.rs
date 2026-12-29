@@ -260,6 +260,8 @@ mod app {
         // Which way it is now held, since then.
         let mut turning: Option<(bool, Instant)> = None;
         let mut pause = Some(Duration::ZERO);
+        // A new version is kept once it has run for a while.
+        let mut unproven = Some(Instant::now());
         loop {
             let mut files = hands.files();
             files.push(power.file());
@@ -327,6 +329,12 @@ mod app {
                     println!("answered {input:?} in {} ms", began.elapsed().as_millis());
                 }
             }
+            if app.shell.restarting {
+                app.shell.save()?;
+                println!("starting again as a new version");
+                // Unkindle starts it again, and does not count this as a crash.
+                std::process::exit(143);
+            }
             if app.shell.leaving {
                 app.shell.save()?;
                 println!("closing for a computer");
@@ -342,6 +350,11 @@ mod app {
 
             if now.duration_since(ticked) >= TICK {
                 ticked = now;
+                if unproven.take_if(|since| now.duration_since(*since) > Duration::from_secs(15)).is_some()
+                    && let Some(updater) = &app.shell.host.updater
+                {
+                    updater.confirm();
+                }
                 let device = &mut app.shell.host.device;
                 device.refresh();
                 let has_cable = device.has_cable();

@@ -1,5 +1,36 @@
 #!/bin/sh
-# Starts Kuiwi on a Kindle. The log is kept small.
-cd "$(dirname "$0")" || exit 1
-[ "$(wc -c <kuiwi.log 2>/dev/null || echo 0)" -gt 500000 ] && : >kuiwi.log
-exec ./kuiwi --kindle
+# Starts Kuiwi on a Kindle, and first puts a new version in place if there is one. See crates/kuiwi/src/update.rs.
+
+parts="assets kuiwi kuiwi-web LICENSE"
+
+# In a function, so that all of this is read before any file changes.
+main() {
+    cd "$(dirname "$0")" || exit 1
+    # The log is kept small.
+    [ "$(wc -c <kuiwi.log 2>/dev/null || echo 0)" -gt 500000 ] && : >kuiwi.log
+
+    if [ -f update/trying ]; then
+        # The new version stopped before it could say that it works.
+        echo "going back to the version before"
+        for name in $parts; do
+            [ -e "update/old/$name" ] && rm -rf "$name" && mv "update/old/$name" .
+        done
+        : >update-failed
+        rm -rf update/old update/new
+        rm -rf update
+        sync
+    elif [ -f update/ready ]; then
+        echo "putting a new version in place"
+        mkdir -p update/old
+        mv update/ready update/trying
+        sync
+        for name in $parts; do
+            [ -e "update/new/$name" ] || continue
+            [ ! -e "$name" ] || mv "$name" update/old/
+            mv "update/new/$name" .
+        done
+        sync
+    fi
+    exec ./kuiwi --kindle
+}
+main

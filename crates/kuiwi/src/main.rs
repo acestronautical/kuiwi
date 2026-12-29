@@ -18,6 +18,7 @@ mod lookup;
 mod machine;
 mod shelf;
 mod store;
+mod update;
 mod view;
 mod web;
 mod wireless;

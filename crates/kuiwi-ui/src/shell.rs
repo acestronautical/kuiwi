@@ -10,14 +10,31 @@ use crate::quick;
 use crate::settings::{self, SettingsScreen};
 use crate::state::Settings;
 use crate::web::{self, Browser};
-use crate::{BookInfo, Host, Input, Key, Lights, Outcome, Reader, Status, Way, widgets};
+use crate::{BookInfo, Host, Input, Key, Lights, Outcome, Reader, Status, Update, Way, widgets};
 
 struct Message {
     title: String,
     text: String,
     close: Rect,
-    /// Where to agree, for a question.
-    yes: Option<Rect>,
+    /// What agreeing does, for a question, and where to agree.
+    question: Option<Question>,
+    yes: Rect,
+}
+
+enum Question {
+    /// Whether to give the drive to a computer.
+    Share,
+    /// Whether to open a book.
+    Read(std::path::PathBuf),
+}
+
+impl Question {
+    fn buttons(&self) -> &'static [&'static str] {
+        match self {
+            Self::Share => &["NOT NOW", "CONNECT"],
+            Self::Read(_) => &["LATER", "READ NOW"],
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +69,8 @@ pub struct Shell<H: Host> {
     touch_off: bool,
     /// Someone asked for Kuiwi to close.
     pub leaving: bool,
+    /// A new version is ready to take over.
+    pub restarting: bool,
     /// Where a finger is being held down.
     held: Option<(f32, f32)>,
     /// When it last looked for new books.
@@ -63,7 +82,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(3);
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, held: None, looked: Instant::now() }
+        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, held: None, looked: Instant::now() }
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -222,7 +241,7 @@ impl<H: Host> Shell<H> {
     }
 
     fn say(&mut self, title: &str, text: String) {
-        self.message = Some(Message { title: title.into(), text, close: Rect::new(0.0, 0.0, 0.0, 0.0), yes: None });
+        self.message = Some(Message { title: title.into(), text, close: Rect::new(0.0, 0.0, 0.0, 0.0), question: None, yes: Rect::new(0.0, 0.0, 0.0, 0.0) });
     }
 
     /// Asks whether to give the drive to a computer. If so, `leaving` turns true.
@@ -230,13 +249,13 @@ impl<H: Host> Shell<H> {
         let text = "Connect to copy books. Kuiwi closes until you eject the Kindle on the computer. It charges either way.";
         self.say("Connect to a computer?", text.into());
         if let Some(message) = &mut self.message {
-            message.yes = Some(message.close);
+            message.question = Some(Question::Share);
         }
     }
 
     /// Takes the question back, as when the cable has gone.
     pub fn stop_offering(&mut self) -> bool {
-        self.message.take_if(|message| message.yes.is_some()).is_some()
+        self.message.take_if(|message| matches!(message.question, Some(Question::Share))).is_some()
     }
 
     /// Whether there is only a page of a book on the screen.
@@ -276,6 +295,20 @@ impl<H: Host> Shell<H> {
             }
             web::Wish::Quick => self.quick = Some(Vec::new()),
             web::Wish::Stop => self.host.stop_web(),
+            web::Wish::Saved(name) => {
+                self.look_again();
+                let found = self.library.books.iter().position(|book| book.path.file_name().is_some_and(|file| file == name.as_str()));
+                let Some(index) = found else {
+                    self.say("Added to your library", format!("{name} is in your library."));
+                    return true;
+                };
+                let book = self.host.look_into(&self.library.books[index]);
+                self.say("Added to your library", format!("{} is in your library. Do you want to read it now?", book.title));
+                if let Some(message) = &mut self.message {
+                    message.question = Some(Question::Read(book.path.clone()));
+                }
+                self.library.books[index] = book;
+            }
             web::Wish::Say(title, text) => {
                 self.look_again();
                 self.say(title, text);
@@ -299,6 +332,19 @@ impl<H: Host> Shell<H> {
             }
         }
         true
+    }
+
+    /// Leaves the web browser for a book that it downloaded.
+    fn read_from_web(&mut self, path: &std::path::Path) -> Result<()> {
+        self.web = None;
+        self.host.stop_web();
+        if self.reader.is_some() {
+            self.close_book()?;
+        }
+        self.look_again();
+        // It opens once the library has been drawn.
+        self.library.opening = self.library.books.iter().position(|book| book.path == path);
+        Ok(())
     }
 
     /// Takes in what the web browser has loaded.
@@ -365,6 +411,7 @@ impl<H: Host> Shell<H> {
             return Ok(true);
         }
         self.follow_the_night();
+        self.restarting = self.host.update() == Some(Update::Restart);
         if self.library.is_searching()
             && let Some(found) = self.host.found_details()
         {
@@ -404,6 +451,7 @@ impl<H: Host> Shell<H> {
         let wireless = self.quick.is_none() && self.message.is_none();
         let news = match &self.settings_screen {
             Some(screen) if wireless && screen.is_wireless() => screen.wireless != self.host.wireless(),
+            Some(screen) if wireless && screen.is_about() => screen.update != self.host.update(),
             _ => false,
         };
         Ok(more || faded || news || !hides_time && (status.time != self.time || status.online != self.online))
@@ -411,8 +459,11 @@ impl<H: Host> Shell<H> {
 
     /// Whether nothing on the screen is still to come.
     pub fn settled(&self) -> bool {
-        !self.web.as_ref().is_some_and(Browser::is_busy)
-            && self.library.opening.is_none()
+        // The library behind the web browser waits until it is on the screen again.
+        if let Some(web) = &self.web {
+            return !web.is_busy();
+        }
+        self.library.opening.is_none()
             && !self.library.is_searching()
             && self.reader.as_ref().map_or_else(|| self.library.settled(), |(_, reader)| reader.settled())
     }
@@ -449,11 +500,15 @@ impl<H: Host> Shell<H> {
         }
         if let Some(message) = &self.message {
             let s = c.scale();
-            if let (Input::Tap { x, y }, Some(yes)) = (input, message.yes)
-                && yes.contains(x / s, y / s)
+            if let Input::Tap { x, y } = input
+                && message.question.is_some()
+                && message.yes.contains(x / s, y / s)
             {
-                self.leaving = true;
-                self.message = None;
+                match self.message.take().and_then(|message| message.question) {
+                    Some(Question::Share) => self.leaving = true,
+                    Some(Question::Read(path)) => self.read_from_web(&path)?,
+                    None => {}
+                }
                 return Ok(true);
             }
             let closed = match input {
@@ -486,6 +541,8 @@ impl<H: Host> Shell<H> {
                 settings::Wish::DeviceLink { id, on } => self.host.link_device(&id, on),
                 settings::Wish::ForgetDevice(id) => self.host.forget_device(&id),
                 settings::Wish::Quick => self.quick = Some(Vec::new()),
+                settings::Wish::LookForUpdate => self.host.look_for_update(),
+                settings::Wish::GetUpdate => self.host.get_update(),
                 settings::Wish::Web => {
                     self.open_web();
                     return Ok(true);
@@ -645,6 +702,7 @@ impl<H: Host> Shell<H> {
         if let Some(screen) = &mut self.settings_screen {
             screen.extras = self.host.extras();
             screen.wireless = self.host.wireless();
+            screen.update = self.host.update();
             screen.draw(c, &settings, &status);
         } else if let Some(web) = &mut self.web {
             web.draw(c, &settings, &status);
@@ -657,10 +715,12 @@ impl<H: Host> Shell<H> {
             *touch = quick::draw(c, &settings, &status);
         }
         if let Some(message) = &mut self.message {
-            let buttons: &[&str] = if message.yes.is_some() { &["NOT NOW", "CONNECT"] } else { &["OK"] };
+            let buttons = message.question.as_ref().map_or(&["OK"][..], Question::buttons);
             let (_, places) = widgets::dialog(c, &message.title, &message.text, buttons);
             message.close = places[0];
-            message.yes = places.get(1).copied();
+            if let Some(yes) = places.get(1) {
+                message.yes = *yes;
+            }
         }
         if settings.dark {
             c.invert(Rect::new(0.0, 0.0, c.width(), c.height()));
