@@ -97,6 +97,43 @@ impl Store {
         write_json(&self.folder.join("library.json"), index)
     }
 
+    /// Replaces the notes saved before for the same book.
+    pub fn export(&self, title: &str, text: &str) -> Result<PathBuf> {
+        let folder = self.folder.join("notes");
+        fs::create_dir_all(&folder)?;
+        // Letters that some computers do not allow in names.
+        let name: String = title.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { ' ' } else { c }).take(80).collect();
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        let name = name.trim_matches('.');
+        let path = folder.join(format!("{}.md", if name.is_empty() { "Notes" } else { name }));
+        write(&path, text.as_bytes())?;
+        Ok(path)
+    }
+
+    fn picked_file(&self, id: &str) -> PathBuf {
+        self.folder.join("covers").join(format!("{id}-picked"))
+    }
+
+    pub fn has_picked_cover(&self, id: &str) -> bool {
+        self.picked_file(id).is_file()
+    }
+
+    /// The picture someone chose as a book's cover.
+    pub fn picked_cover(&self, id: &str) -> Option<Vec<u8>> {
+        fs::read(self.picked_file(id)).ok()
+    }
+
+    /// Without a file, the book gets its own cover back.
+    pub fn pick_cover(&self, id: &str, file: Option<&[u8]>) -> Result<()> {
+        // The covers made from the one before.
+        for entry in fs::read_dir(self.folder.join("covers"))?.flatten() {
+            if entry.file_name().to_string_lossy().starts_with(&format!("{id}-")) {
+                fs::remove_file(entry.path())?;
+            }
+        }
+        file.map_or(Ok(()), |file| write(&self.picked_file(id), file))
+    }
+
     /// A cover made earlier. The inner value is empty for a book that has none.
     pub fn cover(&self, name: &str) -> Option<Option<Page>> {
         let mut bytes = fs::read(self.folder.join("covers").join(name)).ok()?;
@@ -143,12 +180,22 @@ mod tests {
         assert_eq!(store.book(&id), BookState::default());
         assert!(store.book_file(&id).with_extension("unreadable").exists());
 
+        let notes = store.export("../What: a \"title\"?", "# Notes").unwrap();
+        assert_eq!(notes, folder.join("notes/What a title .md").with_file_name(notes.file_name().unwrap()));
+        assert_eq!(fs::read_to_string(&notes).unwrap(), "# Notes");
+
         let cover = Page { width: 2, height: 1, gray: vec![7, 9], cover: true };
         store.save_cover("with", Some(&cover)).unwrap();
         store.save_cover("without", None).unwrap();
         assert_eq!(store.cover("with").unwrap().unwrap().gray, [7, 9]);
         assert!(store.cover("without").unwrap().is_none());
         assert!(store.cover("unknown").is_none());
+        store.save_cover("b1-10x10", None).unwrap();
+        store.pick_cover("b1", Some(b"picture")).unwrap();
+        assert!(store.cover("b1-10x10").is_none() && store.has_picked_cover("b1"));
+        assert_eq!(store.picked_cover("b1").unwrap(), b"picture");
+        store.pick_cover("b1", None).unwrap();
+        assert!(!store.has_picked_cover("b1") && store.cover("with").is_some());
         fs::remove_dir_all(&folder).unwrap();
     }
 }

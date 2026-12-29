@@ -2,6 +2,7 @@
 
 pub mod canvas;
 mod device;
+mod help;
 mod icons;
 mod keyboard;
 mod library;
@@ -13,7 +14,7 @@ pub mod state;
 mod widgets;
 
 pub use canvas::Canvas;
-pub use device::{BookInfo, Clock, Host, Lights, Status};
+pub use device::{BookInfo, Clock, Extra, ExtraKind, Host, Lights, Status};
 pub use keyboard::Key;
 pub use reader::Reader;
 pub use shell::Shell;
@@ -55,4 +56,6 @@ pub enum Outcome {
     Settings,
     /// Ignore the screen until the power button is pressed.
     TouchOff,
+    /// Save the notes as a file.
+    Export,
 }

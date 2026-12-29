@@ -5,6 +5,7 @@
 //! Shows a library of everything given, or opens it if it is one book. Opens in a web browser. With --do, runs steps instead and then ends:
 //! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  shot:FILE.pgm
 
+mod covers;
 mod extras;
 mod shelf;
 mod store;
@@ -18,7 +19,7 @@ use extras::Extras;
 use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_ui::state::{BookState, Settings};
 use kuiwi_dict::Dictionaries;
-use kuiwi_ui::{BookInfo, Canvas, Clock, Host, Input, Key, Lights, Reader, Shell, Status, Way};
+use kuiwi_ui::{BookInfo, Canvas, Clock, Extra, Host, Input, Key, Lights, Reader, Shell, Status, Way};
 use shelf::Shelf;
 use store::Store;
 
@@ -96,6 +97,7 @@ struct Desktop {
     font: Option<String>,
     lights: Lights,
     airplane: bool,
+    covers: Option<covers::Search>,
     /// How far the pretend clock is from the real one.
     ahead: TimeDelta,
 }
@@ -137,6 +139,23 @@ impl Host for Desktop {
         self.extras.dictionaries.clone()
     }
 
+    fn extras(&self) -> Vec<Extra> {
+        self.extras.list()
+    }
+
+    fn delete_extra(&mut self, extra: &Extra) -> Result<()> {
+        self.extras.delete(extra)
+    }
+
+    fn has_news(&mut self) -> bool {
+        self.shelf.has_news() || self.extras.has_news()
+    }
+
+    fn export(&mut self, title: &str, text: &str) -> Result<String> {
+        let path = self.shelf.store.export(title, text)?;
+        Ok(path.display().to_string())
+    }
+
     fn books(&mut self) -> Vec<BookInfo> {
         self.extras.refresh();
         self.shelf.books()
@@ -148,6 +167,26 @@ impl Host for Desktop {
 
     fn cover(&mut self, book: &BookInfo, width: u32, height: u32) -> Option<Page> {
         self.shelf.cover(&book.path, width, height)
+    }
+
+    fn find_covers(&mut self, book: &BookInfo, online: bool) {
+        self.covers = Some(if online {
+            covers::Search::online(book.title.clone(), book.author.clone())
+        } else {
+            covers::Search::inside(book.path.clone())
+        });
+    }
+
+    fn found_covers(&mut self) -> Option<Result<covers::Pictures>> {
+        let answer = self.covers.as_ref()?.answer();
+        if answer.is_some() {
+            self.covers = None;
+        }
+        answer
+    }
+
+    fn pick_cover(&mut self, book: &BookInfo, file: Option<&[u8]>) -> Result<()> {
+        self.shelf.pick_cover(&book.path, file)
     }
 
     fn open(&mut self, book: &BookInfo, settings: &Settings) -> Result<Reader> {
@@ -182,9 +221,9 @@ impl Host for Desktop {
 
     fn set_finished(&mut self, book: &BookInfo, finished: bool) -> Result<()> {
         let mut state = BookState { finished, ..self.shelf.state(&book.path)? };
-        // Marked as unread after reading it all, it starts over.
-        if !finished && state.percent >= 100 {
-            (state.percent, state.place) = (0, None);
+        // It starts over, and is no longer the book being read. Highlights and notes stay.
+        if !finished {
+            (state.percent, state.place, state.opened) = (0, None, 0);
         }
         self.shelf.save(&book.path, &state)
     }
@@ -214,7 +253,7 @@ impl App {
         let shelf = Shelf::new(options.books.clone(), Store::open(&options.data)?);
         let settings = shelf.store.settings();
         let lights = Lights { brightness: Some(12), warmth: Some(8) };
-        let host = Desktop { shelf, extras, style, font: options.font.clone(), lights, airplane: true, ahead: TimeDelta::zero() };
+        let host = Desktop { shelf, extras, style, font: options.font.clone(), lights, airplane: true, covers: None, ahead: TimeDelta::zero() };
         let mut shell = Shell::new(host, settings);
         if let [book] = &options.books[..]
             && !book.is_dir()

@@ -309,6 +309,7 @@ impl LayoutEngine for BlitzEngine {
             request.offset_x,
             request.offset_y,
         );
+        super::hyphens::add(doc, scene, f64::from(request.height));
     }
 }
 

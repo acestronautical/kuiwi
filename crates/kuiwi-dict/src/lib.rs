@@ -1,6 +1,7 @@
 //! Looks words up in Kuiwi's own dictionary, and in StarDict dictionaries people add.
 
 mod built;
+pub mod language;
 mod markup;
 mod stardict;
 mod words;
@@ -103,11 +104,30 @@ impl Dictionaries {
         }
     }
 
-    /// Looks a word up in the dictionary someone prefers, and then in the others. Returns the first that has it.
-    pub fn look_up(&self, preferred: Option<&str>, text: &str) -> Result<Option<(String, Vec<Entry>)>> {
+    /// Whether this is one that was added, and so can be taken away.
+    pub fn is_added(&self, name: &str) -> bool {
+        name != BUILT_IN
+    }
+
+    /// Every file of a dictionary that was added.
+    pub fn files(&self, name: &str) -> Vec<PathBuf> {
+        self.added.iter().filter(|dictionary| dictionary.name == name).flat_map(StarDict::files).collect()
+    }
+
+    fn language(&self, name: &str) -> Option<&str> {
+        if name == BUILT_IN { Some("en") } else { self.added.iter().find(|dictionary| dictionary.name == name)?.language }
+    }
+
+    /// The names in the order to ask them: the one someone prefers, those for the language of the book, and the rest.
+    pub fn order(&self, preferred: Option<&str>, language: Option<&str>) -> Vec<String> {
         let mut names = self.names();
-        // The preferred one first, and the rest as they were.
-        names.sort_by_key(|name| Some(name.as_str()) != preferred);
+        names.sort_by_key(|name| (Some(name.as_str()) != preferred, language.is_none() || self.language(name) != language));
+        names
+    }
+
+    /// Looks a word up in each dictionary in turn. Returns the first that has it.
+    pub fn look_up(&self, preferred: Option<&str>, language: Option<&str>, text: &str) -> Result<Option<(String, Vec<Entry>)>> {
+        let names = self.order(preferred, language);
         for name in names {
             let found = self.look_in(&name, text)?;
             if !found.is_empty() {
@@ -168,13 +188,16 @@ mod tests {
             assert!(!folder.join("cache/old.index").exists());
             assert!(all.prepare() && !all.prepare());
 
-            let (name, found) = all.look_up(None, "„Katze“").unwrap().unwrap();
+            let (name, found) = all.look_up(None, None, "„Katze“").unwrap().unwrap();
             assert_eq!((name.as_str(), found[0].word.as_str()), ("German", "Katze"));
             assert_eq!(found[0].lines, [Line::Part { name: "noun".into(), said: String::new() }, Line::Text("cat".into())]);
             assert_eq!(all.look_in("German", "ging").unwrap()[0].word, "gehen");
             assert_eq!(all.look_in("German", "äpfel").unwrap()[0].word, "Äpfel");
-            assert_eq!(all.look_up(None, "cat").unwrap().unwrap().0, BUILT_IN);
-            assert!(all.look_up(Some("German"), "zzyzxq").unwrap().is_none());
+            assert_eq!(all.look_up(None, None, "cat").unwrap().unwrap().0, BUILT_IN);
+            assert_eq!(all.order(None, Some("de"))[0], "German");
+            assert_eq!(all.order(Some(BUILT_IN), Some("de"))[0], BUILT_IN);
+            assert_eq!(all.files("German").len(), 4);
+            assert!(all.look_up(Some("German"), None, "zzyzxq").unwrap().is_none());
             // The second time, the index is there already.
             assert_eq!(open().look_in("German", "gehen").unwrap()[0].lines[1], Line::Definition("to walk".into()));
         }

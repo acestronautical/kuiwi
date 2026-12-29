@@ -61,7 +61,7 @@ impl Card {
         let name = name.trim_matches(|c: char| !c.is_alphanumeric() && !"*†‡§".contains(c));
         let title = if name.is_empty() { "Footnote".into() } else { format!("Footnote {name}") };
         let text = note.lines().map(|line| (Look::Reading, line.to_string())).collect();
-        Self::new(title, text, "Go to Footnote", Some(page))
+        Self::new(title, text, "Jump to Footnote", Some(page))
     }
 
     fn style<'a>(look: Look, family: &'a str) -> Type<'a> {
@@ -105,15 +105,14 @@ impl Reader {
         if count == 0 || count > WORDS || !text.chars().any(char::is_alphabetic) {
             return Ok(());
         }
-        let preferred = self.settings.dictionary.as_deref();
-        match self.dictionaries.look_up(preferred, &text)? {
+        let language = Some(self.info.language.as_str()).filter(|language| !language.is_empty());
+        let preferred = self.settings.dictionaries.get(&self.info.language).map(String::as_str);
+        match self.dictionaries.look_up(preferred, language, &text)? {
             Some((name, entries)) => self.show_entries(&name, entries, &text),
             // Phrases are mostly not in a dictionary, and need no apology.
             None if count > 1 => {}
             None => {
-                let names = self.dictionaries.names();
-                let name = names.iter().find(|name| Some(name.as_str()) == preferred).or(names.first()).cloned();
-                if let Some(name) = name {
+                if let Some(name) = self.dictionaries.order(preferred, language).into_iter().next() {
                     self.show_entries(&name, Vec::new(), &text);
                 }
             }
@@ -154,10 +153,10 @@ impl Reader {
         }
     }
 
-    /// Looks in one dictionary only, and asks it first from now on.
+    /// Looks in one dictionary only, and asks it first from now on, for books in this language.
     pub(super) fn use_dictionary(&mut self, index: usize) -> Result<()> {
         if let (Some(name), Some(text)) = (self.dictionaries.names().get(index), self.selected_words()) {
-            self.settings.dictionary = Some(name.clone());
+            self.settings.dictionaries.insert(self.info.language.clone(), name.clone());
             self.changed = true;
             let entries = self.dictionaries.look_in(name, &text)?;
             self.show_entries(name, entries, &text);

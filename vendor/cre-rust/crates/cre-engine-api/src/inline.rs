@@ -44,6 +44,8 @@ pub struct InlineLine {
     /// The line is only the object replacement character of a replaced
     /// element (a picture placeholder), not text.
     pub placeholder: bool,
+    /// The line ends inside a word, which goes on in the next line.
+    pub hyphenated: bool,
 }
 
 /// One styled run of a block's layout text, aligned to its source characters.

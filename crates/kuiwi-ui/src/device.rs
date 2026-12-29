@@ -19,6 +19,8 @@ pub struct BookInfo {
     pub author: String,
     pub published: String,
     pub description: String,
+    /// Two letters, when the book says it and Kuiwi knows it.
+    pub language: String,
     /// Plain text rather than a published book.
     pub document: bool,
     /// Seconds since 1970, or 0 for never.
@@ -26,6 +28,8 @@ pub struct BookInfo {
     pub opened: u64,
     pub percent: usize,
     pub finished: bool,
+    /// Its cover was picked by the reader, and can be changed.
+    pub picked_cover: bool,
 }
 
 impl BookInfo {
@@ -139,6 +143,21 @@ pub struct Status {
     pub storage: Option<(u64, u64)>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExtraKind {
+    Font,
+    Dictionary,
+}
+
+/// A font or a dictionary.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Extra {
+    pub kind: ExtraKind,
+    pub name: String,
+    /// Added by the reader, so it can be deleted.
+    pub added: bool,
+}
+
 pub trait Host {
     fn status(&self) -> Status;
     fn set_lights(&mut self, lights: Lights);
@@ -148,6 +167,11 @@ pub trait Host {
     /// Fonts to read in, and dictionaries, as they were when `books` was last called.
     fn families(&self) -> Vec<Family>;
     fn dictionaries(&self) -> Rc<Dictionaries>;
+    fn extras(&self) -> Vec<Extra>;
+    fn delete_extra(&mut self, extra: &Extra) -> Result<()>;
+
+    /// Whether there may be new books, fonts or dictionaries. Asked every few seconds in the library.
+    fn has_news(&mut self) -> bool;
 
     /// Every book there is now. Quick, so books that are new are not looked into yet.
     fn books(&mut self) -> Vec<BookInfo>;
@@ -155,9 +179,19 @@ pub trait Host {
     fn look_into(&mut self, book: &BookInfo) -> BookInfo;
     /// The size is in pixels.
     fn cover(&mut self, book: &BookInfo, width: u32, height: u32) -> Option<Page>;
+    /// Starts looking for covers, inside the book or online. Ends any search before it.
+    fn find_covers(&mut self, book: &BookInfo, online: bool);
+    /// The picture files found, once the search is over.
+    fn found_covers(&mut self) -> Option<Result<Vec<Vec<u8>>>>;
+    /// Gives a book a cover, or its own one back.
+    fn pick_cover(&mut self, book: &BookInfo, file: Option<&[u8]>) -> Result<()>;
+
     fn open(&mut self, book: &BookInfo, settings: &Settings) -> Result<Reader>;
     fn delete(&mut self, book: &BookInfo) -> Result<()>;
     fn set_finished(&mut self, book: &BookInfo, finished: bool) -> Result<()>;
+
+    /// Saves someone's notes as a file they can take with them. Returns where it is, in words.
+    fn export(&mut self, title: &str, text: &str) -> Result<String>;
 
     fn save_settings(&mut self, settings: &Settings) -> Result<()>;
     fn save_book(&mut self, book: &BookInfo, state: &BookState) -> Result<()>;

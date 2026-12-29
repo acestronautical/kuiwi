@@ -8,8 +8,9 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use kuiwi_book::{Family, families, is_book};
+use kuiwi_book::{Family, families, font_files, is_book};
 use kuiwi_dict::Dictionaries;
+use kuiwi_ui::{Extra, ExtraKind};
 
 pub struct Extras {
     /// The last of these is where people add theirs.
@@ -78,6 +79,38 @@ impl Extras {
         }
     }
 
+    pub fn has_news(&self) -> bool {
+        self.look() != self.seen
+    }
+
+    pub fn list(&self) -> Vec<Extra> {
+        let own = self.font_folders.last();
+        let fonts = self.families.iter().map(|family| Extra {
+            kind: ExtraKind::Font,
+            name: family.name.clone(),
+            added: own.is_some_and(|folder| family.files[0].starts_with(folder)),
+        });
+        let dictionaries = self.dictionaries.names().into_iter().map(|name| Extra {
+            kind: ExtraKind::Dictionary,
+            added: self.dictionaries.is_added(&name),
+            name,
+        });
+        fonts.chain(dictionaries).collect()
+    }
+
+    pub fn delete(&mut self, extra: &Extra) -> Result<()> {
+        let files = match extra.kind {
+            // Every weight, not only the ones that are used.
+            ExtraKind::Font => self.font_folders.last().map(|folder| font_files(folder, &extra.name)).unwrap_or_default(),
+            ExtraKind::Dictionary => self.dictionaries.files(&extra.name),
+        };
+        for file in files {
+            fs::remove_file(&file).with_context(|| format!("cannot delete {}", file.display()))?;
+        }
+        self.read();
+        Ok(())
+    }
+
     /// Where a file that is given to Kuiwi belongs. Books go to `books`.
     pub fn place(&self, name: &str, books: &Path) -> Result<PathBuf> {
         let name = Path::new(name).file_name().and_then(|name| name.to_str()).filter(|name| !name.starts_with('.')).context("it has no name")?;
@@ -116,6 +149,10 @@ mod tests {
         fs::copy(assets.join("fonts/Charis/Regular.ttf"), to).unwrap();
         extras.refresh();
         assert_eq!(extras.families[0].name, "Charis");
+        let charis = extras.list().into_iter().find(|extra| extra.name == "Charis").unwrap();
+        assert!(charis.added && extras.list().iter().any(|extra| !extra.added));
+        extras.delete(&charis).unwrap();
+        assert!(extras.families.is_empty() && !extras.has_news());
         assert_eq!(extras.place("de.dict.dz", &books).unwrap(), folder.join("dictionaries/de.dict.dz"));
         assert_eq!(extras.place("../../sneaky.epub", &books).unwrap(), books.join("sneaky.epub"));
         assert!(extras.place("de.tar.xz", &books).unwrap_err().to_string().contains("unpack"));

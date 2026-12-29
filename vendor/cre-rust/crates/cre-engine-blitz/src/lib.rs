@@ -8,6 +8,7 @@
 
 mod blitz;
 mod dom;
+mod hyphens;
 mod ids_ext;
 mod image;
 mod ink;

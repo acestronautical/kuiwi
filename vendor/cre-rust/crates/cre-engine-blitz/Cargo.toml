@@ -10,6 +10,9 @@ cre-book = { path = "../cre-book" }
 cre-engine-api = { path = "../cre-engine-api" }
 cre-paint = { path = "../cre-paint" }
 skrifa.workspace = true
+anyrender = "0.16"
+kurbo = "0.13"
+parley_web = "0.2"
 roxmltree.workspace = true
 parley = { version = "0.14", default-features = false, features = ["complex-scripts"] }
 blitz-dom = { version = "=0.3.0-beta.8", default-features = false, features = [

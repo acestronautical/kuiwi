@@ -149,9 +149,10 @@ pub fn dialog(c: &mut Canvas, title: &str, text: &str, buttons: &[&str]) -> (Rec
     (r, places)
 }
 
-/// The gray of a book without a cover, and of the line around one with a cover.
-const BLANK: u8 = 204;
-pub const EDGE: u8 = 96;
+/// The grays of a book without a cover, and of the line around one with a cover.
+const BLANK: u8 = 236;
+const SPINE: u8 = 72;
+const EDGE: u8 = 96;
 
 /// Draws a cover, or something in its place. Returns where it ended up, as covers have different shapes.
 pub fn cover(c: &mut Canvas, book: &BookInfo, cover: Option<&Page>, r: Rect) -> Rect {
@@ -169,22 +170,23 @@ pub fn cover(c: &mut Canvas, book: &BookInfo, cover: Option<&Page>, r: Rect) -> 
         outline(c, place, EDGE);
         return place;
     }
+    // A plain book: its spine at the left, then the title and the author.
     let k = r.w / 343.0;
-    c.fill(r, EDGE);
-    c.fill(Rect::new(r.x + 2.0, r.y + 2.0, r.w - 4.0, r.h - 4.0), BLANK);
+    c.fill(r, SPINE);
+    let spine = (26.0 * k).max(7.0);
+    c.fill(Rect::new(r.x + spine, r.y + 2.0, r.w - spine - 2.0, r.h - 4.0), BLANK);
     let icon = if book.document { icons::document } else { icons::book };
     // Too small for words.
     if k > 0.2 && k < 0.45 {
-        icon(c, r.x + r.w / 2.0, r.y + r.h / 2.0, 42.0);
+        icon(c, r.x + (r.w + spine) / 2.0, r.y + r.h / 2.0, 42.0);
         return r;
     }
-    c.fill(Rect::new(r.x + 2.0, r.y + 2.0, r.w - 4.0, 156.0 * k), WHITE);
-    icon(c, r.x + 48.0 * k, r.y + 78.0 * k, 52.0 * k);
-    let (left, inside) = (r.x + 22.0 * k, r.w - 40.0 * k);
-    let gap = 42.0 * k;
-    let (lines, _) = c.paragraph(left, r.y + 208.0 * k, inside, gap, 4, &book.title, bold(33.0 * k), None);
-    let y = r.y + 206.0 * k + lines.max(1) as f32 * gap;
-    c.paragraph(left, y, inside, 38.0 * k, 2, &book.author, plain(29.0 * k), None);
+    let (left, inside) = (r.x + spine + 24.0 * k, r.w - spine - 44.0 * k);
+    let gap = 43.0 * k;
+    let (lines, _) = c.paragraph(left, r.y + 72.0 * k, inside, gap, 5, &book.title, bold(34.0 * k), None);
+    let y = r.y + 72.0 * k + lines.max(1) as f32 * gap;
+    c.fill(Rect::new(left, y - 16.0 * k, 60.0 * k, 4.0 * k), BLACK);
+    c.paragraph(left, y + 34.0 * k, inside, 38.0 * k, 2, &book.author, plain(28.0 * k), None);
     r
 }
 
@@ -197,7 +199,7 @@ pub fn outline(c: &mut Canvas, r: Rect, gray: u8) {
 /// Whether a book is new or finished, or how much of it has been read. The badge is 44 tall.
 pub fn progress(c: &mut Canvas, x: f32, y: f32, book: &BookInfo) {
     if book.finished || book.is_new() {
-        let word = if book.finished { "Read" } else { "New" };
+        let word = if book.finished { "Read" } else { "Unread" };
         let wide = c.text_width(word, bold(29.0)) + 26.0;
         c.panel(Rect::new(x, y, wide, 44.0), 4.0, 4.0, BLACK, BLACK);
         c.text(x + wide / 2.0, y + 33.0, word, Type { gray: WHITE, ..bold(29.0) }, Align::Center);

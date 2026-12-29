@@ -429,42 +429,6 @@ impl Canvas {
         }
     }
 
-    /// White text on a slant, going down to the right, with its middle at a position.
-    pub fn slanted_text(&mut self, x: f32, y: f32, text: &str, t: Type) {
-        let buffer = self.typeset(text, t);
-        let Some((width, height)) = buffer.layout_runs().next().map(|run| (run.line_w.ceil() as i32 + 2, run.line_height.ceil() as i32)) else {
-            return;
-        };
-        let mut flat = vec![0u8; (width * height) as usize];
-        buffer.draw(&mut self.fonts, &mut self.glyphs, Color::rgb(0, 0, 0), |gx, gy, gw, gh, color| {
-            for y in gy.max(0)..(gy + gh as i32).min(height) {
-                for x in gx.max(0)..(gx + gw as i32).min(width) {
-                    let under = &mut flat[(y * width + x) as usize];
-                    *under = (*under).max(color.a());
-                }
-            }
-        });
-        let (cx, cy) = (x * self.scale, y * self.scale);
-        let reach = (width + height) as f32 * std::f32::consts::FRAC_1_SQRT_2 / 2.0;
-        let edge = |v: f32, max: usize| (v.max(0.0) as usize).min(max);
-        for py in edge(cy - reach, self.height)..edge(cy + reach, self.height) {
-            for px in edge(cx - reach, self.width)..edge(cx + reach, self.width) {
-                let (dx, dy) = (px as f32 - cx, py as f32 - cy);
-                let u = (dx + dy) * std::f32::consts::FRAC_1_SQRT_2 + width as f32 / 2.0;
-                let v = (dy - dx) * std::f32::consts::FRAC_1_SQRT_2 + height as f32 / 2.0;
-                let (left, top) = (u.floor(), v.floor());
-                let at = |x: f32, y: f32| {
-                    let inside = x >= 0.0 && y >= 0.0 && x < width as f32 && y < height as f32;
-                    if inside { f32::from(flat[(y as i32 * width + x as i32) as usize]) } else { 0.0 }
-                };
-                let (a, b) = (u - left, v - top);
-                let cover = (at(left, top) * (1.0 - a) + at(left + 1.0, top) * a) * (1.0 - b)
-                    + (at(left, top + 1.0) * (1.0 - a) + at(left + 1.0, top + 1.0) * a) * b;
-                blend(&mut self.gray[py * self.width + px], t.gray, cover.round() as u8);
-            }
-        }
-    }
-
     /// A small copy of a page. The size is in pixels.
     pub fn shrink(page: &Page, w: usize, h: usize) -> Page {
         let (pw, ph) = (page.width as usize, page.height as usize);

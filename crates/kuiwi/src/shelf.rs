@@ -8,7 +8,7 @@ use std::{
 };
 
 use anyhow::Result;
-use kuiwi_book::{Page, cover, details, is_book, is_document};
+use kuiwi_book::{Page, cover, details, fit_cover, is_book, is_document};
 use kuiwi_ui::BookInfo;
 use kuiwi_ui::state::BookState;
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,7 @@ struct Entry {
     author: String,
     published: String,
     description: String,
+    language: String,
 }
 
 /// How far a book has been read.
@@ -47,6 +48,8 @@ pub struct Shelf {
     pub store: Store,
     index: HashMap<PathBuf, Entry>,
     progress: HashMap<String, Progress>,
+    /// Every book there was last time.
+    seen: Vec<PathBuf>,
 }
 
 pub fn now() -> u64 {
@@ -83,7 +86,7 @@ fn find(folder: &Path, books: &mut Vec<PathBuf>) {
 
 impl Shelf {
     pub fn new(roots: Vec<PathBuf>, store: Store) -> Self {
-        Self { roots, index: store.index(), store, progress: HashMap::new() }
+        Self { roots, index: store.index(), store, progress: HashMap::new(), seen: Vec::new() }
     }
 
     fn info(&mut self, path: &Path, modified: u64, entry: Option<&Entry>) -> BookInfo {
@@ -98,7 +101,9 @@ impl Shelf {
             info.author.clone_from(&entry.author);
             info.published.clone_from(&entry.published);
             info.description.clone_from(&entry.description);
+            info.language.clone_from(&entry.language);
             (info.opened, info.percent, info.finished) = (progress.opened, progress.percent, progress.finished);
+            info.picked_cover = self.store.has_picked_cover(&entry.id);
         }
         info
     }
@@ -115,11 +120,23 @@ impl Shelf {
         Some((about.f_bavail * about.f_frsize, about.f_blocks * about.f_frsize))
     }
 
-    pub fn books(&mut self) -> Vec<BookInfo> {
+    fn look(&self) -> Vec<PathBuf> {
         let mut paths = Vec::new();
         for root in &self.roots {
             if root.is_dir() { find(root, &mut paths) } else if root.is_file() { paths.push(root.clone()) }
         }
+        paths.sort();
+        paths
+    }
+
+    /// Whether any books have come or gone.
+    pub fn has_news(&self) -> bool {
+        self.look() != self.seen
+    }
+
+    pub fn books(&mut self) -> Vec<BookInfo> {
+        let paths = self.look();
+        self.seen.clone_from(&paths);
         let mut books = Vec::new();
         for path in paths {
             let Some((size, modified)) = stamp(&path) else { continue };
@@ -144,6 +161,7 @@ impl Shelf {
             author: found.author.unwrap_or_default(),
             published: found.published.unwrap_or_default(),
             description: found.description.unwrap_or_default(),
+            language: found.language.as_deref().and_then(kuiwi_dict::language::code).unwrap_or_default().into(),
         };
         self.index.insert(path.into(), entry.clone());
         if let Err(e) = self.store.save_index(&self.index) {
@@ -160,15 +178,22 @@ impl Shelf {
     }
 
     pub fn cover(&mut self, path: &Path, width: u32, height: u32) -> Option<Page> {
-        let name = format!("{}-{width}x{height}", self.id(path).ok()?);
+        let id = self.id(path).ok()?;
+        let name = format!("{id}-{width}x{height}-full");
         if let Some(cover) = self.store.cover(&name) {
             return cover;
         }
-        let made = cover(path, width, height);
+        let picked = self.store.picked_cover(&id).and_then(|file| fit_cover(&file, width, height));
+        let made = picked.or_else(|| cover(path, width, height));
         if let Err(e) = self.store.save_cover(&name, made.as_ref()) {
             eprintln!("{e:#}");
         }
         made
+    }
+
+    pub fn pick_cover(&mut self, path: &Path, file: Option<&[u8]>) -> Result<()> {
+        let id = self.id(path)?;
+        self.store.pick_cover(&id, file)
     }
 
     pub fn state(&mut self, path: &Path) -> Result<BookState> {
@@ -216,7 +241,8 @@ mod tests {
         let found = shelf.books();
         assert_eq!((found[0].known, found[0].percent, found[0].opened), (true, 30, 9));
         shelf.delete(&path).unwrap();
-        assert!(shelf.books().is_empty());
+        assert!(shelf.has_news());
+        assert!(shelf.books().is_empty() && !shelf.has_news());
         fs::write(&path, "# My book").unwrap();
         shelf.look_into(&path);
         assert_eq!(shelf.books()[0].percent, 30, "adding it again brings its progress back");

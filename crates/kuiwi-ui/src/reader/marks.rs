@@ -360,12 +360,17 @@ impl Reader {
             .filter_map(|index| Some((self.book.page_now(&self.state.highlights[index].start)?, index)))
             .collect();
         order.sort_unstable();
-        let list = Rect::new(frame.x, 285.0, frame.w, frame.y + frame.h - 5.0 - 285.0);
+        let foot = if order.is_empty() { 0.0 } else { 100.0 };
+        let list = Rect::new(frame.x, 285.0, frame.w, frame.y + frame.h - 5.0 - 285.0 - foot);
         if order.is_empty() {
             let t = Type { italic: true, ..plain(36.0) };
             c.text(c.width() / 2.0, list.y + 190.0, "You do not have any notes or highlights.", t, Align::Center);
             return;
         }
+        let y = list.y + list.h;
+        c.fill(Rect::new(frame.x + 5.0, y, frame.w - 10.0, 3.0), BLACK);
+        let wide = c.text(frame.x + frame.w - 54.0, y + 64.0, "EXPORT", bold(34.0), Align::Right);
+        self.touch.push((Rect::new(frame.x + frame.w - wide - 110.0, y, wide + 110.0, foot), Action::Export));
         let rows = (list.h / NOTE_ROW) as usize;
         let top = self.begin_list(top, rows, order.len());
         self.panel = Panel::Notes { top };
@@ -388,6 +393,40 @@ impl Reader {
         self.scroll_bar(c, frame.x + frame.w - 34.0, list.y, list.h, top);
     }
 
+    /// Highlights, notes and bookmarks, for keeping elsewhere.
+    pub fn notes_as_markdown(&self) -> String {
+        let title = if self.info.title.is_empty() { "Untitled" } else { &self.info.title };
+        let mut out = format!("# {title}\n");
+        if !self.info.author.is_empty() {
+            out += &format!("\n{}\n", self.info.author);
+        }
+        let mut marks: Vec<(usize, String)> = Vec::new();
+        for highlight in &self.state.highlights {
+            let page = self.book.page_now(&highlight.start).unwrap_or(0);
+            let mut text = format!("> {}\n", highlight.text);
+            if !highlight.note.is_empty() {
+                text += &format!("\n{}\n", highlight.note);
+            }
+            marks.push((page, text));
+        }
+        for bookmark in &self.state.bookmarks {
+            marks.push((self.book.page_now(&bookmark.place).unwrap_or(0), format!("Bookmark: {}…\n", bookmark.text)));
+        }
+        marks.sort_by_key(|(page, _)| *page);
+        let mut chapter = None;
+        for (page, text) in marks {
+            let now = self.chapter(page);
+            if now != chapter {
+                chapter = now;
+                if let Some(chapter) = now {
+                    out += &format!("\n## {}\n", self.chapters[chapter].title);
+                }
+            }
+            out += &format!("\n**Page {page}**\n\n{text}");
+        }
+        out
+    }
+
     pub(super) fn draw_edit(&mut self, c: &mut Canvas) {
         let Some(edit) = self.edit.clone() else {
             return;
@@ -398,7 +437,7 @@ impl Reader {
             Purpose::Note => "Note",
             Purpose::NewTheme => "Save Current Settings",
             Purpose::RenameTheme(_) => "Rename Theme",
-            Purpose::Page => "Go To Page",
+            Purpose::Page => "Jump To Page",
         };
         let is_note = edit.purpose == Purpose::Note;
         let bottom = h - keyboard::HEIGHT - 40.0;

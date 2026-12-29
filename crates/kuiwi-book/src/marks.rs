@@ -147,7 +147,7 @@ impl Book {
         let mut nth = 0;
         for hit in self.doc.find_text_with(&query, true, false, None)? {
             if hit.page != page_text.0 {
-                page_text = (hit.page, tidy(&self.doc.page_text(hit.page)?));
+                page_text = (hit.page, tidy(&self.doc.searchable_text(hit.page)?));
                 nth = 0;
             }
             let (before, found, after) =

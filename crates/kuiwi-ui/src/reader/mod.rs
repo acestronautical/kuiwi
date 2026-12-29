@@ -88,6 +88,8 @@ enum Action {
     Quick,
     Settings,
     TouchOff,
+    Export,
+    Hyphenate,
     Open(Panel),
     /// The card's own text.
     Card,
@@ -232,6 +234,17 @@ impl Reader {
             searching: false,
             rows: (1, 1),
         })
+    }
+
+    /// Takes in fonts and dictionaries that were added or deleted.
+    pub fn set_extras(&mut self, families: Vec<Family>, dictionaries: Rc<Dictionaries>) -> Result<()> {
+        self.dictionaries = dictionaries;
+        let gone = !families.iter().any(|family| family.name == self.settings.look.family);
+        self.families = families;
+        if gone {
+            self.restyle(Look { family: Look::default().family, ..self.settings.look.clone() })?;
+        }
+        Ok(())
     }
 
     pub fn page(&self) -> usize {
@@ -529,6 +542,8 @@ impl Reader {
                 self.panel = Panel::None;
                 return Ok(Outcome::TouchOff);
             }
+            Action::Export => return Ok(Outcome::Export),
+            Action::Hyphenate => look.hyphenate = !look.hyphenate,
             Action::Card => return Ok(Outcome::Nothing),
             Action::ScrollCard(scroll) => return Ok(self.scroll_card(scroll, y)),
             Action::ChooseDictionary => self.choose_dictionary(),
@@ -898,6 +913,22 @@ mod tests {
         assert!(reader.book.text(reader.page()).unwrap().contains(start.split(' ').next().unwrap()));
         reader.act(Action::Landscape(false), 0.0, 0.0).unwrap();
         assert_eq!((reader.page(), first(&reader)), (4, start));
+    }
+
+    #[test]
+    fn notes_export_in_the_order_of_the_book() {
+        let mut reader = reader(BookState::default());
+        let canvas = Canvas::new(1264, 1680, 300);
+        for (page, note) in [(4, "Later"), (2, "Sooner")] {
+            reader.go_to(page).unwrap();
+            reader.input(&canvas, Input::Hold { x: 400.0, y: 400.0 }).unwrap();
+            reader.input(&canvas, Input::Drop).unwrap();
+            reader.save_note(note.into());
+        }
+        let text = reader.notes_as_markdown();
+        let (sooner, later) = (text.find("Sooner").unwrap(), text.find("Later").unwrap());
+        assert!(sooner < later, "{text}");
+        assert!(text.starts_with("# ") && text.contains("\n> ") && text.contains("Page 2"), "{text}");
     }
 
     #[test]

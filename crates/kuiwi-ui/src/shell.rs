@@ -1,5 +1,7 @@
 //! Everything on the screen: the library or a book, with settings and Quick Actions over them.
 
+use std::time::{Duration, Instant};
+
 use anyhow::Result;
 
 use crate::canvas::{Canvas, Rect};
@@ -30,12 +32,16 @@ pub struct Shell<H: Host> {
     night: Option<bool>,
     /// Only the buttons work.
     touch_off: bool,
+    /// When it last looked for new books.
+    looked: Instant,
 }
+
+const LOOK_EVERY: Duration = Duration::from_secs(3);
 
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, settings_screen: None, quick: None, message: None, time: String::new(), night: None, touch_off: false }
+        Self { host, settings, unsaved: false, library, reader: None, settings_screen: None, quick: None, message: None, time: String::new(), night: None, touch_off: false, looked: Instant::now() }
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -121,8 +127,8 @@ impl<H: Host> Shell<H> {
     pub fn look_again(&mut self) {
         self.library.books = self.host.books();
         if let Some((_, reader)) = &mut self.reader {
-            reader.families = self.host.families();
-            reader.dictionaries = self.host.dictionaries();
+            // One that is gone stays until the book is closed, if reading it again fails.
+            let _ = reader.set_extras(self.host.families(), self.host.dictionaries());
         }
     }
 
@@ -156,12 +162,26 @@ impl<H: Host> Shell<H> {
             return Ok(true);
         }
         self.follow_the_night();
+        if self.library.is_finding_covers()
+            && let Some(found) = self.host.found_covers()
+        {
+            self.library.show_covers(found);
+            return Ok(true);
+        }
         let more = match &mut self.reader {
             Some((_, reader)) => reader.idle()?,
             None => self.library.idle(&mut self.host),
         };
         if !more && self.reader.is_none() && self.library.settled() {
             self.host.dictionaries().prepare();
+            if self.looked.elapsed() >= LOOK_EVERY {
+                let news = self.host.has_news();
+                self.looked = Instant::now();
+                if news {
+                    self.look_again();
+                    return Ok(true);
+                }
+            }
         }
         let reading = self.quick.is_none() && self.settings_screen.is_none();
         let hides_time = reading && self.reader.as_ref().is_some_and(|(_, reader)| !reader.shows_time());
@@ -171,6 +191,7 @@ impl<H: Host> Shell<H> {
     /// Whether nothing on the screen is still to come.
     pub fn settled(&self) -> bool {
         self.library.opening.is_none()
+            && !self.library.is_finding_covers()
             && self.reader.as_ref().map_or_else(|| self.library.settled(), |(_, reader)| reader.settled())
     }
 
@@ -213,6 +234,16 @@ impl<H: Host> Shell<H> {
             let wish = self.change(|_, settings| screen.input(c, settings, input));
             match wish {
                 settings::Wish::Quick => self.quick = Some(Vec::new()),
+                settings::Wish::Delete(index) => {
+                    if let Some(extra) = self.host.extras().get(index)
+                        && let Err(e) = self.host.delete_extra(extra)
+                    {
+                        self.say("This could not be deleted", format!("{e:#}."));
+                    }
+                    if let Some((_, reader)) = &mut self.reader {
+                        reader.set_extras(self.host.families(), self.host.dictionaries())?;
+                    }
+                }
                 settings::Wish::SetClock(clock) => {
                     if let Err(e) = self.host.set_clock(clock) {
                         self.say("The time could not be set", format!("{e:#}."));
@@ -225,13 +256,20 @@ impl<H: Host> Shell<H> {
             }
             return Ok(wish != settings::Wish::Nothing);
         }
-        if let Some((_, reader)) = &mut self.reader {
+        if let Some((book, reader)) = &mut self.reader {
             match reader.input(c, input)? {
                 Outcome::Nothing => return Ok(false),
                 Outcome::Redraw => {}
                 Outcome::Library => self.close_book()?,
                 Outcome::Quick => self.quick = Some(Vec::new()),
                 Outcome::Settings => self.settings_screen = Some(SettingsScreen::new()),
+                Outcome::Export => {
+                    let text = reader.notes_as_markdown();
+                    match self.host.export(&book.title, &text) {
+                        Ok(path) => self.say("Notes exported", format!("They are in {path}.")),
+                        Err(e) => self.say("The notes could not be exported", format!("{e:#}.")),
+                    }
+                }
                 Outcome::TouchOff => {
                     self.touch_off = true;
                     let text = "The page buttons still turn pages. Press the power button to use the touchscreen again.";
@@ -245,9 +283,22 @@ impl<H: Host> Shell<H> {
             library::Wish::Nothing => return Ok(false),
             // Opening waits until the screen has been drawn.
             library::Wish::Redraw | library::Wish::Read(_) => {}
-            library::Wish::Finish(index) => {
+            library::Wish::FindCovers(index, online) => {
+                if online && self.host.status().airplane {
+                    self.library.show_covers(Err(anyhow::anyhow!("Turn off airplane mode to search online")));
+                } else {
+                    self.host.find_covers(&self.library.books[index], online);
+                }
+            }
+            library::Wish::PickCover(index, which) => {
+                let file = which.and_then(|which| self.library.found_cover(which));
+                self.host.pick_cover(&self.library.books[index], file)?;
+                self.library.forget_cover(index);
+                self.look_again();
+            }
+            library::Wish::Finish(index, finished) => {
                 let book = &self.library.books[index];
-                self.host.set_finished(book, !book.finished)?;
+                self.host.set_finished(book, finished)?;
                 self.look_again();
             }
             library::Wish::Delete(index) => {
@@ -256,9 +307,9 @@ impl<H: Host> Shell<H> {
                 }
                 self.look_again();
             }
-            library::Wish::LookAgain => self.look_again(),
             library::Wish::Quick => self.quick = Some(Vec::new()),
             library::Wish::Settings => self.settings_screen = Some(SettingsScreen::new()),
+            library::Wish::Help => self.settings_screen = Some(SettingsScreen::help()),
         }
         Ok(true)
     }
@@ -306,7 +357,7 @@ impl<H: Host> Shell<H> {
         c.set_landscape(self.reader.is_some() && settings.landscape);
         c.dark = settings.dark;
         if let Some(screen) = &mut self.settings_screen {
-            screen.dictionaries = self.host.dictionaries().names();
+            screen.extras = self.host.extras();
             screen.draw(c, &settings, &status);
         } else if let Some((_, reader)) = &mut self.reader {
             reader.draw(c, &status)?;

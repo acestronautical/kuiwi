@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use cre_lib::{Document, DocumentOptions, PageMargins};
 
-pub use details::{Details, cover, details, is_book, is_document};
-pub use fonts::{Family, families};
+pub use details::{Details, cover, details, fit_cover, pictures, is_book, is_document};
+pub use fonts::{Family, families, font_files};
 pub use marks::{Area, Hit, Link, Span};
 pub use style::{BOLD_STEPS, FONT_SIZES, Margins, PageStyle, Spacing};
 
@@ -49,6 +49,7 @@ pub struct Chapter {
 
 pub struct Book {
     path: PathBuf,
+    language: Option<String>,
     doc: Document,
     style: PageStyle,
 }
@@ -76,11 +77,14 @@ impl Book {
     /// `fonts` holds the files of the reading font, regular first.
     pub fn open(path: &Path, style: PageStyle, fonts: &[PathBuf]) -> Result<Self> {
         let options = options(&style, fonts);
+        // The book says its language only once it is open, and opening it lays out the first pages.
+        let language = details(path).ok().and_then(|details| details.language);
+        parley_web::set_hyphenation(language.as_deref().filter(|_| style.hyphenate));
         let mut doc = Document::with_options_lazy(path, &options)?;
         doc.set_page_margins(margins(&style));
         doc.relayout(&options)?;
         doc.set_text_weight(style.weight());
-        Ok(Self { path: path.into(), doc, style })
+        Ok(Self { path: path.into(), language, doc, style })
     }
 
     /// Changes how pages look. Returns the page that now holds `place`, which is on `page`.
@@ -92,6 +96,7 @@ impl Book {
             self.style = style;
             return self.page_of(place);
         }
+        parley_web::set_hyphenation(self.language.as_deref().filter(|_| style.hyphenate));
         let options = options(&style, fonts);
         if style.family != self.style.family {
             self.doc
@@ -172,5 +177,52 @@ impl Book {
 
     pub fn text(&self, page: usize) -> Result<String> {
         self.doc.page_text(page)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{Book, PageStyle, families};
+
+    #[test]
+    fn a_word_broken_across_lines_is_still_one_word() {
+        let path = std::env::temp_dir().join(format!("kuiwi-hyphens-{}.md", std::process::id()));
+        let words = 77;
+        // Different amounts between, so that lines end in every part of the long word.
+        let text: String = (0..words).map(|n| format!("extraordinary {}", "a ".repeat(n % 7 + 1))).collect();
+        std::fs::write(&path, &text).unwrap();
+        let fonts = families(&[Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts")]);
+        let font = fonts.iter().find(|family| family.name == "Literata").unwrap().files.clone();
+        let style = PageStyle::new(1264, 1680, 300);
+        let mut book = Book::open(&path, style.clone(), &font).unwrap();
+        let place = book.place(1).unwrap();
+        let broken = |book: &mut Book| {
+            let hits = book.search("extraordinary").unwrap();
+            assert_eq!(hits.len(), words, "search finds broken words too");
+            assert!(hits.iter().skip(1).all(|hit| hit.before.contains("a ")), "each is shown where it is");
+            let split: Vec<_> = hits.iter().filter(|hit| book.areas(1, &hit.start, &hit.end).unwrap().len() == 2).cloned().collect();
+            for hit in &split {
+                let areas = book.areas(1, &hit.start, &hit.end).unwrap();
+                // Holding either half chooses the whole word.
+                for area in [areas[0], areas[1]] {
+                    let word = book.word(1, area.x + area.w / 2.0, area.y + area.h / 2.0).unwrap().unwrap();
+                    assert_eq!(word.text, "extraordinary");
+                    assert_eq!(book.areas(1, &word.start, &word.end).unwrap(), areas);
+                }
+            }
+            split.len()
+        };
+        assert_eq!(broken(&mut book), 0, "the book does not say its language");
+        assert_eq!(book.search("extraordinary a a extraordinary").unwrap().len(), 11, "phrases can wrap");
+
+        book.language = Some("en".into());
+        book.restyle(PageStyle { size: 4, ..style.clone() }, &font, 1, &place).unwrap();
+        assert!(broken(&mut book) > 2);
+        assert_eq!(book.search("ordinary").unwrap().len(), words, "none is counted twice");
+        book.restyle(PageStyle { hyphenate: false, ..style }, &font, 1, &place).unwrap();
+        assert_eq!(broken(&mut book), 0);
+        std::fs::remove_file(&path).unwrap();
     }
 }

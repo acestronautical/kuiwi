@@ -5,6 +5,10 @@ use std::path::Path;
 use anyhow::{Result, bail};
 use cre_epub::EpubBook;
 use cre_pdb::Pdb;
+use image::{
+    GrayImage,
+    imageops::{FilterType, crop_imm, replace, resize},
+};
 
 use crate::Page;
 
@@ -15,6 +19,8 @@ pub struct Details {
     /// As the book gives it, usually starting with the year.
     pub published: Option<String>,
     pub description: Option<String>,
+    /// As in "en" or "en-GB".
+    pub language: Option<String>,
 }
 
 fn kind(path: &Path) -> String {
@@ -72,18 +78,19 @@ pub fn details(path: &Path) -> Result<Details> {
             author: header.metadata_all(100).map(|names| names.replace(" / ", ", ")),
             published: header.metadata(106),
             description: header.metadata(103),
+            language: header.metadata(524),
         }
     } else if kind(path) == "epub" {
         let book = EpubBook::open(path)?;
         let package = book.resource(&book.opf_path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
         let package = package.as_deref().and_then(|text| roxmltree::Document::parse(text).ok());
         let published = package.as_ref().and_then(|package| element(package, "date")).map(str::to_string);
-        Details { title: book.title, author: book.creator, published, description: book.description }
+        Details { title: book.title, author: book.creator, published, description: book.description, language: book.language }
     } else {
         Details::default()
     };
     found.description = found.description.map(|text| unmarked(&text));
-    for field in [&mut found.title, &mut found.author, &mut found.published, &mut found.description] {
+    for field in [&mut found.title, &mut found.author, &mut found.published, &mut found.description, &mut found.language] {
         *field = field.take().map(|text| text.trim().to_string()).filter(|text| !text.is_empty());
     }
     Ok(found)
@@ -118,33 +125,98 @@ fn cover_file(path: &Path) -> Option<Vec<u8>> {
 }
 
 /// Standard Ebooks and others draw their covers as SVG.
-fn drawing(file: &[u8], width: u32, height: u32) -> Option<Page> {
+fn drawing(file: &[u8], width: u32, height: u32) -> Option<GrayImage> {
     use resvg::{tiny_skia, usvg};
     let tree = usvg::Tree::from_data(file, &usvg::Options::default(), &usvg::Resolvers::default()).ok()?;
     let size = tree.size();
-    let scale = (width as f32 / size.width()).min(height as f32 / size.height());
-    let whole = |length: f32| (length * scale).round().max(1.0) as u32;
+    let scale = (width as f32 / size.width()).max(height as f32 / size.height());
+    let whole = |length: f32| (length * scale).round().clamp(1.0, 4000.0) as u32;
     let mut paper = tiny_skia::Pixmap::new(whole(size.width()), whole(size.height()))?;
     paper.fill(tiny_skia::Color::WHITE);
     resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut paper.as_mut());
     let gray = paper.pixels().iter().map(|p| ((u32::from(p.red()) * 54 + u32::from(p.green()) * 183 + u32::from(p.blue()) * 19) >> 8) as u8);
-    Some(Page { width: paper.width(), height: paper.height(), gray: gray.collect(), cover: true })
+    GrayImage::from_raw(paper.width(), paper.height(), gray.collect())
 }
 
-/// The cover, as large as fits. The size is in pixels.
-pub fn cover(path: &Path, width: u32, height: u32) -> Option<Page> {
-    let file = cover_file(path)?;
-    if is_svg(&file) {
-        return drawing(&file, width, height);
+/// Makes any picture exactly this size, so covers line up. Most are only a little too wide or too narrow, and are stretched
+/// and trimmed by amounts nobody notices. The others get a border in the colour of their edge.
+fn fill(picture: &GrayImage, width: u32, height: u32) -> GrayImage {
+    const STRETCH: f32 = 1.06;
+    const TRIM: f32 = 1.07;
+    let (w, h) = (picture.width() as f32, picture.height() as f32);
+    let (across, down) = (width as f32 / w, height as f32 / h);
+    let off = (across / down).max(down / across);
+    let resize = |w: f32, h: f32| resize(picture, (w.round() as u32).max(1), (h.round() as u32).max(1), FilterType::Triangle);
+    let mut tile = if off <= STRETCH * TRIM {
+        let part = off.min(STRETCH);
+        // The larger scale fills the tile, and the other direction is stretched towards it.
+        let large = across.max(down);
+        let (sx, sy) = if across < down { (large / part, large) } else { (large, large / part) };
+        let big = resize((w * sx).max(width as f32), (h * sy).max(height as f32));
+        return crop_imm(&big, (big.width() - width) / 2, (big.height() - height) / 2, width, height).to_image();
+    } else {
+        let edge = (0..picture.width()).flat_map(|x| [picture.get_pixel(x, 0)[0], picture.get_pixel(x, picture.height() - 1)[0]]);
+        let edge: Vec<u8> = edge.chain((0..picture.height()).flat_map(|y| [picture.get_pixel(0, y)[0], picture.get_pixel(picture.width() - 1, y)[0]])).collect();
+        let mean = edge.iter().map(|gray| u64::from(*gray)).sum::<u64>() / edge.len().max(1) as u64;
+        GrayImage::from_pixel(width, height, image::Luma([mean as u8]))
+    };
+    let small = across.min(down);
+    let fitted = resize((w * small).min(width as f32), (h * small).min(height as f32));
+    let (x, y) = ((width - fitted.width()) / 2, (height - fitted.height()) / 2);
+    replace(&mut tile, &fitted, x.into(), y.into());
+    tile
+}
+
+/// A picture file as a cover, in exactly this many pixels.
+pub fn fit_cover(file: &[u8], width: u32, height: u32) -> Option<Page> {
+    let picture = if is_svg(file) { drawing(file, width, height)? } else { image::load_from_memory(file).ok()?.to_luma8() };
+    if picture.width() == 0 || picture.height() == 0 {
+        return None;
     }
-    let picture = image::load_from_memory(&file).ok()?;
-    let fitted = picture.resize(width, height, image::imageops::FilterType::Triangle).to_luma8();
-    Some(Page { width: fitted.width(), height: fitted.height(), gray: fitted.into_raw(), cover: true })
+    Some(Page { width, height, gray: fill(&picture, width, height).into_raw(), cover: true })
+}
+
+/// The cover, in exactly this many pixels.
+pub fn cover(path: &Path, width: u32, height: u32) -> Option<Page> {
+    fit_cover(&cover_file(path)?, width, height)
+}
+
+/// Pictures in a book that have the shape of a cover, in the order they come.
+pub fn pictures(path: &Path, most: usize) -> Vec<Vec<u8>> {
+    let upright = |file: &[u8]| {
+        let size = image::ImageReader::new(std::io::Cursor::new(file)).with_guessed_format().ok().and_then(|reader| reader.into_dimensions().ok());
+        size.is_some_and(|(w, h)| h >= 400 && h * 10 > w * 11 && h < w * 3)
+    };
+    if is_mobi(path) {
+        let Ok(pdb) = Pdb::open(path) else { return Vec::new() };
+        let Ok(header) = pdb.mobi_header() else { return Vec::new() };
+        let records = (header.first_image_index as usize)..pdb.records();
+        return records.filter_map(|n| pdb.record(n)).filter(|file| upright(file)).take(most).map(<[u8]>::to_vec).collect();
+    }
+    let Ok(book) = EpubBook::open(path) else { return Vec::new() };
+    let images = book.manifest.iter().filter(|item| item.media_type.starts_with("image/"));
+    images.filter_map(|item| book.resource(&item.href)).filter(|file| upright(file)).take(most).collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::unmarked;
+    use image::{GrayImage, Luma};
+
+    use super::{fill, unmarked};
+
+    #[test]
+    fn covers_of_any_shape_fill_the_same_space() {
+        for (w, h) in [(300, 450), (300, 500), (400, 540), (500, 500), (900, 300), (1, 1000)] {
+            let picture = GrayImage::from_pixel(w, h, Luma([80]));
+            let tile = fill(&picture, 343, 529);
+            assert_eq!((tile.width(), tile.height()), (343, 529), "{w}x{h}");
+            assert!(tile.pixels().all(|pixel| pixel[0] == 80), "the border matches the edge");
+        }
+        // A square picture is not cut.
+        let mut picture = GrayImage::from_pixel(500, 500, Luma([255]));
+        picture.put_pixel(0, 250, Luma([0]));
+        assert!(fill(&picture, 343, 529).pixels().any(|pixel| pixel[0] < 200));
+    }
 
     #[test]
     fn descriptions_lose_their_markup() {

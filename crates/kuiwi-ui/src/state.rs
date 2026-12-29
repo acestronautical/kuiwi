@@ -1,5 +1,7 @@
 //! What Kuiwi remembers.
 
+use std::collections::BTreeMap;
+
 use kuiwi_book::{Margins, PageStyle, Spacing};
 use serde::{Deserialize, Serialize};
 
@@ -12,12 +14,13 @@ pub struct Look {
     pub margins: Margins,
     pub spacing: Spacing,
     pub justify: bool,
+    pub hyphenate: bool,
     pub family: String,
 }
 
 impl Default for Look {
     fn default() -> Self {
-        Self { size: 3, bold: 0, margins: Margins::Narrow, spacing: Spacing::Normal, justify: true, family: "Literata".into() }
+        Self { size: 3, bold: 0, margins: Margins::Narrow, spacing: Spacing::Normal, justify: true, hyphenate: true, family: "Literata".into() }
     }
 }
 
@@ -28,6 +31,7 @@ impl Look {
         style.margins = self.margins;
         style.spacing = self.spacing;
         style.justify = self.justify;
+        style.hyphenate = self.hyphenate;
         style.family.clone_from(&self.family);
     }
 }
@@ -126,8 +130,8 @@ pub struct Settings {
     /// Hours up to 24, instead of AM and PM.
     pub whole_day_clock: bool,
     pub night: Night,
-    /// The dictionary to ask first, by name.
-    pub dictionary: Option<String>,
+    /// The dictionary to ask first for books in each language, by name.
+    pub dictionaries: BTreeMap<String, String>,
 }
 
 /// When the screen turns warm by itself. Times are in minutes since midnight.
@@ -216,7 +220,7 @@ impl Default for Settings {
             shelf: Shelf::default(),
             whole_day_clock: false,
             night: Night::default(),
-            dictionary: None,
+            dictionaries: BTreeMap::new(),
         }
     }
 }

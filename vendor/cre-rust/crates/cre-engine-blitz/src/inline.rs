@@ -166,6 +166,7 @@ fn walk_lines(node: BlitzNode<'_>, visit: &mut impl FnMut(InlineLine)) {
                         .chars()
                         .all(|ch| ch == '\u{FFFC}' || ch.is_whitespace())
             });
+            let hyphenated = parley_web::is_break(&inline_layout.text, text.end);
             lines.push(InlineLine {
                 block,
                 text,
@@ -181,6 +182,7 @@ fn walk_lines(node: BlitzNode<'_>, visit: &mut impl FnMut(InlineLine)) {
                 own_bottom,
                 source_element,
                 placeholder,
+                hyphenated,
             });
         }
         // A paragraph's boxes tile: each line's box ends where the next line's

@@ -50,12 +50,25 @@ pub fn dots(c: &mut Canvas, x: f32, y: f32) {
     }
 }
 
-/// Dots that show up on any picture.
+/// Dots in a circle, so that they show up on any picture.
 pub fn dots_on_cover(c: &mut Canvas, x: f32, y: f32) {
-    for dot in [-18.0, 0.0, 18.0] {
-        c.dot(x, y + dot, 7.5, BLACK);
-        c.dot(x, y + dot, 5.5, WHITE);
+    c.dot(x, y, 23.0, BLACK);
+    c.dot(x, y, 20.5, WHITE);
+    for dot in [-9.0, 0.0, 9.0] {
+        c.dot(x + dot, y, 3.2, BLACK);
     }
+}
+
+/// A circle filled clockwise from the top, up to `part` of it.
+pub fn pie(c: &mut Canvas, x: f32, y: f32, radius: f32, part: f32) {
+    c.ring(x, y, radius, 2.5, BLACK);
+    let steps = (part.clamp(0.0, 1.0) * 48.0).round().max(2.0) as usize;
+    let around = (0..=steps).map(|n| {
+        let turn = std::f32::consts::TAU * n as f32 / 48.0;
+        (x + radius * turn.sin(), y - radius * turn.cos())
+    });
+    let points: Vec<(f32, f32)> = std::iter::once((x, y)).chain(around).collect();
+    c.shape(&points, BLACK);
 }
 
 pub fn filters(c: &mut Canvas, x: f32, y: f32) {
@@ -156,6 +169,11 @@ pub fn device(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     c.fill(Rect::new(x - 12.0, y + 11.0, 24.0, 4.0), ink);
 }
 
+pub fn question(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    c.ring(x, y, 18.0, 3.0, ink);
+    c.text(x, y + 11.0, "?", crate::canvas::Type { gray: ink, ..crate::canvas::bold(30.0) }, crate::canvas::Align::Center);
+}
+
 pub fn info(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     c.ring(x, y, 18.0, 3.0, ink);
     c.fill(Rect::new(x - 2.0, y - 2.0, 4.0, 11.0), ink);
@@ -241,14 +259,6 @@ pub fn search(c: &mut Canvas, x: f32, y: f32, size: f32) {
     c.ring(x - size * 0.1, y - size * 0.1, r + 2.0, size * 0.1, BLACK);
     let (from, to) = (r * 0.72 - size * 0.1, size * 0.48);
     c.lines(&[(x + from, y + from), (x + to, y + to)], size * 0.11, BLACK);
-}
-
-pub fn notebook(c: &mut Canvas, x: f32, y: f32) {
-    c.panel(Rect::new(x - 13.0, y - 17.0, 29.0, 35.0), 4.0, 4.0, BLACK, WHITE);
-    for ring in [-10.0, 0.0, 10.0] {
-        c.fill(Rect::new(x - 18.0, y + ring - 1.5, 9.0, 4.0), BLACK);
-    }
-    c.fill(Rect::new(x + 4.0, y - 15.0, 6.0, 13.0), BLACK);
 }
 
 /// A ribbon hanging down from `y`.

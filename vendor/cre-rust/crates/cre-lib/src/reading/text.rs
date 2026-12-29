@@ -223,11 +223,45 @@ impl Document {
             return Ok(None);
         };
 
+        let mut text = hit.text[start_byte..end_byte].to_string();
         let (start_position, end_position) = self.with_active_chunk(chunk_index, |active| {
             let line = active
                 .lines
                 .get(local_line)
                 .context("line snapshot is missing")?;
+            // A word broken across lines is still one word.
+            let mut whole = line.clone();
+            let (mut start_byte, mut end_byte) = (start_byte, end_byte);
+            if let Some(block_text) = active.doc.node(line.node_id).inline_text() {
+                let (mut from, mut to) = (line.text_start + start_byte, line.text_start + end_byte);
+                let before = local_line.checked_sub(1).and_then(|n| active.lines.get(n));
+                let broken_before = before.is_some_and(|before| {
+                    before.hyphenated
+                        && before.node_id == line.node_id
+                        && before.text_end == line.text_start
+                });
+                if start_byte == 0 && broken_before {
+                    from -= block_text[..from]
+                        .chars()
+                        .rev()
+                        .take_while(|c| is_word_char(*c))
+                        .map(char::len_utf8)
+                        .sum::<usize>();
+                }
+                if line.hyphenated && to == line.text_end {
+                    to += block_text[to..]
+                        .chars()
+                        .take_while(|c| is_word_char(*c))
+                        .map(char::len_utf8)
+                        .sum::<usize>();
+                }
+                if (from, to) != (line.text_start + start_byte, line.text_start + end_byte) {
+                    text = block_text[from..to].to_string();
+                    whole.text_start = from;
+                    (start_byte, end_byte) = (0, to - from);
+                }
+            }
+            let line = &whole;
             let start = super::xpointer::position_for_line_offset(
                 &active.doc,
                 &active.layout_maps,
@@ -256,7 +290,7 @@ impl Document {
                 // prefixes, so repeated sentences can resolve to the same
                 // position). A zero-length range highlights nothing, so widen
                 // it by the word's length inside the node it resolved to.
-                let word_chars = hit.text[start_byte..end_byte].chars().count().max(1) as u32;
+                let word_chars = text.chars().count().max(1) as u32;
                 let node_chars = xpointer::resolve_text_position(&active.doc, &start)
                     .ok()
                     .and_then(|key| {
@@ -279,7 +313,6 @@ impl Document {
             Ok((start, end))
         })?;
 
-        let text = hit.text[start_byte..end_byte].to_string();
         let Some(rect) = self.word_box(WordSpan {
             page: hit.page,
             line_index: hit.line_index,
@@ -630,12 +663,17 @@ impl Document {
 
     pub fn text_between_xpointers(&self, start: &str, end: &str) -> Result<String> {
         let mut text = String::new();
-        for (_, _, rect, slice_start, slice_end) in
+        let mut in_word = false;
+        for (page, global_line, rect, slice_start, slice_end) in
             self.clipped_lines_between_xpointers(start, end)?
         {
             let part = &rect.text[slice_start..slice_end];
             if !part.trim().is_empty() {
-                if !text.is_empty() {
+                let hyphenated = self
+                    .page_snapshot_boxes(page)?
+                    .iter()
+                    .any(|line| line.global_line == global_line && line.hyphenated);
+                if !std::mem::replace(&mut in_word, hyphenated) && !text.is_empty() {
                     text.push('\n');
                 }
                 text.push_str(part);
@@ -998,6 +1036,7 @@ impl Document {
                     PageTextLine {
                         line_top: line.line_top * scale,
                         math: line.math,
+                        hyphenated: line.hyphenated,
                     },
                 )
             })
@@ -1011,6 +1050,7 @@ impl Document {
 struct PageTextLine {
     line_top: f32,
     math: bool,
+    hyphenated: bool,
 }
 
 /// Whether `current` continues the visual line `previous` is on. The tokens of
@@ -1019,7 +1059,10 @@ struct PageTextLine {
 fn continues_same_line(previous: Option<PageTextLine>, current: PageTextLine) -> bool {
     match previous {
         Some(previous) => {
-            current.math && previous.math && (current.line_top - previous.line_top).abs() < 1.0
+            previous.hyphenated
+                || current.math
+                    && previous.math
+                    && (current.line_top - previous.line_top).abs() < 1.0
         }
         None => false,
     }

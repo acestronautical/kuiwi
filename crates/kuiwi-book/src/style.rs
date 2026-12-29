@@ -35,6 +35,8 @@ pub struct PageStyle {
     pub margins: Margins,
     pub spacing: Spacing,
     pub justify: bool,
+    /// Breaks long words at the ends of lines, in languages whose rules are known.
+    pub hyphenate: bool,
     /// Fits letter pairs such as "To" closer together. Kindles leave it out for MOBI books.
     pub kerning: bool,
     /// Family name, as the font file declares it.
@@ -52,6 +54,7 @@ impl PageStyle {
             margins: Margins::Narrow,
             spacing: Spacing::Normal,
             justify: true,
+            hyphenate: true,
             kerning: true,
             family: "Literata".into(),
         }

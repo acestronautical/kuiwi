@@ -68,6 +68,7 @@ pub(crate) fn snapshot_page_boxes<D: DomRead>(
             global_line: line_base + local_line,
             line_top: line.sort_top,
             math: line.math,
+            hyphenated: line.hyphenated,
         });
     }
     boxes

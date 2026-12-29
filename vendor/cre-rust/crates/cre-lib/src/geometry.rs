@@ -31,6 +31,7 @@ pub(crate) fn collect_lines<D: InlineRead>(doc: &D) -> Vec<LineBox> {
                 (line.top, line.bottom)
             };
         lines.push(LineBox {
+            hyphenated: line.hyphenated,
             node_id: line.block,
             text_start: line.text.start,
             text_end: line.text.end,

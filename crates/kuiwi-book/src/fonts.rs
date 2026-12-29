@@ -53,6 +53,14 @@ fn choose(faces: &[FontFace]) -> Vec<PathBuf> {
     files
 }
 
+/// Every file of a family in a folder.
+pub fn font_files(folder: &Path, name: &str) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    find(folder, &mut files);
+    files.retain(|file| parse_font_metadata(file).iter().any(|face| face.family == name));
+    files
+}
+
 /// Every family in these folders and the folders inside them. When two folders have the same one, the later one counts.
 pub fn families(folders: &[PathBuf]) -> Vec<Family> {
     let mut found: Vec<Family> = Vec::new();

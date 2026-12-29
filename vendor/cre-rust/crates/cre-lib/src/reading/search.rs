@@ -4,6 +4,7 @@
 //! per match, sorted and optionally filtered by direction from the reader's
 //! position. It needs the whole book laid out (see `ensure_layout_complete`).
 
+use crate::support::hyperlinks::is_word_char;
 use super::xpointer;
 use crate::*;
 use anyhow::bail;
@@ -88,6 +89,54 @@ impl Document {
         )
     }
 
+    /// The lines of a page for searching. A word broken across two pages is
+    /// whole on the first of them, and blanked out on the second.
+    fn searchable_lines(&self, page: usize) -> Result<Vec<crate::SnapshotLine>> {
+        let mut lines = self.page_snapshot_boxes(page)?;
+        let Some(meta) = self.page_table.page_at(page.saturating_sub(1)) else {
+            return Ok(lines);
+        };
+        let chunk_index = meta.chunk();
+        let line_base = self.page_table.line_base(chunk_index);
+        let rest_of_word = |text: &str| text.find(|c| !is_word_char(c)).unwrap_or(text.len());
+        self.with_active_chunk(chunk_index, |active| {
+            if let Some(first) = lines.first_mut()
+                && let Some(local) = first.global_line.checked_sub(line_base + 1)
+                && active.lines.get(local).is_some_and(|line| line.hyphenated)
+            {
+                let end = rest_of_word(&first.text);
+                first.text.replace_range(..end, &" ".repeat(end));
+            }
+            if let Some(last) = lines.last_mut()
+                && last.hyphenated
+                && let Some(line) = last
+                    .global_line
+                    .checked_sub(line_base)
+                    .and_then(|local| active.lines.get(local))
+                && let Some(text) = active.doc.node(line.node_id).inline_text()
+                && let Some(rest) = text.get(line.text_end..)
+            {
+                last.text.push_str(&rest[..rest_of_word(rest)]);
+            }
+            Ok(())
+        })?;
+        Ok(lines)
+    }
+
+    /// The text of a page as searching sees it.
+    pub fn searchable_text(&self, page: usize) -> Result<String> {
+        let mut text = String::new();
+        let mut in_word = false;
+        for line in self.searchable_lines(page)? {
+            let joined = std::mem::replace(&mut in_word, line.hyphenated);
+            if !text.is_empty() && !joined {
+                text.push('\n');
+            }
+            text.push_str(&line.text);
+        }
+        Ok(text)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn find_text_matches(
         &self,
@@ -110,7 +159,8 @@ impl Document {
 
         let literal = !pattern_is_regex || (search_flags & SEARCH_FLAGS_LITERAL) != 0;
         let pattern = if literal {
-            regex::escape(query)
+            // Any space, as a phrase can go on in the next line.
+            regex::escape(query).replace(' ', r"\s+")
         } else if (search_flags & SEARCH_FLAGS_COMMENTS) != 0 {
             format!("(?x){query}")
         } else {
@@ -166,11 +216,13 @@ impl Document {
             }
             let chunk_index = meta.chunk();
             let line_base = self.page_table.line_base(chunk_index);
-            let snapshot = self.page_snapshot_boxes(page)?;
+            let snapshot = self.searchable_lines(page)?;
             let mut page_text = String::new();
             let mut spans = Vec::with_capacity(snapshot.len());
+            let mut in_word = false;
             for line in &snapshot {
-                if !page_text.is_empty() {
+                let joined = std::mem::replace(&mut in_word, line.hyphenated);
+                if !page_text.is_empty() && !joined {
                     page_text.push('\n');
                 }
                 let start = page_text.len();

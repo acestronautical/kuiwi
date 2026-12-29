@@ -16,3 +16,12 @@ tests need those fixtures and fail here.
   `cre-lib/src/reading/render.rs`)
 - **Footnotes:** `Document::text_at_href` gives the text a link points to, and `Document::link_at` finds the link at a point
   exactly. (`cre-lib/src/reading/navigate.rs`, `cre-lib/src/reading/text.rs`, `cre-lib/src/dom.rs`)
+- **Hyphenation.** Lines that end inside a word get a hyphen when they are painted, and the word stays whole for looking
+  up, selecting and searching. (`cre-engine-blitz/src/hyphens.rs`, `cre-lib/src/reading/text.rs`, `search.rs`)
+- **Searching for a phrase** finds it where it goes on in the next line. (`cre-lib/src/reading/search.rs`)
+
+# Changes to parley_web
+
+Copied from version 0.2.0, without its tests.
+
+- **Hyphenation**, with the patterns in [hypher](https://github.com/typst/hypher). (`src/hyphenate.rs`, `src/builder.rs`)

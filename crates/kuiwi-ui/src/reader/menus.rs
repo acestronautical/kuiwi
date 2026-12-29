@@ -66,10 +66,9 @@ impl Reader {
         let name = c.text(109.0, 171.0, "Library", plain(36.0), Align::Left);
         self.touch.push((Rect::new(0.0, 100.0, 130.0 + name, 112.0), Action::Library));
         let here = self.chapter(self.page).unwrap_or(0).saturating_sub(3);
-        let tools: [(f32, fn(&mut Canvas, f32, f32), Panel); 6] = [
-            (560.0, |c, x, y| { c.text(x, y + 13.0, "Aa", plain(36.0), Align::Center); }, Panel::Aa(Tab::Font)),
-            (459.0, icons::contents, Panel::Contents { top: here }),
-            (358.0, icons::notebook, Panel::Notes { top: 0 }),
+        let tools: [(f32, fn(&mut Canvas, f32, f32), Panel); 5] = [
+            (459.0, |c, x, y| { c.text(x, y + 13.0, "Aa", plain(36.0), Align::Center); }, Panel::Aa(Tab::Font)),
+            (358.0, icons::contents, Panel::Contents { top: here }),
             (258.0, |c, x, y| icons::ribbon(c, x, y - 19.0, 28.0, 38.0, false), Panel::Bookmarks),
             (159.0, |c, x, y| icons::search(c, x, y, 40.0), Panel::Search { top: 0, typing: true, only: Only::All }),
             (58.0, icons::dots, Panel::More),
@@ -272,7 +271,7 @@ impl Reader {
         let frame = Rect::new(98.0, 66.0, w - 197.0, h - 133.0);
         c.panel(frame, 10.0, 5.0, BLACK, WHITE);
         self.touch.push((frame, Action::Nothing));
-        c.text(frame.x + 38.0, 143.0, "Go To", bold(46.0), Align::Left);
+        c.text(frame.x + 38.0, 143.0, "Jump To", bold(46.0), Align::Left);
         icons::close(c, frame.x + frame.w - 67.0, 127.0);
         self.touch.push((Rect::new(frame.x + frame.w - 130.0, 66.0, 130.0, 115.0), Action::Open(Panel::None)));
         c.fill(Rect::new(frame.x, 181.0, frame.w, 4.0), BLACK);
@@ -566,6 +565,7 @@ impl Reader {
         let rows = [
             ("Reading Progress", "", None, Action::Open(Panel::Progress)),
             ("Show Clock While Reading", "", Some(self.settings.clock), Action::Clock),
+            ("Hyphenation", "Break long words at the ends of lines, for more even spacing.", Some(self.settings.look.hyphenate), Action::Hyphenate),
             ("About This Book", "Show information about the book when opened for the first time.", Some(self.settings.about), Action::AboutFirst),
             ("Annotation Menu", "Show the annotation menu when you select a passage. Otherwise, highlight it.", Some(self.settings.annotation_menu), Action::AnnotationMenu),
         ];

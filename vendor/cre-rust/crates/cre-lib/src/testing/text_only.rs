@@ -379,6 +379,7 @@ impl InlineRead for TextDoc {
                     own_bottom: node.top + lines as f32 * LINE_HEIGHT,
                     source_element,
                     placeholder: false,
+                    hyphenated: false,
                 });
             }
         }

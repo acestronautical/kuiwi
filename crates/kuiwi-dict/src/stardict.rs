@@ -16,7 +16,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use flate2::{Decompress, FlushDecompress, read::GzDecoder};
 
-use crate::{Entry, Line, markup, words::key};
+use crate::{Entry, Line, language, markup, words::key};
 
 const MAGIC: &[u8] = b"KUIWIIDX1\n";
 const RECORD: u64 = 24;
@@ -128,6 +128,8 @@ struct Ready {
 
 pub struct StarDict {
     pub name: String,
+    /// The language of its words, in two letters, when its name says so.
+    pub language: Option<&'static str>,
     ifo: PathBuf,
     idx: PathBuf,
     dict: PathBuf,
@@ -154,11 +156,11 @@ impl StarDict {
             let file = fs::metadata(file)?;
             about += &format!("|{}|{:?}", file.len(), file.modified().ok());
         }
+        let stem = ifo.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        let name = field("bookname").filter(|name| !name.is_empty()).map_or_else(|| stem.clone(), markup::unmarked);
         Ok(Self {
-            name: field("bookname").filter(|name| !name.is_empty()).map_or_else(
-                || ifo.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
-                |name| markup::unmarked(name),
-            ),
+            language: language::of_dictionary(&name).or_else(|| language::of_dictionary(&stem)),
+            name,
             kinds: field("sametypesequence").unwrap_or_default().into(),
             wide: field("idxoffsetbits") == Some("64"),
             ifo: ifo.into(),
@@ -167,6 +169,12 @@ impl StarDict {
             index: cache.join(format!("{:016x}.index", hash(&about))),
             ready: OnceCell::new(),
         })
+    }
+
+    /// Every file it is made of.
+    pub fn files(&self) -> Vec<PathBuf> {
+        let endings = [".ifo", ".idx", ".idx.gz", ".dict", ".dict.dz", ".syn"];
+        endings.iter().filter_map(|ending| beside(&self.ifo, ending)).collect()
     }
 
     /// The file this keeps in the cache.

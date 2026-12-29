@@ -3,7 +3,8 @@
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, WHITE, bold, plain};
 use crate::state::Settings;
 use crate::widgets::{self, List, Scroll};
-use crate::device::Part;
+use crate::device::{Extra, ExtraKind, Part};
+use crate::help::{self, TOPICS};
 use crate::{Clock, Input, Status, Way, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
@@ -20,7 +21,11 @@ enum Page {
     Appearance,
     Reading,
     Buttons,
-    Dictionaries,
+    /// Fonts and dictionaries, or only one of them.
+    Extras,
+    Extra(ExtraKind),
+    Help,
+    Topic(usize),
     About,
 }
 
@@ -37,7 +42,11 @@ impl Page {
             Page::Appearance => "Appearance",
             Page::Reading => "Reading options",
             Page::Buttons => "Page-turn buttons",
-            Page::Dictionaries => "Dictionaries",
+            Page::Extras => "Fonts and dictionaries",
+            Page::Extra(ExtraKind::Font) => "Fonts",
+            Page::Extra(ExtraKind::Dictionary) => "Dictionaries",
+            Page::Help => "Help",
+            Page::Topic(topic) => TOPICS[topic].0,
             Page::About => "About Kuiwi",
         }
     }
@@ -60,7 +69,10 @@ enum Action {
     Night,
     NightFrom(bool),
     NightTo(bool),
-    Dictionary(usize),
+    /// Asks before deleting an extra.
+    Ask(usize),
+    Delete(usize),
+    Keep,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,6 +82,8 @@ pub enum Wish {
     Close,
     Quick,
     SetClock(Clock),
+    /// One of the extras.
+    Delete(usize),
 }
 
 enum Value {
@@ -81,6 +95,8 @@ enum Value {
     Steps(String, Action, Action),
     /// Only to be read.
     Fact(String),
+    /// Something that can be deleted.
+    Bin(Action),
 }
 
 struct Row {
@@ -129,13 +145,17 @@ pub struct SettingsScreen {
     list: List,
     touch: Vec<(Rect, Action)>,
     clock: Clock,
-    /// Names of the dictionaries there are.
-    pub dictionaries: Vec<String>,
+    pub extras: Vec<Extra>,
+    asking: Option<usize>,
 }
 
 impl SettingsScreen {
     pub fn new() -> Self {
-        Self { pages: vec![Page::Main], list: List::default(), touch: Vec::new(), clock: Clock::default(), dictionaries: Vec::new() }
+        Self { pages: vec![Page::Main], list: List::default(), touch: Vec::new(), clock: Clock::default(), extras: Vec::new(), asking: None }
+    }
+
+    pub fn help() -> Self {
+        Self { pages: vec![Page::Help], ..Self::new() }
     }
 
     /// Opens at the times the screen turns warm. Going back leaves settings.
@@ -187,7 +207,12 @@ impl SettingsScreen {
             Action::Clock(part, up) => return Wish::SetClock(self.clock.adjust(part, up)),
             Action::Night => settings.night.on = !settings.night.on,
             Action::NightFrom(later) => settings.night.from = shift(settings.night.from, later),
-            Action::Dictionary(index) => settings.dictionary = self.dictionaries.get(index).cloned(),
+            Action::Ask(index) => self.asking = Some(index),
+            Action::Keep => self.asking = None,
+            Action::Delete(index) => {
+                self.asking = None;
+                return Wish::Delete(index);
+            }
             Action::NightTo(later) => settings.night.to = shift(settings.night.to, later),
         }
         Wish::Redraw
@@ -199,6 +224,7 @@ impl SettingsScreen {
                 Row::page(icons::device, Page::Device),
                 Row::page(icons::sun, Page::Screen),
                 Row::page(icons::open_book, Page::Reading),
+                Row::page(icons::question, Page::Help),
                 Row::page(icons::info, Page::About),
             ],
             Page::Device => vec![
@@ -277,13 +303,26 @@ impl SettingsScreen {
                     let now = if settings.reverse_buttons { "Reverse" } else { "Default" };
                     rows.push(Row::more("Page-turn buttons", "Configure page-turn buttons at the side of the screen.", now, Action::Open(Page::Buttons)));
                 }
-                rows.push(Row::more("Dictionaries", "Choose which dictionary to ask first.", "", Action::Open(Page::Dictionaries)));
+                rows.push(Row::more("Fonts and dictionaries", "See which there are, and delete those you added.", "", Action::Open(Page::Extras)));
                 rows
             }
-            Page::Dictionaries => {
-                let chosen = settings.dictionary.as_ref().and_then(|name| self.dictionaries.iter().position(|other| other == name)).unwrap_or(0);
-                self.dictionaries.iter().enumerate().map(|(index, name)| Row::choice(name, index == chosen, Action::Dictionary(index))).collect()
+            Page::Extras => {
+                let count = |kind: ExtraKind| self.extras.iter().filter(|extra| extra.kind == kind).count().to_string();
+                let row = |kind: ExtraKind| Row::more(Page::Extra(kind).name(), "", &count(kind), Action::Open(Page::Extra(kind)));
+                vec![row(ExtraKind::Font), row(ExtraKind::Dictionary)]
             }
+            Page::Extra(kind) => {
+                // Those that can be deleted come first.
+                let mut some: Vec<(usize, &Extra)> = self.extras.iter().enumerate().filter(|(_, extra)| extra.kind == kind).collect();
+                some.sort_by_key(|(_, extra)| !extra.added);
+                let row = |(index, extra): (usize, &Extra)| {
+                    let value = if extra.added { Value::Bin(Action::Ask(index)) } else { Value::Fact("Comes with Kuiwi".into()) };
+                    Row { icon: None, name: extra.name.clone(), detail: "", value, action: Action::Keep }
+                };
+                some.into_iter().map(row).collect()
+            }
+            Page::Help => TOPICS.iter().enumerate().map(|(n, (name, _))| Row::more(name, "", "", Action::Open(Page::Topic(n)))).collect(),
+            Page::Topic(_) => Vec::new(),
             Page::Buttons => vec![
                 Row::choice("Default", !settings.reverse_buttons, Action::Reverse(false)),
                 Row::choice("Reverse", settings.reverse_buttons, Action::Reverse(true)),
@@ -314,7 +353,7 @@ impl SettingsScreen {
         let rows = self.rows(settings, status);
         let tall = if rows.iter().any(|row| !row.detail.is_empty()) { 153.0 } else { 117.0 };
         // Room for a few words at the bottom.
-        let below = if page == Page::Dictionaries { 200.0 } else { 0.0 };
+        let below = if matches!(page, Page::Extra(_)) { 200.0 } else { 0.0 };
         let fits = ((h - 260.0 - below) / tall) as usize;
         self.list.begin(fits, rows.len());
         let bar = self.list.bar(c, w - 58.0, 256.0, h - 300.0 - below);
@@ -336,7 +375,7 @@ impl SettingsScreen {
                     icons::chevron(c, right - 50.0, middle, 20.0);
                     c.text(right - 100.0, middle + 10.0, value, plain(29.0), Align::Right);
                 }
-                Value::Steps(..) | Value::Fact(_) => {}
+                Value::Steps(..) | Value::Fact(_) | Value::Bin(_) => {}
                 Value::Switch(on) => icons::switch(c, Rect::new(right - 113.0, middle - 26.0, 97.0, 52.0), *on),
                 Value::Choice(on) => {
                     icons::radio(c, 86.0, middle, *on);
@@ -345,7 +384,8 @@ impl SettingsScreen {
             }
             let name = if matches!(row.value, Value::Choice(_)) { plain(34.0) } else { bold(33.0) };
             if row.detail.is_empty() {
-                let text = c.fit(&row.name, name, right - left - 20.0);
+                let taken = if matches!(row.value, Value::Fact(_)) { 320.0 } else { 140.0 };
+                let text = c.fit(&row.name, name, right - left - taken);
                 c.text(left, middle + 12.0, &text, name, Align::Left);
             } else {
                 c.text(left, middle - 9.0, &row.name, name, Align::Left);
@@ -362,6 +402,10 @@ impl SettingsScreen {
                     self.touch.push((Rect::new(right - 460.0, y, 230.0, tall), *down));
                     self.touch.push((Rect::new(right - 230.0, y, 230.0, tall), *up));
                 }
+                Value::Bin(action) => {
+                    icons::bin(c, right - 60.0, middle);
+                    self.touch.push((Rect::new(right - 130.0, y, 140.0, tall), *action));
+                }
                 _ => self.touch.push((Rect::new(0.0, y, right, tall), row.action)),
             }
             y += tall;
@@ -369,13 +413,29 @@ impl SettingsScreen {
         match page {
             Page::Buttons => Self::draw_buttons(c, y + 90.0, settings.reverse_buttons),
             Page::About => Self::draw_about(c),
-            Page::Dictionaries => {
-                let text = "When a word is not in the first dictionary, the others are tried. To add more, put StarDict dictionaries in the dictionaries folder.";
+            Page::Topic(topic) => help::draw(c, topic, 216.0),
+            Page::Extra(kind) => {
+                let text = match kind {
+                    ExtraKind::Font => "To add more, put .ttf or .otf files in the fonts folder. To choose one, open a book and tap Aa.",
+                    ExtraKind::Dictionary => {
+                        "Each word is looked up in dictionaries for the book’s language first. To add more, put StarDict dictionaries in the dictionaries folder."
+                    }
+                };
                 icons::info(c, 86.0, h - 103.0, BLACK);
                 c.paragraph(137.0, h - 115.0, w - 200.0, 40.0, 3, text, plain(29.0), None);
             }
             Page::Time => self.draw_clock(c, y + 80.0, settings.whole_day_clock),
             _ => {}
+        }
+        if let Some((index, extra)) = self.asking.and_then(|index| Some((index, self.extras.get(index)?))) {
+            let text = match extra.kind {
+                ExtraKind::Font => "This deletes its files. Books that use it change to Literata.",
+                ExtraKind::Dictionary => "This deletes its files.",
+            };
+            let (r, places) = widgets::dialog(c, &format!("Delete {}?", extra.name), text, &["CANCEL", "DELETE"]);
+            self.touch.push((Rect::new(0.0, 0.0, w, h), Action::Keep));
+            self.touch.push((r, Action::Ask(index)));
+            self.touch.extend(places.into_iter().zip([Action::Keep, Action::Delete(index)]));
         }
     }
 

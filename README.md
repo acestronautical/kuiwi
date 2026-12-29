@@ -1,6 +1,6 @@
 # Kuiwi
 
-A reading app for jailbroken Kindles that looks and works like the Kindle's own, without Amazon.
+A calm, private reading app for jailbroken Kindles, without Amazon.
 
 **This is early work.** On a computer you can browse a library and read, with highlights, notes, bookmarks, search,
 themes, footnotes and an offline dictionary. There is no Wi-Fi screen yet, and nothing to install on a Kindle.
@@ -10,7 +10,8 @@ reading app in its place.
 
 ## What to expect
 
-- The Kindle's library, reading page, menus and gestures, matched closely.
+- A library of covers, clear pages and simple menus that feel familiar if you have used an e-reader before.
+- Hyphenation, themes, footnotes, notes you can export, and your own fonts and dictionaries.
 - No Home screen, account, store, Goodreads, Audible, sync or anything else that needs Amazon.
 - EPUB, MOBI and AZW3 without DRM.
 - One build for old and new Kindles, with or without page buttons.
@@ -37,8 +38,6 @@ To save a picture instead, give it steps:
 cargo run --release -- book.epub --do page:12 --do shot:page.pgm
 ```
 
-With the same font and `--no-kerning`, lines break at the same words as on a Kindle showing a MOBI book.
-
 ## Adding fonts and dictionaries
 
 Kuiwi makes two folders beside its settings, which is `.kuiwi` in your home folder on a computer:
@@ -58,4 +57,7 @@ Kuiwi is [AGPL-3.0-or-later](LICENSE). It stands on [cre-rust](https://github.co
 [assets/fonts](assets/fonts) are under the SIL Open Font License, each with its licence beside it. The dictionary is made from
 Open English WordNet and Simple English Wiktionary, and has [its own licences](assets/dictionary/LICENSE.md).
 
-Kuiwi is not affiliated with Amazon. Kindle is a trademark of Amazon. No Amazon fonts, artwork or code are included.
+Kuiwi goes online only when you ask it to. **Find Cover** sends a book's title and author to
+[Open Library](https://openlibrary.org).
+
+Kuiwi is an independent project, not affiliated with, endorsed or supported by Amazon. Kindle is a trademark of Amazon. No Amazon fonts, artwork or code are included.

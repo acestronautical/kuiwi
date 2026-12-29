@@ -301,6 +301,7 @@ pub struct PageMapEntry {
 }
 
 #[derive(Debug)]
+#[derive(Clone)]
 pub(crate) struct LineBox {
     pub(crate) node_id: NodeKey,
     pub(crate) text_start: usize,
@@ -338,6 +339,8 @@ pub(crate) struct LineBox {
     /// Ordering key for text extraction: the formula's line for a math token
     /// (whose own line top differs by a few pixels), the line top otherwise.
     pub(crate) sort_top: f32,
+    /// The line ends inside a word.
+    pub(crate) hyphenated: bool,
 }
 
 /// Where a page starts; defined by the pagination module, which owns the rules.
@@ -506,6 +509,7 @@ struct SnapshotLine {
     /// The visual line the box belongs to; a formula's tokens share it.
     line_top: f32,
     math: bool,
+    hyphenated: bool,
 }
 
 pub struct Document {
