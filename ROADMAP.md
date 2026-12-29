@@ -82,10 +82,12 @@ Your own can be added over USB or from a phone, and deleted in Settings.
 - [ ] Dictionaries and public-domain books to choose in Unkindle's setup page
 - [ ] Releases built by GitHub, and a list of the licences of everything built in
 
-## Maybe, for fun
+## Extras, for fun
 
+- [ ] A flipbook animation program, in the spirit of [Animanatee](https://www.gamebrew.org/wiki/Animanatee) for the Nintendo DS:
+      brush, eraser and fill, gray patterns, two layers, the frame before and after showing through, undo and zoom. The page
+      buttons go from frame to frame. It plays animations at the speed the screen can keep up with, and saves them as GIFs.
 - [ ] A few games
-- [ ] Drawing, with onion skin for small animations
 
 ## Not planned
 
