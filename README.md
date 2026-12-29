@@ -4,19 +4,36 @@
 
 A calm, private reading app for jailbroken Kindles, without Amazon.
 
-**This is early work.** On a computer you can browse a library and read, with highlights, notes, bookmarks, search,
-themes, footnotes and an offline dictionary. There is nothing to install on a Kindle.
-
-It will run under [Unkindle](https://github.com/acestronautical/unkindle), which shuts down Amazon's software and starts a
+It runs under [Unkindle](https://github.com/acestronautical/unkindle), which shuts down Amazon's software and starts a
 reading app in its place.
+
+**Tested on one Kindle only so far: an Oasis from 2019 (10th generation), with firmware 5.18.2.** The Oasis from 2017 has
+the same kind of screen and may work. Other Kindles are not supported yet, as Kuiwi cannot draw on their screens.
 
 ## What to expect
 
 - A library of covers, clear pages and simple menus that feel familiar if you have used an e-reader before.
 - Hyphenation, themes, footnotes, notes you can export, and your own fonts and dictionaries.
+- A web browser made for reading, which puts the books you download straight into the library.
+- Wi-Fi, brightness, warmth, dark mode, and the page buttons in either hand.
 - No Home screen, account, store, Goodreads, Audible, sync or anything else that needs Amazon.
 - EPUB, MOBI and AZW3 without DRM.
-- One build for old and new Kindles, with or without page buttons.
+
+## Installing it
+
+You need a jailbroken Kindle with [Unkindle](https://github.com/acestronautical/unkindle) on it.
+
+1. Download `kuiwi-kindle.zip` from [Releases](https://github.com/acestronautical/kuiwi/releases) and unpack it.
+2. Connect the Kindle to a computer and copy the `kuiwi` folder to the top of its drive, beside `documents`. To update, let
+   it replace what is there. Your place, notes and settings are in `kuiwi/data`, and stay.
+3. In `unkindle/unkindle.conf`, set `app = kuiwi`.
+4. Eject the Kindle and start Unkindle.
+
+If anything goes wrong, press the power button seven times to bring back Amazon's software.
+
+**Not there yet:** Bluetooth page turners, PDF and comics, and Amazon's own KFX and DRM books.
+
+To build it yourself, see [tools/kindle/build.sh](tools/kindle/build.sh).
 
 ## Trying it on a computer
 
@@ -40,6 +57,9 @@ To save a picture instead, give it steps:
 cargo run --release -- book.epub --do page:12 --do shot:page.pgm
 ```
 
+The web browser is a program of its own, and only shows up in the menus once it is built, with
+`cd web && cargo build --release`.
+
 ## Adding fonts and dictionaries
 
 Kuiwi makes two folders beside its settings, which is `.kuiwi` in your home folder on a computer:
@@ -60,7 +80,12 @@ Kuiwi is [AGPL-3.0-or-later](LICENSE). It stands on [cre-rust](https://github.co
 Open English WordNet and Simple English Wiktionary, and has [its own licences](assets/dictionary/LICENSE.md). The Wi-Fi
 icon is from Google's Material Icons, under the [Apache License 2.0](assets/icons/LICENSE).
 
-Kuiwi goes online only when you ask it to. Searching online from **Update Covers and Metadata** sends a book's title and
+The web browser, in [web/](web), is a separate program under [AGPL-3.0-only](web/LICENSE). It is built on
+[Primitive Browser](https://github.com/PrimitiveOS/kindle-primitive-browser) 0.2.16 and
+[Blitz](https://github.com/DioxusLabs/blitz), with [some changes](web/vendor/CHANGES.md).
+
+Kuiwi goes online only when you ask it to. The web browser visits the sites you open and searches with
+[DuckDuckGo](https://duckduckgo.com). Searching online from **Update Covers and Metadata** sends a book's title and
 author to [Open Library](https://openlibrary.org), [Inventaire](https://inventaire.io) and
 [Wikipedia](https://www.wikipedia.org). Your book files are never changed.
 

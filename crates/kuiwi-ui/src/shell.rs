@@ -9,6 +9,7 @@ use crate::library::{self, Library};
 use crate::quick;
 use crate::settings::{self, SettingsScreen};
 use crate::state::Settings;
+use crate::web::{self, Browser};
 use crate::{BookInfo, Host, Input, Key, Lights, Outcome, Reader, Status, Way, widgets};
 
 struct Message {
@@ -17,6 +18,13 @@ struct Message {
     close: Rect,
     /// Where to agree, for a question.
     yes: Option<Rect>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Library,
+    Book,
+    Web,
 }
 
 pub struct Shell<H: Host> {
@@ -29,6 +37,8 @@ pub struct Shell<H: Host> {
     ready: Option<(BookInfo, Reader)>,
     /// One that could not be opened, and need not be tried again.
     not_ready: Option<std::path::PathBuf>,
+    /// The web browser, over whatever was there before it.
+    web: Option<Browser>,
     settings_screen: Option<SettingsScreen>,
     quick: Option<Vec<(Rect, quick::Action)>>,
     message: Option<Message>,
@@ -53,7 +63,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(3);
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, held: None, looked: Instant::now() }
+        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, held: None, looked: Instant::now() }
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -88,7 +98,7 @@ impl<H: Host> Shell<H> {
 
     fn status(&self) -> Status {
         let status = self.host.status();
-        Status { time: status.clock.time(self.settings().whole_day_clock), ..status }
+        Status { has_web: self.host.has_web(), time: status.clock.time(self.settings().whole_day_clock), ..status }
     }
 
     /// Turns the screen warm in the evening and back in the morning. Between those, the slider decides.
@@ -232,11 +242,75 @@ impl<H: Host> Shell<H> {
     /// Whether there is only a page of a book on the screen.
     pub fn shows_page(&self) -> bool {
         let covered = self.quick.is_some() || self.settings_screen.is_some() || self.message.is_some();
-        !covered && self.reader.as_ref().is_some_and(|(_, reader)| reader.shows_page())
+        !covered
+            && match &self.web {
+                Some(web) => web.shows_page(),
+                None => self.reader.as_ref().is_some_and(|(_, reader)| reader.shows_page()),
+            }
     }
 
-    pub fn is_in_book(&self) -> bool {
-        self.reader.is_some()
+    pub fn place(&self) -> Place {
+        if self.web.is_some() {
+            Place::Web
+        } else if self.reader.is_some() {
+            Place::Book
+        } else {
+            Place::Library
+        }
+    }
+
+    fn open_web(&mut self) {
+        self.settings_screen = None;
+        self.web.get_or_insert_with(Browser::new);
+    }
+
+    /// Does what the web browser wants. Returns whether the screen should be drawn again.
+    fn do_for_web(&mut self, wish: web::Wish) -> bool {
+        match wish {
+            web::Wish::Nothing => return false,
+            web::Wish::Redraw => {}
+            web::Wish::Close => {
+                self.web = None;
+                self.host.stop_web();
+                self.look_again();
+            }
+            web::Wish::Quick => self.quick = Some(Vec::new()),
+            web::Wish::Stop => self.host.stop_web(),
+            web::Wish::Say(title, text) => {
+                self.look_again();
+                self.say(title, text);
+            }
+            web::Wish::Ask(ask) => {
+                let status = self.host.status();
+                let opening = matches!(ask, web::Ask::Open { .. });
+                let problem = if opening && !status.online {
+                    let first = if status.airplane { "Turn off airplane mode" } else { "Connect to Wi-Fi" };
+                    Some(format!("{first} in Settings first."))
+                } else {
+                    self.host.ask_web(&ask).err().map(|e| format!("{e:#}."))
+                };
+                match (problem, &mut self.web) {
+                    (Some(why), Some(web)) => {
+                        let wish = web.hear(web::News::Failed { why });
+                        return self.do_for_web(wish);
+                    }
+                    _ => return opening,
+                }
+            }
+        }
+        true
+    }
+
+    /// Takes in what the web browser has loaded.
+    fn follow_web(&mut self) -> bool {
+        let mut redraw = false;
+        // Only as much as can be shown at once.
+        while !redraw && let Some(news) = self.host.web_news() {
+            let Some(web) = &mut self.web else { break };
+            let wish = web.hear(news);
+            redraw = self.do_for_web(wish);
+        }
+        redraw
     }
 
     pub fn is_touch_off(&self) -> bool {
@@ -297,11 +371,15 @@ impl<H: Host> Shell<H> {
             self.library.show_offers(found);
             return Ok(true);
         }
+        if self.web.is_some() && self.message.is_none() && self.follow_web() {
+            return Ok(true);
+        }
         let more = match &mut self.reader {
+            _ if self.web.is_some() => false,
             Some((_, reader)) => reader.idle()?,
             None => self.library.idle(&mut self.host),
         };
-        if !more && self.reader.is_none() && self.library.settled() && !self.library.is_busy() {
+        if !more && self.web.is_none() && self.reader.is_none() && self.library.settled() && !self.library.is_busy() {
             if self.settings_screen.is_none() && self.quick.is_none() && self.get_ready() {
                 return Ok(false);
             }
@@ -318,7 +396,7 @@ impl<H: Host> Shell<H> {
                 }
             }
         }
-        let reading = self.quick.is_none() && self.settings_screen.is_none();
+        let reading = self.quick.is_none() && self.settings_screen.is_none() && self.web.is_none();
         let hides_time = reading && self.reader.as_ref().is_some_and(|(_, reader)| !reader.shows_time());
         let status = self.status();
         // The light may follow the room while its slider is on the screen.
@@ -333,7 +411,8 @@ impl<H: Host> Shell<H> {
 
     /// Whether nothing on the screen is still to come.
     pub fn settled(&self) -> bool {
-        self.library.opening.is_none()
+        !self.web.as_ref().is_some_and(Browser::is_busy)
+            && self.library.opening.is_none()
             && !self.library.is_searching()
             && self.reader.as_ref().map_or_else(|| self.library.settled(), |(_, reader)| reader.settled())
     }
@@ -407,6 +486,10 @@ impl<H: Host> Shell<H> {
                 settings::Wish::DeviceLink { id, on } => self.host.link_device(&id, on),
                 settings::Wish::ForgetDevice(id) => self.host.forget_device(&id),
                 settings::Wish::Quick => self.quick = Some(Vec::new()),
+                settings::Wish::Web => {
+                    self.open_web();
+                    return Ok(true);
+                }
                 settings::Wish::Delete(index) => {
                     if let Some(extra) = self.host.extras().get(index)
                         && let Err(e) = self.host.delete_extra(extra)
@@ -428,6 +511,11 @@ impl<H: Host> Shell<H> {
                 self.settings_screen = Some(screen);
             }
             return Ok(moved);
+        }
+        if let Some(mut web) = self.web.take() {
+            let wish = self.change(|_, settings| web.input(c, settings, input));
+            self.web = Some(web);
+            return Ok(self.do_for_web(wish));
         }
         if let Some((book, reader)) = &mut self.reader {
             match reader.input(c, input)? {
@@ -499,6 +587,7 @@ impl<H: Host> Shell<H> {
             }
             library::Wish::DeleteFormat(index) => self.delete_format(index),
             library::Wish::Quick => self.quick = Some(Vec::new()),
+            library::Wish::Web => self.open_web(),
             library::Wish::Settings => self.settings_screen = Some(SettingsScreen::new()),
             library::Wish::Help => self.settings_screen = Some(SettingsScreen::help()),
         }
@@ -551,12 +640,14 @@ impl<H: Host> Shell<H> {
         self.time.clone_from(&status.time);
         (self.online, self.lights) = (status.online, status.lights);
         let settings = self.settings().clone();
-        c.set_landscape(self.reader.is_some() && settings.landscape);
+        c.set_landscape(self.reader.is_some() && self.web.is_none() && settings.landscape);
         c.dark = settings.dark;
         if let Some(screen) = &mut self.settings_screen {
             screen.extras = self.host.extras();
             screen.wireless = self.host.wireless();
             screen.draw(c, &settings, &status);
+        } else if let Some(web) = &mut self.web {
+            web.draw(c, &settings, &status);
         } else if let Some((_, reader)) = &mut self.reader {
             reader.draw(c, &status)?;
         } else {

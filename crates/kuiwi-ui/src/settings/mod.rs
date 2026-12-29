@@ -35,6 +35,8 @@ enum Page {
     /// Fonts and dictionaries, or only one of them.
     Extras,
     Extra(ExtraKind),
+    /// Things besides reading.
+    More,
     Help,
     Topic(usize),
     About,
@@ -62,6 +64,7 @@ impl Page {
             Page::Extras => "Fonts and dictionaries",
             Page::Extra(ExtraKind::Font) => "Fonts",
             Page::Extra(ExtraKind::Dictionary) => "Dictionaries",
+            Page::More => "Extras",
             Page::Help => "Help",
             Page::Topic(topic) => TOPICS[topic].0,
             Page::About => "About Kuiwi",
@@ -75,6 +78,7 @@ enum Action {
     Back,
     Close,
     Quick,
+    Web,
     Scroll(Scroll),
     Dark(bool),
     Sleep(u32),
@@ -121,6 +125,7 @@ pub enum Wish {
     Redraw,
     Close,
     Quick,
+    Web,
     SetClock(Clock),
     /// One of the extras.
     Delete(usize),
@@ -282,6 +287,7 @@ impl SettingsScreen {
             }
             Action::Close => return Wish::Close,
             Action::Quick => return Wish::Quick,
+            Action::Web => return Wish::Web,
             Action::Scroll(scroll) => return if self.list.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
             Action::Dark(dark) => settings.dark = dark,
             Action::Sleep(minutes) => settings.sleep_after = minutes,
@@ -320,14 +326,24 @@ impl SettingsScreen {
 
     fn rows(&self, settings: &Settings, status: &Status) -> Vec<Row> {
         match self.page() {
-            Page::Main => vec![
+            Page::Main => {
+                let mut rows = vec![
                 Row { name: self.wireless_title(Page::Wireless).unwrap_or_else(|| Page::Wireless.name().into()), ..Row::page(icons::wireless, Page::Wireless) },
                 Row::page(icons::device, Page::Device),
                 Row::page(icons::sun, Page::Screen),
                 Row::page(icons::open_book, Page::Reading),
                 Row::page(icons::question, Page::Help),
                 Row::page(icons::info, Page::About),
-            ],
+                ];
+                if status.has_web {
+                    rows.insert(4, Row::page(icons::grid, Page::More));
+                }
+                rows
+            }
+            Page::More => vec![Row {
+                icon: Some(icons::globe),
+                ..Row::more("Web browser", "Read web pages, and download books to your library.", "", Action::Web)
+            }],
             Page::Device => vec![
                 Row::more("Date and time", "Set the date and time.", &status.time, Action::Open(Page::Time)),
                 Row::more("Storage", "See how much room there is for books.", "", Action::Open(Page::Storage)),

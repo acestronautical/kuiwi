@@ -6,7 +6,7 @@ use anyhow::Result;
 use kuiwi_book::{Family, Page};
 use kuiwi_dict::Dictionaries;
 
-use crate::Reader;
+use crate::{Reader, web};
 use crate::state::{BookState, Settings};
 
 /// One book in the library.
@@ -171,6 +171,8 @@ pub struct Status {
     pub buttons: bool,
     /// Bytes free for books, and in all.
     pub storage: Option<(u64, u64)>,
+    /// Whether there is a web browser.
+    pub has_web: bool,
 }
 
 /// A Wi-Fi network in reach, or a saved one.
@@ -262,6 +264,15 @@ pub trait Host {
     fn forget_device(&mut self, id: &str);
 
     fn set_clock(&mut self, clock: Clock) -> Result<()>;
+
+    /// Whether the program that loads web pages is here.
+    fn has_web(&self) -> bool;
+    /// Asks it for something, starting it if need be.
+    fn ask_web(&mut self, ask: &web::Ask) -> Result<()>;
+    /// The next thing it has said since.
+    fn web_news(&mut self) -> Option<web::News>;
+    /// Ends it at once, whatever it is doing.
+    fn stop_web(&mut self);
 
     /// Fonts to read in, and dictionaries, as they were when `books` was last called.
     fn families(&self) -> Vec<Family>;

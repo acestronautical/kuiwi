@@ -132,6 +132,40 @@ pub struct Settings {
     pub night: Night,
     /// The dictionary to ask first for books in each language, by name.
     pub dictionaries: BTreeMap<String, String>,
+    pub web: Web,
+}
+
+/// Something to open in the web browser.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Site {
+    pub name: String,
+    pub url: String,
+}
+
+/// How the web browser is set up.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Web {
+    pub pictures: bool,
+    /// One of the sizes in `web::SIZES`.
+    pub size: usize,
+    pub bookmarks: Vec<Site>,
+}
+
+impl Default for Web {
+    fn default() -> Self {
+        let site = |name: &str, url: &str| Site { name: name.into(), url: url.into() };
+        Self {
+            pictures: true,
+            size: 2,
+            bookmarks: vec![
+                site("BookDrop", "https://bookdrop.cc/"),
+                site("Project Gutenberg", "https://www.gutenberg.org/"),
+                site("Standard Ebooks", "https://standardebooks.org/ebooks"),
+                site("Wikipedia", "https://en.wikipedia.org/"),
+            ],
+        }
+    }
 }
 
 /// When the screen turns warm by itself. Times are in minutes since midnight.
@@ -221,6 +255,7 @@ impl Default for Settings {
             whole_day_clock: false,
             night: Night::default(),
             dictionaries: BTreeMap::new(),
+            web: Web::default(),
         }
     }
 }

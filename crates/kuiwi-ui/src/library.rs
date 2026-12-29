@@ -61,6 +61,7 @@ enum Action {
     LeaveSearch,
     Quick,
     Settings,
+    Web,
     Help,
 }
 
@@ -80,6 +81,7 @@ pub enum Wish {
     ChangeDetails(usize, Option<Offer>),
     Quick,
     Settings,
+    Web,
     Help,
 }
 
@@ -468,6 +470,10 @@ impl Library {
                 return Wish::Help;
             }
             Action::Quick => return Wish::Quick,
+            Action::Web => {
+                self.panel = Panel::None;
+                return Wish::Web;
+            }
             Action::Settings => {
                 self.panel = Panel::None;
                 return Wish::Settings;
@@ -514,9 +520,12 @@ impl Library {
         match self.panel {
             Panel::None | Panel::Search => {}
             Panel::Menu => {
-                let (r, places) = widgets::menu(c, w - 37.0, 222.0, &["Settings", "Help"]);
+                let mut items = vec![("Settings", Action::Settings), ("Web browser", Action::Web), ("Help", Action::Help)];
+                items.retain(|(_, action)| *action != Action::Web || status.has_web);
+                let names: Vec<&str> = items.iter().map(|(name, _)| *name).collect();
+                let (r, places) = widgets::menu(c, w - 37.0, 222.0, &names);
                 self.cover_all(c, r);
-                self.touch.extend(places.into_iter().zip([Action::Settings, Action::Help]));
+                self.touch.extend(places.into_iter().zip(items.into_iter().map(|(_, action)| action)));
             }
             Panel::Sort => self.draw_sort(c, &settings.shelf),
             Panel::Filters => self.draw_filters(c, &settings.shelf),

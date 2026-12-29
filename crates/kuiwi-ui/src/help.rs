@@ -2,7 +2,7 @@
 
 use crate::canvas::{Align, Canvas, bold, plain};
 
-pub const TOPICS: [(&str, &[(&str, &str)]); 7] = [
+pub const TOPICS: [(&str, &[(&str, &str)]); 8] = [
     (
         "Turning pages",
         &[
@@ -49,6 +49,15 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 7] = [
             ("Fonts", "Put .ttf or .otf files in the fonts folder. Kuiwi sorts out which is bold and which is italic."),
             ("Dictionaries", "Put StarDict dictionaries in the dictionaries folder. Unpack them first. Each is a few files that end in .ifo, .idx and .dict or .dict.dz."),
             ("Removing them", "Open Settings, then Reading options, then Fonts and dictionaries."),
+        ],
+    ),
+    (
+        "The web browser",
+        &[
+            ("Opening it", "Choose Web browser from the menu in the library, or from Extras in Settings. Tap the bar at the top to search or to enter an address."),
+            ("Getting around", "Tap links, and turn pages with the page buttons or a swipe. Swipe sideways to see the rest of something wide. The arrow at the top goes back."),
+            ("Books", "Tap a link to an EPUB, MOBI or other book to download it. Kuiwi asks first, and then puts it in your library."),
+            ("What to expect", "It is made for reading. There is no video, and sites that work like apps may not. If a page is slow or hard to read, try Reading View or Hide Pictures in its menu."),
         ],
     ),
     (

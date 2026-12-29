@@ -165,6 +165,18 @@ pub fn half_moon(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     c.shape(&arc, ink);
 }
 
+/// The world, for the web.
+pub fn globe(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    const R: f32 = 19.0;
+    c.ring(x, y, R, 3.5, ink);
+    let bend = |wide: f32| -> Vec<(f32, f32)> {
+        (0..=16).map(|n| std::f32::consts::PI * n as f32 / 16.0).map(|turn| (x + wide * turn.sin(), y - R * turn.cos())).collect()
+    };
+    c.lines(&bend(9.0), 3.0, ink);
+    c.lines(&bend(-9.0), 3.0, ink);
+    c.lines(&[(x - R, y), (x + R, y)], 3.0, ink);
+}
+
 pub fn gear(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     c.ring(x, y, 23.0, 5.0, ink);
     for n in 0..8 {

@@ -6,9 +6,10 @@ use anyhow::{Context, Result};
 use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_dict::Dictionaries;
 use kuiwi_ui::state::{BookState, Settings};
+use kuiwi_ui::web::{Ask, News};
 use kuiwi_ui::{BookInfo, Clock, Extra, Host, Lights, Offer, Reader, Status, Wireless};
 
-use crate::{extras::Extras, lookup, shelf, shelf::Shelf, store::Store};
+use crate::{extras::Extras, lookup, shelf, shelf::Shelf, store::Store, web::Web};
 
 pub trait Hardware {
     /// Without the storage.
@@ -43,6 +44,8 @@ pub struct Places {
     pub extras: PathBuf,
     pub fonts: Vec<PathBuf>,
     pub dictionary: PathBuf,
+    /// The program that loads web pages, if it is there.
+    pub web: PathBuf,
 }
 
 pub struct Machine<D> {
@@ -53,19 +56,21 @@ pub struct Machine<D> {
     /// Instead of the font in the settings.
     font: Option<String>,
     lookup: Option<lookup::Search>,
+    web: Option<Web>,
 }
 
 impl<D> Machine<D> {
     pub fn new(device: D, places: &Places, style: PageStyle, font: Option<String>) -> Result<Self> {
         let extras = Extras::new(places.fonts.clone(), places.dictionary.clone(), &places.extras, &places.data)?;
         let shelf = Shelf::new(places.books.clone(), Store::open(&places.data)?);
-        Ok(Self { device, shelf, extras, style, font, lookup: None })
+        let web = places.fonts.first().and_then(|fonts| Web::find(&places.web, &places.data.join("web"), &shelf.folder().join("Downloads"), fonts));
+        Ok(Self { device, shelf, extras, style, font, lookup: None, web })
     }
 }
 
 impl<D: Hardware> Host for Machine<D> {
     fn status(&self) -> Status {
-        Status { storage: self.shelf.storage(), ..self.device.status() }
+        Status { storage: self.shelf.storage(), has_web: self.web.is_some(), ..self.device.status() }
     }
 
     fn set_lights(&mut self, lights: Lights) {
@@ -78,6 +83,24 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn set_clock(&mut self, clock: Clock) -> Result<()> {
         self.device.set_clock(clock)
+    }
+
+    fn has_web(&self) -> bool {
+        self.web.is_some()
+    }
+
+    fn ask_web(&mut self, ask: &Ask) -> Result<()> {
+        self.web.as_mut().context("the browser is missing")?.ask(ask)
+    }
+
+    fn web_news(&mut self) -> Option<News> {
+        self.web.as_mut()?.news()
+    }
+
+    fn stop_web(&mut self) {
+        if let Some(web) = &mut self.web {
+            web.stop();
+        }
     }
 
     fn wireless(&mut self) -> Wireless {

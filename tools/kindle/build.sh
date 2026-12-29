@@ -16,11 +16,13 @@ fi
 # The oldest processor among the Kindles Unkindle supports.
 export RUSTFLAGS="-C target-cpu=cortex-a9"
 cargo zigbuild --release --target "$target" -p kuiwi
+# The web browser is a program of its own.
+(cd web && cargo zigbuild --release --target "$target")
 
 out=target/kindle/kuiwi
 rm -rf "$out"
 mkdir -p "$out/assets/dictionary" "$out/fonts" "$out/dictionaries"
-cp "target/$target/release/kuiwi" tools/kindle/kuiwi-start LICENSE "$out/"
+cp "web/target/$target/release/kuiwi-web" "target/$target/release/kuiwi" tools/kindle/kuiwi-start LICENSE "$out/"
 cp -R assets/fonts "$out/assets/"
 cp assets/dictionary/english.dict assets/dictionary/LICENSE.md "$out/assets/dictionary/"
-du -sh "$out" "$out/kuiwi"
+du -sh "$out" "$out/kuiwi" "$out/kuiwi-web"

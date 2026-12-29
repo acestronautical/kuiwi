@@ -23,7 +23,7 @@ mod app {
 
     use anyhow::{Context, Result};
     use kuiwi_book::PageStyle;
-    use kuiwi_ui::{Canvas, Input, Shell};
+    use kuiwi_ui::{Canvas, Input, Place, Shell};
 
     use super::frame::{Area, Turn};
     use super::hardware::Kindle;
@@ -125,8 +125,8 @@ mod app {
         /// Drawn quickly, and still to be tidied.
         rough: Option<Area>,
         pages: u32,
-        /// What was on the screen last: a book, and only a page of it.
-        in_book: bool,
+        /// What was on the screen last, and whether it was only a page.
+        place: Place,
         reading: bool,
     }
 
@@ -156,9 +156,9 @@ mod app {
             let always = self.shell.settings().full_refresh;
             let reading = self.shell.shows_page();
             let was_reading = std::mem::replace(&mut self.reading, reading);
-            let in_book = self.shell.is_in_book();
+            let place = self.shell.place();
             // Covers leave traces that only a flash takes away.
-            let elsewhere = std::mem::replace(&mut self.in_book, in_book) != in_book;
+            let elsewhere = std::mem::replace(&mut self.place, place) != place;
             let pages = &mut self.pages;
             let area = self.screen.show(&self.panel, self.foot, |area| {
                 if elsewhere {
@@ -230,6 +230,7 @@ mod app {
             extras: home.clone(),
             fonts: vec![home.join("assets/fonts")],
             dictionary: home.join("assets/dictionary/english.dict"),
+            web: home.join("kuiwi-web"),
         };
         std::fs::create_dir_all(&places.data)?;
         let kindle = Kindle::new(hands.has_buttons(), &places.data);
@@ -247,7 +248,7 @@ mod app {
             rough: None,
             // Whatever was there before goes with a flash.
             pages: PAGES_BETWEEN_FLASHES,
-            in_book: false,
+            place: Place::Library,
             reading: false,
         };
         app.shell.host.device.refresh();

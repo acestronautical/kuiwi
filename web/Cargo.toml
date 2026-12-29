@@ -1,0 +1,45 @@
+[workspace]
+resolver = "2"
+members = [".", "vendor/kb-engine", "vendor/kb-js", "vendor/kb-net"]
+default-members = ["."]
+exclude = ["vendor/blitz-dom", "vendor/rquickjs-sys"]
+
+# For the crates in vendor/ that came from Primitive Browser.
+[workspace.package]
+version = "0.2.16"
+edition = "2021"
+license = "AGPL-3.0-only"
+
+[workspace.dependencies]
+blitz-html = "=0.3.0-beta.4"
+blitz-dom = { version = "=0.3.0-beta.4", default-features = false, features = ["svg", "woff", "file-input"] }
+blitz-paint = "=0.3.0-beta.4"
+blitz-traits = "=0.3.0-beta.4"
+anyrender_vello_cpu = "0.18"
+parley = { version = "=0.12.0", default-features = false, features = ["std"] }
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip", "cookies", "json"] }
+
+# See vendor/CHANGES.md.
+[patch.crates-io]
+rquickjs-sys = { path = "vendor/rquickjs-sys" }
+blitz-dom = { path = "vendor/blitz-dom" }
+
+[package]
+name = "kuiwi-web"
+description = "Loads web pages for Kuiwi and turns them into pictures"
+version = "1.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+
+[dependencies]
+encoding_rs = "0.8"
+kb-engine = { path = "vendor/kb-engine" }
+kb-net = { path = "vendor/kb-net" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1

@@ -15,13 +15,14 @@ mod settings;
 mod shell;
 pub mod state;
 mod update;
+pub mod web;
 mod widgets;
 
 pub use canvas::Canvas;
 pub use device::{Bluetooth, BookInfo, Clock, Device, Extra, ExtraKind, Host, Lights, Link, Network, Offer, Radio, Status, Wireless};
 pub use keyboard::Key;
 pub use reader::Reader;
-pub use shell::Shell;
+pub use shell::{Place, Shell};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {

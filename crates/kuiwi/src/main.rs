@@ -19,6 +19,7 @@ mod machine;
 mod shelf;
 mod store;
 mod view;
+mod web;
 mod wireless;
 
 use std::{io::Write, path::PathBuf, time::Duration};
@@ -176,6 +177,7 @@ impl App {
             extras: options.data.clone(),
             fonts: options.fonts.clone(),
             dictionary: concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/dictionary/english.dict").into(),
+            web: concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/target/release/kuiwi-web").into(),
         };
         let host = Machine::new(device, &places, style, options.font.clone())?;
         let settings = host.shelf.store.settings();

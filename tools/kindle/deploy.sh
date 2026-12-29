@@ -16,7 +16,7 @@ COPYFILE_DISABLE=1 tar -cf - kuiwi | ssh ${SSH_OPTS:-} "$1" '
     mkdir $new $old
     tar -xf - -C $new
     mkdir -p /mnt/us/kuiwi/fonts /mnt/us/kuiwi/dictionaries
-    for name in assets kuiwi kuiwi-start LICENSE; do
+    for name in assets kuiwi kuiwi-web kuiwi-start LICENSE; do
         [ ! -e /mnt/us/kuiwi/$name ] || mv /mnt/us/kuiwi/$name $old/
         mv $new/kuiwi/$name /mnt/us/kuiwi/
     done
