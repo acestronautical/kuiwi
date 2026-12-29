@@ -637,7 +637,7 @@ mod tests {
     #[test]
     fn typing_leads_to_a_site_or_a_search() {
         for (typed, url) in [
-            ("standardebooks.org", "https://standardebooks.org"),
+            ("gutenberg.org", "https://gutenberg.org"),
             (" bbc.co.uk/news?x=1 ", "https://bbc.co.uk/news?x=1"),
             ("http://old.example", "http://old.example"),
             ("192.168.1.20:8080", "http://192.168.1.20:8080"),

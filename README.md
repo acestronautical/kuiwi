@@ -8,6 +8,12 @@ interface, opens EPUB, MOBI and AZW3, and works with Calibre.
 It runs under [Unkindle](https://github.com/acestronautical/unkindle), which shuts down Amazon's software and starts a
 reading app in its place.
 
+<p>
+  <img src="docs/library.png" width="32%" alt="Kuiwi's library: covers of public-domain books, some with how far they have been read">
+  <img src="docs/reading.png" width="32%" alt="A page of Pride and Prejudice in Kuiwi">
+  <img src="docs/text.png" width="32%" alt="Kuiwi's text settings: font, bold and size">
+</p>
+
 **Tested on one Kindle only so far: an Oasis from 2019 (10th generation), with firmware 5.18.2.** The Oasis from 2017 has
 the same kind of screen and may work. Other Kindles are not supported yet, as Kuiwi cannot draw on their screens.
 

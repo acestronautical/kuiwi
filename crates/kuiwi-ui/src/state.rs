@@ -161,7 +161,6 @@ impl Default for Web {
             bookmarks: vec![
                 site("BookDrop", "https://bookdrop.cc/"),
                 site("Project Gutenberg", "https://www.gutenberg.org/"),
-                site("Standard Ebooks", "https://standardebooks.org/ebooks"),
                 site("Wikipedia", "https://en.wikipedia.org/"),
             ],
         }

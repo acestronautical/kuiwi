@@ -45,7 +45,7 @@ Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, TXT and MD.
 
 ## Calibre
 
-Works today: sending books over a cable, and over Wi-Fi from Settings, Extras, Calibre.
+There today: sending books over a cable, and over Wi-Fi from Settings, Extras, Calibre. Wi-Fi is not tried on a Kindle yet.
 
 - [ ] Trying it over Wi-Fi on the Oasis 3, for 1.1: sending, deleting, and connecting again
 - [ ] Sending EPUB over a cable without changing Calibre's settings first, with Calibre knowing Kuiwi by name
