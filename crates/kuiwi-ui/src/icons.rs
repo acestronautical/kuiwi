@@ -171,6 +171,30 @@ pub fn phone(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     c.fill(Rect::new(x - 4.0, y + 11.0, 8.0, 3.0), ink);
 }
 
+/// A phone that something comes out of.
+pub fn send(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    phone(c, x - 9.0, y, ink);
+    c.lines(&[(x + 7.0, y), (x + 22.0, y)], 4.0, ink);
+    c.lines(&[(x + 14.0, y - 9.0), (x + 22.5, y), (x + 14.0, y + 9.0)], 4.0, ink);
+}
+
+/// A public library.
+pub fn library(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    c.shape(&[(x - 21.0, y - 7.0), (x, y - 20.0), (x + 21.0, y - 7.0)], ink);
+    for column in [-15.0, -2.5, 10.0] {
+        c.fill(Rect::new(x + column, y - 3.0, 5.0, 14.0), ink);
+    }
+    c.fill(Rect::new(x - 20.0, y + 14.0, 40.0, 4.5), ink);
+}
+
+/// Books standing on a shelf.
+pub fn shelf(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    c.fill(Rect::new(x - 18.0, y - 13.0, 8.0, 25.0), ink);
+    c.fill(Rect::new(x - 7.0, y - 19.0, 8.0, 31.0), ink);
+    c.shape(&[(x + 4.0, y - 13.0), (x + 11.5, y - 15.5), (x + 20.0, y + 9.5), (x + 12.5, y + 12.0)], ink);
+    c.fill(Rect::new(x - 20.0, y + 14.5, 40.0, 4.0), ink);
+}
+
 /// Something that comes down to stay.
 pub fn download(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     c.lines(&[(x, y - 19.0), (x, y + 6.0)], 4.0, ink);

@@ -45,7 +45,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
         "Adding books",
         &[
             ("Which books work", "EPUB, MOBI, AZW3, FB2, HTML and plain text. Books in Amazon’s KFX format or locked with DRM do not open."),
-            ("From a phone", "Open Settings, Extras, Send from a phone. This also works from a computer, and for fonts and dictionaries."),
+            ("From a phone", "Open Settings, Extras, Send from phone. This also works from a computer, and for fonts and dictionaries."),
             ("From Calibre over Wi-Fi", "Open Settings, Extras, Calibre. Send books from the computer, or browse your library here."),
             ("Free classics", "Open Settings, Extras, Project Gutenberg."),
             ("With a cable", "Plug it in and tap Connect. If Kuiwi does not ask, hold the power button and tap Connect to Computer."),

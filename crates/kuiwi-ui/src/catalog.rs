@@ -11,6 +11,8 @@ use crate::state::Settings;
 use crate::widgets::{self, List, Scroll};
 use crate::{BookInfo, Input, Status, Way, icons};
 
+/// Stands for the address of someone's own Calibre, which is looked for each time.
+pub const LIBRARY: &str = "calibre";
 const GUTENBERG: &str = "https://www.gutenberg.org/ebooks.opds/";
 const ABOUT_GUTENBERG: &str = "Project Gutenberg is a library of more than 75,000 free ebooks, made by volunteers since 1971. Most are older books that are no longer under copyright in the United States. Elsewhere, check the law where you live.";
 /// Where everything below the title starts.
@@ -60,6 +62,8 @@ pub struct Feed {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     List { url: String },
+    /// Calibre, at the address that was typed, if any. The answer has `LIBRARY` as its address.
+    Library { typed: Option<String> },
     Book { url: String },
     Cover { url: String, width: u32, height: u32 },
     Get { title: String, author: String, source: Source },
@@ -141,7 +145,9 @@ enum Typing {
 pub struct Catalog {
     /// It shows someone's own Calibre.
     own: bool,
-    /// Lists that lead to the one on show, which is last. Without any, the address is still to be typed.
+    /// Only for a Calibre that is not found without.
+    typed_address: Option<String>,
+    /// Lists that lead to the one on show, which is last.
     places: Vec<Place>,
     covers: HashMap<String, Option<Page>>,
     asked: HashSet<String>,
@@ -163,7 +169,7 @@ fn encode(text: &str) -> String {
     text.trim().bytes().map(|byte| if safe(byte) { char::from(byte).to_string() } else { format!("%{byte:02X}") }).collect()
 }
 
-/// The address someone meant. At home, servers seldom have `https`.
+/// The address of a Calibre that someone meant. At home they seldom have `https`, and few people know of the port.
 fn address(typed: &str) -> Option<String> {
     let typed = typed.trim();
     if typed.is_empty() || typed.contains(char::is_whitespace) {
@@ -176,7 +182,12 @@ fn address(typed: &str) -> Option<String> {
     let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
     let (name, port) = host.split_once(':').map_or((host, None), |(name, port)| (name, Some(port)));
     let is_near = port.is_some() || name.ends_with(".local") || !name.contains('.') || name.split('.').all(|part| part.parse::<u8>().is_ok());
-    Some(format!("{}://{typed}", if is_near { "http" } else { "https" }))
+    if !is_near {
+        return Some(format!("https://{typed}"));
+    }
+    let end = typed.find(['/', '?']).unwrap_or(typed.len());
+    let port = if port.is_some() { "" } else { ":8080" };
+    Some(format!("http://{}{port}{}", &typed[..end], &typed[end..]))
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -198,14 +209,15 @@ impl Catalog {
         catalog
     }
 
-    /// The library in Calibre, or where to type its address the first time.
+    /// The library in Calibre.
     pub fn calibre(settings: &Settings) -> Self {
-        let mut catalog = Self { own: true, ..Self::default() };
-        match address(&settings.calibre) {
-            Some(url) => catalog.enter("Calibre".into(), url),
-            None => catalog.typing = Some(Typing::Address),
-        }
+        let mut catalog = Self { own: true, typed_address: address(&settings.calibre), ..Self::default() };
+        catalog.enter("Calibre".into(), LIBRARY.into());
         catalog
+    }
+
+    fn ask(&mut self, url: String) {
+        self.asks.push(if url == LIBRARY { Ask::Library { typed: self.typed_address.clone() } } else { Ask::List { url } });
     }
 
     /// What it wants to know, to be asked of the host.
@@ -214,7 +226,7 @@ impl Catalog {
     }
 
     fn enter(&mut self, title: String, url: String) {
-        self.asks.push(Ask::List { url: url.clone() });
+        self.ask(url.clone());
         self.places.push(Place { url, title, feed: None, failed: None, list: List::default(), more: false });
     }
 
@@ -328,7 +340,6 @@ impl Catalog {
                 self.typed = if is_search { String::new() } else { settings.calibre.clone() };
                 self.keyboard = Keyboard::default();
             }
-            Action::StopTyping if self.places.is_empty() => return Wish::Close,
             Action::StopTyping => self.typing = None,
             Action::Key(key) => {
                 if self.keyboard.press(key, &mut self.typed) {
@@ -338,10 +349,9 @@ impl Catalog {
                             self.enter(self.typed.trim().into(), url);
                         }
                         Some(Typing::Address) => {
-                            let Some(url) = address(&self.typed) else { return Wish::Nothing };
+                            // Without one, it is looked for again.
                             settings.calibre = self.typed.trim().into();
-                            self.places.clear();
-                            self.enter("Calibre".into(), url);
+                            *self = Self::calibre(settings);
                         }
                         _ => return Wish::Nothing,
                     }
@@ -365,7 +375,8 @@ impl Catalog {
             Action::Again => {
                 if let Some(place) = self.places.last_mut() {
                     place.failed = None;
-                    self.asks.push(Ask::List { url: place.url.clone() });
+                    let url = place.url.clone();
+                    self.ask(url);
                 }
             }
             Action::Scroll(scroll) => {
@@ -434,12 +445,13 @@ impl Catalog {
                 let again = widgets::pill(c, 65.0, 330.0 + lines as f32 * 50.0, 44.0, "Try Again", None, true, true);
                 self.touch.push((again, Action::Again));
                 if self.own && self.is_first() {
-                    let change = widgets::pill(c, again.x + again.w + 30.0, again.y, 44.0, "Change Address", None, false, true);
+                    let change = widgets::pill(c, again.x + again.w + 30.0, again.y, 44.0, "Type Its Address", None, false, true);
                     self.touch.push((change, Action::Address));
                 }
             }
             Some(Place { feed: None, .. }) => {
-                c.text(w / 2.0, 420.0, "Loading…", plain(38.0), Align::Center);
+                let text = if self.own && self.is_first() { "Looking for Calibre…" } else { "Loading…" };
+                c.text(w / 2.0, 420.0, text, plain(38.0), Align::Center);
             }
             Some(Place { feed: Some(feed), .. }) if feed.entries.is_empty() => {
                 c.text(w / 2.0, 420.0, "Nothing found.", plain(38.0), Align::Center);
@@ -467,7 +479,7 @@ impl Catalog {
         self.touch.push((close, Action::StopTyping));
         self.touch.push((go, Action::Key(Key::Enter)));
         if typing == Typing::Address {
-            let text = "In Calibre, choose Connect/share, then Start Content server. That menu then shows an address, such as 192.168.0.5:8080. Type it here.";
+            let text = "In Calibre, choose Connect/share, then Start Content server. That menu then shows an address, such as 192.168.0.5. Type it here.";
             c.paragraph(65.0, 300.0, c.width() - 130.0, 46.0, 4, text, plain(31.0), None);
         }
         debug_assert!(keyboard::HEIGHT < c.height());
@@ -564,22 +576,27 @@ mod tests {
         let is = |typed: &str, url: &str| assert_eq!(address(typed).as_deref(), Some(url));
         is("192.168.0.5:8080", "http://192.168.0.5:8080");
         is(" books.example.org/opds ", "https://books.example.org/opds");
-        is("nas.local", "http://nas.local");
+        is("nas.local", "http://nas.local:8080");
+        is("192.168.0.5", "http://192.168.0.5:8080");
+        is("me:pw@192.168.0.5/opds", "http://me:pw@192.168.0.5:8080/opds");
         is("me:pw@192.168.0.5:8080", "http://me:pw@192.168.0.5:8080");
         is("HTTP://a.b", "HTTP://a.b");
         assert_eq!((address(""), address("two words")), (None, None));
     }
 
     #[test]
-    fn calibre_asks_for_its_address_once() {
+    fn calibre_is_looked_for_unless_its_address_was_typed() {
         let mut settings = Settings::default();
         let mut catalog = Catalog::calibre(&settings);
+        assert_eq!(catalog.asks(), [Ask::Library { typed: None }]);
+        catalog.hear(News::List { url: LIBRARY.into(), found: Err("Not found.".into()) });
+        catalog.typing = Some(Typing::Address);
         let c = Canvas::new(1264, 1680, 300);
-        for letter in "192.168.0.5:8080".chars() {
+        for letter in "192.168.0.5".chars() {
             catalog.input(&c, &mut settings, &[], Input::Key(Key::Char(letter)));
         }
         catalog.input(&c, &mut settings, &[], Input::Key(Key::Enter));
-        let asked = vec![Ask::List { url: "http://192.168.0.5:8080".into() }];
+        let asked = [Ask::Library { typed: Some("http://192.168.0.5:8080".into()) }];
         assert_eq!(catalog.asks(), asked);
         assert_eq!(Catalog::calibre(&settings).asks(), asked);
     }

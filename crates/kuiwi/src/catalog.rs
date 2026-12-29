@@ -15,11 +15,11 @@ use std::{
 };
 
 use anyhow::{Result, bail, ensure};
-use kuiwi_ui::catalog::{Ask, Entry, Feed, News, Source};
+use kuiwi_ui::catalog::{Ask, Entry, Feed, LIBRARY, News, Source};
 use roxmltree::{Document, Node};
 use url::Url;
 
-use crate::receive::free;
+use crate::{find, receive::free};
 
 /// The kinds of file Kuiwi opens, the best first.
 const KINDS: [(&str, &[&str]); 4] = [
@@ -35,7 +35,7 @@ const SPARE: u64 = 20_000_000;
 
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(15))
+        .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(30))
         .user_agent(concat!("Kuiwi/", env!("CARGO_PKG_VERSION"), " (github.com/acestronautical/kuiwi)"))
         .build()
@@ -241,6 +241,19 @@ fn list(agent: &ureq::Agent, url: &str) -> Result<Feed> {
     Ok(feed)
 }
 
+/// The library in someone's Calibre, at the address they typed or else wherever it is found.
+fn library(agent: &ureq::Agent, typed: Option<&str>) -> Result<Feed, String> {
+    let there = typed.map(|url| list(agent, url));
+    if let Some(Ok(feed)) = there {
+        return Ok(feed);
+    }
+    match (find::calibre(), there) {
+        (Some(url), _) => list(agent, &url).map_err(why),
+        (None, Some(Err(e))) => Err(why(e)),
+        (None, _) => Err("Calibre was not found. In Calibre, choose Connect/share, then Start Content server. Both have to be on the same Wi-Fi.".into()),
+    }
+}
+
 /// A name for a file that every computer allows.
 fn file_name(title: &str, author: &str, kind: &str) -> String {
     let whole = if author.is_empty() { title.to_string() } else { format!("{title} - {author}") };
@@ -343,6 +356,7 @@ impl Catalog {
             while let Ok(ask) = asked.recv() {
                 let news = match ask {
                     Ask::List { url } => News::List { found: list(&agent, &url).map_err(why), url },
+                    Ask::Library { typed } => News::List { found: library(&agent, typed.as_deref()), url: LIBRARY.into() },
                     Ask::Book { url } => {
                         // The same book may be there with and without pictures.
                         let best = |feed: Feed| {

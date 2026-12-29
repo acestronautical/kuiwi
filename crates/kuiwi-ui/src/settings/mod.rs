@@ -79,7 +79,7 @@ impl Page {
             Page::More => "Extras",
             Page::Calibre => "Calibre",
             Page::FromCalibre => "Send from Calibre",
-            Page::Receive => "Send from a phone",
+            Page::Receive => "Send from phone",
             Page::Help => "Help",
             Page::Topic(topic) => TOPICS[topic].0,
             Page::About => "About Kuiwi",
@@ -437,11 +437,11 @@ impl SettingsScreen {
             Page::More => {
                 let row = |icon: icons::Icon, name, detail, action| Row { icon: Some(icon), ..Row::more(name, detail, "", action) };
                 let missing = |row: Row| Row { value: Value::Missing, detail: "Not in this demo", ..row };
-                let books = row(icons::download, "Project Gutenberg", "", Action::Gutenberg);
+                let books = row(icons::library, "Project Gutenberg", "", Action::Gutenberg);
                 let mut rows = vec![
                     if status.demo { missing(books) } else { books },
-                    row(icons::wireless, "Calibre", "", Action::Open(Page::Calibre)),
-                    row(icons::phone, "Send from a phone", "", Action::Open(Page::Receive)),
+                    row(icons::shelf, "Calibre", "", Action::Open(Page::Calibre)),
+                    row(icons::send, "Send from phone", "", Action::Open(Page::Receive)),
                 ];
                 let web = row(icons::globe, "Web browser", "", Action::Web);
                 if status.has_web {

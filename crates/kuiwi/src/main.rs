@@ -14,6 +14,7 @@ mod catalog;
 mod door;
 mod extras;
 mod fetch;
+mod find;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod gestures;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
