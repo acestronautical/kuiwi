@@ -354,9 +354,8 @@ mod app {
                 }
                 if let Hand::Power { down } = hand {
                     pressed = down.then_some(now);
-                    if !down && std::mem::take(&mut holding) {
-                        let_go = Some(now);
-                    }
+                    // Going down again starts afresh.
+                    let_go = (std::mem::take(&mut holding) && !down).then_some(now);
                     continue;
                 }
                 if asleep {

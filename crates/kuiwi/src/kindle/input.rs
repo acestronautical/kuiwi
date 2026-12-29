@@ -97,8 +97,8 @@ impl Device {
     }
 }
 
-/// What the kernel says about devices. The Oasis 3 can be late to report its power button as pressed, but says here that it is
-/// being held, after about four seconds.
+/// What the kernel says about devices. On an Oasis 3 only this tells when the power button really comes up: as an input device it
+/// says so a quarter of a second after going down, even while it is held.
 struct News {
     file: File,
     /// The power buttons, as the kernel names them.
@@ -124,9 +124,8 @@ impl News {
         (bound == 0).then_some(Self { file, buttons })
     }
 
-    /// Whether a power button is being held, which is said once.
-    fn read(&mut self) -> bool {
-        let (mut held, mut bytes) = (false, [0u8; 4096]);
+    fn read(&mut self) -> Vec<Hand> {
+        let (mut hands, mut bytes) = (Vec::new(), [0u8; 4096]);
         loop {
             match self.file.read(&mut bytes) {
                 Ok(n) if n > 0 => {
@@ -134,20 +133,29 @@ impl News {
                     let Some((what, device)) = text.split('\0').next().and_then(|first| first.split_once('@')) else { continue };
                     if self.buttons.iter().any(|button| button == device) {
                         println!("the kernel says {what} of the power button");
-                        held |= says_held(what);
+                        hands.extend(told(what));
                     }
                 }
                 Err(e) if e.kind() == ErrorKind::Interrupted => {}
                 // Nothing more, or too much at once, of which the rest is still to come.
-                _ => return held,
+                _ => return hands,
             }
         }
     }
 }
 
-/// The Oasis 3 says "change" after four seconds, and older Kindles say "offline". "online" is letting go.
-fn says_held(what: &str) -> bool {
-    matches!(what, "change" | "offline")
+/// "change" comes after four seconds on an Oasis 3, and "offline" on older Kindles.
+fn told(what: &str) -> Option<Hand> {
+    match what {
+        "online" => Some(Hand::Power { down: false }),
+        "change" | "offline" => Some(Hand::PowerHeld),
+        _ => None,
+    }
+}
+
+/// Whether only the news tells when this power button comes up. This is the chip in the Oasis 2 and 3.
+fn is_told_apart(name: &str) -> bool {
+    name.starts_with("max77796")
 }
 
 /// What a hand did. Places are on the panel.
@@ -303,18 +311,19 @@ impl Hands {
                 _ => None,
             }));
         }
-        // Before letting go, which can come right after it.
-        if self.news.as_mut().is_some_and(News::read) {
-            hands.push(Hand::PowerHeld);
-        }
         for device in &mut self.power {
             let pressed = device.read()?.into_iter().filter(|event| (event.kind, event.code) == (EV_KEY, POWER) && event.value != 2);
             let name = device.name();
-            hands.extend(pressed.map(|event| {
-                // Kindles differ in when they say so.
-                println!("{name}: {} at {}.{:03}", if event.value == 1 { "pressed" } else { "let go" }, event.time[0], event.time[1] / 1000);
-                Hand::Power { down: event.value == 1 }
+            let apart = self.news.is_some() && is_told_apart(&name);
+            hands.extend(pressed.filter_map(|event| {
+                let down = event.value == 1;
+                println!("{name}: {}", if down { "pressed" } else { "let go" });
+                (down || !apart).then_some(Hand::Power { down })
             }));
+        }
+        // After the buttons, as nothing comes up before it went down.
+        if let Some(news) = &mut self.news {
+            hands.extend(news.read());
         }
         if let Some(motion) = &mut self.motion {
             let turned = motion.read()?.into_iter().filter(|event| (event.kind, event.code) == (EV_ABS, WAY_UP));

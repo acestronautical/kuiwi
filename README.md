@@ -2,7 +2,8 @@
 
 # Kuiwi
 
-A calm, private reading app for jailbroken Kindles, without Amazon.
+A calm, private, open-source reading app for jailbroken Kindles, without Amazon. It takes the place of the Kindle's own
+interface, opens EPUB, MOBI and AZW3, and works with Calibre.
 
 It runs under [Unkindle](https://github.com/acestronautical/unkindle), which shuts down Amazon's software and starts a
 reading app in its place.
