@@ -8,6 +8,8 @@ mod hash;
 mod input;
 #[cfg(target_os = "linux")]
 mod screen;
+#[cfg(target_os = "linux")]
+mod ssh;
 
 #[cfg(target_os = "linux")]
 pub use app::run;
@@ -29,6 +31,7 @@ mod app {
     use super::hardware::Kindle;
     use super::input::{Hand, Hands};
     use super::screen::{How, Screen};
+    use super::ssh;
     use crate::gestures::Gestures;
     use crate::machine::{Machine, Places};
 
@@ -417,18 +420,18 @@ mod app {
             for input in inputs {
                 let began = Instant::now();
                 redraw |= app.shell.input(&app.canvas, input)?;
-                if began.elapsed() > Duration::from_millis(60) {
+                // What someone types is nobody's business.
+                if began.elapsed() > Duration::from_millis(60) && !matches!(input, Input::Key(_)) {
                     println!("answered {input:?} in {} ms", began.elapsed().as_millis());
                 }
             }
             if app.shell.restarting {
                 app.shell.save_all()?;
-                println!("starting again as a new version");
+                println!("starting again");
                 // Unkindle starts it again, and does not count this as a crash.
                 std::process::exit(143);
             }
             match app.shell.power.take() {
-                Some(PowerChoice::Ssh) => app.shell.host.device.start_ssh(),
                 Some(choice) => app.leave(choice)?,
                 None => {}
             }
@@ -459,7 +462,7 @@ mod app {
                 let turned = app.screen.is_turned_over() != app.turned_over;
                 if has_cable != cable {
                     cable = has_cable;
-                    if cable && !Kindle::has_ssh() {
+                    if cable && !ssh::has_cable_network() {
                         app.shell.offer_to_share();
                         app.draw(false)?;
                     } else if app.shell.stop_offering() {
@@ -477,6 +480,9 @@ mod app {
                     touched = now;
                 }
                 let limit = Duration::from_secs(60 * u64::from(app.shell.settings().sleep_after));
+                if now.duration_since(touched) >= limit && ssh::is_used() {
+                    touched = now;
+                }
                 if now.duration_since(touched) >= limit {
                     app.shell.host.device.sleep();
                     // Until the answer comes.

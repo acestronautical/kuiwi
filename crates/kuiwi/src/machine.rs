@@ -29,6 +29,33 @@ pub trait Hardware {
     fn link_device(&mut self, _id: &str, _on: bool) {}
     fn forget_device(&mut self, _id: &str) {}
 
+    // Only for devices that say whether Kuiwi starts by itself.
+    /// Writes what may help with a problem to a file on the drive. Returns its name.
+    fn save_report(&mut self) -> Result<String> {
+        Ok(String::new())
+    }
+    /// How many packets of other software have been kept from the network. Nothing if they are not.
+    fn blocked(&self) -> Option<u64> {
+        None
+    }
+    fn set_auto_start(&mut self, _on: bool) -> Result<()> {
+        Ok(())
+    }
+
+    // Only for devices that say they have SSH.
+    fn start_ssh(&mut self) -> Result<()> {
+        Ok(())
+    }
+    fn stop_ssh(&mut self) {}
+    /// Has the next cable make a network.
+    fn start_ssh_cable(&mut self) -> Result<()> {
+        Ok(())
+    }
+    /// Where to reach it, and the password.
+    fn ssh_login(&self) -> Option<(String, String)> {
+        None
+    }
+
     /// Whether files can come and go while Kuiwi runs, other than over Wi-Fi.
     fn shares_files(&self) -> bool {
         true
@@ -71,7 +98,8 @@ impl<D> Machine<D> {
         let shelf = Shelf::new(places.books.clone(), Store::open(&places.data)?);
         let calibre = Link::new(shelf.folder(), &places.data);
         let web = places.fonts.first().and_then(|fonts| Web::find(&places.web, &places.data.join("web"), &shelf.folder().join("Downloads"), fonts));
-        let fetcher = extras.fetcher();
+        let folders = extras.folders(shelf.folder());
+        let fetcher = Fetcher::new(folders.fonts, folders.dictionaries, extras.indexes().into());
         Ok(Self { fetcher, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras), calibre, receiver: Receiver::default(), open: false })
     }
 }
@@ -199,6 +227,34 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn extras(&self) -> Vec<Extra> {
         self.extras.list()
+    }
+
+    fn save_report(&mut self) -> Result<String> {
+        self.device.save_report()
+    }
+
+    fn blocked(&self) -> Option<u64> {
+        self.device.blocked()
+    }
+
+    fn set_auto_start(&mut self, on: bool) -> Result<()> {
+        self.device.set_auto_start(on)
+    }
+
+    fn start_ssh(&mut self) -> Result<()> {
+        self.device.start_ssh()
+    }
+
+    fn stop_ssh(&mut self) {
+        self.device.stop_ssh();
+    }
+
+    fn start_ssh_cable(&mut self) -> Result<()> {
+        self.device.start_ssh_cable()
+    }
+
+    fn ssh_login(&self) -> Option<(String, String)> {
+        self.device.ssh_login()
     }
 
     fn offered(&self) -> Vec<Offered> {

@@ -11,6 +11,7 @@ crate-type = ["cdylib"]
 test = false
 
 [dependencies]
+lz4_flex = "0.11"
 anyhow.workspace = true
 kuiwi-book = { path = "../kuiwi-book" }
 kuiwi-dict = { path = "../kuiwi-dict" }

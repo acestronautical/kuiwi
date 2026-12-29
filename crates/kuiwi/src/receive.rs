@@ -41,14 +41,15 @@ fn lock(of: &Mutex<Receiving>) -> MutexGuard<'_, Receiving> {
     of.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn code() -> Result<String> {
-    let mut bytes = [0; CODE];
+/// Letters nobody can guess.
+pub fn code(long: usize) -> Result<String> {
+    let mut bytes = vec![0; long];
     SystemRandom::new().fill(&mut bytes).ok().context("no code could be made")?;
     Ok(bytes.iter().map(|byte| char::from(LETTERS[usize::from(*byte) % LETTERS.len()])).collect())
 }
 
 /// This device's address on its network.
-fn own_address() -> Result<Ipv4Addr> {
+pub fn own_address() -> Result<Ipv4Addr> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
     // Nothing is sent. It only chooses the way there, which any address outside does for.
     socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok().context("the Kindle is not on a network")?;
@@ -73,7 +74,7 @@ impl Receiver {
             let any = |port: u16| TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).ok();
             let listener = PORTS.into_iter().chain([0]).find_map(any).context("no address is free")?;
             listener.set_nonblocking(true)?;
-            let (port, code) = (listener.local_addr()?.port(), code()?);
+            let (port, code) = (listener.local_addr()?.port(), code(CODE)?);
             Ok((listener, format!("http://{address}:{port}/{code}"), code))
         };
         let (listener, address, code) = match started() {
@@ -310,6 +311,6 @@ mod tests {
         stop.store(true, Ordering::Relaxed);
         served.join().unwrap();
         fs::remove_dir_all(folder).unwrap();
-        assert_eq!(code().unwrap().len(), CODE);
+        assert_eq!(code(CODE).unwrap().len(), CODE);
     }
 }

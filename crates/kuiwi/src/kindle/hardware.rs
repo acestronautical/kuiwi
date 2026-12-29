@@ -14,15 +14,18 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use chrono::{FixedOffset, Offset, Utc};
 use kuiwi_ui::{Clock, Lights, Link, Status, Wireless};
 
-use super::hash;
-use crate::machine::Hardware;
+use super::{hash, ssh};
+use crate::{machine::Hardware, report};
 
-/// USBNetLite's switch between a drive and a network.
-const USBNET: &str = "/mnt/us/usbnetlite/bin/usbnetwork";
+/// The drive, as computers see it.
+const DRIVE: &str = "/mnt/us";
+/// With this there, Unkindle does not start with the Kindle.
+const OFF: &str = "/mnt/us/UNKINDLE_OFF";
+const AUTO_START: &str = "/mnt/us/unkindle/autostart.sh";
 const POWER: &str = "com.lab126.powerd";
 const WIFI: &str = "com.lab126.wifid";
 const RADIOS: &str = "com.lab126.cmd";
@@ -50,6 +53,11 @@ fn number(service: &str, name: &str) -> Option<u8> {
 
 pub fn set(service: &str, name: &str, value: &str) -> bool {
     run("lipc-set-prop", &[service, name, value], None).is_some()
+}
+
+/// The folder Kuiwi is in.
+fn home() -> Result<PathBuf> {
+    Ok(std::env::current_exe()?.parent().context("Kuiwi has no folder")?.into())
 }
 
 type Group = std::collections::HashMap<String, String>;
@@ -312,6 +320,12 @@ pub struct Kindle {
     /// How far the time here is from UTC, and when that was asked. It changes twice a year in many places.
     zone: FixedOffset,
     zone_asked: Instant,
+    /// The SSH server is here.
+    has_ssh: bool,
+    /// Unkindle starts Kuiwi with the Kindle, unless someone turned that off.
+    has_unkindle: bool,
+    /// This version of it can be told to start with a page button.
+    can_hold: bool,
 }
 
 fn supply(kinds: &[&str], needs: &str) -> Option<PathBuf> {
@@ -349,6 +363,9 @@ impl Kindle {
             level: (100, false),
             zone: zone(),
             zone_asked: Instant::now(),
+            has_unkindle: Path::new(AUTO_START).exists() && Path::new("/mnt/us/emergency.sh").exists(),
+            can_hold: fs::read_to_string("/mnt/us/emergency.sh").is_ok_and(|script| script.contains("starting although UNKINDLE_OFF")),
+            has_ssh: home().is_ok_and(|home| ssh::program(&home).is_file()),
         };
         if lights.auto == Some(true) {
             kindle.ask(Job::Lights(lights));
@@ -381,22 +398,6 @@ impl Kindle {
         [read("pluggedin"), read("online")].into_iter().flatten().any(|value| value.trim() == "1")
     }
 
-    /// Whether a cable makes a network instead of a drive.
-    pub fn has_ssh() -> bool {
-        Path::new("/sys/module/g_ether").exists()
-    }
-
-    /// Turns on SSH over the cable, with what the jailbreak brought for it. This must not be done while a cable is in. Turning
-    /// it off can crash an Oasis, so that is left to a restart.
-    pub fn start_ssh(&self) {
-        // It asks volumd to do it, which Unkindle has paused. After that, volumd has nothing to do with cables any more.
-        let command = format!("killall -CONT volumd; /bin/sh {USBNET}; killall -STOP volumd");
-        std::thread::spawn(move || {
-            let done = std::process::Command::new("/bin/sh").args(["-c", &command]).status();
-            println!("SSH: {done:?}, on: {}", Self::has_ssh());
-        });
-    }
-
     pub fn sleep(&self) {
         self.ask(Job::Sleep);
     }
@@ -422,7 +423,10 @@ impl Hardware for Kindle {
             battery: self.level.0,
             charging: self.level.1,
             plugged: self.has_cable(),
-            ssh: Path::new(USBNET).exists().then(|| Self::has_ssh()),
+            ssh: self.has_ssh.then(ssh::is_on),
+            ssh_cable: ssh::has_cable_network(),
+            auto_start: self.has_unkindle.then(|| !Path::new(OFF).exists()),
+            hold_to_start: self.can_hold,
             airplane: notes.wireless.airplane,
             online: self.online,
             lights: notes.lights,
@@ -481,6 +485,79 @@ impl Hardware for Kindle {
 
     fn shares_files(&self) -> bool {
         // Unkindle closes Kuiwi before a computer gets the drive, but SSH leaves it open.
-        Self::has_ssh()
+        ssh::has_cable_network() || ssh::is_on()
+    }
+
+    fn save_report(&mut self) -> Result<String> {
+        const NAME: &str = "kuiwi-report.txt";
+        let read = |path: &str| fs::read_to_string(path).unwrap_or_default();
+        let shell = |script: &str| run("/bin/sh", &["-c", script], None).unwrap_or_default();
+        let log = |path: PathBuf, most: usize| report::tail(&String::from_utf8_lossy(&fs::read(path).unwrap_or_default()), most);
+        let home = home()?;
+        // As in Unkindle's check: the characters that name the model, and not the serial number they are in.
+        let model = "case \"$(cut -c1 /proc/usid)\" in B | 9) cut -c3-4 /proc/usid ;; *) cut -c4-6 /proc/usid ;; esac";
+        let books = "find /mnt/us/documents -type f | sed -n 's/.*\\.\\([a-zA-Z0-9]\\{2,5\\}\\)$/\\1/p' | sort | uniq -c | sort -rn | head -n 12";
+        let text = format!(
+            "Kuiwi {} on a Kindle\n{}\nmodel: {}\nfirmware: {}\nkernel: {}\nup for: {} seconds\nmemory: {}\ndrive: {}\npage buttons: {}\nstarts by itself: {}\nfailed starts: {}\nstopped by the firewall: {:?}\nSSH: {}, over the cable: {}\n\nFiles in documents, by kind:\n{}\n\n== Kuiwi\n{}\n== Unkindle\n{}\n== Starting\n{}",
+            env!("CARGO_PKG_VERSION"),
+            Utc::now().format("%Y-%m-%d %H:%M UTC"),
+            shell(model),
+            read("/etc/prettyversion.txt").trim(),
+            read("/proc/sys/kernel/osrelease").trim(),
+            read("/proc/uptime").split('.').next().unwrap_or_default(),
+            shell("grep -E 'MemTotal|MemFree|^Cached' /proc/meminfo | tr -s ' ' | tr '\n' ' '"),
+            shell("df -k /mnt/us | tail -n 1 | tr -s ' '"),
+            self.buttons,
+            !Path::new(OFF).exists(),
+            read("/mnt/us/unkindle/failed-starts").trim(),
+            self.blocked(),
+            ssh::is_on(),
+            ssh::has_cable_network(),
+            shell(books),
+            log(home.join("kuiwi.log"), 300),
+            log("/var/tmp/unkindle/unkindle.log".into(), 100),
+            log("/mnt/us/unkindle/autostart.log".into(), 40),
+        );
+        fs::write(Path::new(DRIVE).join(NAME), text)?;
+        Ok(NAME.into())
+    }
+
+    fn blocked(&self) -> Option<u64> {
+        let list = |program: &str, chain: &str| run(program, &["-L", chain, "-n", "-v", "-x"], None);
+        let closed = |program: &str| list(program, "OUTPUT").is_some_and(|text| text.contains("(policy DROP") && text.contains("UNKINDLE_OUT"));
+        // Unkindle turns IPv6 off where nothing can filter it.
+        let six = fs::read_to_string("/proc/net/if_inet6").is_ok_and(|text| text.lines().any(|line| !line.trim_end().ends_with(" lo")));
+        if !closed("iptables") || six && !closed("ip6tables") {
+            return None;
+        }
+        report::stopped(&list("iptables", "UNKINDLE_OUT")?)
+    }
+
+    fn set_auto_start(&mut self, on: bool) -> Result<()> {
+        if on && Path::new(OFF).exists() {
+            fs::remove_file(OFF)?;
+        } else if !on {
+            fs::write(OFF, "")?;
+        }
+        // It must hold even if the Kindle loses power now.
+        run("sync", &[], None);
+        Ok(())
+    }
+
+    fn start_ssh(&mut self) -> Result<()> {
+        ssh::start(&home()?)
+    }
+
+    fn stop_ssh(&mut self) {
+        ssh::stop();
+    }
+
+    fn start_ssh_cable(&mut self) -> Result<()> {
+        ssh::start_cable();
+        Ok(())
+    }
+
+    fn ssh_login(&self) -> Option<(String, String)> {
+        ssh::login()
     }
 }

@@ -20,6 +20,7 @@ mod kindle;
 mod lookup;
 mod machine;
 mod receive;
+mod report;
 mod shelf;
 mod steps;
 mod store;
@@ -91,6 +92,8 @@ struct Desktop {
     lights: Lights,
     airplane: bool,
     wireless: Pretend,
+    ssh: bool,
+    auto_start: bool,
     /// How far the pretend clock is from the real one.
     ahead: TimeDelta,
 }
@@ -110,8 +113,37 @@ impl Hardware for Desktop {
             lights: self.lights,
             buttons: true,
             plugged: true,
+            ssh: Some(self.ssh),
+            auto_start: Some(self.auto_start),
+            hold_to_start: true,
             ..Status::default()
         }
+    }
+
+    fn save_report(&mut self) -> Result<String> {
+        Ok("kuiwi-report.txt".into())
+    }
+
+    fn blocked(&self) -> Option<u64> {
+        Some(1204)
+    }
+
+    fn set_auto_start(&mut self, on: bool) -> Result<()> {
+        self.auto_start = on;
+        Ok(())
+    }
+
+    fn start_ssh(&mut self) -> Result<()> {
+        self.ssh = true;
+        Ok(())
+    }
+
+    fn stop_ssh(&mut self) {
+        self.ssh = false;
+    }
+
+    fn ssh_login(&self) -> Option<(String, String)> {
+        self.ssh.then(|| ("192.168.0.23".into(), "k7q2mmxpav".into()))
     }
 
     fn set_lights(&mut self, lights: Lights) {
@@ -176,7 +208,7 @@ impl App {
         let mut style = PageStyle::new(width, height, dpi);
         style.kerning = options.kerning;
         let lights = Lights { brightness: Some(12), auto: Some(false), warmth: Some(8) };
-        let device = Desktop { lights, airplane: true, wireless: Pretend::new(), ahead: TimeDelta::zero() };
+        let device = Desktop { lights, airplane: true, wireless: Pretend::new(), ssh: false, auto_start: true, ahead: TimeDelta::zero() };
         let places = Places {
             books: options.books.clone(),
             data: options.data.clone(),

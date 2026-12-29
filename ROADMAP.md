@@ -13,6 +13,7 @@ someone wants it.
 
 - [ ] Trying on the Oasis 3: coming back when a computer never answers
 - [ ] Trying on the Oasis 3: updating from About
+- [ ] Trying on the Oasis 3: SSH over Wi-Fi and over the cable, reports, and starting with a page button held
 
 ## Sharp and fast
 
@@ -91,7 +92,6 @@ More can be downloaded in Settings, and your own added over USB or from a phone.
 In Settings, under Extras, beside Calibre and sending from a phone:
 
 - [ ] Setting up cloud storage, book servers and syncing places, from the parts above
-- [ ] SSH over Wi-Fi without USBNetLite, off unless wanted, showing the address and password to use
 - [ ] A display lab, as in folio-os, for trying the screen's ways of refreshing and seeing what traces they leave. It also helps
       with getting Kuiwi to work on other Kindles.
 

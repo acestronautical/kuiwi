@@ -1510,6 +1510,7 @@ dependencies = [
  "kuiwi-book",
  "kuiwi-dict",
  "kuiwi-ui",
+ "lz4_flex",
  "rustix",
  "serde",
  "serde_json",

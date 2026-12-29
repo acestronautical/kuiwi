@@ -167,6 +167,12 @@ pub struct Status {
     pub plugged: bool,
     /// Whether SSH is on, where there is something to turn it on with.
     pub ssh: Option<bool>,
+    /// A cable makes a network for it, instead of a drive.
+    pub ssh_cable: bool,
+    /// Whether Kuiwi starts with the device, where Unkindle sees to that.
+    pub auto_start: Option<bool>,
+    /// Holding a page button while the device starts opens Kuiwi when it would not start by itself.
+    pub hold_to_start: bool,
     pub airplane: bool,
     /// Whether there is a network to search online with.
     pub online: bool,
@@ -390,6 +396,32 @@ pub trait Host {
     fn dictionaries(&self) -> Rc<Dictionaries>;
     fn extras(&self) -> Vec<Extra>;
     fn delete_extra(&mut self, extra: &Extra) -> Result<()>;
+
+    // Only where the status says whether Kuiwi starts by itself.
+    /// Writes what may help with a problem to a file on the drive. Returns its name.
+    fn save_report(&mut self) -> Result<String> {
+        Ok(String::new())
+    }
+    /// How many packets of other software have been kept from the network. Nothing if they are not.
+    fn blocked(&self) -> Option<u64> {
+        None
+    }
+    fn set_auto_start(&mut self, _on: bool) -> Result<()> {
+        Ok(())
+    }
+
+    // Only where the status says there is SSH.
+    fn start_ssh(&mut self) -> Result<()> {
+        Ok(())
+    }
+    fn stop_ssh(&mut self) {}
+    fn start_ssh_cable(&mut self) -> Result<()> {
+        Ok(())
+    }
+    /// Where to reach it, and the password.
+    fn ssh_login(&self) -> Option<(String, String)> {
+        None
+    }
 
     fn offered(&self) -> Vec<Offered> {
         Vec::new()

@@ -12,8 +12,6 @@ use kuiwi_book::{Family, families, font_files, is_book};
 use kuiwi_dict::Dictionaries;
 use kuiwi_ui::{Arrival, Extra, ExtraKind};
 
-use crate::fetch::Fetcher;
-
 pub struct Extras {
     /// The last of these is where people add theirs.
     font_folders: Vec<PathBuf>,
@@ -113,9 +111,10 @@ impl Extras {
         Ok(())
     }
 
-    /// What gets more of them.
-    pub fn fetcher(&self) -> Fetcher {
-        Fetcher::new(self.font_folders.last().cloned(), self.dictionary_folder.clone(), self.cache.clone())
+    /// Where the indexes of dictionaries are.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub fn indexes(&self) -> &Path {
+        &self.cache
     }
 
     /// Where files that are given to Kuiwi belong. Books go to `books`.

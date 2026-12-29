@@ -1,0 +1,10 @@
+#!/bin/sh
+# Refuses to push when the demo does not build, as GitHub would then fail to publish it. Turn it on with: git config core.hooksPath tools/hooks
+set -e
+cd "$(git rev-parse --show-toplevel)"
+KUIWI_TOOLCHAIN=${KUIWI_TOOLCHAIN:-$(git config kuiwi.toolchain || true)}
+if [ -n "$KUIWI_TOOLCHAIN" ]; then
+    export CARGO_HOME="$KUIWI_TOOLCHAIN/cargo" RUSTUP_HOME="$KUIWI_TOOLCHAIN/rustup" RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"
+    export PATH="$KUIWI_TOOLCHAIN/cargo/bin:$PATH"
+fi
+cargo check --quiet --target wasm32-wasip1 -p kuiwi-demo || { echo "the demo does not build, so this was not pushed" >&2; exit 1; }

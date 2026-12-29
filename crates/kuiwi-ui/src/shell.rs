@@ -33,8 +33,14 @@ enum Question {
     Power,
     /// What the power menu keeps out of the way.
     Advanced,
-    /// Whether to turn on SSH, which takes the USB drive away.
+    /// Whether to turn on SSH.
     Ssh,
+    /// The same for a cable, which takes the USB drive away.
+    SshCable,
+    /// Whether to start in Amazon's interface from now on.
+    NoAutoStart,
+    /// How to reach it, and whether to turn it off.
+    SshOn,
 }
 
 impl Question {
@@ -42,8 +48,9 @@ impl Question {
         match self {
             Self::Share => &["NOT NOW", "CONNECT"],
             Self::Read(_) => &["LATER", "READ NOW"],
-            Self::Power | Self::Advanced => &[],
-            Self::Ssh => &["CANCEL", "TURN ON"],
+            Self::Power | Self::Advanced | Self::SshOn => &[],
+            Self::Ssh | Self::SshCable => &["CANCEL", "TURN ON"],
+            Self::NoAutoStart => &["CANCEL", "TURN OFF"],
         }
     }
 }
@@ -57,8 +64,15 @@ pub enum PowerChoice {
     Connect,
     /// Back to Amazon's interface, until the next restart.
     Amazon,
-    /// Turn on SSH, for people who work on Kuiwi.
+    /// For people who work on Kuiwi.
     Ssh,
+    SshCable,
+    SshOff,
+    /// Only Kuiwi, and not the device.
+    Again,
+    Report,
+    Blocked,
+    AutoStart,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -309,6 +323,10 @@ impl<H: Host> Shell<H> {
         self.ask("Power", String::new(), Question::Power);
     }
 
+    fn show_ssh(&mut self) {
+        self.ask("SSH is on", String::new(), Question::SshOn);
+    }
+
     fn ask(&mut self, title: &str, text: String, question: Question) {
         self.say(title, text);
         if let Some(message) = &mut self.message {
@@ -317,7 +335,7 @@ impl<H: Host> Shell<H> {
     }
 
     pub fn has_power_menu(&self) -> bool {
-        self.message.as_ref().is_some_and(|message| matches!(message.question, Some(Question::Power | Question::Advanced)))
+        self.message.as_ref().is_some_and(|message| matches!(message.question, Some(Question::Power | Question::Advanced | Question::SshOn)))
     }
 
     /// Takes the question back, as when the cable has gone.
@@ -655,33 +673,85 @@ impl<H: Host> Shell<H> {
             {
                 match self.message.take().and_then(|message| message.question) {
                     Some(Question::Share) => self.leaving = true,
-                    Some(Question::Power | Question::Advanced) => {}
-                    Some(Question::Ssh) => {
-                        self.power = Some(PowerChoice::Ssh);
-                        let text = "Wait ten seconds, then plug in the cable. The Kindle is at 192.168.15.244, unless you changed that. For the USB drive, restart the Kindle.";
-                        self.say("Turning on SSH", text.into());
-                    }
+                    Some(Question::Power | Question::Advanced | Question::SshOn) => {}
+                    Some(Question::Ssh) => match self.host.start_ssh() {
+                        Ok(()) => self.show_ssh(),
+                        Err(e) => self.say("SSH did not start", format!("{e:#}")),
+                    },
+                    Some(Question::NoAutoStart) => match self.host.set_auto_start(false) {
+                        Ok(()) => self.say("Kuiwi does not start by itself", "This takes effect the next time the Kindle starts.".into()),
+                        Err(e) => self.say("That did not work", format!("{e:#}")),
+                    },
+                    Some(Question::SshCable) => match self.host.start_ssh().and_then(|()| self.host.start_ssh_cable()) {
+                        Ok(()) => {
+                            let password = self.host.ssh_login().map(|(_, password)| password).unwrap_or_default();
+                            let text = format!("Wait ten seconds, then plug in the cable. The Kindle is at 192.168.15.244, and the password for root is {password}. The computer needs an address beside it, such as 192.168.15.1.");
+                            self.say("Turning on SSH", text);
+                        }
+                        Err(e) => self.say("SSH did not start", format!("{e:#}")),
+                    },
                     Some(Question::Read(path)) => self.read_from_web(&path)?,
                     None => {}
                 }
                 return Ok(true);
             }
-            if let (Input::Tap { x, y }, Some(Question::Power | Question::Advanced)) = (input, &message.question)
+            if let (Input::Tap { x, y }, Some(Question::Power | Question::Advanced | Question::SshOn)) = (input, &message.question)
                 && let Some(chosen) = widgets::hit(&message.choices, x / s, y / s)
             {
                 self.message = None;
                 let status = self.host.status();
                 match chosen {
-                    Some(PowerChoice::Ssh) if status.ssh == Some(true) => {
-                        let text = "The cable cannot copy books while it is on, by hand or with Calibre. Restart the Kindle to turn SSH off and have the USB drive back.";
-                        self.say("SSH is on", text.into());
+                    Some(PowerChoice::Again) => self.restarting = true,
+                    Some(PowerChoice::Report) => match self.host.save_report() {
+                        Ok(name) => {
+                            let text = format!("It is {name}, on the Kindle’s drive. You can read it before you attach it to an issue at github.com/acestronautical/kuiwi. It has no titles, searches or passwords in it.");
+                            self.say("The report is saved", text);
+                        }
+                        Err(e) => self.say("The report could not be saved", format!("{e:#}")),
+                    },
+                    Some(PowerChoice::Blocked) => match self.host.blocked() {
+                        Some(0) => self.say("Amazon is offline", "Only Kuiwi can use the network. Nothing else has tried since the Kindle started.".into()),
+                        Some(count) => {
+                            let text = format!("Only Kuiwi can use the network. Since the Kindle started, {count} network packets from other software were stopped.");
+                            self.say("Amazon is offline", text);
+                        }
+                        None => self.say("Not everything is blocked", "Other software may be able to go online. Restart the Kindle, and look here again. If it stays like this, please save a report.".into()),
+                    },
+                    Some(PowerChoice::AutoStart) if status.auto_start == Some(true) => {
+                        let back = if status.hold_to_start && status.buttons {
+                            "To open Kuiwi, hold a page button while the Kindle starts."
+                        } else {
+                            "To open Kuiwi again, delete UNKINDLE_OFF from the Kindle’s drive with a computer, and restart."
+                        };
+                        let text = format!("The Kindle then starts in Amazon’s interface, which can go online. {back}");
+                        self.ask("Stop starting by itself?", text, Question::NoAutoStart);
                     }
-                    Some(PowerChoice::Ssh) if status.plugged => {
-                        self.say("Unplug the cable first", "SSH can only be turned on without it. Then choose this again.".into());
+                    Some(PowerChoice::AutoStart) => match self.host.set_auto_start(true) {
+                        Ok(()) => self.say("Kuiwi starts by itself", "It opens whenever the Kindle starts.".into()),
+                        Err(e) => self.say("That did not work", format!("{e:#}")),
+                    },
+                    Some(PowerChoice::SshOff) => {
+                        self.host.stop_ssh();
+                        self.say("SSH is off", "Nobody can connect any more.".into());
                     }
+                    Some(PowerChoice::Ssh) if status.ssh == Some(true) => self.show_ssh(),
                     Some(PowerChoice::Ssh) => {
+                        if self.has_network() {
+                            let text = "Anyone with the password can change everything on the Kindle, so only do this on a network you trust. It stays on until you turn it off or restart.";
+                            self.ask("Turn on SSH?", text.into(), Question::Ssh);
+                        }
+                    }
+                    Some(PowerChoice::SshCable) if status.ssh_cable => {
+                        let password = self.host.ssh_login().map(|(_, password)| password).unwrap_or_default();
+                        let text = format!("The Kindle is at 192.168.15.244, and the password for root is {password}. The cable cannot copy books while this is on. Restart the Kindle to have the USB drive back.");
+                        self.say("SSH over the cable is on", text);
+                    }
+                    Some(PowerChoice::SshCable) if status.plugged => {
+                        self.say("Unplug the cable first", "This can only be turned on without it. Then choose it again.".into());
+                    }
+                    Some(PowerChoice::SshCable) => {
                         let text = "The USB drive will not work until you restart the Kindle, so you cannot copy books with a cable, by hand or with Calibre. Sending books over Wi-Fi still works.";
-                        self.ask("Turn on SSH?", text.into(), Question::Ssh);
+                        self.ask("Turn on SSH over the cable?", text.into(), Question::SshCable);
                     }
                     Some(PowerChoice::Advanced) => self.ask("Advanced", String::new(), Question::Advanced),
                     // As when someone agrees to it once the cable goes in.
@@ -921,14 +991,40 @@ impl<H: Host> Shell<H> {
         if let Some(touch) = &mut self.quick {
             *touch = quick::draw(c, &settings, &status);
         }
-        if self.has_power_menu() {
+        if self.message.as_ref().is_some_and(|message| matches!(message.question, Some(Question::SshOn))) {
+            let (address, password) = self.host.ssh_login().unwrap_or_default();
+            let (address, password) = (format!("ssh root@{address}"), format!("Password: {password}"));
+            let rows = [
+                (address.as_str(), "For a terminal on the same network."),
+                (password.as_str(), "It is another one each time SSH is turned on."),
+                ("Turn Off", ""),
+                ("Close", "SSH stays on, but only answers while the Kindle is awake."),
+            ];
+            let places = widgets::choices(c, "SSH is on", &rows);
+            if let Some(message) = &mut self.message {
+                message.choices = places.into_iter().skip(2).zip([Some(PowerChoice::SshOff), None]).collect();
+            }
+        } else if self.has_power_menu() {
             let restart = if status.plugged { "Unplug the cable first, or Kuiwi may not start." } else { "Takes a minute or two." };
             let advanced = self.message.as_ref().is_some_and(|message| matches!(message.question, Some(Question::Advanced)));
-            let ssh = if status.ssh == Some(true) { "On, in place of the USB drive. Restart to turn it off." } else { "For working on Kuiwi. Takes the place of the USB drive." };
+            let ssh = if status.ssh == Some(true) { "On. See the password, or turn it off." } else { "For working on Kuiwi and the Kindle." };
+            let cable = if status.ssh_cable { "On, in place of the USB drive. Restart to turn it off." } else { "For when Wi-Fi does not work. Takes the place of the USB drive." };
+            let (starts, amazon) = match status.auto_start {
+                Some(false) => ("Off. The Kindle starts in Amazon’s interface.", "Until you open Kuiwi again."),
+                _ => ("On. Kuiwi opens when the Kindle starts.", "Kuiwi comes back at the next restart."),
+            };
             let mut rows = if advanced {
-                vec![(Some(PowerChoice::Ssh), "SSH", ssh), (Some(PowerChoice::Amazon), "Amazon’s Interface", "Kuiwi comes back at the next restart.")]
+                vec![
+                    (Some(PowerChoice::Ssh), "SSH over Wi-Fi", ssh),
+                    (Some(PowerChoice::SshCable), "SSH over the Cable", cable),
+                    (Some(PowerChoice::Again), "Restart Kuiwi", "Takes a few seconds. Your place is kept."),
+                    (Some(PowerChoice::Report), "Save a Report", "To send along with a problem."),
+                    (Some(PowerChoice::Blocked), "Check What Is Blocked", "Whether Amazon’s software is offline."),
+                    (Some(PowerChoice::AutoStart), "Start by Itself", starts),
+                    (Some(PowerChoice::Amazon), "Amazon’s Interface", amazon),
+                ]
             } else {
-                let more = if status.ssh.is_some() { "SSH and Amazon’s interface" } else { "Amazon’s interface" };
+                let more = if status.ssh.is_some() { "SSH, reports and Amazon’s interface" } else { "Amazon’s interface" };
                 vec![
                     (Some(PowerChoice::Restart), "Restart", restart),
                     (Some(PowerChoice::Connect), "Connect to Computer", "Add or remove books with the cable."),
@@ -937,8 +1033,9 @@ impl<H: Host> Shell<H> {
             };
             rows.push((None, "Cancel", ""));
             rows.retain(|(choice, ..)| match choice {
-                Some(PowerChoice::Connect) => status.plugged && status.ssh != Some(true),
-                Some(PowerChoice::Ssh) => status.ssh.is_some(),
+                Some(PowerChoice::Connect) => status.plugged && !status.ssh_cable,
+                Some(PowerChoice::Ssh | PowerChoice::SshCable) => status.ssh.is_some(),
+                Some(PowerChoice::Again | PowerChoice::Report | PowerChoice::Blocked | PowerChoice::AutoStart) => status.auto_start.is_some(),
                 _ => true,
             });
             let words: Vec<(&str, &str)> = rows.iter().map(|(_, name, about)| (*name, *about)).collect();
