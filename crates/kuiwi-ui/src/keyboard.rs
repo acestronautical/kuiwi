@@ -17,6 +17,8 @@ pub const HEIGHT: f32 = 500.0;
 
 const LETTERS: [&str; 3] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 const SIGNS: [&str; 3] = ["1234567890", "-/:;()&@\"", "?!'%+=#"];
+/// With shift. All that a password may need is here or above.
+const MORE_SIGNS: [&str; 3] = ["[]{}<>|\\^~", "_$*`€£¥§°", "¿¡«»…–•"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Keyboard {
@@ -30,13 +32,14 @@ impl Keyboard {
         match key {
             Key::Char(c) => {
                 text.push(c);
-                self.shift = false;
+                // It chooses the second set of signs, which stays.
+                self.shift &= self.signs;
             }
             Key::Backspace => {
                 text.pop();
             }
             Key::Shift => self.shift = !self.shift,
-            Key::Signs => self.signs = !self.signs,
+            Key::Signs => (self.signs, self.shift) = (!self.signs, false),
             Key::Enter => return true,
         }
         false
@@ -52,7 +55,7 @@ impl Keyboard {
         let step = (w - 80.0) / 10.0;
         let row_y = |row: usize| top + 78.0 + row as f32 * 115.0;
         let around = |x: f32, y: f32, wide: f32| Rect::new(x - wide / 2.0, y - 57.0, wide, 115.0);
-        let rows = if self.signs { SIGNS } else { LETTERS };
+        let rows = if !self.signs { LETTERS } else if self.shift { MORE_SIGNS } else { SIGNS };
         for (row, letters) in rows.iter().enumerate() {
             let left = 40.0 + step * (10 - letters.chars().count()) as f32 / 2.0;
             for (n, letter) in letters.chars().enumerate() {

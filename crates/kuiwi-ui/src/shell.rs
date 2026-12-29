@@ -26,8 +26,10 @@ pub struct Shell<H: Host> {
     settings_screen: Option<SettingsScreen>,
     quick: Option<Vec<(Rect, quick::Action)>>,
     message: Option<Message>,
-    /// The time on the screen.
+    /// The time on the screen, whether it says there is a network, and the lights.
     time: String,
+    online: bool,
+    lights: Lights,
     /// Whether it was night when last checked, for turning warm only once.
     night: Option<bool>,
     /// Only the buttons work.
@@ -43,7 +45,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(3);
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, settings_screen: None, quick: None, message: None, time: String::new(), night: None, touch_off: false, held: None, looked: Instant::now() }
+        Self { host, settings, unsaved: false, library, reader: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, held: None, looked: Instant::now() }
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -92,6 +94,11 @@ impl<H: Host> Shell<H> {
             let warmth = if dark { night.warmth } else { 0 };
             self.host.set_lights(Lights { warmth: Some(warmth), ..status.lights });
         }
+    }
+
+    fn switch_auto(&mut self) {
+        let lights = self.host.status().lights;
+        self.set_lights(Lights { auto: lights.auto.map(|on| !on), ..lights });
     }
 
     fn set_lights(&mut self, lights: Lights) {
@@ -187,7 +194,15 @@ impl<H: Host> Shell<H> {
         }
         let reading = self.quick.is_none() && self.settings_screen.is_none();
         let hides_time = reading && self.reader.as_ref().is_some_and(|(_, reader)| !reader.shows_time());
-        Ok(more || !hides_time && self.status().time != self.time)
+        let status = self.status();
+        // The light may follow the room while its slider is on the screen.
+        let faded = self.quick.is_some() && status.lights != self.lights;
+        let wireless = self.quick.is_none() && self.message.is_none();
+        let news = match &self.settings_screen {
+            Some(screen) if wireless && screen.is_wireless() => screen.wireless != self.host.wireless(),
+            _ => false,
+        };
+        Ok(more || faded || news || !hides_time && (status.time != self.time || status.online != self.online))
     }
 
     /// Whether nothing on the screen is still to come.
@@ -247,7 +262,18 @@ impl<H: Host> Shell<H> {
         }
         if let Some(mut screen) = self.settings_screen.take() {
             let wish = self.change(|_, settings| screen.input(c, settings, input));
+            let (closed, moved) = (wish == settings::Wish::Close, wish != settings::Wish::Nothing);
             match wish {
+                settings::Wish::AutoBrightness => self.switch_auto(),
+                settings::Wish::Airplane => self.host.set_airplane(!self.host.status().airplane),
+                settings::Wish::Scan => self.host.scan(),
+                settings::Wish::Join { name, password } => self.host.join(&name, password.as_deref()),
+                settings::Wish::Leave => self.host.leave(),
+                settings::Wish::ForgetNetwork(name) => self.host.forget_network(&name),
+                settings::Wish::Bluetooth(on) => self.host.set_bluetooth(on),
+                settings::Wish::Search => self.host.search_devices(),
+                settings::Wish::DeviceLink { id, on } => self.host.link_device(&id, on),
+                settings::Wish::ForgetDevice(id) => self.host.forget_device(&id),
                 settings::Wish::Quick => self.quick = Some(Vec::new()),
                 settings::Wish::Delete(index) => {
                     if let Some(extra) = self.host.extras().get(index)
@@ -266,10 +292,10 @@ impl<H: Host> Shell<H> {
                 }
                 _ => {}
             }
-            if wish != settings::Wish::Close {
+            if !closed {
                 self.settings_screen = Some(screen);
             }
-            return Ok(wish != settings::Wish::Nothing);
+            return Ok(moved);
         }
         if let Some((book, reader)) = &mut self.reader {
             match reader.input(c, input)? {
@@ -299,8 +325,10 @@ impl<H: Host> Shell<H> {
             // Opening waits until the screen has been drawn.
             library::Wish::Redraw | library::Wish::Read(_) => {}
             library::Wish::FindDetails(index, online) => {
-                if online && self.host.status().airplane {
-                    self.library.show_offers(Err(anyhow::anyhow!("Turn off airplane mode to search online")));
+                let status = self.host.status();
+                if online && !status.online {
+                    let first = if status.airplane { "Turn off airplane mode" } else { "Connect to Wi-Fi" };
+                    self.library.show_offers(Err(anyhow::anyhow!("{first} in Settings to search online")));
                 } else {
                     self.host.find_details(&self.library.books[index], online);
                 }
@@ -360,8 +388,9 @@ impl<H: Host> Shell<H> {
                 self.settings_screen = Some(SettingsScreen::night());
             }
             quick::Action::Set(lights) => self.set_lights(lights),
+            quick::Action::AutoBrightness => self.switch_auto(),
             quick::Action::Brightness(start, length) => {
-                self.set_lights(Lights { brightness: Some(quick::step(x, start, length)), ..lights });
+                self.set_lights(lights.at(quick::step(x, start, length)));
             }
             quick::Action::Warmth(start, length) => {
                 self.set_lights(Lights { warmth: Some(quick::step(x, start, length)), ..lights });
@@ -373,11 +402,13 @@ impl<H: Host> Shell<H> {
     pub fn draw(&mut self, c: &mut Canvas) -> Result<()> {
         let status = self.status();
         self.time.clone_from(&status.time);
+        (self.online, self.lights) = (status.online, status.lights);
         let settings = self.settings().clone();
         c.set_landscape(self.reader.is_some() && settings.landscape);
         c.dark = settings.dark;
         if let Some(screen) = &mut self.settings_screen {
             screen.extras = self.host.extras();
+            screen.wireless = self.host.wireless();
             screen.draw(c, &settings, &status);
         } else if let Some((_, reader)) = &mut self.reader {
             reader.draw(c, &status)?;

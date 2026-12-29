@@ -12,7 +12,7 @@ use crate::widgets::{self, List, Scroll};
 use crate::{BookInfo, Host, Input, Offer, Status, Way, icons};
 
 const SORTS: [(Sort, &str); 4] =
-    [(Sort::Recent, "Most recent"), (Sort::Title, "Title"), (Sort::Author, "Author (surname)"), (Sort::Published, "Publication date")];
+    [(Sort::Recent, "Most recent"), (Sort::Title, "Title"), (Sort::Author, "Author"), (Sort::Published, "Publication date")];
 /// Covers kept in memory. A Kindle has little to spare.
 const COVERS: usize = 40;
 

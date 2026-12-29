@@ -3,13 +3,14 @@
 //! kuiwi FOLDER|BOOK... [--port 8780] [--screen 1264x1680@300] [--data DIR] [--font NAME] [--fonts DIR]... [--no-kerning]
 //!
 //! Shows a library of everything given, or opens it if it is one book. Opens in a web browser. With --do, runs steps instead and then ends:
-//! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  move:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  shot:FILE.pgm
+//! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  move:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  wait:MS  shot:FILE.pgm
 
 mod extras;
 mod lookup;
 mod shelf;
 mod store;
 mod view;
+mod wireless;
 
 use std::{io::Write, path::PathBuf, rc::Rc, time::Duration};
 
@@ -19,9 +20,10 @@ use extras::Extras;
 use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_ui::state::{BookState, Settings};
 use kuiwi_dict::Dictionaries;
-use kuiwi_ui::{BookInfo, Canvas, Clock, Extra, Host, Input, Key, Lights, Offer, Reader, Shell, Status, Way};
+use kuiwi_ui::{BookInfo, Canvas, Clock, Extra, Host, Input, Key, Lights, Offer, Reader, Shell, Status, Way, Wireless};
 use shelf::Shelf;
 use store::Store;
+use wireless::Pretend;
 
 /// How far a finger may slip and still tap, in pixels.
 const SLOP: f32 = 28.0;
@@ -89,7 +91,7 @@ fn finger(from: (f32, f32), to: (f32, f32)) -> Input {
     Input::Swipe { way, from, to }
 }
 
-/// A computer standing in for a Kindle. The lights and airplane mode only pretend.
+/// A computer standing in for a Kindle. The lights, Wi-Fi and Bluetooth only pretend.
 struct Desktop {
     shelf: Shelf,
     extras: Extras,
@@ -97,6 +99,7 @@ struct Desktop {
     font: Option<String>,
     lights: Lights,
     airplane: bool,
+    wireless: Pretend,
     lookup: Option<lookup::Search>,
     /// How far the pretend clock is from the real one.
     ahead: TimeDelta,
@@ -112,17 +115,57 @@ impl Host for Desktop {
             battery: 80,
             charging: false,
             airplane: self.airplane,
+            online: self.wireless.is_online(),
             lights: self.lights,
             buttons: true,
         }
     }
 
     fn set_lights(&mut self, lights: Lights) {
-        self.lights = lights;
+        // As if the room were well lit.
+        let brightness = if lights.auto == Some(true) { Some(16) } else { lights.brightness };
+        self.lights = Lights { brightness, ..lights };
     }
 
     fn set_airplane(&mut self, on: bool) {
         self.airplane = on;
+        self.wireless.airplane(on);
+    }
+
+    fn wireless(&mut self) -> Wireless {
+        self.wireless.now(self.airplane)
+    }
+
+    fn scan(&mut self) {
+        self.wireless.scan();
+    }
+
+    fn join(&mut self, name: &str, password: Option<&str>) {
+        self.wireless.join(name, password);
+    }
+
+    fn leave(&mut self) {
+        self.wireless.leave();
+    }
+
+    fn forget_network(&mut self, name: &str) {
+        self.wireless.forget(name);
+    }
+
+    fn set_bluetooth(&mut self, on: bool) {
+        self.wireless.bluetooth(on);
+    }
+
+    fn search_devices(&mut self) {
+        self.wireless.search();
+    }
+
+    fn link_device(&mut self, id: &str, on: bool) {
+        self.wireless.link_device(id, on);
+    }
+
+    fn forget_device(&mut self, id: &str) {
+        self.wireless.forget_device(id);
     }
 
     fn set_clock(&mut self, clock: Clock) -> Result<()> {
@@ -252,8 +295,8 @@ impl App {
         style.kerning = options.kerning;
         let shelf = Shelf::new(options.books.clone(), Store::open(&options.data)?);
         let settings = shelf.store.settings();
-        let lights = Lights { brightness: Some(12), warmth: Some(8) };
-        let host = Desktop { shelf, extras, style, font: options.font.clone(), lights, airplane: true, lookup: None, ahead: TimeDelta::zero() };
+        let lights = Lights { brightness: Some(12), auto: Some(false), warmth: Some(8) };
+        let host = Desktop { shelf, extras, style, font: options.font.clone(), lights, airplane: true, wireless: Pretend::new(), lookup: None, ahead: TimeDelta::zero() };
         let mut shell = Shell::new(host, settings);
         if let [book] = &options.books[..]
             && !book.is_dir()
@@ -314,6 +357,10 @@ impl App {
             ("power", _) => Input::Power,
             ("refresh", _) => {
                 self.shell.look_again();
+                return Ok(true);
+            }
+            ("wait", [milliseconds]) => {
+                std::thread::sleep(Duration::from_millis(*milliseconds as u64));
                 return Ok(true);
             }
             ("page", [n]) => {

@@ -1,17 +1,28 @@
 //! The settings screens.
 
+mod wireless;
+
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, WHITE, bold, plain};
 use crate::state::Settings;
 use crate::widgets::{self, List, Scroll};
 use crate::device::{Extra, ExtraKind, Part};
 use crate::help::{self, TOPICS};
-use crate::{Clock, Input, Status, Way, icons};
+use crate::keyboard::{Key, Keyboard};
+use crate::{Clock, Input, Status, Way, Wireless, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     Main,
+    Wireless,
+    Wifi,
+    /// One network, and typing a name or a password for one.
+    Network,
+    NetworkName,
+    Password,
+    Bluetooth,
+    OneDevice,
     Device,
     Time,
     Storage,
@@ -33,6 +44,12 @@ impl Page {
     fn name(self) -> &'static str {
         match self {
             Page::Main => "Settings",
+            Page::Wireless => "Wi-Fi and Bluetooth",
+            Page::Wifi => "Wi-Fi",
+            Page::Network | Page::Password => "Network",
+            Page::NetworkName => "Other network",
+            Page::Bluetooth => "Bluetooth",
+            Page::OneDevice => "Device",
             Page::Device => "Device options",
             Page::Time => "Date and time",
             Page::Storage => "Storage",
@@ -69,13 +86,37 @@ enum Action {
     Night,
     NightFrom(bool),
     NightTo(bool),
+    AutoBrightness,
+    Airplane,
+    Scan,
+    /// One of the networks, or one that is not listed.
+    Network(usize),
+    Other,
+    Join,
+    Leave,
+    Bluetooth(bool),
+    Search,
+    Device(usize),
+    DeviceLink(bool),
+    Key(Key),
     /// Asks before deleting an extra.
     Ask(usize),
-    Delete(usize),
+    /// Asks before forgetting the network or device on show.
+    AskForget,
+    Yes,
     Keep,
+    Nothing,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What is about to be deleted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Ask {
+    Extra(usize),
+    Network(String),
+    Device(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Wish {
     Nothing,
     Redraw,
@@ -84,6 +125,16 @@ pub enum Wish {
     SetClock(Clock),
     /// One of the extras.
     Delete(usize),
+    AutoBrightness,
+    Airplane,
+    Scan,
+    Join { name: String, password: Option<String> },
+    Leave,
+    ForgetNetwork(String),
+    Bluetooth(bool),
+    Search,
+    DeviceLink { id: String, on: bool },
+    ForgetDevice(String),
 }
 
 enum Value {
@@ -146,12 +197,30 @@ pub struct SettingsScreen {
     touch: Vec<(Rect, Action)>,
     clock: Clock,
     pub extras: Vec<Extra>,
-    asking: Option<usize>,
+    asking: Option<Ask>,
+    pub wireless: Wireless,
+    /// The network or device on show.
+    network: String,
+    device: String,
+    typed: String,
+    keyboard: Keyboard,
 }
 
 impl SettingsScreen {
     pub fn new() -> Self {
-        Self { pages: vec![Page::Main], list: List::default(), touch: Vec::new(), clock: Clock::default(), extras: Vec::new(), asking: None }
+        Self {
+            pages: vec![Page::Main],
+            list: List::default(),
+            touch: Vec::new(),
+            clock: Clock::default(),
+            extras: Vec::new(),
+            asking: None,
+            wireless: Wireless::default(),
+            network: String::new(),
+            device: String::new(),
+            typed: String::new(),
+            keyboard: Keyboard::default(),
+        }
     }
 
     pub fn help() -> Self {
@@ -165,6 +234,16 @@ impl SettingsScreen {
 
     fn page(&self) -> Page {
         self.pages.last().copied().unwrap_or(Page::Main)
+    }
+
+    fn open(&mut self, page: Page) {
+        self.pages.push(page);
+        self.list.top = 0;
+    }
+
+    /// Whether what is on show depends on Wi-Fi or Bluetooth.
+    pub fn is_wireless(&self) -> bool {
+        matches!(self.page(), Page::Wireless | Page::Wifi | Page::Network | Page::Bluetooth | Page::OneDevice)
     }
 
     pub fn input(&mut self, c: &Canvas, settings: &mut Settings, input: Input) -> Wish {
@@ -185,12 +264,16 @@ impl SettingsScreen {
             },
             Input::Forward | Input::Back => (Action::Scroll(Scroll::Page(input == Input::Forward)), 0.0),
             Input::Scroll(on) => (Action::Scroll(Scroll::Page(on)), 0.0),
+            Input::Key(key) if matches!(self.page(), Page::Password | Page::NetworkName) => (Action::Key(key), 0.0),
             _ => return Wish::Nothing,
         };
         match action {
+            Action::Nothing => return Wish::Nothing,
             Action::Open(page) => {
-                self.pages.push(page);
-                self.list.top = 0;
+                self.open(page);
+                if page == Page::Wifi {
+                    return Wish::Scan;
+                }
             }
             Action::Back => {
                 self.pages.pop();
@@ -211,11 +294,26 @@ impl SettingsScreen {
             Action::Clock(part, up) => return Wish::SetClock(self.clock.adjust(part, up)),
             Action::Night => settings.night.on = !settings.night.on,
             Action::NightFrom(later) => settings.night.from = shift(settings.night.from, later),
-            Action::Ask(index) => self.asking = Some(index),
+            Action::AutoBrightness => return Wish::AutoBrightness,
+            Action::Airplane => return Wish::Airplane,
+            Action::Scan => return Wish::Scan,
+            Action::Bluetooth(on) => return Wish::Bluetooth(on),
+            Action::Search => return Wish::Search,
+            Action::Network(_) | Action::Other | Action::Join | Action::Leave | Action::Device(_) | Action::DeviceLink(_) | Action::AskForget | Action::Key(_) => {
+                return self.wireless_act(action);
+            }
+            Action::Ask(index) => self.asking = Some(Ask::Extra(index)),
             Action::Keep => self.asking = None,
-            Action::Delete(index) => {
-                self.asking = None;
-                return Wish::Delete(index);
+            Action::Yes => {
+                let Some(asking) = self.asking.take() else { return Wish::Nothing };
+                if !matches!(asking, Ask::Extra(_)) {
+                    self.pages.pop();
+                }
+                return match asking {
+                    Ask::Extra(index) => Wish::Delete(index),
+                    Ask::Network(name) => Wish::ForgetNetwork(name),
+                    Ask::Device(id) => Wish::ForgetDevice(id),
+                };
             }
             Action::NightTo(later) => settings.night.to = shift(settings.night.to, later),
         }
@@ -225,6 +323,7 @@ impl SettingsScreen {
     fn rows(&self, settings: &Settings, status: &Status) -> Vec<Row> {
         match self.page() {
             Page::Main => vec![
+                Row::page(icons::wireless, Page::Wireless),
                 Row::page(icons::device, Page::Device),
                 Row::page(icons::sun, Page::Screen),
                 Row::page(icons::open_book, Page::Reading),
@@ -243,7 +342,7 @@ impl SettingsScreen {
             ],
             Page::Time => vec![Row::switch("24-hour clock", "Show 21:00 instead of 9:00 PM.", settings.whole_day_clock, Action::WholeDay)],
             Page::Storage => {
-                let fact = |name: &str, value: String| Row { icon: None, name: name.into(), detail: "", value: Value::Fact(value), action: Action::Open(Page::Storage) };
+                let fact = |name: &str, value: String| Row { icon: None, name: name.into(), detail: "", value: Value::Fact(value), action: Action::Nothing };
                 match status.storage {
                     Some((free, all)) => vec![fact("Free", gigabytes(free)), fact("Used", gigabytes(all.saturating_sub(free))), fact("Total", gigabytes(all))],
                     None => vec![fact("Free", "Unknown".into())],
@@ -289,6 +388,9 @@ impl SettingsScreen {
                         "",
                         Action::Quick,
                     ));
+                    if let Some(auto) = status.lights.auto {
+                        rows.push(Row::switch("Auto brightness", "Match the brightness to the light around you.", auto, Action::AutoBrightness));
+                    }
                     if warm {
                         let now = if settings.night.on { "On" } else { "Off" };
                         rows.push(Row::more("Warmth schedule", "Turn the screen warm at night.", now, Action::Open(Page::Night)));
@@ -332,6 +434,7 @@ impl SettingsScreen {
                 Row::choice("Reverse", settings.reverse_buttons, Action::Reverse(true)),
             ],
             Page::About => Vec::new(),
+            page => self.wireless_rows(page),
         }
     }
 
@@ -349,7 +452,9 @@ impl SettingsScreen {
             self.touch.push((Rect::new(0.0, 97.0, 500.0, 115.0), Action::Back));
             left = 137.0;
         }
-        c.text(left, 169.0, page.name(), bold(36.0), Align::Left);
+        let title = self.wireless_title(page).unwrap_or_else(|| page.name().into());
+        let title = c.fit(&title, bold(36.0), w - left - 150.0);
+        c.text(left, 169.0, &title, bold(36.0), Align::Left);
         icons::cross(c, w - 57.0, 158.0);
         self.touch.push((Rect::new(w - 130.0, 97.0, 130.0, 115.0), Action::Close));
         c.fill(Rect::new(0.0, 212.0, w, 4.0), LIGHT);
@@ -357,7 +462,11 @@ impl SettingsScreen {
         let rows = self.rows(settings, status);
         let tall = if rows.iter().any(|row| !row.detail.is_empty()) { 153.0 } else { 117.0 };
         // Room for a few words at the bottom.
-        let below = if matches!(page, Page::Extra(_)) { 200.0 } else { 0.0 };
+        let below = match page {
+            Page::Extra(_) => 200.0,
+            Page::Wifi | Page::Bluetooth => 240.0,
+            _ => 0.0,
+        };
         let fits = ((h - 260.0 - below) / tall) as usize;
         self.list.begin(fits, rows.len());
         let bar = self.list.bar(c, w - 58.0, 256.0, h - 300.0 - below);
@@ -388,7 +497,12 @@ impl SettingsScreen {
             }
             let name = if matches!(row.value, Value::Choice(_)) { plain(34.0) } else { bold(33.0) };
             if row.detail.is_empty() {
-                let taken = if matches!(row.value, Value::Fact(_)) { 320.0 } else { 140.0 };
+                let taken = match &row.value {
+                    Value::Fact(value) if value.is_empty() => 40.0,
+                    Value::Fact(_) => 320.0,
+                    Value::More(value) => 140.0 + c.text_width(value, plain(29.0)),
+                    _ => 140.0,
+                };
                 let text = c.fit(&row.name, name, right - left - taken);
                 c.text(left, middle + 12.0, &text, name, Align::Left);
             } else {
@@ -398,6 +512,9 @@ impl SettingsScreen {
             match &row.value {
                 Value::Fact(value) => {
                     c.text(right - 29.0, middle + 11.0, value, plain(31.0), Align::Right);
+                    if row.action != Action::Nothing {
+                        self.touch.push((Rect::new(0.0, y, right, tall), row.action));
+                    }
                 }
                 Value::Steps(value, down, up) => {
                     icons::minus(c, right - 400.0, middle);
@@ -428,19 +545,31 @@ impl SettingsScreen {
                 icons::info(c, 86.0, h - 103.0, BLACK);
                 c.paragraph(137.0, h - 115.0, w - 200.0, 40.0, 3, text, plain(29.0), None);
             }
+            Page::Wifi | Page::Bluetooth => self.draw_below(c, page),
+            Page::NetworkName | Page::Password => self.draw_typing(c),
             Page::Time => self.draw_clock(c, y + 80.0, settings.whole_day_clock),
             _ => {}
         }
-        if let Some((index, extra)) = self.asking.and_then(|index| Some((index, self.extras.get(index)?))) {
-            let text = match extra.kind {
-                ExtraKind::Font => "This deletes its files. Books that use it change to Literata.",
-                ExtraKind::Dictionary => "This deletes its files.",
-            };
-            let (r, places) = widgets::dialog(c, &format!("Delete {}?", extra.name), text, &["CANCEL", "DELETE"]);
-            self.touch.push((Rect::new(0.0, 0.0, w, h), Action::Keep));
-            self.touch.push((r, Action::Ask(index)));
-            self.touch.extend(places.into_iter().zip([Action::Keep, Action::Delete(index)]));
-        }
+        let (title, text, yes) = match &self.asking {
+            None => return,
+            Some(Ask::Extra(index)) => {
+                let Some(extra) = self.extras.get(*index) else { return };
+                let text = match extra.kind {
+                    ExtraKind::Font => "This deletes its files. Books that use it change to Literata.",
+                    ExtraKind::Dictionary => "This deletes its files.",
+                };
+                (format!("Delete {}?", extra.name), text, "DELETE")
+            }
+            Some(Ask::Network(name)) => (format!("Forget {name}?"), "You need its password to connect again.", "FORGET"),
+            Some(Ask::Device(_)) => {
+                let name = self.device().map_or("this device", |device| &device.name);
+                (format!("Forget {name}?"), "You need to pair with it to connect again.", "FORGET")
+            }
+        };
+        let (r, places) = widgets::dialog(c, &title, text, &["CANCEL", yes]);
+        self.touch.push((Rect::new(0.0, 0.0, w, h), Action::Keep));
+        self.touch.push((r, Action::Nothing));
+        self.touch.extend(places.into_iter().zip([Action::Keep, Action::Yes]));
     }
 
     /// The time and the date, each part with an arrow above and below.
@@ -529,7 +658,7 @@ mod tests {
             let wish = screen.input(&c, &mut settings, Input::Tap { x, y });
             (wish, screen.page())
         };
-        assert_eq!(tap(400.0, 500.0), (Wish::Redraw, Page::Reading));
+        assert_eq!(tap(400.0, 617.0), (Wish::Redraw, Page::Reading));
         assert_eq!(tap(400.0, 440.0), (Wish::Redraw, Page::Buttons));
         assert_eq!(tap(400.0, 400.0), (Wish::Redraw, Page::Buttons));
         assert_eq!(tap(58.0, 158.0), (Wish::Redraw, Page::Reading));

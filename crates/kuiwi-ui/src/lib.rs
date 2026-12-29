@@ -15,7 +15,7 @@ mod update;
 mod widgets;
 
 pub use canvas::Canvas;
-pub use device::{BookInfo, Clock, Extra, ExtraKind, Host, Lights, Offer, Status};
+pub use device::{Bluetooth, BookInfo, Clock, Device, Extra, ExtraKind, Host, Lights, Link, Network, Offer, Radio, Status, Wireless};
 pub use keyboard::Key;
 pub use reader::Reader;
 pub use shell::Shell;

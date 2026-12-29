@@ -15,6 +15,7 @@ pub enum Action {
     /// When the screen turns warm by itself.
     Night,
     Set(Lights),
+    AutoBrightness,
     /// Along the brightness slider: where it starts, and its length.
     Brightness(f32, f32),
     Warmth(f32, f32),
@@ -77,6 +78,7 @@ pub fn draw(c: &mut Canvas, settings: &Settings, status: &Status) -> Vec<(Rect, 
     }
     c.fill(Rect::new(0.0, 418.0, w, 4.0), LIGHT);
 
+    let mut auto_place = None;
     let mut y = 607.0;
     let mut row = |c: &mut Canvas, name: &str, now: u8, set: &dyn Fn(u8) -> Lights, slide: fn(f32, f32) -> Action| {
         let (start, length) = slider(c, y, name, now);
@@ -86,7 +88,13 @@ pub fn draw(c: &mut Canvas, settings: &Settings, status: &Status) -> Vec<(Rect, 
         y += 254.0;
     };
     if let Some(now) = lights.brightness {
-        row(c, "Brightness", now, &|step| Lights { brightness: Some(step), ..lights }, Action::Brightness);
+        row(c, "Brightness", now, &|step| lights.at(step), Action::Brightness);
+    }
+    if let (Some(_), Some(auto)) = (lights.brightness, lights.auto) {
+        let y = 607.0 - 114.0;
+        icons::switch(c, Rect::new(w - 133.0, y - 38.0, 97.0, 52.0), auto);
+        let wide = c.text(w - 160.0, y, "Auto", plain(36.0), Align::Right);
+        auto_place = Some(Rect::new(w - 220.0 - wide, y - 60.0, wide + 220.0, 95.0));
     }
     if let Some(now) = lights.warmth {
         row(c, "Warmth", now, &|step| Lights { warmth: Some(step), ..lights }, Action::Warmth);
@@ -95,5 +103,6 @@ pub fn draw(c: &mut Canvas, settings: &Settings, status: &Status) -> Vec<(Rect, 
         let wide = c.text(w - 152.0, y, if settings.night.on { "Schedule: On" } else { "Schedule: Off" }, plain(36.0), Align::Right);
         touch.push((Rect::new(w - 200.0 - wide, y - 60.0, wide + 200.0, 95.0), Action::Night));
     }
+    touch.extend(auto_place.map(|place| (place, Action::AutoBrightness)));
     touch
 }

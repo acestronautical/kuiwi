@@ -19,6 +19,8 @@ pub fn status_bar(c: &mut Canvas, status: &Status) -> Rect {
     let wide = c.text(w - 93.0, 60.0, &format!("{}%", status.battery), plain(29.0), Align::Right);
     if status.airplane {
         icons::airplane(c, w - 129.0 - wide, 50.0, 18.0, BLACK);
+    } else if status.online {
+        icons::wireless(c, w - 133.0 - wide, 47.0, BLACK);
     }
     Rect::new(0.0, 0.0, w, 95.0)
 }

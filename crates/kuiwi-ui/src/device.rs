@@ -59,7 +59,16 @@ pub struct Offer {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Lights {
     pub brightness: Option<u8>,
+    /// Whether the brightness follows the light in the room, on a Kindle that can tell.
+    pub auto: Option<bool>,
     pub warmth: Option<u8>,
+}
+
+impl Lights {
+    /// Someone who chooses a brightness wants it to stay.
+    pub fn at(self, brightness: u8) -> Self {
+        Self { brightness: Some(brightness), auto: self.auto.map(|_| false), ..self }
+    }
 }
 
 /// The top step of either light.
@@ -148,11 +157,69 @@ pub struct Status {
     pub battery: u8,
     pub charging: bool,
     pub airplane: bool,
+    /// Whether there is a network to search online with.
+    pub online: bool,
     pub lights: Lights,
     /// Whether there are page buttons.
     pub buttons: bool,
     /// Bytes free for books, and in all.
     pub storage: Option<(u64, u64)>,
+}
+
+/// A Wi-Fi network in reach, or a saved one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Network {
+    pub name: String,
+    /// Up to 3.
+    pub strength: u8,
+    pub secured: bool,
+    pub saved: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Link {
+    #[default]
+    None,
+    Connecting(String),
+    Connected { name: String, address: String },
+    /// Why is a sentence.
+    Failed { name: String, why: String },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Radio {
+    #[default]
+    Off,
+    Changing,
+    On,
+}
+
+/// Something with Bluetooth.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    pub paired: bool,
+    pub link: Radio,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Bluetooth {
+    pub on: bool,
+    pub searching: bool,
+    pub devices: Vec<Device>,
+    /// A problem, or a code to type on the other device.
+    pub note: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Wireless {
+    pub airplane: bool,
+    pub networks: Vec<Network>,
+    pub scanning: bool,
+    pub link: Link,
+    /// Nothing on a Kindle without it.
+    pub bluetooth: Option<Bluetooth>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -174,6 +241,20 @@ pub trait Host {
     fn status(&self) -> Status;
     fn set_lights(&mut self, lights: Lights);
     fn set_airplane(&mut self, on: bool);
+
+    /// How Wi-Fi and Bluetooth are doing. Asked often while their settings are open, so it must be quick.
+    fn wireless(&mut self) -> Wireless;
+    fn scan(&mut self);
+    /// Without a password, the network is open or saved.
+    fn join(&mut self, name: &str, password: Option<&str>);
+    fn leave(&mut self);
+    fn forget_network(&mut self, name: &str);
+    fn set_bluetooth(&mut self, on: bool);
+    fn search_devices(&mut self);
+    /// Connects a device, pairing with it first if need be, or disconnects it.
+    fn link_device(&mut self, id: &str, on: bool);
+    fn forget_device(&mut self, id: &str);
+
     fn set_clock(&mut self, clock: Clock) -> Result<()>;
 
     /// Fonts to read in, and dictionaries, as they were when `books` was last called.

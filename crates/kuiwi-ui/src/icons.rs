@@ -1,6 +1,6 @@
 //! Icons, drawn here rather than copied from the Kindle.
 
-use crate::canvas::{BLACK, Canvas, Rect, WHITE};
+use crate::canvas::{BLACK, Canvas, LIGHT, Rect, WHITE};
 
 pub fn back(c: &mut Canvas, x: f32, y: f32) {
     c.lines(&[(x - 17.0, y), (x + 18.0, y)], 4.0, BLACK);
@@ -133,6 +133,24 @@ pub fn airplane(c: &mut Canvas, x: f32, y: f32, size: f32, ink: u8) {
         .map(|(dx, dy)| (x + dx * size, y + dy * size))
         .collect();
     c.shape(&points, ink);
+}
+
+/// Up to three arcs over a dot. Those that are missing stay pale.
+pub fn wifi(c: &mut Canvas, x: f32, y: f32, strength: u8, ink: u8) {
+    let y = y + 16.0;
+    for n in 1..=3 {
+        let radius = 2.0 + 10.5 * f32::from(n);
+        let arc: Vec<(f32, f32)> = (0..=12)
+            .map(|step| std::f32::consts::PI * (1.25 + 0.5 * step as f32 / 12.0))
+            .map(|turn| (x + radius * turn.cos(), y + radius * turn.sin()))
+            .collect();
+        c.lines(&arc, 5.0, if n <= strength { ink } else { LIGHT });
+    }
+    c.dot(x, y, 4.5, ink);
+}
+
+pub fn wireless(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    wifi(c, x, y, 3, ink);
 }
 
 pub fn half_moon(c: &mut Canvas, x: f32, y: f32, ink: u8) {
