@@ -22,7 +22,6 @@ On an Oasis 3:
 
 ## Releases and updates
 
-- [ ] **Update Kuiwi** in Settings, under About: only when tapped, signed, and undone if the new version does not start
 - [ ] Releases built by GitHub from a tag, instead of on one computer
 - [ ] Tests on GitHub for every push
 - [ ] Releases for Unkindle too, with version numbers
@@ -74,8 +73,7 @@ Each family of screens needs its own drawing code, a look at its touchscreen and
 
 ## Getting books
 
-- [ ] Calibre over Wi-Fi
-- [ ] Calibre knowing Kuiwi by name, with EPUB first without setting it up
+- [ ] A password for Calibre's wireless connection, and Calibre knowing Kuiwi by name on a cable too
 - [ ] Sending books from a phone or a computer on the same Wi-Fi, with a code shown on the Kindle
 - [ ] OPDS catalogues, such as Calibre's own server and Standard Ebooks
 - [ ] Project Gutenberg in the library, to search and download
@@ -85,7 +83,6 @@ Each family of screens needs its own drawing code, a look at its touchscreen and
 
 ## Web browser
 
-- [ ] **Read Now** once a book is downloaded
 - [ ] Forward, and a list of recent pages that is off unless wanted
 - [ ] More than one tab
 - [ ] Finding words on a page

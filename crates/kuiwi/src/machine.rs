@@ -7,9 +7,9 @@ use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_dict::Dictionaries;
 use kuiwi_ui::state::{BookState, Settings};
 use kuiwi_ui::web::{Ask, News};
-use kuiwi_ui::{BookInfo, Clock, Extra, Host, Lights, Offer, Reader, Status, Update, Wireless};
+use kuiwi_ui::{BookInfo, Calibre, Clock, Extra, Host, Lights, Offer, Reader, Status, Update, Wireless};
 
-use crate::{extras::Extras, lookup, shelf, shelf::Shelf, store::Store, update::Updater, web::Web};
+use crate::{calibre::Link, extras::Extras, lookup, shelf, shelf::Shelf, store::Store, update::Updater, web::Web};
 
 pub trait Hardware {
     /// Without the storage.
@@ -58,14 +58,16 @@ pub struct Machine<D> {
     lookup: Option<lookup::Search>,
     web: Option<Web>,
     pub updater: Option<Updater>,
+    calibre: Link,
 }
 
 impl<D> Machine<D> {
     pub fn new(device: D, places: &Places, style: PageStyle, font: Option<String>) -> Result<Self> {
         let extras = Extras::new(places.fonts.clone(), places.dictionary.clone(), &places.extras, &places.data)?;
         let shelf = Shelf::new(places.books.clone(), Store::open(&places.data)?);
+        let calibre = Link::new(shelf.folder(), &places.data);
         let web = places.fonts.first().and_then(|fonts| Web::find(&places.web, &places.data.join("web"), &shelf.folder().join("Downloads"), fonts));
-        Ok(Self { device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras) })
+        Ok(Self { device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras), calibre })
     }
 }
 
@@ -84,6 +86,18 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn set_clock(&mut self, clock: Clock) -> Result<()> {
         self.device.set_clock(clock)
+    }
+
+    fn calibre(&self) -> Calibre {
+        self.calibre.state()
+    }
+
+    fn connect_calibre(&mut self, on: bool) {
+        if on {
+            self.calibre.connect();
+        } else {
+            self.calibre.disconnect();
+        }
     }
 
     fn update(&self) -> Option<Update> {
@@ -179,7 +193,9 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn books(&mut self) -> Vec<BookInfo> {
         self.extras.refresh();
-        self.shelf.books()
+        let books = self.shelf.books();
+        self.calibre.know(&books);
+        books
     }
 
     fn look_into(&mut self, book: &BookInfo) -> BookInfo {

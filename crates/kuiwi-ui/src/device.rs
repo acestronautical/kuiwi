@@ -231,6 +231,23 @@ pub struct Wireless {
     pub bluetooth: Option<Bluetooth>,
 }
 
+/// Calibre's wireless connection.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Calibre {
+    #[default]
+    Off,
+    Looking,
+    Connected {
+        /// Of its computer.
+        name: String,
+        /// Books it has sent.
+        received: usize,
+        /// The title of a book on its way.
+        now: Option<String>,
+    },
+    Failed(String),
+}
+
 /// How getting a newer Kuiwi is going.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Update {
@@ -281,6 +298,9 @@ pub trait Host {
     fn forget_device(&mut self, id: &str);
 
     fn set_clock(&mut self, clock: Clock) -> Result<()>;
+
+    fn calibre(&self) -> Calibre;
+    fn connect_calibre(&mut self, on: bool);
 
     /// Nothing where Kuiwi cannot update itself.
     fn update(&self) -> Option<Update>;

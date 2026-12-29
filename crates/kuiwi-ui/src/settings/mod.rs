@@ -8,7 +8,7 @@ use crate::widgets::{self, List, Scroll};
 use crate::device::{Extra, ExtraKind, Part};
 use crate::help::{self, TOPICS};
 use crate::keyboard::{Key, Keyboard};
-use crate::{Clock, Input, Status, Update, Way, Wireless, icons};
+use crate::{Calibre, Clock, Input, Status, Update, Way, Wireless, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
 
@@ -37,6 +37,7 @@ enum Page {
     Extra(ExtraKind),
     /// Things besides reading.
     More,
+    Calibre,
     Help,
     Topic(usize),
     About,
@@ -65,6 +66,7 @@ impl Page {
             Page::Extra(ExtraKind::Font) => "Fonts",
             Page::Extra(ExtraKind::Dictionary) => "Dictionaries",
             Page::More => "Extras",
+            Page::Calibre => "Calibre",
             Page::Help => "Help",
             Page::Topic(topic) => TOPICS[topic].0,
             Page::About => "About Kuiwi",
@@ -81,6 +83,7 @@ enum Action {
     Web,
     LookForUpdate,
     GetUpdate,
+    Calibre(bool),
     Scroll(Scroll),
     Dark(bool),
     Sleep(u32),
@@ -130,6 +133,8 @@ pub enum Wish {
     Web,
     LookForUpdate,
     GetUpdate,
+    /// Connects, or ends the connection.
+    Calibre(bool),
     SetClock(Clock),
     /// One of the extras.
     Delete(usize),
@@ -208,6 +213,7 @@ pub struct SettingsScreen {
     pub wireless: Wireless,
     /// Nothing where Kuiwi cannot update itself.
     pub update: Option<Update>,
+    pub calibre: Calibre,
     /// The network or device on show.
     network: String,
     device: String,
@@ -226,6 +232,7 @@ impl SettingsScreen {
             asking: None,
             wireless: Wireless::default(),
             update: None,
+            calibre: Calibre::Off,
             network: String::new(),
             device: String::new(),
             typed: String::new(),
@@ -254,6 +261,10 @@ impl SettingsScreen {
     /// Whether what is on show depends on Wi-Fi or Bluetooth.
     pub fn is_wireless(&self) -> bool {
         matches!(self.page(), Page::Wireless | Page::Wifi | Page::Network | Page::Bluetooth | Page::OneDevice)
+    }
+
+    pub fn is_calibre(&self) -> bool {
+        self.page() == Page::Calibre
     }
 
     /// Whether what is on show depends on an update.
@@ -302,6 +313,7 @@ impl SettingsScreen {
             Action::Web => return Wish::Web,
             Action::LookForUpdate => return Wish::LookForUpdate,
             Action::GetUpdate => return Wish::GetUpdate,
+            Action::Calibre(on) => return Wish::Calibre(on),
             Action::Scroll(scroll) => return if self.list.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
             Action::Dark(dark) => settings.dark = dark,
             Action::Sleep(minutes) => settings.sleep_after = minutes,
@@ -340,24 +352,23 @@ impl SettingsScreen {
 
     fn rows(&self, settings: &Settings, status: &Status) -> Vec<Row> {
         match self.page() {
-            Page::Main => {
-                let mut rows = vec![
+            Page::Main => vec![
                 Row { name: self.wireless_title(Page::Wireless).unwrap_or_else(|| Page::Wireless.name().into()), ..Row::page(icons::wireless, Page::Wireless) },
                 Row::page(icons::device, Page::Device),
                 Row::page(icons::sun, Page::Screen),
                 Row::page(icons::open_book, Page::Reading),
+                Row::page(icons::grid, Page::More),
                 Row::page(icons::question, Page::Help),
                 Row::page(icons::info, Page::About),
-                ];
-                if status.has_web {
-                    rows.insert(4, Row::page(icons::grid, Page::More));
-                }
+            ],
+            Page::More => {
+                let row = |icon: icons::Icon, name, detail, action| Row { icon: Some(icon), ..Row::more(name, detail, "", action) };
+                let mut rows = vec![row(icons::globe, "Web browser", "Read web pages, and download books to your library.", Action::Web)];
+                rows.retain(|_| status.has_web);
+                rows.push(row(icons::wireless, "Calibre", "Get books from Calibre on your computer, over Wi-Fi.", Action::Open(Page::Calibre)));
                 rows
             }
-            Page::More => vec![Row {
-                icon: Some(icons::globe),
-                ..Row::more("Web browser", "Read web pages, and download books to your library.", "", Action::Web)
-            }],
+            Page::Calibre => Vec::new(),
             Page::Device => vec![
                 Row::more("Date and time", "Set the date and time.", &status.time, Action::Open(Page::Time)),
                 Row::more("Storage", "See how much room there is for books.", "", Action::Open(Page::Storage)),
@@ -561,6 +572,7 @@ impl SettingsScreen {
         }
         match page {
             Page::Buttons => Self::draw_buttons(c, y + 90.0, settings.reverse_buttons),
+            Page::Calibre => self.draw_calibre(c),
             Page::About => self.draw_about(c),
             Page::Topic(topic) => help::draw(c, topic, 216.0),
             Page::Extra(kind) => {
@@ -648,6 +660,47 @@ impl SettingsScreen {
         for (name, from) in names.into_iter().zip([105.0, 175.0]) {
             c.panel(Rect::new(x + 254.0, y + from, 9.0, 50.0), 4.0, 4.0, WHITE, WHITE);
             c.text(x + 312.0, y + from + 36.0, name, bold(29.0), Align::Left);
+        }
+    }
+
+    fn draw_calibre(&mut self, c: &mut Canvas) {
+        let w = c.width();
+        let connected = matches!(self.calibre, Calibre::Connected { .. });
+        let (title, text, button) = match &self.calibre {
+            Calibre::Off => ("Get books over Wi-Fi", String::new(), ("Connect", true)),
+            Calibre::Looking => ("Looking for Calibre…", String::new(), ("Stop", false)),
+            Calibre::Connected { name, received, now } => {
+                let text = match (now, received) {
+                    (Some(title), _) => format!("Receiving {title}…"),
+                    (None, 0) => format!("To Calibre on {name}. Choose books there and send them to the device. They show up in your library."),
+                    (None, 1) => format!("To Calibre on {name}. 1 book received."),
+                    (None, count) => format!("To Calibre on {name}. {count} books received."),
+                };
+                ("Connected", text, ("Disconnect", false))
+            }
+            Calibre::Failed(why) => ("Not connected", why.clone(), ("Try Again", true)),
+        };
+        c.text(65.0, 320.0, title, bold(44.0), Align::Left);
+        let mut y = 392.0;
+        if !text.is_empty() {
+            let (lines, _) = c.paragraph(65.0, y, w - 130.0, 50.0, 6, &text, plain(33.0), None);
+            y += lines as f32 * 50.0 + 10.0;
+        }
+        let place = widgets::pill(c, 65.0, y - 20.0, 44.0, button.0, None, true, true);
+        self.touch.push((place, Action::Calibre(button.1)));
+        y += 160.0;
+        let steps: &[&str] = if connected {
+            &["You can leave this page and go on reading. The connection ends when the Kindle sleeps."]
+        } else {
+            &[
+                "1.  Put the computer and the Kindle on the same Wi-Fi.",
+                "2.  In Calibre, choose Connect/share, then Start wireless device connection. Leave the password empty.",
+                "3.  Tap Connect here. Calibre then shows Kuiwi as a device.",
+            ]
+        };
+        for step in steps {
+            let (lines, _) = c.paragraph(65.0, y, w - 130.0, 48.0, 4, step, plain(33.0), None);
+            y += lines as f32 * 48.0 + 26.0;
         }
     }
 

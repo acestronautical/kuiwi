@@ -23,7 +23,7 @@ mod app {
 
     use anyhow::{Context, Result};
     use kuiwi_book::PageStyle;
-    use kuiwi_ui::{Canvas, Input, Place, Shell};
+    use kuiwi_ui::{Calibre, Canvas, Host, Input, Place, Shell};
 
     use super::frame::{Area, Turn};
     use super::hardware::Kindle;
@@ -370,6 +370,10 @@ mod app {
                 }
                 if turned {
                     app.draw(false)?;
+                }
+                // Sleep would cut off a book on its way.
+                if matches!(app.shell.host.calibre(), Calibre::Connected { now: Some(_), .. }) {
+                    touched = now;
                 }
                 let limit = Duration::from_secs(60 * u64::from(app.shell.settings().sleep_after));
                 if now.duration_since(touched) >= limit {

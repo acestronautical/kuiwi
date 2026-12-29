@@ -40,7 +40,8 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 8] = [
         "Adding books",
         &[
             ("Which books work", "EPUB, MOBI and AZW3 without DRM, FB2, and plain text. Books in Amazon’s KFX format and books locked with DRM do not open."),
-            ("How to add them", "Connect to a computer and copy them, by hand or with Calibre. They show up in the library by themselves."),
+            ("From Calibre over Wi-Fi", "Open Settings, then Extras, then Calibre, and follow the steps there."),
+            ("With a cable", "Connect to a computer and copy them, by hand or with Calibre. They show up in the library by themselves."),
         ],
     ),
     (

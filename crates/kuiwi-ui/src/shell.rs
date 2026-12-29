@@ -451,6 +451,7 @@ impl<H: Host> Shell<H> {
         let wireless = self.quick.is_none() && self.message.is_none();
         let news = match &self.settings_screen {
             Some(screen) if wireless && screen.is_wireless() => screen.wireless != self.host.wireless(),
+            Some(screen) if wireless && screen.is_calibre() => screen.calibre != self.host.calibre(),
             Some(screen) if wireless && screen.is_about() => screen.update != self.host.update(),
             _ => false,
         };
@@ -541,6 +542,15 @@ impl<H: Host> Shell<H> {
                 settings::Wish::DeviceLink { id, on } => self.host.link_device(&id, on),
                 settings::Wish::ForgetDevice(id) => self.host.forget_device(&id),
                 settings::Wish::Quick => self.quick = Some(Vec::new()),
+                settings::Wish::Calibre(on) => {
+                    let status = self.host.status();
+                    if on && !status.online {
+                        let first = if status.airplane { "Turn off airplane mode" } else { "Connect to Wi-Fi" };
+                        self.say("There is no network", format!("{first} in Settings first."));
+                    } else {
+                        self.host.connect_calibre(on);
+                    }
+                }
                 settings::Wish::LookForUpdate => self.host.look_for_update(),
                 settings::Wish::GetUpdate => self.host.get_update(),
                 settings::Wish::Web => {
@@ -703,6 +713,7 @@ impl<H: Host> Shell<H> {
             screen.extras = self.host.extras();
             screen.wireless = self.host.wireless();
             screen.update = self.host.update();
+            screen.calibre = self.host.calibre();
             screen.draw(c, &settings, &status);
         } else if let Some(web) = &mut self.web {
             web.draw(c, &settings, &status);
