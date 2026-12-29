@@ -15,13 +15,9 @@ use crate::update::{self, Update};
 use crate::widgets::{self, List, Scroll};
 use crate::{BookInfo, Host, Input, Offer, Status, Way, icons};
 
-const SORTS: [(Sort, &str); 5] = [
-    (Sort::Recent, "Most recent"),
-    (Sort::Title, "Title"),
-    (Sort::Author, "Author"),
-    (Sort::Series, "Series"),
-    (Sort::Published, "Publication date"),
-];
+const SORTS: [(Sort, &str); 4] =
+    [(Sort::Recent, "Most recent"), (Sort::Title, "Title"), (Sort::Author, "Author"), (Sort::Published, "Publication date")];
+
 /// Files of the same book.
 #[derive(Default)]
 struct Copies {
@@ -64,7 +60,6 @@ enum Action {
     /// These two are the same book.
     Join(usize, usize),
     Separate(usize),
-    Series(usize),
     Update(usize),
     Scroll(Scroll),
     ScrollAbout(Scroll),
@@ -162,7 +157,7 @@ fn folder(book: &BookInfo) -> String {
 
 /// Whether every word of the query starts a word of the title or author.
 fn matches(book: &BookInfo, query: &str) -> bool {
-    let text = format!("{} {} {}", book.title, book.author, book.series).to_lowercase();
+    let text = format!("{} {}", book.title, book.author).to_lowercase();
     let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric()).collect();
     query
         .to_lowercase()
@@ -243,20 +238,6 @@ impl Library {
         hidden
     }
 
-    /// The series each book is in, and which one it is. A copy may know what the others do not.
-    fn series(&self) -> Vec<Option<(String, f32)>> {
-        let own = |book: &BookInfo| (!book.series.is_empty()).then(|| (book.series.clone(), book.number));
-        let mut series: Vec<_> = self.books.iter().map(own).collect();
-        for same in self.copies() {
-            if let Some(known) = same.books.iter().find_map(|index| series[*index].clone()) {
-                for index in same.books {
-                    series[index].get_or_insert_with(|| known.clone());
-                }
-            }
-        }
-        series
-    }
-
     /// Other books that may be this one under another name, the likeliest first.
     fn like(&self, index: usize) -> Vec<usize> {
         let words = |text: &str| -> HashSet<String> {
@@ -313,17 +294,10 @@ impl Library {
     /// The books to show, in order.
     fn order(&self, shelf: &Shelf) -> Vec<usize> {
         let hidden = self.hidden();
-        let series = self.series();
-        let query = self.query.trim().to_lowercase();
-        // Looking for a series by its name shows that and nothing else.
-        let only = self.found && series.iter().flatten().any(|(name, _)| name.to_lowercase() == query);
         let mut order: Vec<usize> = (0..self.books.len())
             .filter(|index| !hidden.contains(index))
             .filter(|index| {
                 let book = &self.books[*index];
-                if only {
-                    return series[*index].as_ref().is_some_and(|(name, _)| name.to_lowercase() == query);
-                }
                 if self.found {
                     return matches(book, &self.query);
                 }
@@ -337,21 +311,9 @@ impl Library {
                 Sort::Title => sort_title(&a.title).cmp(&sort_title(&b.title)),
                 Sort::Author => surname(&a.author).cmp(&surname(&b.author)).then_with(|| sort_title(&a.title).cmp(&sort_title(&b.title))),
                 Sort::Published => a.published.cmp(&b.published),
-                // Below, as copies can know it.
-                Sort::Series => Ordering::Equal,
             }
         };
-        let place = |index: usize| series[index].as_ref().map(|(name, number)| (sort_title(name), *number));
         order.sort_by(|a, b| {
-            if only || shelf.sort == Sort::Series {
-                let way = match (place(*a), place(*b)) {
-                    // Numbers always go up inside a series.
-                    (Some(a), Some(b)) => (if shelf.descending && !only { b.0.cmp(&a.0) } else { a.0.cmp(&b.0) }).then(a.1.total_cmp(&b.1)),
-                    // Books on their own come last.
-                    (a, b) => b.is_some().cmp(&a.is_some()),
-                };
-                return way.then_with(|| sort_title(&self.books[*a].title).cmp(&sort_title(&self.books[*b].title)));
-            }
             let (a, b) = (&self.books[*a], &self.books[*b]);
             let way = if shelf.descending { compare(b, a) } else { compare(a, b) };
             way.then_with(|| a.path.cmp(&b.path))
@@ -524,11 +486,6 @@ impl Library {
             Action::Separate(index) => {
                 self.panel = Panel::None;
                 return Wish::Separate(index);
-            }
-            Action::Series(index) => {
-                self.query = self.series()[index].clone().map(|(name, _)| name).unwrap_or_default();
-                (self.found, self.panel) = (true, Panel::None);
-                self.start_over();
             }
             Action::DeleteFormat(index) => {
                 self.panel = Panel::None;
@@ -926,17 +883,8 @@ impl Library {
     }
 
     fn draw_book(&mut self, c: &mut Canvas, index: usize) {
-        let mut book = self.books[index].clone();
+        let book = self.books[index].clone();
         let mut actions = Vec::new();
-        let all = self.series();
-        if let Some((name, number)) = all[index].clone() {
-            (book.series, book.number) = (name, number);
-        }
-        let hidden = self.hidden();
-        let others = all.iter().enumerate().filter(|(other, series)| !hidden.contains(other) && series.as_ref().is_some_and(|(name, _)| *name == book.series));
-        if !book.series.is_empty() && others.count() > 1 {
-            actions.push(("See the Whole Series", Action::Series(index)));
-        }
         // One that is being read can go either way.
         if !book.finished {
             actions.push(("Mark as Read", Action::Finish(index, true)));
@@ -1139,22 +1087,6 @@ mod tests {
         library.books.iter_mut().for_each(|book| book.joined.clear());
         assert_eq!(titles(&library, &Shelf::default()).len(), 3);
         assert_eq!(library.like(0)[0], 2, "the likeliest comes first");
-    }
-
-    #[test]
-    fn a_series_is_in_order_and_copies_share_it() {
-        let file = |title: &str, path: &str, series: &str, number: f32| BookInfo { path: path.into(), series: series.into(), number, ..book(title, "James Hunter", 0) };
-        let mut library = Library::new(vec![
-            file("Kiosk", "k.epub", "", 0.0),
-            file("Kiosk", "k.mobi", "Dan", 10.0),
-            file("Alone", "a.epub", "", 0.0),
-            file("Cul-de-sac", "c.epub", "Dan", 2.0),
-            file("First", "f.epub", "Dan", 1.0),
-        ]);
-        let shelf = Shelf { sort: Sort::Series, descending: false, ..Shelf::default() };
-        assert_eq!(titles(&library, &shelf), ["First", "Cul-de-sac", "Kiosk", "Alone"]);
-        (library.query, library.found) = ("dan".into(), true);
-        assert_eq!(titles(&library, &Shelf::default()), ["First", "Cul-de-sac", "Kiosk"]);
     }
 
     #[test]

@@ -26,7 +26,7 @@ New since 1.0:
 - [ ] SSH from the power menu
 - [ ] Calibre over Wi-Fi
 - [ ] Sending books from a phone
-- [ ] Series, and joining books that are the same
+- [ ] Joining books that are the same
 - [ ] An update from About, including going back when the new version does not start
 
 ## Releases and updates
@@ -73,8 +73,6 @@ Each family of screens needs its own drawing code, a look at its touchscreen and
 ## Library
 
 - [ ] Highlights and notes that move along when switching formats
-- [ ] The next book of a series, offered at the end of one
-- [ ] Collections, and Calibre's tags
 - [ ] Choosing many books at once, to delete or mark as read
 - [ ] Importing highlights from `My Clippings.txt`
 - [ ] A backup of places, notes and settings, and a way to bring it back

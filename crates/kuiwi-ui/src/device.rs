@@ -23,9 +23,6 @@ pub struct BookInfo {
     pub description: String,
     /// Two letters, when the book says it and Kuiwi knows it.
     pub language: String,
-    /// The series it is part of, or nothing, and which one it is there. 0 is unknown.
-    pub series: String,
-    pub number: f32,
     /// Books that someone joined share this. Empty for others.
     pub joined: String,
     /// Plain text rather than a published book.

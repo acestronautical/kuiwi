@@ -192,12 +192,13 @@ impl Night {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Sort {
-    #[default]
-    Recent,
     Title,
     Author,
-    Series,
     Published,
+    /// Also for an order this version does not know, so that it does not cost the other settings.
+    #[default]
+    #[serde(other)]
+    Recent,
 }
 
 /// How the library is arranged.

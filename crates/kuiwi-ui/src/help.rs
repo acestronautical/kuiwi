@@ -22,7 +22,6 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
         "Your library",
         &[
             ("Finding books", "Tap the sliders to filter your books, or the lines on the right to sort them. The book you are reading is always at the bottom."),
-            ("Series", "Tap the lines on the right, then Series, to see each series in order. A book’s own menu shows the rest of its series."),
             ("One book that shows up twice", "Tap the dots on its cover, then Same Book as Another. They become one book with several formats. Undo it from Formats in the same menu."),
             ("A book’s cover and details", "Tap the dots on its cover, then Update Covers and Metadata. You choose what to use, and the book file is not changed."),
         ],

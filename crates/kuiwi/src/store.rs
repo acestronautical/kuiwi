@@ -99,11 +99,6 @@ impl Store {
         write_json(&self.folder.join("library.json"), index)
     }
 
-    /// What Calibre said about books it sent over Wi-Fi. See `calibre.rs`.
-    pub fn calibre_file(&self) -> PathBuf {
-        self.folder.join("calibre.json")
-    }
-
     /// Replaces the notes saved before for the same book.
     pub fn export(&self, title: &str, text: &str) -> Result<PathBuf> {
         let folder = self.folder.join("notes");
@@ -188,6 +183,14 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_order_from_another_version_leaves_other_settings_alone() {
+        let settings: kuiwi_ui::state::Settings = serde_json::from_str(r#"{"shelf":{"grid":false,"sort":"Series"}}"#).unwrap();
+        assert!(!settings.shelf.grid && settings.shelf.sort == kuiwi_ui::state::Sort::Recent);
+        let title: kuiwi_ui::state::Sort = serde_json::from_str(r#""Title""#).unwrap();
+        assert_eq!(title, kuiwi_ui::state::Sort::Title);
+    }
 
     #[test]
     fn what_is_saved_comes_back_even_after_renaming_the_book() {

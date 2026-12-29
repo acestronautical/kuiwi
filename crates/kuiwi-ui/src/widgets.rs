@@ -286,12 +286,6 @@ pub fn about(c: &mut Canvas, book: &BookInfo, picture: Option<&Page>, actions: &
     } else {
         y -= 28.0;
     }
-    if !book.series.is_empty() {
-        let part = if book.number > 0.0 { format!("Book {} of {}", book.number, book.series) } else { book.series.clone() };
-        let part = c.fit(&part, plain(27.0), wide);
-        c.text(left, y + 26.0, &part, plain(27.0), Align::Left);
-        y += 44.0;
-    }
     progress(c, left, y, book);
 
     let mut y = top + HEAD;
