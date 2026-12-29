@@ -239,7 +239,12 @@ impl Hands {
         }
         for device in &mut self.power {
             let pressed = device.read()?.into_iter().filter(|event| (event.kind, event.code) == (EV_KEY, POWER) && event.value != 2);
-            hands.extend(pressed.map(|event| Hand::Power { down: event.value == 1 }));
+            let name = device.name();
+            hands.extend(pressed.map(|event| {
+                // Kindles differ in when they say so.
+                println!("{name}: {} at {}.{:03}", if event.value == 1 { "pressed" } else { "let go" }, event.time[0], event.time[1] / 1000);
+                Hand::Power { down: event.value == 1 }
+            }));
         }
         if let Some(motion) = &mut self.motion {
             let turned = motion.read()?.into_iter().filter(|event| (event.kind, event.code) == (EV_ABS, WAY_UP));
