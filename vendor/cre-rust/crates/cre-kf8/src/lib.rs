@@ -346,7 +346,7 @@ fn base_css(options: &Kf8HtmlOptions) -> String {
          html {{ font-size: {}px; }}\n\
          body {{ font-family: serif; font-size: 1em; line-height: {}; padding: {}px {}px; }}\n\
          h1, h2, h3, h4, h5, h6 {{ font-family: sans-serif; }}\n\
-         .cre-spine {{ display: block; page-break-before: always; }}",
+         .cre-spine {{ display: flow-root; page-break-before: always; }}",
         cre_book::css::FONT_SIZE,
         options.line_height,
         options.margin_y,

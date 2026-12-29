@@ -307,7 +307,9 @@ impl Reader {
     pub fn draw(&mut self, c: &mut Canvas, status: &Status) -> Result<()> {
         self.touch.clear();
         c.page(&self.shown);
-        self.draw_footer(c, status);
+        if !self.shown.cover {
+            self.draw_footer(c, status);
+        }
         match self.panel {
             Panel::None => {}
             Panel::Menu => self.draw_menu(c, status),

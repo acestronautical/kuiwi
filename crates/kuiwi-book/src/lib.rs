@@ -17,6 +17,8 @@ pub struct Page {
     pub width: u32,
     pub height: u32,
     pub gray: Vec<u8>,
+    /// A cover fills the screen, with nothing drawn over it.
+    pub cover: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -116,13 +118,30 @@ impl Book {
             .collect()
     }
 
+    fn cover(&self) -> Option<Page> {
+        let (width, height) = (self.style.width, self.style.height);
+        let picture = image::load_from_memory(&self.doc.cover_image()?).ok()?;
+        let fitted = picture.resize(width, height, image::imageops::FilterType::Triangle).to_luma8();
+        let mut screen = image::GrayImage::from_pixel(width, height, image::Luma([255]));
+        let (x, y) = ((width - fitted.width()) / 2, (height - fitted.height()) / 2);
+        image::imageops::replace(&mut screen, &fitted, x.into(), y.into());
+        Some(Page { width, height, gray: screen.into_raw(), cover: true })
+    }
+
     /// Pages count from 1.
     pub fn draw(&mut self, page: usize) -> Result<Page> {
+        if page == 1
+            && self.text(1)?.trim().is_empty()
+            && let Some(cover) = self.cover()
+        {
+            return Ok(cover);
+        }
         let bitmap = self.doc.render_page(page)?;
         Ok(Page {
             width: bitmap.width,
             height: bitmap.height,
             gray: bitmap.data,
+            cover: false,
         })
     }
 

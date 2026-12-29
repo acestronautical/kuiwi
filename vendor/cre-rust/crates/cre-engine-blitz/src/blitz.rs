@@ -157,8 +157,8 @@ impl LayoutEngine for BlitzEngine {
         // and bottom margins.
         if margins.explicit {
             html_source.push_str(&format!(
-                "<style>/* cre-page-margins */ body {{ padding: 0 {margin_right_css:.3}px 0 \
-                 {margin_left_css:.3}px; }}</style>"
+                "<style>/* cre-page-margins */ body {{ margin: 0 !important; \
+                 padding: 0 {margin_right_css:.3}px 0 {margin_left_css:.3}px !important; }}</style>"
             ));
         }
 
