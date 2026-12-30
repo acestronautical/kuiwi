@@ -140,12 +140,12 @@ impl Reader {
         let r = Rect::new(c.width() / 2.0 - 1.5 * WIDE, c.height() - 97.0, 3.0 * WIDE, 64.0);
         let chosen = match self.panel {
             Panel::Flip { .. } => Some(0),
-            Panel::Grid { .. } => Some(1),
-            Panel::Trail { .. } => Some(2),
+            Panel::Trail { .. } => Some(1),
+            Panel::Grid { .. } => Some(2),
             _ => None,
         };
         icons::views(c, r, chosen);
-        let views = [Panel::Flip { page }, Panel::Grid { top: (page - 1) / 9 * 9 + 1 }, Panel::Trail { top: 0 }];
+        let views = [Panel::Flip { page }, Panel::Trail { top: 0 }, Panel::Grid { top: (page - 1) / 9 * 9 + 1 }];
         for (n, view) in views.into_iter().enumerate() {
             // The one that is on closes.
             let open = if chosen == Some(n) { Panel::Menu } else { view };

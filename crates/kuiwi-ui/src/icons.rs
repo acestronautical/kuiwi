@@ -308,17 +308,21 @@ pub fn clock(c: &mut Canvas, x: f32, y: f32) {
     c.lines(&[(x, y - 12.0), (x, y + 1.0), (x + 9.0, y + 6.0)], 4.0, BLACK);
 }
 
-/// Lines with stops along them.
-pub fn trail(c: &mut Canvas, x: f32, y: f32) {
-    c.fill(Rect::new(x - 19.0, y - 19.0, 4.0, 38.0), BLACK);
-    for (stop, knob) in [(-13.0, 0.0), (0.0, 10.0), (13.0, -4.0)] {
-        c.fill(Rect::new(x - 19.0, y + stop - 2.0, 38.0, 4.0), BLACK);
-        c.dot(x + knob, y + stop, 6.0, BLACK);
-        c.dot(x + knob, y + stop, 2.5, WHITE);
-    }
+/// A clock that goes back, for what was before.
+pub fn history(c: &mut Canvas, x: f32, y: f32) {
+    let x = x + 2.0;
+    let around = |n: i32| {
+        let turn = (n as f32 * 7.6 - 150.0).to_radians();
+        (x + 18.0 * turn.cos(), y + 18.0 * turn.sin())
+    };
+    let arc: Vec<(f32, f32)> = (0..=40).map(around).collect();
+    c.lines(&arc, 4.0, BLACK);
+    let (tip_x, tip_y) = arc[0];
+    c.shape(&[(tip_x - 8.0, tip_y - 5.0), (tip_x + 9.0, tip_y - 1.5), (tip_x - 3.0, tip_y + 10.5)], BLACK);
+    c.lines(&[(x, y - 10.0), (x, y + 1.5), (x + 8.0, y + 6.0)], 4.0, BLACK);
 }
 
-/// Three choices: go through pages one at a time, look at many at once, or see where one has been. A bar is under the one that is
+/// Three choices: go through pages one at a time, see where one has been, or look at many at once. A bar is under the one that is
 /// on, as with tabs.
 pub fn views(c: &mut Canvas, r: Rect, chosen: Option<usize>) {
     let y = r.y + r.h / 2.0 - 4.0;
@@ -338,10 +342,10 @@ pub fn views(c: &mut Canvas, r: Rect, chosen: Option<usize>) {
 
     // Four small pages.
     for (dx, dy) in [(-19.0, -19.0), (3.0, -19.0), (-19.0, 2.0), (3.0, 2.0)] {
-        frame(c, Rect::new(middle + dx, y + dy, 16.0, 17.0));
+        frame(c, Rect::new(right + dx, y + dy, 16.0, 17.0));
     }
 
-    trail(c, right, y);
+    history(c, middle, y);
 }
 
 fn frame(c: &mut Canvas, r: Rect) {

@@ -21,6 +21,7 @@ someone wants it.
 ## Sharp and fast
 
 - [ ] Opening a book at once the first time too, and after changing how pages look. That takes 1 to 3 seconds.
+- [ ] Opening very long books faster. Ten novels in one file take 8 seconds on an Oasis 3, now that their pages are not counted again.
 - [ ] Changing the font, size or margins without a wait
 - [ ] Moving into the next chapter without a pause
 - [ ] Sharper bold text
