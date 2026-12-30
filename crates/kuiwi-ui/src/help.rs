@@ -72,10 +72,10 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
         "If something goes wrong",
         &[
             ("Going back to the stock interface", "Press the power button seven times quickly. This works even if Kuiwi is stuck. Kuiwi comes back at the next restart."),
-            ("Restarting", "Hold the power button and tap Restart. This menu is also in Settings, Device options, in case the button is broken. If nothing responds, hold the button for about 40 seconds."),
+            ("Restarting", "Hold the power button and tap Restart, or open Settings, Device options. If nothing responds, hold the button for about 40 seconds."),
             ("Updating Kuiwi", "Open Settings, About Kuiwi, and tap Check for Updates."),
             ("A book will not open", "It may be damaged or locked with DRM."),
-            ("Reporting a problem", "Hold the power button, tap Advanced, then Save a Problem Report. Send it to github.com/acestronautical/kuiwi/issues."),
+            ("Reporting a problem", "Open Settings, Developer, then Save a problem report. Send it to github.com/acestronautical/kuiwi/issues."),
         ],
     ),
 ];

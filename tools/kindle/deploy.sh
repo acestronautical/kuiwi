@@ -4,7 +4,7 @@
 #
 #   tools/kindle/deploy.sh root@192.168.0.128
 #
-# SSH is in Kuiwi's power menu, under Advanced. SSH_OPTS adds SSH options.
+# SSH is in Kuiwi's settings under Developer, and in the power menu under Advanced. SSH_OPTS adds SSH options.
 set -euo pipefail
 cd "$(dirname "$0")/../../target/kindle/kuiwi"
 to=$1

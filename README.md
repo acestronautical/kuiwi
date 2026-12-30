@@ -80,13 +80,13 @@ tools/kindle/screen.sh root@192.168.0.128 picture.png        # what is on the Ki
 tools/demo/build.sh                                          # target/page, the demo
 ```
 
-The Kindle's address is under **Advanced** in the power menu, once **SSH over Wi-Fi** is on. To log in without a password, put your
+The Kindle's address is under **SSH over Wi-Fi** in Settings, Developer, once that is on. To log in without a password, put your
 public key in `kuiwi/ssh/authorized_keys` on the Kindle's drive first.
 
 | Folder | |
 |---|---|
 | [crates/kuiwi-ui](crates/kuiwi-ui) | Every screen. Knows nothing of Kindles. |
-| [crates/kuiwi](crates/kuiwi) | The app: files, Calibre, updates and so on. `src/kindle` is all that needs one. |
+| [crates/kuiwi](crates/kuiwi) | The app: files, Calibre, updates and so on. `src/device`, `src/kindle` and `src/kobo` are all that needs one. |
 | [crates/kuiwi-book](crates/kuiwi-book), [crates/kuiwi-dict](crates/kuiwi-dict) | Books and dictionaries |
 | [crates/kuiwi-demo](crates/kuiwi-demo), [demo](demo) | The demo |
 | [web](web) | The web browser, a program of its own |

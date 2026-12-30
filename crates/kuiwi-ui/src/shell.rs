@@ -18,7 +18,7 @@ use crate::web::{self, Browser};
 use crate::{BookInfo, Host, Input, Lights, Outcome, Reader, Receiving, Status, Update, Way, widgets};
 use dialogs::{Message, Question};
 
-pub use dialogs::PowerChoice;
+pub use dialogs::{PowerChoice, developer};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
@@ -619,7 +619,7 @@ impl<H: Host> Shell<H> {
                     }
                 }
                 settings::Wish::Calibre(_) | settings::Wish::Receive => {}
-                settings::Wish::Power => self.show_power_menu(),
+                settings::Wish::Power(choice) => self.choose_in_settings(choice),
                 settings::Wish::LookForUpdate => self.host.look_for_update(),
                 settings::Wish::GetUpdate => self.host.get_update(),
                 settings::Wish::LibraryAddress => self.catalog = Some(Catalog::address(self.settings())),

@@ -381,6 +381,14 @@ impl Brand {
         }
     }
 
+    /// What leads to the maker's own interface. A Kindle does not restart for it, as Amazon's software would be online for a while.
+    pub fn to_stock(self) -> &'static str {
+        match self {
+            Brand::Kindle => "Switch to stock interface",
+            Brand::Kobo => "Reboot into stock interface",
+        }
+    }
+
     /// What a computer calls the drive.
     pub fn drive(self) -> &'static str {
         match self {

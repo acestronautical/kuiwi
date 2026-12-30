@@ -8,6 +8,8 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Find your way back in a book: a third page view lists where you stopped reading or jumped from, with your bookmarks and highlights, and marks them on the slider
 - Looking through pages is calmer, and shows the page you came from with a way back to it
 - New icons throughout, all from one set
+- Everything under Advanced in the power menu is in Settings, Developer too
+- Restart is in Settings, Device options too, in case the power button is broken
 - Bolder text has more space between its letters, so that they stay apart. Pages are counted again when you change it.
 - What books are sorted by is beside the sort icon, which has an arrow for which way
 - While pages are counted, the menu says how far that is

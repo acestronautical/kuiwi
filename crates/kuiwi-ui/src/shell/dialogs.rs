@@ -6,7 +6,7 @@ use anyhow::Result;
 
 use super::Shell;
 use crate::canvas::{Canvas, Rect};
-use crate::{Blocked, Brand, Host, Input, Key, Six, Status, widgets};
+use crate::{Blocked, Host, Input, Key, Six, Status, widgets};
 
 pub(super) struct Message {
     title: String,
@@ -36,8 +36,9 @@ pub(super) enum Question {
     Share,
     /// Whether to open a book.
     Read(PathBuf),
-    /// Whether to restart although a cable is in.
     Restart,
+    /// Whether to leave Kuiwi for the maker's own interface.
+    Stock,
     /// Whether to turn on SSH.
     Ssh,
     /// The same for a cable, which takes the USB drive away.
@@ -51,6 +52,7 @@ impl Question {
             Self::Share => ["NOT NOW", "CONNECT"],
             Self::Read(_) => ["LATER", "READ NOW"],
             Self::Restart => ["CANCEL", "RESTART"],
+            Self::Stock => ["CANCEL", "GO BACK"],
             Self::Ssh | Self::SshCable => ["CANCEL", "TURN ON"],
         }
     }
@@ -59,7 +61,6 @@ impl Question {
 enum Menu {
     /// What holding the power button brings up.
     Power,
-    /// What that keeps out of the way.
     Advanced,
     /// How to reach SSH, and whether to turn it off.
     Ssh,
@@ -72,7 +73,7 @@ pub enum PowerChoice {
     Restart,
     /// Give the drive to a computer.
     Connect,
-    /// The rest of them.
+    /// What `developer` lists.
     Advanced,
     /// For people who work on Kuiwi.
     Ssh,
@@ -102,29 +103,42 @@ fn power_rows(status: &Status) -> Vec<Row> {
     if status.plugged && !status.ssh_cable {
         rows.push(choice("Connect to Computer", PowerChoice::Connect));
     }
-    rows.extend([choice("Advanced", PowerChoice::Advanced), close("Cancel")]);
+    if !developer(status).is_empty() {
+        rows.push(choice("Advanced", PowerChoice::Advanced));
+    }
+    rows.push(close("Cancel"));
     rows
 }
 
-fn advanced_rows(status: &Status) -> Vec<Row> {
-    let mut rows = Vec::new();
+/// What is both in the settings and behind the power button, so that it can be reached when either does not work: its name, how it is
+/// now, and what it does.
+pub fn developer(status: &Status) -> Vec<(&'static str, Option<bool>, PowerChoice)> {
+    let mut list = Vec::new();
     if let Some(on) = status.ssh {
-        let state = |on: bool| if on { ": On" } else { "" };
-        rows.push(choice(&format!("SSH over Wi-Fi{}", state(on)), PowerChoice::Ssh));
-        rows.push(choice(&format!("SSH over the Cable{}", state(status.ssh_cable)), PowerChoice::SshCable));
+        list.push(("SSH over Wi-Fi", Some(on), PowerChoice::Ssh));
+        list.push(("SSH over the cable", Some(status.ssh_cable), PowerChoice::SshCable));
     }
     if status.unkindle {
-        rows.push(choice("Reload Kuiwi", PowerChoice::Reload));
-        rows.push(choice("Save a Problem Report", PowerChoice::Report));
-        rows.push(choice("Check That Telemetry Is Blocked", PowerChoice::Blocked));
+        list.push(("Reload Kuiwi", None, PowerChoice::Reload));
+        list.push(("Save a problem report", None, PowerChoice::Report));
+        list.push(("Check that telemetry is blocked", None, PowerChoice::Blocked));
+        list.push((status.brand.to_stock(), None, PowerChoice::Stock));
     }
-    // A Kindle does not restart for it, as Amazon's software would be online for a while.
-    let stock = match status.brand {
-        Brand::Kindle => "Switch to Stock Interface",
-        Brand::Kobo => "Reboot into Stock Interface",
+    list
+}
+
+/// Menus are written with capitals, and settings are not.
+fn in_capitals(name: &str) -> String {
+    let word = |word: &str| match word {
+        "a" | "into" | "over" | "the" | "to" => word.to_string(),
+        _ => word.chars().take(1).flat_map(char::to_uppercase).chain(word.chars().skip(1)).collect(),
     };
-    rows.extend([choice(stock, PowerChoice::Stock), close("Cancel")]);
-    rows
+    name.split(' ').map(word).collect::<Vec<_>>().join(" ")
+}
+
+fn advanced_rows(status: &Status) -> Vec<Row> {
+    let row = |(name, on, what): (&str, Option<bool>, PowerChoice)| choice(&format!("{}{}", in_capitals(name), if on == Some(true) { ": On" } else { "" }), what);
+    developer(status).into_iter().map(row).chain([close("Cancel")]).collect()
 }
 
 fn ssh_rows((address, password): (String, String)) -> Vec<Row> {
@@ -233,6 +247,7 @@ impl<H: Host> Shell<H> {
             Question::Share => self.leaving = true,
             Question::Read(path) => self.read_from_web(&path)?,
             Question::Restart => self.power = Some(PowerChoice::Restart),
+            Question::Stock => self.power = Some(PowerChoice::Stock),
             Question::Ssh => match self.host.start_ssh() {
                 Ok(()) => self.show_menu("SSH is on", Menu::Ssh),
                 Err(e) => self.say("SSH did not start", format!("{e:#}")),
@@ -251,6 +266,15 @@ impl<H: Host> Shell<H> {
     fn cable_login(&self) -> String {
         let password = self.host.ssh_login().map(|(_, password)| password).unwrap_or_default();
         format!("Address: root@192.168.15.244. Password: {password}.")
+    }
+
+    /// The same from the settings, where a tap alone should not close everything.
+    pub(super) fn choose_in_settings(&mut self, choice: PowerChoice) {
+        match choice {
+            PowerChoice::Restart if !self.host.status().plugged => self.ask("Restart?", "Kuiwi opens again by itself.".into(), Question::Restart),
+            PowerChoice::Stock => self.ask("Go back to the stock interface?", "To return to Kuiwi, restart again.".into(), Question::Stock),
+            _ => self.choose(choice),
+        }
     }
 
     fn choose(&mut self, choice: PowerChoice) {
@@ -332,6 +356,8 @@ mod tests {
         assert!(names(&good, true).contains("Computers nearby can connect"));
         let bad = names(&Blocked { six: Six::Open, ..Blocked::default() }, true);
         assert!(bad.contains("Amazon’s software is not blocked") && bad.contains("IPv6 is not blocked") && bad.contains("Others may"), "{bad}");
+        assert_eq!(in_capitals("Check that telemetry is blocked"), "Check That Telemetry Is Blocked");
+        assert_eq!(in_capitals("SSH over the cable"), "SSH over the Cable");
         let quiet = Blocked { running: Some(Vec::new()), closed: true, ..Blocked::default() };
         assert!(names(&quiet, false).contains("software is not running"));
         assert!(names(&Blocked { running: Some(vec!["nickel".into()]), ..quiet }, false).contains("software is running"));

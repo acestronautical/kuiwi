@@ -24,7 +24,7 @@ pub use canvas::Canvas;
 pub use device::{Arrival, BRIGHTEST, Blocked, Bluetooth, BookInfo, Brand, Calibre, Clock, Device, Extra, ExtraKind, Fetch, Host, Lights, Link, Network, Offer, Offered, Radio, Receiving, Six, Status, Update, Wireless};
 pub use keyboard::Key;
 pub use reader::Reader;
-pub use shell::{Place, PowerChoice, Shell};
+pub use shell::{Place, PowerChoice, Shell, developer};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {

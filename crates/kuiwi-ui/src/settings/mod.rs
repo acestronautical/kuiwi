@@ -8,7 +8,7 @@ use crate::widgets::{self, List, Scroll};
 use crate::device::{Extra, ExtraKind, Fetch, Offered, Part};
 use crate::help::{self, TOPICS};
 use crate::keyboard::{Key, Keyboard};
-use crate::{Arrival, Calibre, Clock, Input, Receiving, Status, Update, Way, Wireless, icons};
+use crate::{Arrival, Calibre, Clock, Input, PowerChoice, Receiving, Status, Update, Way, Wireless, developer, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
 
@@ -47,6 +47,8 @@ enum Page {
     Receive,
     Help,
     Topic(usize),
+    /// For those who work on Kuiwi.
+    Developer,
     About,
 }
 
@@ -82,6 +84,7 @@ impl Page {
             Page::Receive => "Send from phone",
             Page::Help => "Help",
             Page::Topic(topic) => TOPICS[topic].0,
+            Page::Developer => "Developer",
             Page::About => "About Kuiwi",
         }
     }
@@ -99,7 +102,7 @@ enum Action {
     LibraryAddress,
     LookForUpdate,
     GetUpdate,
-    Power,
+    Power(PowerChoice),
     Calibre(bool),
     Receive,
     Scroll(Scroll),
@@ -163,8 +166,8 @@ pub enum Wish {
     LibraryAddress,
     LookForUpdate,
     GetUpdate,
-    /// The menu to restart from.
-    Power,
+    /// Something that the power menu has too, or used to.
+    Power(PowerChoice),
     /// Connects, or ends the connection.
     Calibre(bool),
     /// Starts taking in files.
@@ -384,7 +387,7 @@ impl SettingsScreen {
             Action::LibraryAddress => return Wish::LibraryAddress,
             Action::LookForUpdate => return Wish::LookForUpdate,
             Action::GetUpdate => return Wish::GetUpdate,
-            Action::Power => return Wish::Power,
+            Action::Power(choice) => return Wish::Power(choice),
             Action::Calibre(on) => return Wish::Calibre(on),
             Action::Receive => return Wish::Receive,
             Action::Scroll(scroll) => return if self.list.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
@@ -429,15 +432,22 @@ impl SettingsScreen {
 
     fn rows(&self, settings: &Settings, status: &Status) -> Vec<Row> {
         match self.page() {
-            Page::Main => vec![
-                Row { name: self.wireless_title(Page::Wireless).unwrap_or_else(|| Page::Wireless.name().into()), ..Row::page(icons::wireless, Page::Wireless) },
-                Row::page(icons::device, Page::Device),
-                Row::page(icons::sun, Page::Screen),
-                Row::page(icons::open_book, Page::Reading),
-                Row::page(icons::grid, Page::More),
-                Row::page(icons::question, Page::Help),
-                Row::page(icons::info, Page::About),
-            ],
+            Page::Main => {
+                let mut rows = vec![
+                    Row { name: self.wireless_title(Page::Wireless).unwrap_or_else(|| Page::Wireless.name().into()), ..Row::page(icons::wireless, Page::Wireless) },
+                    Row::page(icons::device, Page::Device),
+                    Row::page(icons::sun, Page::Screen),
+                    Row::page(icons::open_book, Page::Reading),
+                    Row::page(icons::grid, Page::More),
+                    Row::page(icons::question, Page::Help),
+                    Row::page(icons::info, Page::About),
+                ];
+                if !developer(status).is_empty() {
+                    // Before what is last.
+                    rows.insert(rows.len() - 1, Row::page(icons::terminal, Page::Developer));
+                }
+                rows
+            }
             Page::More => {
                 let row = |icon: icons::Icon, name, detail, action| Row { icon: Some(icon), ..Row::more(name, detail, "", action) };
                 let missing = |row: Row| Row { value: Value::Missing, detail: "Not in this demo", ..row };
@@ -475,7 +485,7 @@ impl SettingsScreen {
                 &minutes(settings.sleep_after),
                 Action::Open(Page::Sleep),
             ),
-                Row::more("Power menu", "", "", Action::Power),
+                Row::more("Restart", "", "", Action::Power(PowerChoice::Restart)),
             ],
             Page::Time => {
                 let zone = ZONES.iter().find(|(_, zone)| Some(*zone) == settings.zone.as_deref()).map_or("Default", |(city, _)| city);
@@ -488,6 +498,13 @@ impl SettingsScreen {
             Page::Zone => {
                 let row = |(index, (city, zone)): (usize, &(&str, &str))| Row::choice(city, settings.zone.as_deref() == Some(zone), Action::Zone(Some(index)));
                 std::iter::once(Row::choice("Default", settings.zone.is_none(), Action::Zone(None))).chain(ZONES.iter().enumerate().map(row)).collect()
+            }
+            Page::Developer => {
+                let row = |(name, on, choice): (&str, Option<bool>, PowerChoice)| {
+                    let now = on.map_or("", |on| if on { "On" } else { "Off" });
+                    Row::more(name, "", now, Action::Power(choice))
+                };
+                developer(status).into_iter().map(row).collect()
             }
             Page::Storage => {
                 let fact = |name: &str, value: String| Row { icon: None, name: name.into(), look: String::new(), detail: "", value: Value::Fact(value), action: Action::Nothing };
