@@ -4,6 +4,7 @@ mod card;
 mod marks;
 mod menus;
 mod search;
+mod trail;
 
 use std::{collections::BTreeMap, rc::Rc, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 
@@ -43,6 +44,8 @@ enum Panel {
     Flip { page: usize },
     /// Nine pages at once, from `top`.
     Grid { top: usize },
+    /// Where someone has been, latest first.
+    Trail { top: usize },
     Contents { top: usize },
     Notes { top: usize },
     Aa(Tab),
@@ -200,6 +203,10 @@ pub struct Reader {
     found: Option<(String, String)>,
     /// Where a jump came from.
     came_from: Option<String>,
+    /// The page was turned to, and not only looked up.
+    reading: bool,
+    /// Pages that a view shows as small pictures, in order.
+    wanted: Vec<usize>,
     edit: Option<Edit>,
     keyboard: Keyboard,
     query: String,
@@ -256,6 +263,8 @@ impl Reader {
             holding: false,
             found: None,
             came_from: None,
+            reading: true,
+            wanted: Vec::new(),
             edit: None,
             keyboard: Keyboard::default(),
             query: String::new(),
@@ -378,10 +387,14 @@ impl Reader {
     /// Goes somewhere far, leaving a way back.
     fn jump(&mut self, page: usize) -> Result<()> {
         if page != self.page {
+            self.stop_here();
             self.came_from.clone_from(&self.state.place);
         }
         self.panel = Panel::None;
-        self.go_to(page)
+        self.go_to(page)?;
+        // Not before staying for a while, or turning on from there.
+        self.reading = false;
+        Ok(())
     }
 
     /// Keeps counting pages while the book is not open yet.
@@ -412,7 +425,7 @@ impl Reader {
             self.chapters = self.book.chapters();
             self.forget_drawn();
             // Small pages have to be drawn again. Elsewhere, only the final numbers show.
-            if matches!(self.panel, Panel::Grid { .. } | Panel::Flip { .. } | Panel::Contents { .. }) {
+            if matches!(self.panel, Panel::Grid { .. } | Panel::Trail { .. } | Panel::Flip { .. } | Panel::Contents { .. }) {
                 return Ok(true);
             }
         }
@@ -426,14 +439,15 @@ impl Reader {
                 return Ok(true);
             }
         }
-        if let Panel::Grid { top } = self.panel {
-            let last = (top + 8).min(self.book.pages());
-            if let Some(page) = (top..=last).find(|page| !self.small.contains_key(page)) {
+        if matches!(self.panel, Panel::Grid { .. } | Panel::Trail { .. }) {
+            let still = |page: &usize| !self.small.contains_key(page);
+            if let Some(n) = self.wanted.iter().position(still) {
+                let page = self.wanted[n];
                 let drawn = self.book.draw(page)?;
                 let (w, h) = self.small_size;
                 self.small.insert(page, Canvas::shrink(&drawn.without_margins(), w, h));
                 // A row at a time, as each redraw makes an e-ink screen flicker.
-                return Ok((page - top) % 3 == 2 || page == last);
+                return Ok(n % 3 == 2 || !self.wanted.iter().any(|page| !self.small.contains_key(page)));
             }
         }
         let next = self.page + 1;
@@ -488,7 +502,7 @@ impl Reader {
     /// Whether page numbers are final and nothing on the screen is still to be drawn.
     pub fn settled(&self) -> bool {
         let drawn = match self.panel.within(self.book.pages()) {
-            Panel::Grid { top } => (top..=(top + 8).min(self.book.pages())).all(|page| self.small.contains_key(&page)),
+            Panel::Grid { .. } | Panel::Trail { .. } => self.wanted.iter().all(|page| self.small.contains_key(page)),
             Panel::Flip { page } => self.preview.as_ref().is_some_and(|(ready, _)| *ready == page),
             _ => true,
         };
@@ -517,6 +531,7 @@ impl Reader {
             self.state.turns_seen += 1;
         }
         self.go_to(to)?;
+        self.reading = true;
         Ok(Outcome::Redraw)
     }
 
@@ -612,6 +627,7 @@ impl Reader {
         let panel = match self.panel {
             Panel::Contents { top } => Panel::Contents { top: along(top) },
             Panel::Notes { top } => Panel::Notes { top: along(top) },
+            Panel::Trail { top } => Panel::Trail { top: along(top) },
             Panel::Fonts { top } => Panel::Fonts { top: along(top) },
             Panel::ManageThemes { top } => Panel::ManageThemes { top: along(top) },
             Panel::Search { top, typing: false, only } => Panel::Search { top: along(top), typing: false, only },
@@ -693,7 +709,7 @@ impl Reader {
             (Panel::None | Panel::Menu, Way::Down) if from.1 < 200.0 => Ok(Outcome::Quick),
             (Panel::None, Way::Up | Way::Down) => Ok(Outcome::Nothing),
             (Panel::None | Panel::Flip { .. } | Panel::Grid { .. }, _) => self.scroll(matches!(way, Way::Left | Way::Up)),
-            (Panel::Fonts { .. } | Panel::Contents { .. } | Panel::Notes { .. } | Panel::Search { .. } | Panel::ManageThemes { .. }, Way::Up | Way::Down) => {
+            (Panel::Fonts { .. } | Panel::Contents { .. } | Panel::Notes { .. } | Panel::Trail { .. } | Panel::Search { .. } | Panel::ManageThemes { .. }, Way::Up | Way::Down) => {
                 self.scroll(way == Way::Up)
             }
             (Panel::Note | Panel::About | Panel::Aa(_) | Panel::Progress | Panel::Menu, Way::Down) => {
@@ -750,8 +766,10 @@ impl Reader {
             Action::GoBack => {
                 if let Some(place) = self.came_from.take() {
                     let page = self.book.page_of(&place)?;
+                    self.stop_here();
                     self.panel = Panel::None;
                     self.go_to(page)?;
+                    self.reading = true;
                 }
             }
             Action::FlipTo(page) => self.look_at(page),
@@ -861,7 +879,7 @@ impl Reader {
         let to = (along * total as f32 - rows as f32 / 2.0).max(0.0) as usize;
         let to = to.min(total.saturating_sub(rows));
         match &mut self.panel {
-            Panel::Contents { top } | Panel::Notes { top } | Panel::Fonts { top } | Panel::ManageThemes { top } | Panel::Search { top, .. } => *top = to,
+            Panel::Contents { top } | Panel::Notes { top } | Panel::Trail { top } | Panel::Fonts { top } | Panel::ManageThemes { top } | Panel::Search { top, .. } => *top = to,
             _ => {}
         }
     }
@@ -939,6 +957,7 @@ impl Reader {
             Panel::Note => self.draw_note(c),
             Panel::Flip { page } => self.draw_flip(c, page)?,
             Panel::Grid { top } => self.draw_grid(c, top),
+            Panel::Trail { top } => self.draw_trail(c, status, top),
             Panel::Contents { top } => self.draw_contents(c, top),
             Panel::Notes { top } => self.draw_notes(c, top),
             Panel::Aa(tab) => self.draw_aa(c, tab),
@@ -996,6 +1015,42 @@ mod tests {
         first.go_to(page).unwrap();
         let state = first.changes().unwrap().1.clone();
         assert_eq!(reader(state).page(), page);
+    }
+
+    #[test]
+    fn the_way_through_a_book_can_be_followed_back() {
+        let mut reader = reader(BookState::default());
+        let pages = |reader: &Reader| reader.trail().iter().map(|entry| entry.page).collect::<Vec<_>>();
+        reader.turn(true).unwrap();
+        reader.turn(true).unwrap();
+        // To an appendix, and from there to somewhere else, which was only looked at.
+        assert!(reader.book.pages() >= 9, "{}", reader.book.pages());
+        reader.jump(6).unwrap();
+        assert_eq!(pages(&reader), [3]);
+        reader.jump(8).unwrap();
+        assert_eq!(pages(&reader), [3], "nobody was reading on page 6");
+        reader.turn(true).unwrap();
+        reader.jump(4).unwrap();
+        assert_eq!(pages(&reader), [9, 3]);
+        // Near an earlier stop, which this takes the place of.
+        reader.turn(true).unwrap();
+        reader.stop_here();
+        assert_eq!(pages(&reader), [9], "it is the page on the screen");
+        reader.go_to(7).unwrap();
+        assert_eq!(pages(&reader), [5, 9]);
+
+        let canvas = &mut Canvas::new(1264, 1680, 300);
+        reader.act(Action::Open(Panel::Trail { top: 0 }), 0.0, 0.0).unwrap();
+        reader.draw(canvas, &Status::default()).unwrap();
+        while !reader.settled() {
+            reader.idle().unwrap();
+        }
+        assert!(reader.small.contains_key(&5) && reader.small.contains_key(&9));
+        reader.input(canvas, Input::Tap { x: 500.0, y: 150.0 }).unwrap();
+        assert_eq!((reader.page(), reader.panel), (5, Panel::None));
+        assert_eq!(pages(&reader), [7], "which is near both of the others");
+        let again = self::reader(reader.changes().unwrap().1.clone());
+        assert_eq!(pages(&again), [7], "and kept with the book");
     }
 
     #[test]

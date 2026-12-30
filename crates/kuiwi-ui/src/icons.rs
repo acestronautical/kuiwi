@@ -302,13 +302,30 @@ pub fn plus(c: &mut Canvas, x: f32, y: f32) {
     c.fill(Rect::new(x - 1.5, y - 16.0, 3.0, 33.0), BLACK);
 }
 
-/// Two choices: go through pages one at a time, or look at many at once. A bar is under the one that is on, as with tabs.
-pub fn views(c: &mut Canvas, r: Rect, flipping: bool, grid: bool) {
+/// A time that has passed.
+pub fn clock(c: &mut Canvas, x: f32, y: f32) {
+    c.ring(x, y, 20.0, 4.0, BLACK);
+    c.lines(&[(x, y - 12.0), (x, y + 1.0), (x + 9.0, y + 6.0)], 4.0, BLACK);
+}
+
+/// Lines with stops along them.
+pub fn trail(c: &mut Canvas, x: f32, y: f32) {
+    c.fill(Rect::new(x - 19.0, y - 19.0, 4.0, 38.0), BLACK);
+    for (stop, knob) in [(-13.0, 0.0), (0.0, 10.0), (13.0, -4.0)] {
+        c.fill(Rect::new(x - 19.0, y + stop - 2.0, 38.0, 4.0), BLACK);
+        c.dot(x + knob, y + stop, 6.0, BLACK);
+        c.dot(x + knob, y + stop, 2.5, WHITE);
+    }
+}
+
+/// Three choices: go through pages one at a time, look at many at once, or see where one has been. A bar is under the one that is
+/// on, as with tabs.
+pub fn views(c: &mut Canvas, r: Rect, chosen: Option<usize>) {
     let y = r.y + r.h / 2.0 - 4.0;
-    let (left, right) = (r.x + r.w * 0.27, r.x + r.w * 0.73);
-    for (x, on) in [(left, flipping), (right, grid)] {
+    let [left, middle, right] = [1.0, 3.0, 5.0].map(|sixth| r.x + r.w * sixth / 6.0);
+    for (n, x) in [left, middle, right].into_iter().enumerate() {
         c.panel(Rect::new(x - 62.0, y - 34.0, 124.0, 68.0), 3.0, 2.0, GRAY, WHITE);
-        if on {
+        if chosen == Some(n) {
             c.fill(Rect::new(x - 46.0, y + 40.0, 92.0, 8.0), BLACK);
         }
     }
@@ -321,8 +338,10 @@ pub fn views(c: &mut Canvas, r: Rect, flipping: bool, grid: bool) {
 
     // Four small pages.
     for (dx, dy) in [(-19.0, -19.0), (3.0, -19.0), (-19.0, 2.0), (3.0, 2.0)] {
-        frame(c, Rect::new(right + dx, y + dy, 16.0, 17.0));
+        frame(c, Rect::new(middle + dx, y + dy, 16.0, 17.0));
     }
+
+    trail(c, right, y);
 }
 
 fn frame(c: &mut Canvas, r: Rect) {

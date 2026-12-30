@@ -139,6 +139,18 @@ impl Clock {
         }
     }
 
+    pub fn days_ago(mut self, days: u32) -> Self {
+        for _ in 0..days {
+            if self.day > 1 {
+                self.day -= 1;
+                continue;
+            }
+            (self.year, self.month) = if self.month > 1 { (self.year, self.month - 1) } else { (self.year - 1, 12) };
+            self.day = self.days();
+        }
+        self
+    }
+
     /// One step up or down. Each part goes round without changing the others.
     pub fn adjust(mut self, part: Part, up: bool) -> Self {
         let round = |now: u32, step: u32, from: u32, count: u32| from + (now - from + if up { step } else { count - step }) % count;

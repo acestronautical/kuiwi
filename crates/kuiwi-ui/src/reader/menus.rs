@@ -18,7 +18,7 @@ const PROGRESS: [(Progress, &str); 4] = [
 ];
 const CONTENTS_ROW: f32 = 131.0;
 /// How much taller than wide the small pages are.
-const GRID_SHAPE: f32 = 1.335;
+pub(super) const GRID_SHAPE: f32 = 1.335;
 const LEARNING: &str = "Learning reading speed…";
 
 fn minutes(seconds: f32) -> String {
@@ -136,18 +136,25 @@ impl Reader {
 
     /// `page` is the one being looked at.
     fn view_buttons(&mut self, c: &mut Canvas, page: usize) {
-        let r = Rect::new(c.width() / 2.0 - 159.0, c.height() - 97.0, 318.0, 64.0);
-        let (flipping, grid) = (matches!(self.panel, Panel::Flip { .. }), matches!(self.panel, Panel::Grid { .. }));
-        icons::views(c, r, flipping, grid);
-        let around = |x: f32| Rect::new(x, r.y - 20.0, r.w / 2.0 + 30.0, r.h + 50.0);
-        let flip = if flipping { Panel::Menu } else { Panel::Flip { page } };
-        self.touch.push((around(r.x - 30.0), Action::Open(flip)));
-        let nine = if grid { Panel::Menu } else { Panel::Grid { top: (page - 1) / 9 * 9 + 1 } };
-        self.touch.push((around(r.x + r.w / 2.0), Action::Open(nine)));
+        const WIDE: f32 = 146.0;
+        let r = Rect::new(c.width() / 2.0 - 1.5 * WIDE, c.height() - 97.0, 3.0 * WIDE, 64.0);
+        let chosen = match self.panel {
+            Panel::Flip { .. } => Some(0),
+            Panel::Grid { .. } => Some(1),
+            Panel::Trail { .. } => Some(2),
+            _ => None,
+        };
+        icons::views(c, r, chosen);
+        let views = [Panel::Flip { page }, Panel::Grid { top: (page - 1) / 9 * 9 + 1 }, Panel::Trail { top: 0 }];
+        for (n, view) in views.into_iter().enumerate() {
+            // The one that is on closes.
+            let open = if chosen == Some(n) { Panel::Menu } else { view };
+            self.touch.push((Rect::new(r.x + n as f32 * WIDE, r.y - 20.0, WIDE, r.h + 50.0), Action::Open(open)));
+        }
     }
 
     /// Under both page flip and the grid: the chapter, a slider through the book, and the view buttons.
-    fn page_slider(&mut self, c: &mut Canvas, page: usize) {
+    pub(super) fn page_slider(&mut self, c: &mut Canvas, page: usize) {
         let (w, h) = (c.width(), c.height());
         let top = h - 321.0;
         c.fill(Rect::new(0.0, top, w, 321.0), WHITE);
@@ -202,6 +209,7 @@ impl Reader {
             self.small.clear();
             self.small_size = size;
         }
+        self.wanted = (top..=(top + 8).min(self.book.pages())).collect();
         for page in top..=(top + 8).min(self.book.pages()) {
             let n = page - top;
             let x = left + (n % 3) as f32 * (small_w + gap);

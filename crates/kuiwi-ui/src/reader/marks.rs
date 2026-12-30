@@ -252,7 +252,7 @@ impl Reader {
             }
         }
         let Span { start, end, text } = span;
-        self.state.highlights.push(Highlight { start, end, text, note: notes.join(" ") });
+        self.state.highlights.push(Highlight { start, end, text, note: notes.join(" "), at: super::trail::now() });
         self.changed = true;
         self.marks = None;
         Some(self.state.highlights.len() - 1)
@@ -301,7 +301,7 @@ impl Reader {
             self.state.bookmarks.remove(index);
         } else {
             let text: String = self.book.text(self.page)?.split_whitespace().take(12).collect::<Vec<_>>().join(" ");
-            self.state.bookmarks.push(Bookmark { place: self.book.place(self.page)?, text });
+            self.state.bookmarks.push(Bookmark { place: self.book.place(self.page)?, text, at: super::trail::now() });
         }
         self.changed = true;
         self.marks = None;

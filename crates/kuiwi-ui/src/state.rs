@@ -412,6 +412,16 @@ pub struct Bookmark {
     pub place: String,
     /// The first words of the page.
     pub text: String,
+    /// When it was made, in seconds since 1970, or 0.
+    #[serde(default)]
+    pub at: u64,
+}
+
+/// A page where someone stopped reading, or went somewhere else from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Stop {
+    pub place: String,
+    pub at: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -421,6 +431,9 @@ pub struct Highlight {
     pub text: String,
     #[serde(default)]
     pub note: String,
+    /// When it was made, in seconds since 1970, or 0.
+    #[serde(default)]
+    pub at: u64,
 }
 
 /// Everything about one book.
@@ -436,6 +449,8 @@ pub struct BookState {
     pub finished: bool,
     pub bookmarks: Vec<Bookmark>,
     pub highlights: Vec<Highlight>,
+    /// The oldest first.
+    pub stops: Vec<Stop>,
     pub seconds_per_page: f32,
     pub turns_seen: u32,
 }
@@ -449,6 +464,7 @@ impl Default for BookState {
             finished: false,
             bookmarks: Vec::new(),
             highlights: Vec::new(),
+            stops: Vec::new(),
             seconds_per_page: 60.0,
             turns_seen: 0,
         }

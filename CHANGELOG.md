@@ -5,6 +5,8 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 ## 1.3.0
 
 - Very long books and web serials have their page numbers at once, as pages are only counted once for each text size. When there are new chapters, only those are counted.
+- Find your way back in a book: a third page view shows where you stopped reading or jumped from, with your bookmarks and highlights
+- Filters have a funnel as their icon, filled when one is on
 - While pages are counted, the menu says how far that is
 - Updating says when it is unpacking, where it seemed to stop before
 
