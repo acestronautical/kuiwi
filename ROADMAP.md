@@ -13,7 +13,6 @@ wants it.
 
 - [ ] What's new in About, which scrolls and can be read after updating too
 - [ ] On a Kobo, a message on the screen when going back to Kobo's own interface
-- [ ] New pictures for the READMEs and the setup page, with the new icons
 
 ## Sharp and fast
 

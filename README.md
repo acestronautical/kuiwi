@@ -13,7 +13,7 @@ its place.
 <p>
   <img src="docs/library.png" width="32%" alt="Kuiwi's library: covers of public-domain books, some with how far they have been read">
   <img src="docs/reading.png" width="32%" alt="A page of Pride and Prejudice in Kuiwi">
-  <img src="docs/text.png" width="32%" alt="Kuiwi's text settings: font, bold and size">
+  <img src="docs/fonts.png" width="32%" alt="Choosing a font in Kuiwi, each shown in its own letters">
 </p>
 
 | Works on | |
