@@ -75,8 +75,15 @@ More can be downloaded in Settings, and your own added over USB or from a phone.
 
 ## More Kindles, and a Kobo
 
-- [ ] For 1.3: a Kobo Libra 2 (N418, software 4.38), which needs no jailbreak. It also shows where Kuiwi takes a Kindle for granted. First a small test
-      that draws a page and reads the touch screen and buttons.
+Others have worked out how each model differs, so Kuiwi should use what they made instead of finding it out again:
+[FBInk](https://github.com/NiLuJe/FBInk) (GPL 3 or later) to tell models apart, refresh the screen, and find the touch screen and
+buttons, and [KOReader](https://github.com/koreader/koreader)'s tables and scripts (AGPL 3) for lights, Wi-Fi and sleep. Our own code
+is for what neither has.
+
+- [ ] For 1.3: FBInk in place of our own screen code, first on the Oasis 3, where it has to look the same and be as fast
+- [ ] For 1.3: a Kobo Libra 2 (N418, software 4.38), which needs no jailbreak. A first test drew on its screen and read touches.
+      Touches and page buttons have to follow the way it is held.
+- [ ] For 1.3: What's new in About, which scrolls and can be read after updating too
 - [ ] Oasis 2, which has the same kind of screen and may work already
 - [ ] Paperwhite 4
 - [ ] Older ones: Paperwhite 2 and 3, Voyage, and the first Oasis
