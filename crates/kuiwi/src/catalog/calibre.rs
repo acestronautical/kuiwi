@@ -13,7 +13,7 @@ use url::Url;
 use super::{Client, LARGEST_LIST, bytes};
 
 /// The kinds of file Kuiwi opens, the best first.
-const KINDS: [&str; 12] = ["epub", "azw3", "mobi", "azw", "prc", "fb2", "html", "txt", "md", "cbz", "cbr", "pdf"];
+const KINDS: [&str; 13] = ["epub", "azw3", "mobi", "azw", "prc", "fb2", "html", "txt", "md", "cbz", "cbr", "cbt", "pdf"];
 /// Books in one part of a list.
 const COUNT: usize = 30;
 

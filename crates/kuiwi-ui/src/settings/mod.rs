@@ -56,6 +56,7 @@ enum Page {
     /// For those who work on Kuiwi.
     Developer,
     About,
+    News,
 }
 
 impl Page {
@@ -93,6 +94,7 @@ impl Page {
             Page::Topic(topic) => TOPICS[topic].0,
             Page::Developer => "Developer",
             Page::About => "About Kuiwi",
+            Page::News => "What’s new",
         }
     }
 }
@@ -665,7 +667,7 @@ impl SettingsScreen {
                 Row::choice("Top goes back", settings.upper_goes_back, Action::UpperBack(true)),
                 Row::choice("Top goes forward", !settings.upper_goes_back, Action::UpperBack(false)),
             ],
-            Page::About => Vec::new(),
+            Page::About | Page::News => Vec::new(),
             page => self.wireless_rows(page, &airplane_after(settings.airplane_after)),
         }
     }
@@ -693,6 +695,10 @@ impl SettingsScreen {
         icons::cross(c, w - 57.0, 158.0);
         self.touch.push((Rect::new(w - 130.0, 97.0, 130.0, 115.0), Action::Close));
         c.fill(Rect::new(0.0, 212.0, w, 4.0), LIGHT);
+
+        if page == Page::News {
+            return self.draw_news(c);
+        }
 
         let rows = self.rows(settings, status);
         let tall = if rows.iter().any(|row| !row.detail.is_empty()) { 153.0 } else { 117.0 };
@@ -1044,13 +1050,49 @@ impl SettingsScreen {
         for text in [
             "Kuiwi is free software, under the GNU AGPL 3.0 or later. You may use, change and share it. The source is at github.com/acestronautical/kuiwi.",
             "Books are laid out by cre-rust. The fonts are under the SIL Open Font License.",
-            "The dictionary is made from Open English WordNet (CC BY 4.0), which comes from Princeton WordNet, and from Simple English Wiktionary (CC BY-SA 4.0).",
+            "The dictionary is made from Open English WordNet (CC BY 4.0), which comes from Princeton WordNet, and from Wiktionary in English and Simple English (CC BY-SA 4.0).",
             "Kuiwi is not affiliated with Amazon or Rakuten Kobo, whose trademarks Kindle and Kobo are.",
         ] {
             let (lines, _) = c.paragraph(65.0, y, w - 130.0, 48.0, 5, text, plain(33.0), None);
             y += lines as f32 * 48.0 + 32.0;
         }
+        let place = widgets::pill(c, 65.0, y - 10.0, 44.0, "What’s New", None, false, true);
+        self.touch.push((place, Action::Open(Page::News)));
         c.fill(Rect::new(65.0, 565.0, w - 130.0, 2.0), GRAY);
+    }
+
+    /// What has changed in each version, the newest first.
+    fn draw_news(&mut self, c: &mut Canvas) {
+        const ROW: f32 = 50.0;
+        let (w, h) = (c.width(), c.height());
+        let mut rows: Vec<(f32, String, Type)> = Vec::new();
+        for line in include_str!("../../../../CHANGELOG.md").lines() {
+            if let Some(version) = line.strip_prefix("## ") {
+                if !rows.is_empty() {
+                    rows.push((0.0, String::new(), plain(33.0)));
+                }
+                rows.push((0.0, version.into(), bold(36.0)));
+            } else if let Some(change) = line.strip_prefix("- ") {
+                let change = change.replace(['*', '`'], "");
+                let lines = c.break_lines(w - 270.0, &change, plain(33.0));
+                rows.extend(lines.into_iter().enumerate().map(|(n, text)| (34.0, if n == 0 { format!("•{text}") } else { text }, plain(33.0))));
+            }
+        }
+        let fits = ((h - 300.0) / ROW) as usize;
+        self.list.begin(fits, rows.len());
+        let bar = self.list.bar(c, w - 58.0, 256.0, h - 300.0);
+        self.touch.extend(bar.into_iter().map(|(place, scroll)| (place, Action::Scroll(scroll))));
+        for (n, (left, text, look)) in rows.iter().skip(self.list.top).take(fits).enumerate() {
+            let y = 280.0 + n as f32 * ROW;
+            let text = match text.strip_prefix('•') {
+                Some(text) => {
+                    c.text(65.0, y, "•", *look, Align::Left);
+                    text
+                }
+                None => text,
+            };
+            c.text(65.0 + left, y, text, *look, Align::Left);
+        }
     }
 }
 

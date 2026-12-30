@@ -176,6 +176,16 @@ impl App {
         Ok(())
     }
 
+    /// Leaves a picture for Unkindle to show when seven presses of the power button go back to Kobo's software, as Kuiwi is not
+    /// asked about those. Amazon's interface has one of its own.
+    #[cfg(feature = "kobo")]
+    fn prepare_leaving(&mut self) {
+        self.shell.draw_leaving(&mut self.canvas, PowerChoice::Stock);
+        self.turn_picture(false);
+        let _ = std::fs::write(std::path::Path::new(ours::RUN).join("leaving"), self.screen.leave(&self.panel));
+        self.due = true;
+    }
+
     fn wake(&mut self) -> Result<()> {
         if self.shell.is_touch_off() && !self.shell.has_power_menu() {
             self.shell.input(&self.canvas, Input::Power)?;
@@ -233,6 +243,8 @@ pub fn start() -> Result<()> {
         reading: false,
     };
     app.shell.host.device.refresh();
+    #[cfg(feature = "kobo")]
+    app.prepare_leaving();
     app.draw(false)?;
 
     let mut gestures = Gestures::default();

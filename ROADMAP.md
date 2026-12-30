@@ -7,11 +7,9 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 
 ## Next
 
-- [ ] What's new in About, also after updating
 - [ ] Highlights, notes and bookmarks from the original software, as is done for how far each book was read
 - [ ] One folder on the drive to drop anything into: books, comics, fonts and dictionaries. Kuiwi puts each where it belongs.
 - [ ] Zooming into a page of a PDF or a comic, with two fingers
-- [ ] On a Kobo, a message on the screen when going back to its own software
 
 ## Sharp and fast
 
@@ -19,7 +17,7 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 
 ## Formats
 
-- [ ] Comics in CB7 and CBT, panel by panel, and with pages across two sides
+- [ ] Comics in CB7, panel by panel, and with pages across two sides
 - [ ] PDFs with a password, very large ones, and PDF text that flows like a book's
 - [ ] DOCX and RTF, and KFX without DRM if there is a good way
 - [ ] Books with messy formatting, as many downloaded ones have

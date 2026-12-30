@@ -1,10 +1,10 @@
-//! Comics: pictures in a ZIP or RAR archive, one for each page.
+//! Comics: pictures in a ZIP, RAR or TAR archive, one for each page.
 
 use std::{
     cell::{Cell, RefCell},
     cmp::Ordering,
     fs::File,
-    io::{BufReader, Cursor, Read, Seek},
+    io::{BufReader, Cursor, Read, Seek, SeekFrom},
     path::Path,
     rc::Rc,
 };
@@ -16,22 +16,34 @@ use zip::ZipArchive;
 use crate::Details;
 
 pub(crate) fn is_comic(path: &Path) -> bool {
-    path.extension().is_some_and(|end| end.eq_ignore_ascii_case("cbz") || end.eq_ignore_ascii_case("cbr"))
+    path.extension().is_some_and(|end| ["cbz", "cbr", "cbt"].iter().any(|kind| end.eq_ignore_ascii_case(kind)))
 }
 
 enum Archive {
     Zip(ZipArchive<BufReader<File>>),
     Rar(Box<rar_reader::Archive<BufReader<File>>>),
+    /// With the name of each file, and where it is. Nothing is packed in these.
+    Tar(BufReader<File>, Vec<(String, u64, u64)>),
 }
 
 impl Archive {
     /// Many are named after the wrong kind, so what is in them counts.
     fn open(path: &Path) -> Result<Self> {
         let mut file = BufReader::new(File::open(path)?);
-        let mut start = [0; 4];
-        file.read_exact(&mut start)?;
+        let mut start = Vec::new();
+        file.by_ref().take(262).read_to_end(&mut start)?;
         file.rewind()?;
-        match &start {
+        if start.ends_with(b"ustar") {
+            let mut files = Vec::new();
+            for entry in tar::Archive::new(&mut file).entries_with_seek()? {
+                let entry = entry?;
+                if entry.header().entry_type().is_file() {
+                    files.push((entry.path()?.to_string_lossy().into_owned(), entry.raw_file_position(), entry.size()));
+                }
+            }
+            return Ok(Self::Tar(file, files));
+        }
+        match start.get(..4).unwrap_or_default() {
             b"Rar!" => Ok(Self::Rar(Box::new(rar_reader::Archive::new(file)?))),
             b"7z\xbc\xaf" => bail!("it is a 7-Zip file, which Kuiwi cannot read"),
             _ => Ok(Self::Zip(ZipArchive::new(file)?)),
@@ -42,6 +54,7 @@ impl Archive {
     fn names(&self) -> Vec<(String, usize)> {
         match self {
             Self::Zip(zip) => (0..zip.len()).filter_map(|n| Some((zip.name_for_index(n)?.ok()?.into_owned(), n))).collect(),
+            Self::Tar(_, files) => files.iter().enumerate().map(|(n, (name, ..))| (name.clone(), n)).collect(),
             Self::Rar(rar) => rar.entries().iter().enumerate().filter(|(_, entry)| entry.is_file()).map(|(n, entry)| (entry.name.clone(), n)).collect(),
         }
     }
@@ -53,6 +66,11 @@ impl Archive {
                 zip.by_index(index)?.take(most).read_to_end(&mut bytes)?;
             }
             Self::Rar(rar) => bytes = rar.extract_to_vec(index)?,
+            Self::Tar(file, files) => {
+                let (_, at, size) = files[index];
+                file.seek(SeekFrom::Start(at))?;
+                file.take(size.min(most)).read_to_end(&mut bytes)?;
+            }
         }
         Ok(bytes)
     }
@@ -195,7 +213,7 @@ impl Comic {
         }
         let archive = &mut *self.archive.borrow_mut();
         let start = match archive {
-            Archive::Zip(_) => archive.read(self.files[page].1, START).ok(),
+            Archive::Zip(_) | Archive::Tar(..) => archive.read(self.files[page].1, START).ok(),
             // It has to be unpacked from the beginning for each page.
             Archive::Rar(_) => None,
         };

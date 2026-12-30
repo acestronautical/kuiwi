@@ -28,7 +28,7 @@ If anything goes wrong, press the power button seven times quickly to go back to
 
 ## Good to know
 
-- It opens EPUB, MOBI, AZW3, PDF, FB2, HTML, plain text and comics (CBZ, CBR), but not books locked with DRM.
+- It opens EPUB, MOBI, AZW3, PDF, FB2, HTML, plain text and comics (CBZ, CBR, CBT), but not books locked with DRM.
 - It takes over which books you have read, and where you stopped in the others.
 - It collects nothing, and only goes online for the time, updates, and what you ask it for.
 

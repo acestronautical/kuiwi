@@ -32,7 +32,7 @@ fn kind(path: &Path) -> String {
 
 /// Whether this is a file Kuiwi can open.
 pub fn is_book(path: &Path) -> bool {
-    matches!(kind(path).as_str(), "epub" | "mobi" | "azw" | "azw3" | "prc" | "fb2" | "txt" | "md" | "html" | "htm" | "xhtml" | "pdf" | "cbz" | "cbr")
+    matches!(kind(path).as_str(), "epub" | "mobi" | "azw" | "azw3" | "prc" | "fb2" | "txt" | "md" | "html" | "htm" | "xhtml" | "pdf" | "cbz" | "cbr" | "cbt")
 }
 
 /// Plain text or a web page rather than a published book.

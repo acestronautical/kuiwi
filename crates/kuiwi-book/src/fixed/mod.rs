@@ -631,9 +631,26 @@ mod tests {
         zip.finish().unwrap();
         let book = Fixed::open(&path, PageStyle::new(600, 800, 150)).unwrap();
         assert!(book.is_comic() && book.is_backwards());
-        let middle = |page: usize| book.draw(page).gray[400 * 600 + 300];
-        assert_eq!((book.pages(), middle(1), middle(2)), (2, 90, 200));
+        let middle = |book: &Fixed, page: usize| book.draw(page).gray[400 * 600 + 300];
+        assert_eq!((book.pages(), middle(&book, 1), middle(&book, 2)), (2, 90, 200));
+
+        // The same as a TAR.
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        let other = path.with_extension("cbt");
+        let mut tar = tar::Builder::new(std::fs::File::create(&other).unwrap());
+        for n in 0..zip.len() {
+            let mut file = zip.by_index(n).unwrap();
+            let mut head = tar::Header::new_ustar();
+            head.set_size(file.size());
+            head.set_mode(0o644);
+            let name = file.name().unwrap().to_string();
+            tar.append_data(&mut head, name, &mut file).unwrap();
+        }
+        tar.finish().unwrap();
+        let book = Fixed::open(&other, PageStyle::new(600, 800, 150)).unwrap();
+        assert_eq!((book.is_backwards(), book.pages(), middle(&book, 1), middle(&book, 2)), (true, 2, 90, 200));
         std::fs::remove_file(path).unwrap();
+        std::fs::remove_file(other).unwrap();
     }
 
     #[test]

@@ -25,3 +25,4 @@ serde.workspace = true
 zip.workspace = true
 # Already part of image, which cannot leave out the colours.
 zune-jpeg = "0.5"
+tar = { version = "0.4", default-features = false }
