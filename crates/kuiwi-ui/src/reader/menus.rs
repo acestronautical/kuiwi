@@ -153,40 +153,55 @@ impl Reader {
         }
     }
 
-    /// Under both page flip and the grid: the chapter, a slider through the book, and the view buttons.
+    /// Under each of the views: the chapter, the page and the way back to it, a slider through the book, and the view buttons.
+    /// `page` is the one being looked at.
     pub(super) fn page_slider(&mut self, c: &mut Canvas, page: usize) {
         let (w, h) = (c.width(), c.height());
         let top = h - 321.0;
         c.fill(Rect::new(0.0, top, w, 321.0), WHITE);
-        c.fill(Rect::new(0.0, top, w, 3.0), BLACK);
+        c.fill(Rect::new(0.0, top, w, 2.0), BLACK);
         self.touch.push((Rect::new(0.0, top, w, 321.0), Action::Nothing));
         if let Some(chapter) = self.chapter(page) {
-            let name = c.fit(&self.chapters[chapter].title.clone(), plain(42.0), w - 260.0);
-            c.text(w / 2.0, top + 63.0, &name, plain(42.0), Align::Center);
+            let name = c.fit(&self.chapters[chapter].title.clone(), plain(38.0), w - 120.0);
+            c.text(w / 2.0, top + 60.0, &name, plain(38.0), Align::Center);
         }
+        let pages = self.book.pages();
+        let (number, is_away) = match self.panel {
+            Panel::Grid { top } => {
+                let last = (top + 8).min(pages);
+                (format!("Pages {top} to {last} of {pages}"), !(top..=last).contains(&self.page))
+            }
+            _ => (format!("Page {page} of {pages}"), page != self.page),
+        };
+        c.text(w / 2.0, top + 108.0, &number, plain(29.0), Align::Center);
+
+        let (start, length, y) = (130.0, w - 260.0, top + 164.0);
+        let along = |page: usize| start + (page - 1) as f32 / pages.saturating_sub(1).max(1) as f32 * length;
         let starts: Vec<usize> = self.chapters.iter().filter_map(|chapter| chapter.page).collect();
         let last = starts.iter().filter(|start| **start < page).max().copied();
         let next = starts.iter().filter(|start| **start > page).min().copied();
-        for (x, way, to) in [(75.0, -1.0, last), (w - 75.0, 1.0, next)] {
+        for (x, way, to) in [(62.0, -1.0, last), (w - 62.0, 1.0, next)] {
             if let Some(to) = to {
-                icons::skip(c, x, top + 43.0, way);
-                self.touch.push((Rect::new(x - 75.0, top, 150.0, 85.0), Action::FlipTo(to)));
+                icons::skip(c, x, y, way);
+                self.touch.push((Rect::new(x - 62.0, y - 50.0, 110.0, 90.0), Action::FlipTo(to)));
             }
         }
-        let (start, length, y) = (130.0, w - 260.0, top + 133.0);
-        let along = (page - 1) as f32 / self.book.pages().saturating_sub(1).max(1) as f32;
-        c.fill(Rect::new(start, y - 2.0, length, 4.0), BLACK);
-        if matches!(self.panel, Panel::Trail { .. }) {
-            // Plainer, so that the marks stand out.
-            c.dot(start + along * length, y, 30.0, BLACK);
-            c.dot(start + along * length, y, 26.0, WHITE);
-            self.draw_marks_along(c, start, length, y);
-        } else {
-            c.fill(Rect::new(start, y - 7.0, along * length, 14.0), BLACK);
-            c.dot(start + along * length, y, 44.0, BLACK);
-            c.dot(start + along * length, y, 40.0, WHITE);
+        c.fill(Rect::new(start, y - 2.0, length, 4.0), GRAY);
+        c.fill(Rect::new(start, y - 2.0, along(page) - start, 4.0), BLACK);
+        if is_away {
+            // Where the page is that this began from, and the way back there.
+            c.dot(along(self.page), y, 13.0, WHITE);
+            c.dot(along(self.page), y, 10.0, BLACK);
+            icons::chevron(c, 50.0, top + 97.0, -16.0);
+            let wide = c.text(70.0, top + 108.0, &format!("Back to {}", self.page), bold(29.0), Align::Left);
+            self.touch.push((Rect::new(0.0, top + 66.0, wide + 100.0, 60.0), Action::FlipTo(self.page)));
         }
-        self.touch.push((Rect::new(0.0, y - 46.0, w, 92.0), Action::Slide(start, length)));
+        c.dot(along(page), y, 27.0, BLACK);
+        c.dot(along(page), y, 23.5, WHITE);
+        if matches!(self.panel, Panel::Trail { .. }) {
+            self.draw_marks_along(c, start, length, y);
+        }
+        self.touch.push((Rect::new(start - 20.0, y - 36.0, length + 40.0, 74.0), Action::Slide(start, length)));
         self.view_buttons(c, page);
     }
 
@@ -252,17 +267,22 @@ impl Reader {
         self.page_slider(c, page);
 
         let frame = Rect::new(w * 0.123, 72.0, w * 0.77, h * 0.72);
-        c.panel(frame, 4.0, 5.0, BLACK, WHITE);
-        let shrink = ((frame.w - 10.0) / w).min((frame.h - 10.0) / h);
+        c.panel(frame, 3.0, 2.0, BLACK, WHITE);
+        let shrink = ((frame.w - 4.0) / w).min((frame.h - 4.0) / h);
         if let Some((_, drawn)) = &self.preview {
             let s = c.scale();
             let small = Canvas::shrink(drawn, (w * shrink * s) as usize, (h * shrink * s) as usize);
-            c.place(&small, frame.x + (frame.w - w * shrink) / 2.0, frame.y + 5.0);
+            c.place(&small, frame.x + (frame.w - w * shrink) / 2.0, frame.y + 2.0);
         }
-        c.text(w / 2.0, frame.y + frame.h - 24.0, &format!("Page {page} of {pages}"), bold(29.0), Align::Center);
         self.touch.push((frame, Action::GoTo(page)));
         let (back, on) = ((page > 1).then(|| page - 1), (page < pages).then_some(page + 1));
-        self.side_arrows(c, frame.x + 28.0, frame.x + frame.w - 28.0, back, on);
+        // Slim tabs at the edges of the screen, so that nothing is on the page.
+        for (x, to) in [(-6.0, back), (w - 84.0, on)] {
+            if to.is_some() {
+                c.panel(Rect::new(x, (h - 321.0) / 2.0 - 250.0, 90.0, 500.0), 3.0, 2.0, BLACK, WHITE);
+            }
+        }
+        self.side_arrows(c, 40.0, w - 40.0, back, on);
         icons::close(c, frame.x + frame.w - 48.0, frame.y + 48.0);
         self.touch.push((Rect::new(frame.x + frame.w - 110.0, frame.y - 20.0, 130.0, 130.0), Action::Open(Panel::None)));
         Ok(())
