@@ -1,6 +1,6 @@
 //! Icons, drawn here rather than copied from the Kindle.
 
-use crate::canvas::{BLACK, Canvas, LIGHT, Rect, WHITE};
+use crate::canvas::{BLACK, Canvas, GRAY, LIGHT, Rect, WHITE};
 
 pub fn back(c: &mut Canvas, x: f32, y: f32) {
     c.lines(&[(x - 17.0, y), (x + 18.0, y)], 4.0, BLACK);
@@ -305,8 +305,9 @@ pub fn views(c: &mut Canvas, r: Rect, flipping: bool, grid: bool) {
     let y = r.y + r.h / 2.0 - 4.0;
     let (left, right) = (r.x + r.w * 0.27, r.x + r.w * 0.73);
     for (x, on) in [(left, flipping), (right, grid)] {
+        c.panel(Rect::new(x - 62.0, y - 34.0, 124.0, 68.0), 8.0, 2.0, GRAY, WHITE);
         if on {
-            c.fill(Rect::new(x - 46.0, r.y + r.h, 92.0, 8.0), BLACK);
+            c.fill(Rect::new(x - 46.0, y + 40.0, 92.0, 8.0), BLACK);
         }
     }
 
