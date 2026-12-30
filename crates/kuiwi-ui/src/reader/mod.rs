@@ -776,7 +776,8 @@ impl Reader {
             Action::Slide(start, length) => {
                 let along = ((x - start) / length).clamp(0.0, 1.0);
                 let page = 1 + (along * self.book.pages().saturating_sub(1) as f32).round() as usize;
-                self.look_at(page);
+                let mark = matches!(self.panel, Panel::Trail { .. }).then(|| self.mark_near(x, start, length)).flatten();
+                self.look_at(mark.unwrap_or(page));
             }
             Action::Scroll(start, length) => self.scroll_to(((y - start) / length).clamp(0.0, 1.0)),
             Action::Size(size) => look.size = size.clamp(1, FONT_SIZES.len()),
@@ -1046,6 +1047,10 @@ mod tests {
             reader.idle().unwrap();
         }
         assert!(reader.small.contains_key(&5) && reader.small.contains_key(&9));
+        // A finger beside a mark on the slider means that mark.
+        let (start, length) = (130.0, 1004.0);
+        let at = |page: usize| start + (page - 1) as f32 / (reader.book.pages() - 1) as f32 * length;
+        assert_eq!([at(9) + 30.0, at(5) - 30.0, at(9) + 50.0].map(|x| reader.mark_near(x, start, length)), [Some(9), Some(5), None]);
         reader.input(canvas, Input::Tap { x: 500.0, y: 150.0 }).unwrap();
         assert_eq!((reader.page(), reader.panel), (5, Panel::None));
         assert_eq!(pages(&reader), [7], "which is near both of the others");

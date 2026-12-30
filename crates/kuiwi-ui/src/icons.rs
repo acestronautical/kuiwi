@@ -302,12 +302,6 @@ pub fn plus(c: &mut Canvas, x: f32, y: f32) {
     c.fill(Rect::new(x - 1.5, y - 16.0, 3.0, 33.0), BLACK);
 }
 
-/// A time that has passed.
-pub fn clock(c: &mut Canvas, x: f32, y: f32) {
-    c.ring(x, y, 20.0, 4.0, BLACK);
-    c.lines(&[(x, y - 12.0), (x, y + 1.0), (x + 9.0, y + 6.0)], 4.0, BLACK);
-}
-
 /// A clock that goes back, for what was before.
 pub fn history(c: &mut Canvas, x: f32, y: f32) {
     let x = x + 2.0;

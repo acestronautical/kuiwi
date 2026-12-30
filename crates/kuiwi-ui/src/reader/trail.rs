@@ -15,6 +15,10 @@ const NEAR: usize = 2;
 /// Shorter is only a look.
 const STAY: Duration = Duration::from_secs(8);
 const ROW: f32 = 262.0;
+/// How large the dots of the latest stops are. All before those have the last one.
+const DOTS: [f32; 6] = [16.0, 13.0, 11.0, 9.0, 7.5, 6.0];
+/// How near a finger has to be to a mark on the slider.
+const REACH: f32 = 36.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -81,6 +85,35 @@ impl Reader {
         trail
     }
 
+    /// How far along the slider a page is, from 0 to 1.
+    fn along(&self, page: usize) -> f32 {
+        (page - 1) as f32 / self.book.pages().saturating_sub(1).max(1) as f32
+    }
+
+    /// On the slider, stops are dots, of which the latest is the largest and on top. Bookmarks hang below. There can be too many
+    /// highlights for that.
+    pub(super) fn draw_marks_along(&self, c: &mut Canvas, start: f32, length: f32, y: f32) {
+        let trail = self.trail();
+        let of = |kind: Kind| trail.iter().filter(move |entry| entry.kind == kind).map(|entry| start + self.along(entry.page) * length).enumerate();
+        for (_, x) in of(Kind::Bookmark) {
+            icons::ribbon(c, x, y + 9.0, 17.0, 27.0, true);
+        }
+        let mut stops: Vec<(usize, f32)> = of(Kind::Stop).collect();
+        stops.reverse();
+        for (n, x) in stops {
+            let size = DOTS[n.min(DOTS.len() - 1)];
+            c.dot(x, y, size + 3.0, WHITE);
+            c.dot(x, y, size, BLACK);
+        }
+    }
+
+    /// The page of a mark that a finger on the slider means.
+    pub(super) fn mark_near(&self, x: f32, start: f32, length: f32) -> Option<usize> {
+        let marks = self.trail().into_iter().filter(|entry| entry.kind != Kind::Highlight);
+        let near = marks.map(|entry| ((start + self.along(entry.page) * length - x).abs(), entry.page)).filter(|(far, _)| *far <= REACH);
+        near.min_by(|(a, _), (b, _)| a.total_cmp(b)).map(|(_, page)| page)
+    }
+
     pub(super) fn draw_trail(&mut self, c: &mut Canvas, status: &Status, top: usize) {
         let (w, h) = (c.width(), c.height());
         c.fill(Rect::new(0.0, 0.0, w, h), WHITE);
@@ -103,6 +136,8 @@ impl Reader {
             c.paragraph(150.0, h * 0.32, w - 300.0, 52.0, 3, text, plain(36.0), None);
         }
         let (now, whole_day) = (now(), self.settings.whole_day_clock);
+        // Each stop has the dot that it has on the slider.
+        let mut sizes = trail.iter().take(top).filter(|entry| entry.kind == Kind::Stop).count();
         for (row, entry) in trail.iter().skip(top).take(rows).enumerate() {
             let y = list.y + row as f32 * ROW;
             let picture = Rect::new(60.0, y + 18.0, small_w, small_h);
@@ -114,7 +149,10 @@ impl Reader {
             let (left, right) = (picture.x + small_w + 40.0, w - 130.0);
             let middle = left + 20.0;
             match entry.kind {
-                Kind::Stop => icons::clock(c, middle, y + 62.0),
+                Kind::Stop => {
+                    c.dot(middle, y + 62.0, DOTS[sizes.min(DOTS.len() - 1)], BLACK);
+                    sizes += 1;
+                }
                 Kind::Bookmark => icons::ribbon(c, middle, y + 44.0, 24.0, 36.0, true),
                 Kind::Highlight => icons::pencil(c, middle, y + 62.0),
             }

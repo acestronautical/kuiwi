@@ -176,9 +176,16 @@ impl Reader {
         let (start, length, y) = (130.0, w - 260.0, top + 133.0);
         let along = (page - 1) as f32 / self.book.pages().saturating_sub(1).max(1) as f32;
         c.fill(Rect::new(start, y - 2.0, length, 4.0), BLACK);
-        c.fill(Rect::new(start, y - 7.0, along * length, 14.0), BLACK);
-        c.dot(start + along * length, y, 44.0, BLACK);
-        c.dot(start + along * length, y, 40.0, WHITE);
+        if matches!(self.panel, Panel::Trail { .. }) {
+            // Plainer, so that the marks stand out.
+            c.dot(start + along * length, y, 30.0, BLACK);
+            c.dot(start + along * length, y, 26.0, WHITE);
+            self.draw_marks_along(c, start, length, y);
+        } else {
+            c.fill(Rect::new(start, y - 7.0, along * length, 14.0), BLACK);
+            c.dot(start + along * length, y, 44.0, BLACK);
+            c.dot(start + along * length, y, 40.0, WHITE);
+        }
         self.touch.push((Rect::new(0.0, y - 46.0, w, 92.0), Action::Slide(start, length)));
         self.view_buttons(c, page);
     }
