@@ -140,11 +140,14 @@ impl PageStyle {
         // A ratio rather than pixels, so headings get taller lines. Words in narrow columns would be pulled apart and columns would
         // touch, unless the book has rules of its own for them.
         format!(
-            "body {{ font-feature-settings: \"kern\" {kerning}; }}\n\
+            ":root {{ --cre-dot: {dot:.3}; }}\n\
+             body {{ font-feature-settings: \"kern\" {kerning}; }}\n\
              body, p, li, blockquote, dd {{ line-height: {ratio:.5} !important; }}\n\
              {spaced}{align}\n\
              :where(td, th) {{ padding: 0 0.3em; }}\n\
              :where(td), :where(td, th) [align=justify] {{ text-align: start; }}\n",
+            // Measured on a Kindle Oasis 3.
+            dot = (self.dpi as f32 / 212.0).max(1.0),
             kerning = u8::from(self.kerning),
             ratio = self.line_px() / self.font_px()
         )

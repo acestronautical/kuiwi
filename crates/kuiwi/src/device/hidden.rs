@@ -25,8 +25,10 @@ fn mark(folder: &Path) -> io::Result<()> {
 }
 
 pub fn hide(folder: &Path) {
+    // Newer Kindles show the drive through something that knows nothing of such marks. This is where it really is.
+    let beneath = folder.strip_prefix("/mnt/us").ok().map(|rest| Path::new("/mnt/base-us").join(rest)).filter(|path| path.exists());
     if folder.exists()
-        && let Err(e) = mark(folder)
+        && let Err(e) = mark(beneath.as_deref().unwrap_or(folder))
     {
         println!("{} stays visible: {e}", folder.display());
     }

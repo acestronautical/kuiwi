@@ -1153,7 +1153,7 @@ mod tests {
     fn reader(state: BookState) -> Reader {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR"));
         let families = families(&[folder.join("../../assets/fonts")]);
-        let font = families.iter().find(|family| family.name == "Literata").unwrap().files.clone();
+        let font = families.iter().find(|family| family.name == "Libron").unwrap().files.clone();
         let book = Book::open(&folder.join("tests/chapters.md"), PageStyle::new(1264, 1680, 300), &font, None).unwrap();
         Reader::new(book, BookInfo::default(), families, Settings { marks: Some(true), ..Settings::default() }, state).unwrap()
     }

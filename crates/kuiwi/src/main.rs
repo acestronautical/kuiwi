@@ -225,7 +225,7 @@ impl App {
         let mut style = PageStyle::new(width, height, dpi);
         style.kerning = options.kerning;
         let lights = Lights { brightness: Some(12), auto: Some(false), warmth: Some(8) };
-        let device = Desktop { lights, airplane: true, wireless: Pretend::new(), ssh: false, ahead: TimeDelta::zero() };
+        let device = Desktop { lights, airplane: true, wireless: Pretend::new(), ssh: std::env::var_os("KUIWI_SSH").is_some(), ahead: TimeDelta::zero() };
         let places = Places {
             books: options.books.clone(),
             data: options.data.clone(),

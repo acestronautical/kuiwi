@@ -26,8 +26,18 @@ pub fn status_bar(c: &mut Canvas, status: &Status) -> Rect {
     } else {
         icons::wireless_alone(c, w - 128.0 - wide, 49.0, BLACK);
     }
+    let mut left = w - 180.0 - wide;
     if status.hot {
-        icons::thermometer(c, w - 180.0 - wide, 50.0);
+        icons::thermometer(c, left, 50.0);
+        left -= 40.0;
+    }
+    // It keeps Wi-Fi on, and lets others in.
+    if status.ssh == Some(true) {
+        let t = bold(20.0);
+        let wide = c.text_width("SSH", t) + 18.0;
+        let r = Rect::new(left + 20.0 - wide, 34.0, wide, 32.0);
+        c.panel(r, 7.0, 2.0, BLACK, WHITE);
+        c.text(r.x + r.w / 2.0, 57.0, "SSH", t, Align::Center);
     }
     Rect::new(0.0, 0.0, w, 95.0)
 }

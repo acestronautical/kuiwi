@@ -148,17 +148,18 @@ impl LayoutEngine for BlitzEngine {
         let margins = &request.margins;
         let margin_left_css = (margins.left / scale).max(0.0);
         let margin_right_css = (margins.right / scale).max(0.0);
+        let margin_top_css = (margins.top / scale).max(0.0);
         let margin_bottom_css = (margins.bottom / scale).max(0.0);
         // Each format bakes one padding (`margin_x`/`margin_y`) into the body
         // rule it generates, because chunk HTML is built before the reader's
         // settings are known. A reader that sets the margins itself replaces
-        // that padding: left and right with its own values, top and bottom
-        // with zero, since pagination already places the text inside the top
-        // and bottom margins.
+        // that padding with its own values. The one at the top is for the
+        // first page, as pagination places the text of later ones. It does the
+        // same for the bottom.
         if margins.explicit {
             html_source.push_str(&format!(
                 "<style>/* cre-page-margins */ body {{ margin: 0 !important; \
-                 padding: 0 {margin_right_css:.3}px 0 {margin_left_css:.3}px !important; }}</style>"
+                 padding: {margin_top_css:.3}px {margin_right_css:.3}px 0 {margin_left_css:.3}px !important; }}</style>"
             ));
         }
 
@@ -180,7 +181,8 @@ impl LayoutEngine for BlitzEngine {
         // page's, in pixels rather than `100vh`, so it does not depend on what
         // a document-relative viewport unit resolves to inside the layout
         // engine.
-        let page_section_height = (page_height_css - margin_bottom_css).max(1.0);
+        let above = if margins.explicit { margin_top_css } else { 0.0 };
+        let page_section_height = (page_height_css - above - margin_bottom_css).max(1.0);
         html_source.push_str(&format!(
             "<style>.cre-page-body {{ min-height: {page_section_height:.0}px; }}</style>"
         ));
@@ -193,12 +195,11 @@ impl LayoutEngine for BlitzEngine {
         // set the margins: then the body has no padding of its own, so a
         // percentage width is the page's.
         if margins.explicit {
-            let margin_top_css = (margins.top / scale).max(0.0);
             let picture_height = (page_height_css - margin_top_css - margin_bottom_css).max(1.0);
             let rule = format!(
                 "<style>img.cre-page-picture {{ display: block !important; \
                  width: 100% !important; height: {picture_height:.0}px !important; \
-                 margin: {margin_top_css:.0}px 0 0 0 !important; \
+                 margin: 0 !important; \
                  max-width: none !important; max-height: none !important; }}</style>"
             );
             html_source.push_str(&rule);

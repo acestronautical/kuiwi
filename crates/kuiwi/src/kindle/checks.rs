@@ -29,6 +29,7 @@ pub fn save_report(home: &Path, buttons: bool) -> Result<String> {
             ("page buttons", buttons.to_string()),
             ("failed starts", read("/mnt/us/unkindle/failed-starts")),
             ("blocked", format!("{:?}", blocked())),
+            ("only power from the cable", cable::is_only_power().to_string()),
             ("SSH", format!("{}, over the cable: {}", ssh::is_on(), cable::has_cable_network())),
         ],
         logs: vec![

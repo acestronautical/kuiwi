@@ -11,12 +11,17 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Back to top in the library, once you have scrolled down. Holding an arrow of the scroll bar goes all the way too.
 - Dragging through many covers no longer leaves them on top of each other
 - Puts back the space that some books lose after a large first letter, as in "Iwas"
+- Chapters start with as much space above them as on a Kindle, and blank paragraphs that Kindles leave out no longer push the text down
+- Drawings in Kindle books are as large as in the original software
 - Columns of tables no longer touch, and their words are not pulled apart
 - No more gray boxes around drawings whose background is not quite white
 - More books from Amazon open: those that are not locked, but packed more tightly than most (HUFF/CDIC)
 - Every chapter in the contents of Kindle books has its page, and links in them go to the right place. In some books, none of the contents worked.
 - No more specks of the next line at the bottom of a page in some books
-- Highlights and bookmarks can be turned off in Settings, Reading options, and are off to begin with. Those who have some keep them on. Nothing is lost while it is off
+- Highlights and bookmarks can be turned off in Settings, Reading options, and are off to begin with. Those who have some keep them on. Nothing is lost while it is off.
+- Does not ask about connecting to a computer when a Kindle can tell that it is only a charger or a battery pack
+- Shows SSH at the top of the screen while it is on, as it keeps Wi-Fi on too
+- Kuiwi's own folders on a Kindle are hidden when you connect it to a computer
 - If Kuiwi stands still for a minute and a half, it starts again by itself. After that or a crash, it says so, and which book was open.
 - Says when the battery is too warm, as in a sauna, and shows a thermometer until it has cooled down
 

@@ -140,7 +140,7 @@ impl MobiBook {
         // 4. Chapter sections, one per page break, so page breaks and XPointer
         //    `DocFragment` indices work like they do for EPUB spine items.
         let (body, section_count) = wrap_sections(&body);
-        let body = html::part_first_letters(&body);
+        let body = flatten_blanks(&html::part_first_letters(&body));
 
         // 5. Images and other resources: ranges into the PalmDB, not copies.
         let (resource_ranges, cover_image) = build_resources(&pdb, &header);
@@ -354,6 +354,13 @@ fn rewrite_tag(tag: &[u8], id_by_offset: &HashMap<u32, String>) -> Vec<u8> {
     {
         parsed.remove_attribute("recindex");
         parsed.set_attribute("src", &format!("mobi-image-{index}"));
+        let size = |name: &str| parsed.attribute(name).and_then(|value| value.trim().parse::<u32>().ok());
+        if let (Some(width), Some(height)) = (size("width"), size("height"))
+            && height <= TALLEST_SCALED
+            && parsed.attribute("style").is_none()
+        {
+            parsed.set_attribute("style", &format!("width:calc({width}px * var(--cre-dot, 1))"));
+        }
         changed = true;
     }
     if parsed.attribute("xmlns:mbp").is_some() {
@@ -380,6 +387,37 @@ fn rewrite_tag(tag: &[u8], id_by_offset: &HashMap<u32, String>) -> Vec<u8> {
 }
 
 const PAGEBREAK_MARKER: &[u8] = b"<div class=\"cre-pagebreak\"></div>";
+
+/// Pictures have sizes in dots of older, coarser screens, and Kindles draw them larger on finer ones. `--cre-dot` says by how much.
+/// Tall ones fill the page either way, and keep their shape better as they are.
+const TALLEST_SCALED: u32 = 600;
+
+/// Takes the space above from paragraphs with nothing but blanks in them, as Kindles do. A non-breaking space is not a blank.
+fn flatten_blanks(html: &str) -> String {
+    const START: &str = "<p style=\"margin-top:";
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find(START) {
+        let (before, from) = rest.split_at(at + START.len());
+        out.push_str(before);
+        rest = from;
+        let (Some(end), Some(length)) = (from.find('>'), from.find(';')) else { break };
+        let mut inside = from[end + 1..].trim_ascii_start();
+        // Where links go to.
+        while inside.starts_with("<a ")
+            && let Some(close) = inside.find('>')
+            && let Some(after) = inside[close + 1..].strip_prefix("</a>")
+        {
+            inside = after.trim_ascii_start();
+        }
+        if length < end && inside.starts_with("</p>") {
+            out.push('0');
+            rest = &from[length..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
 
 /// Splits the body at page breaks and wraps each part in a spine section.
 fn wrap_sections(body: &[u8]) -> (String, usize) {
@@ -760,6 +798,12 @@ mod tests {
         assert_eq!(book.toc[0].title, "Chapter One");
         assert_eq!(book.toc[1].title, "Chapter Two");
         assert_eq!(book.toc[1].href, "#cre-sec-2");
+    }
+
+    #[test]
+    fn blank_paragraphs_take_no_space() {
+        let html = "<p style=\"margin-top:5.50em;margin-bottom:0;\" id=\"x\"> <a id=\"y\"></a> </p><p style=\"margin-top:2.20em;\">\u{a0}</p><p style=\"margin-top:1em;\">Text</p>";
+        assert_eq!(flatten_blanks(html), html.replace("5.50em", "0"));
     }
 
     #[test]
