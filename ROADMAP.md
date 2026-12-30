@@ -11,6 +11,8 @@ wants it.
 
 ## Next
 
+- [ ] The font someone chooses, also in books that bring their own. Today those keep theirs, whatever is chosen. It should take the
+      place of the font most of the book is in, and leave special ones, such as for letters or code.
 - [ ] What's new in About, which scrolls and can be read after updating too
 - [ ] On a Kobo, a message on the screen when going back to Kobo's own interface
 - [ ] New pictures for the READMEs and the setup page, with the new icons
