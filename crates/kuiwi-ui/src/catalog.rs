@@ -818,8 +818,11 @@ impl Catalog {
         self.touch.push((close, Action::Show(Panel::None)));
         self.touch.push((go, Action::Key(Key::Enter)));
         if is_address {
-            let text = "In Calibre, choose Connect/share, then Start Content server. That menu then shows an address, such as 192.168.0.5. Type it here.";
-            c.paragraph(65.0, 300.0, c.width() - 130.0, 46.0, 4, text, plain(31.0), None);
+            let home = "At home: in Calibre, choose Connect/share, then Start Content server. That menu then shows an address, such as 192.168.0.5. Leave this empty to find it automatically.";
+            let away = "Away from home: set a username and password in Calibre first, under Sharing over the net. Then use a tunnel, such as Tailscale Funnel, on the computer and type the https address it gives you.";
+            let wide = c.width() - 130.0;
+            let (lines, _) = c.paragraph(65.0, 300.0, wide, 46.0, 5, home, plain(31.0), None);
+            c.paragraph(65.0, 330.0 + lines as f32 * 46.0, wide, 46.0, 5, away, plain(31.0), None);
         }
         let keys = self.keyboard.draw(c);
         self.touch.extend(keys.into_iter().map(|(place, key)| (place, Action::Key(key))));
