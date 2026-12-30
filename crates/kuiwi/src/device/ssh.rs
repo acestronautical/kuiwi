@@ -75,6 +75,11 @@ fn is_ours_on() -> bool {
     !id.is_empty() && fs::read_link(format!("/proc/{id}/exe")).is_ok_and(|exe| exe == place("kuiwi-ssh"))
 }
 
+/// Whether Wi-Fi has to stay on for this: Kuiwi's own was turned on for a reason. Another, such as Kobo's, may always be there.
+pub fn needs_wifi() -> bool {
+    is_ours_on() || is_used()
+}
+
 /// Whether someone is connected now.
 pub fn is_used() -> bool {
     is_on() && processes().len() > 1

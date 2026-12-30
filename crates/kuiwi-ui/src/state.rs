@@ -143,6 +143,8 @@ pub struct Settings {
     pub cover_when_asleep: bool,
     /// Minutes without a touch.
     pub sleep_after: u32,
+    /// Minutes in which nothing used Wi-Fi, or nothing for never.
+    pub airplane_after: Option<u32>,
     pub searches: Vec<String>,
     pub shelf: Shelf,
     /// Hours up to 24, instead of AM and PM.
@@ -437,6 +439,7 @@ impl Default for Settings {
             flash_every: 12,
             cover_when_asleep: true,
             sleep_after: 10,
+            airplane_after: Some(10),
             searches: Vec::new(),
             shelf: Shelf::default(),
             whole_day_clock: false,

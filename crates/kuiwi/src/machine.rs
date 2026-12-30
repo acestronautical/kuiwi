@@ -19,6 +19,10 @@ pub trait Hardware {
     fn status(&self) -> Status;
     fn set_lights(&mut self, lights: Lights);
     fn set_airplane(&mut self, on: bool);
+    /// Whether someone may want to reach it.
+    fn needs_wifi(&self) -> bool {
+        false
+    }
     fn set_clock(&mut self, clock: Clock) -> Result<()>;
     /// Called with the settings whenever they have been saved.
     fn follow(&mut self, _settings: &Settings) {}
@@ -135,6 +139,12 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn set_airplane(&mut self, on: bool) {
         self.device.set_airplane(on);
+    }
+
+    fn needs_wifi(&self) -> bool {
+        let updates = matches!(self.update(), Some(Update::Looking | Update::Getting(_)));
+        let open = matches!(self.calibre.state(), Calibre::Looking | Calibre::Connected { .. }) || self.receiver.state() != Receiving::Off;
+        updates || open || self.lookup.is_some() || self.fetcher.is_busy() || self.device.needs_wifi()
     }
 
     fn set_clock(&mut self, clock: Clock) -> Result<()> {
@@ -426,22 +436,27 @@ impl<D: Hardware> Host for Machine<D> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::{cell::Cell, fs, rc::Rc};
 
     use kuiwi_book::PageStyle;
-    use kuiwi_ui::{Clock, Host, Lights, Status, Wireless};
+    use kuiwi_ui::{Clock, Host, Lights, Shell, Status, Wireless, state::Settings};
 
     use super::{Hardware, Machine, Places};
 
     /// Like a Kindle, where Kuiwi is closed before a computer gets at its files.
-    struct Alone;
+    #[derive(Default)]
+    struct Alone {
+        airplane: Rc<Cell<bool>>,
+    }
 
     impl Hardware for Alone {
         fn status(&self) -> Status {
             Status::default()
         }
         fn set_lights(&mut self, _: Lights) {}
-        fn set_airplane(&mut self, _: bool) {}
+        fn set_airplane(&mut self, on: bool) {
+            self.airplane.set(on);
+        }
         fn set_clock(&mut self, _: Clock) -> anyhow::Result<()> {
             Ok(())
         }
@@ -463,7 +478,7 @@ mod tests {
         fs::create_dir_all(&books).unwrap();
         let none = folder.join("none");
         let places = Places { books: vec![books.clone()], data: folder.join("data"), extras: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
-        let mut machine = Machine::new(Alone, &places, PageStyle::new(600, 800, 150), None).unwrap();
+        let mut machine = Machine::new(Alone::default(), &places, PageStyle::new(600, 800, 150), None).unwrap();
         machine.books();
 
         fs::write(books.join("One.txt"), "One").unwrap();
@@ -476,6 +491,26 @@ mod tests {
         assert!(machine.has_news(), "it came just before the end");
         machine.books();
         assert!(!machine.has_news());
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn airplane_mode_waits_for_what_needs_wifi() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-airplane-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let none = folder.join("none");
+        let places = Places { books: vec![folder.join("documents")], data: folder.join("data"), extras: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
+        let turns_on = |after: Option<u32>, receiving: bool| {
+            let airplane = Rc::new(Cell::new(false));
+            let mut machine = Machine::new(Alone { airplane: airplane.clone() }, &places, PageStyle::new(600, 800, 150), None).unwrap();
+            machine.receive(receiving);
+            Shell::new(machine, Settings { airplane_after: after, ..Settings::default() }).idle().unwrap();
+            airplane.get()
+        };
+        assert!(turns_on(Some(0), false));
+        assert!(!turns_on(Some(0), true), "a phone may be sending books");
+        assert!(!turns_on(Some(10), false), "it is too early");
+        assert!(!turns_on(None, false));
         fs::remove_dir_all(&folder).unwrap();
     }
 }

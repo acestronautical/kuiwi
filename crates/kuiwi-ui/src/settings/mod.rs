@@ -11,11 +11,13 @@ use crate::keyboard::{Key, Keyboard};
 use crate::{Arrival, Calibre, Clock, Input, PowerChoice, Receiving, Status, Update, Way, Wireless, developer, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
+const AIRPLANE: [Option<u32>; 6] = [Some(5), Some(10), Some(20), Some(30), Some(60), None];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     Main,
     Wireless,
+    AirplaneAfter,
     Wifi,
     /// One network, and typing a name or a password for one.
     Network,
@@ -57,6 +59,7 @@ impl Page {
         match self {
             Page::Main => "Settings",
             Page::Wireless => "Wi-Fi and Bluetooth",
+            Page::AirplaneAfter => "Automatic airplane mode",
             Page::Wifi => "Wi-Fi",
             Page::Network | Page::Password => "Network",
             Page::NetworkName => "Other network",
@@ -108,6 +111,7 @@ enum Action {
     Scroll(Scroll),
     Dark(bool),
     Sleep(u32),
+    AirplaneAfter(Option<u32>),
     UpperBack(bool),
     CoverWhenAsleep,
     Flashes(u32),
@@ -254,6 +258,10 @@ fn flashes(every: u32) -> String {
     }
 }
 
+fn airplane_after(after: Option<u32>) -> String {
+    after.map_or("Never".into(), minutes)
+}
+
 fn minutes(minutes: u32) -> String {
     if minutes == 60 { "1 hour".into() } else { format!("{minutes} mins") }
 }
@@ -320,7 +328,12 @@ impl SettingsScreen {
 
     /// Whether what is on show depends on Wi-Fi or Bluetooth.
     pub fn is_wireless(&self) -> bool {
-        matches!(self.page(), Page::Wireless | Page::Wifi | Page::Network | Page::Bluetooth | Page::OneDevice)
+        matches!(self.page(), Page::Wireless | Page::AirplaneAfter | Page::Wifi | Page::Network | Page::Bluetooth | Page::OneDevice)
+    }
+
+    /// Whether this page is about something that needs Wi-Fi.
+    pub fn is_online(&self) -> bool {
+        self.is_wireless() || self.is_offering() || self.is_receiving() || self.is_calibre()
     }
 
     pub fn is_offering(&self) -> bool {
@@ -393,6 +406,7 @@ impl SettingsScreen {
             Action::Scroll(scroll) => return if self.list.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
             Action::Dark(dark) => settings.dark = dark,
             Action::Sleep(minutes) => settings.sleep_after = minutes,
+            Action::AirplaneAfter(minutes) => settings.airplane_after = minutes,
             Action::UpperBack(back) => settings.upper_goes_back = back,
             Action::CoverWhenAsleep => settings.cover_when_asleep = !settings.cover_when_asleep,
             Action::ReadingSpeed => settings.set_times(!settings.times()),
@@ -530,6 +544,7 @@ impl SettingsScreen {
                 }
                 rows
             }
+            Page::AirplaneAfter => AIRPLANE.iter().map(|n| Row::choice(&airplane_after(*n), *n == settings.airplane_after, Action::AirplaneAfter(*n))).collect(),
             Page::Sleep => SLEEP.iter().map(|n| Row::choice(&minutes(*n), *n == settings.sleep_after, Action::Sleep(*n))).collect(),
             Page::Screen => {
                 let mut rows = vec![
@@ -622,7 +637,7 @@ impl SettingsScreen {
                 Row::choice("Top goes forward", !settings.upper_goes_back, Action::UpperBack(false)),
             ],
             Page::About => Vec::new(),
-            page => self.wireless_rows(page),
+            page => self.wireless_rows(page, &airplane_after(settings.airplane_after)),
         }
     }
 

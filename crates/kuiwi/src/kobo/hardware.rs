@@ -258,6 +258,10 @@ impl Hardware for Kobo {
         self.lamps.set(lights);
     }
 
+    fn needs_wifi(&self) -> bool {
+        ssh::needs_wifi()
+    }
+
     fn set_airplane(&mut self, on: bool) {
         self.wifi.set_airplane(on);
     }

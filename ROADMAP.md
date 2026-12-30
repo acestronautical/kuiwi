@@ -99,8 +99,6 @@ is for what neither has.
 
 ## Settings
 
-- [ ] Airplane mode by itself, once Wi-Fi has not been used for a while, to save the battery. How long is a setting, with Never as one
-      of the choices. It waits while something needs Wi-Fi: a download, the web browser, Calibre, sending from a phone, or SSH.
 - [ ] A passcode. Unkindle cannot start while Amazon's is on, so today there is none.
 
 In Settings, under Extras, beside Calibre and sending from a phone:

@@ -18,13 +18,16 @@ impl SettingsScreen {
         self.wireless.networks.iter().find(|network| network.name == self.network)
     }
 
-    pub(super) fn wireless_rows(&self, page: Page) -> Vec<Row> {
+    pub(super) fn wireless_rows(&self, page: Page, airplane_after: &str) -> Vec<Row> {
         let wireless = &self.wireless;
         let fact = |name: &str, value: &str| Row { icon: None, name: name.into(), look: String::new(), detail: "", value: Value::Fact(value.into()), action: Action::Nothing };
         let button = |name: &str, action: Action| Row { action, ..fact(name, "") };
         match page {
             Page::Wireless => {
-                let mut rows = vec![Row::switch("Airplane mode", "", wireless.airplane, Action::Airplane)];
+                let mut rows = vec![
+                    Row::switch("Airplane mode", "", wireless.airplane, Action::Airplane),
+                    Row::more("Automatic airplane mode", "Turns on when nothing uses Wi-Fi for a while", airplane_after, Action::Open(Page::AirplaneAfter)),
+                ];
                 if !wireless.airplane {
                     let now = match &wireless.link {
                         Link::Connected { name, .. } => name.as_str(),

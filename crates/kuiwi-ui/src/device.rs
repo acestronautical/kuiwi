@@ -437,6 +437,10 @@ pub trait Host {
     fn status(&self) -> Status;
     fn set_lights(&mut self, lights: Lights);
     fn set_airplane(&mut self, on: bool);
+    /// Whether something that nobody may be looking at needs Wi-Fi, such as a download.
+    fn needs_wifi(&self) -> bool {
+        false
+    }
 
     /// How Wi-Fi and Bluetooth are doing. Asked often while their settings are open, so it must be quick.
     fn wireless(&mut self) -> Wireless;

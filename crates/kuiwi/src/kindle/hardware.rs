@@ -357,6 +357,10 @@ impl Hardware for Kindle {
         self.ask(Job::Lights(lights));
     }
 
+    fn needs_wifi(&self) -> bool {
+        ssh::needs_wifi()
+    }
+
     fn set_airplane(&mut self, on: bool) {
         lock(&self.notes).wireless.airplane = on;
         self.ask(Job::Airplane(on));

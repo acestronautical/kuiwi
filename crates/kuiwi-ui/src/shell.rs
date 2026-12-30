@@ -62,6 +62,9 @@ pub struct Shell<H: Host> {
     held: Option<(f32, f32)>,
     /// When it last looked for new books.
     looked: Instant,
+    /// When something last needed Wi-Fi.
+    wifi_used: Instant,
+    wifi_looked: Option<Instant>,
     /// The last page of a book that was on the screen with nothing over it, to be kept for the next time.
     drawn: Option<Drawn>,
     /// What stands in for a book until it is open.
@@ -78,11 +81,12 @@ struct Drawn {
 }
 
 const LOOK_EVERY: Duration = Duration::from_secs(3);
+const WIFI_EVERY: Duration = Duration::from_secs(30);
 
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, catalog: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), drawn: None, early: None, early_place: None }
+        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, catalog: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), wifi_used: Instant::now(), wifi_looked: None, drawn: None, early: None, early_place: None }
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -447,6 +451,24 @@ impl<H: Host> Shell<H> {
         }
     }
 
+    /// Turns airplane mode on once nothing has used Wi-Fi for as long as the settings say.
+    fn rest_wifi(&mut self) {
+        // Asking the system takes a moment, and it does not have to be exact.
+        if self.wifi_looked.is_some_and(|looked| looked.elapsed() < WIFI_EVERY) {
+            return;
+        }
+        self.wifi_looked = Some(Instant::now());
+        let online = self.web.is_some() || self.catalog.is_some() || self.settings_screen.as_ref().is_some_and(SettingsScreen::is_online);
+        if online || self.host.status().airplane || self.host.needs_wifi() {
+            self.wifi_used = Instant::now();
+        } else if let Some(minutes) = self.settings().airplane_after
+            && self.wifi_used.elapsed() >= Duration::from_secs(60 * u64::from(minutes))
+        {
+            println!("nothing has used Wi-Fi for {minutes} minutes");
+            self.host.set_airplane(true);
+        }
+    }
+
     /// Work for quiet moments. Returns whether the screen should be drawn again.
     pub fn idle(&mut self) -> Result<bool> {
         if let Some(index) = self.library.opening {
@@ -467,6 +489,7 @@ impl<H: Host> Shell<H> {
             self.keep_page();
         }
         self.follow_the_night();
+        self.rest_wifi();
         self.follow_count(false);
         if self.host.has_fetched() {
             self.look_again();
