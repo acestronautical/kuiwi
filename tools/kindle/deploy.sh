@@ -10,6 +10,7 @@ cd "$(dirname "$0")/../../target/kindle/kuiwi"
 to=$1
 # shellcheck disable=SC2086
 kindle() { ssh -o LogLevel=ERROR ${SSH_OPTS:-} "$to" "$@"; }
+kindle true || { echo "$to does not answer" >&2; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
