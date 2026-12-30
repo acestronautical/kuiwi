@@ -13,7 +13,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Get Rust
         run: rustup toolchain install 1.99.1 --profile minimal --target wasm32-wasip1 && rustup default 1.99.1
       - name: Get wasm-opt
@@ -22,7 +22,7 @@ jobs:
           echo "1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd  binaryen.tar.gz" | sha256sum -c
           mkdir "$RUNNER_TEMP/binaryen" && tar -xzf binaryen.tar.gz -C "$RUNNER_TEMP/binaryen" --strip-components 1 && rm binaryen.tar.gz
           echo "$RUNNER_TEMP/binaryen/bin" >> "$GITHUB_PATH"
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -30,7 +30,7 @@ jobs:
           key: demo-${{ hashFiles('Cargo.lock') }}
       - name: Build
         run: tools/demo/build.sh
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: target/page
   publish:
@@ -44,4 +44,4 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

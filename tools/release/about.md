@@ -6,3 +6,6 @@
 themselves, in Settings, About Kuiwi.
 
 **If anything goes wrong,** press the power button seven times to bring back Amazon's software.
+
+**Checking where it comes from:** GitHub vouches that the download was built from the public source, with
+`gh attestation verify FILE --repo acestronautical/kuiwi`. Updates inside Kuiwi are also signed with a key that is not on GitHub.

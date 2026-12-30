@@ -19,8 +19,8 @@ use ring::{digest, signature};
 use serde::{Deserialize, Serialize};
 
 const NEWEST: &str = "https://github.com/acestronautical/kuiwi/releases/latest/download/update.json";
-/// Goes with the private key that signs releases. See `examples/release.rs`.
-const KEY: &str = include_str!("release-key.txt");
+/// Each goes with a private key that may sign releases. See `examples/release.rs`.
+const KEYS: &str = include_str!("release-keys.txt");
 /// What a release may bring. Anything else in it is left out.
 const PARTS: [&str; 5] = ["assets", "kuiwi", "kuiwi-web", "kuiwi-start", "LICENSE"];
 
@@ -56,10 +56,12 @@ fn numbers(version: &str) -> Vec<u32> {
     version.split('.').map(|part| part.parse().unwrap_or(0)).collect()
 }
 
-/// Reads what a release says about itself, if the right key signed it.
-fn read(about: &[u8], signed: &str, key: &str) -> Result<Release> {
-    let key = signature::UnparsedPublicKey::new(&signature::ED25519, unhex(key)?);
-    key.verify(about, &unhex(signed)?).ok().context("the update is not signed by Kuiwi’s makers")?;
+/// Reads what a release says about itself, if one of the right keys signed it. `keys` has one on each line, and notes after `#`.
+fn read(about: &[u8], signed: &str, keys: &str) -> Result<Release> {
+    let signed = unhex(signed)?;
+    let mut keys = keys.lines().map(|line| line.split('#').next().unwrap_or("").trim()).filter(|key| !key.is_empty());
+    let is_ours = keys.any(|key| unhex(key).is_ok_and(|key| signature::UnparsedPublicKey::new(&signature::ED25519, key).verify(about, &signed).is_ok()));
+    ensure!(is_ours, "the update is not signed by Kuiwi’s makers");
     Ok(serde_json::from_slice(about)?)
 }
 
@@ -88,7 +90,7 @@ fn small(url: &str) -> Result<Option<Vec<u8>>> {
 fn look(url: &str) -> Result<Option<Release>> {
     let Some(about) = small(url)? else { return Ok(None) };
     let signed = small(&format!("{url}.sig"))?.context("the update is not signed")?;
-    let release = read(&about, &String::from_utf8_lossy(&signed), KEY)?;
+    let release = read(&about, &String::from_utf8_lossy(&signed), KEYS)?;
     Ok(Some(release).filter(|release| numbers(&release.version) > numbers(env!("CARGO_PKG_VERSION"))))
 }
 
@@ -252,7 +254,9 @@ mod tests {
         let signed = hex(pair.sign(about).as_ref());
         assert_eq!(read(about, &signed, &key).unwrap().version, "1.10.0");
         assert!(read(br#"{"version":"1.10.1","url":"u","size":3,"sha256":"00"}"#, &signed, &key).is_err());
-        assert!(read(about, &signed, KEY).is_err());
+        assert!(read(about, &signed, KEYS).is_err());
+        assert!(read(about, &signed, &format!("# notes\n{} # the first\n\n{key} # a spare\n", "0".repeat(64))).is_ok());
+        assert!(read(about, &signed, "").is_err());
         assert!(numbers("1.10.0") > numbers("1.9.3") && numbers("1.0.0") == numbers("1.0.0"));
     }
 

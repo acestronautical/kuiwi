@@ -160,7 +160,7 @@ impl EpubBook {
             if file.is_dir() {
                 continue;
             }
-            let name = normalize_path(file.name());
+            let name = normalize_path(&resources::entry_name(file.name(), file.name_raw()));
             let mut bytes = Vec::with_capacity(file.size() as usize);
             std::io::copy(&mut file, &mut bytes).context("decompress zip entry")?;
             resources.insert(name, bytes);

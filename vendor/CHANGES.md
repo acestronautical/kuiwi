@@ -39,6 +39,7 @@ tests need those fixtures and fail here.
 Copied from version 0.2.0, without its tests.
 
 - **Hyphenation**, with the patterns in [hypher](https://github.com/typst/hypher). (`src/hyphenate.rs`, `src/builder.rs`)
+- **Version 9 of `zip`**, whose names can be unreadable. (`cre-epub/src/resources.rs`, `cre-epub/src/lib.rs`, `cre-fb2/src/fb3.rs`)
 
 # FBInk
 

@@ -13,7 +13,7 @@ if [ -n "${KUIWI_TOOLCHAIN:-}" ]; then
     export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"
     export PATH="$KUIWI_TOOLCHAIN/cargo/bin:$PATH"
 fi
-cargo build --profile demo --target "$target" -p kuiwi-demo
+cargo build --locked --profile demo --target "$target" -p kuiwi-demo
 
 out=target/page
 rm -rf "$out"

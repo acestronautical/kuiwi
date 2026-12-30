@@ -1,0 +1,3 @@
+# The public halves of the keys that may sign releases.
+693a87f5dc688f3c4dba01ec73ed9f8cc065d9823f444936174010cc9ab69a2e # the usual one
+2c765af6b59e448cfab39079ac3b032302b78ebab5ccbea84573c4dc0123bc80 # the spare, kept offline

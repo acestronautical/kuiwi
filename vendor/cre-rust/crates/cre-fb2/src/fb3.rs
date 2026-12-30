@@ -395,7 +395,7 @@ fn read_entries<R: Read + Seek>(
         if entry.is_dir() {
             continue;
         }
-        let name = entry.name().to_string();
+        let name = entry.name().map_or_else(|_| String::from_utf8_lossy(entry.name_raw()).into_owned(), |name| name.into_owned());
         let mut bytes = Vec::new();
         entry
             .read_to_end(&mut bytes)

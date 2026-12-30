@@ -15,9 +15,9 @@ if [ -n "${KUIWI_TOOLCHAIN:-}" ]; then
 fi
 # The oldest processor among the Kindles Unkindle supports.
 export RUSTFLAGS="-C target-cpu=cortex-a9"
-cargo zigbuild --release --target "$target" -p kuiwi
+cargo zigbuild --locked --release --target "$target" -p kuiwi
 # The web browser is a program of its own.
-(cd web && cargo zigbuild --release --target "$target")
+(cd web && cargo zigbuild --locked --release --target "$target")
 
 out=target/kindle/kuiwi
 rm -rf "$out"

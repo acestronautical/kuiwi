@@ -229,7 +229,7 @@ impl LazyResource {
             if let Ok(entry) = archive.by_index_raw(index)
                 && !entry.is_dir()
             {
-                names.push(entry.name().to_string());
+                names.push(entry_name(entry.name(), entry.name_raw()));
             }
         }
         names
@@ -394,6 +394,11 @@ impl LazyResource {
     }
 }
 
+/// The name of a file in the package, also when it is not written as it should be.
+pub(crate) fn entry_name(name: zip::result::ZipResult<std::borrow::Cow<'_, str>>, raw: &[u8]) -> String {
+    name.map_or_else(|_| String::from_utf8_lossy(raw).into_owned(), |name| name.into_owned())
+}
+
 /// Index of a resource in the archive, tolerating a differently normalised name.
 ///
 /// `by_name` needs an exact match; a package may list a path with different
@@ -404,7 +409,7 @@ pub(crate) fn entry_index(archive: &mut LazyResourceZipArchive, key: &str) -> Op
     }
     for index in 0..archive.len() {
         if let Some(name) = archive.name_for_index(index)
-            && normalize_path(name) == key
+            && name.is_ok_and(|name| normalize_path(&name) == key)
         {
             return Some(index);
         }

@@ -118,6 +118,8 @@ In Settings, under Extras, beside Calibre and sending from a phone:
 
 ## The project
 
+- [ ] Replacing packages that nobody looks after any more: chrono and chrono-tz for dates, and the ones cosmic-text 0.12 uses to shape
+      the text of menus. None has a known hole.
 - [ ] Dictionaries and public-domain books to choose in Unkindle's setup page
 
 ## Plugins
