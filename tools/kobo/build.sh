@@ -25,6 +25,8 @@ cp "web/target/$target/release/kuiwi-web" "target/kobo/build/$target/release/kui
 sed "s/ on a Kindle/ on a Kobo/; s/--kindle/--kobo/" tools/kindle/kuiwi-start >"$out/kuiwi-start"
 chmod 755 "$out/kuiwi-start"
 cp -R assets/fonts assets/symbols "$out/assets/"
+# Unkindle's setup page reads this.
+tools/release/version.sh >"$out/assets/version"
 mkdir -p "$out/assets/ssh"
 tools/kindle/ssh/build.sh "$out/assets/ssh/kuiwi-ssh"
 cp tools/kindle/ssh/LICENSE-Dropbear.txt "$out/assets/ssh/"

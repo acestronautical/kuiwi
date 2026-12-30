@@ -24,6 +24,8 @@ rm -rf "${out:?}"
 mkdir -p "$out/assets/dictionary" "$out/fonts" "$out/dictionaries"
 cp "web/target/$target/release/kuiwi-web" "target/$target/release/kuiwi" tools/kindle/kuiwi-start LICENSE "$out/"
 cp -R assets/fonts assets/symbols "$out/assets/"
+# Unkindle's setup page reads this.
+tools/release/version.sh >"$out/assets/version"
 mkdir -p "$out/assets/ssh"
 tools/kindle/ssh/build.sh "$out/assets/ssh/kuiwi-ssh"
 cp tools/kindle/ssh/LICENSE-Dropbear.txt "$out/assets/ssh/"
