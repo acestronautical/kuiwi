@@ -1,4 +1,4 @@
-//! Someone's books on a drive of their own in the cloud: Nextcloud, Koofr, a NAS at home, and whatever else speaks WebDAV.
+//! Someone's books on a drive of their own in the cloud: Nextcloud, a NAS at home, and whatever else speaks WebDAV.
 
 // The errors are ureq's own.
 #![allow(clippy::result_large_err)]
@@ -89,7 +89,6 @@ fn is_whole(url: &Url) -> bool {
     let parts: Vec<&str> = url.path_segments().into_iter().flatten().filter(|part| !part.is_empty()).collect();
     match parts[..] {
         [] | ["dav" | "webdav"] | [.., "remote.php", "webdav"] | [.., "remote.php", "dav", "files", _] => true,
-        ["dav", _] => url.host_str() == Some("app.koofr.net"),
         _ => false,
     }
 }
@@ -511,7 +510,7 @@ mod tests {
         assert!(put(&mut cloud, "A.epub", "a"));
         assert!(files.lock().unwrap().contains_key(&format!("{HOME}Books/A.epub")));
         let whole = |url: &str| is_whole(&Url::parse(url).unwrap());
-        assert!(whole("https://app.koofr.net/dav/Dropbox/") && !whole("https://app.koofr.net/dav/Dropbox/Novels/"));
+        assert!(whole("https://a.b/remote.php/webdav/") && !whole("https://a.b/remote.php/webdav/Novels/"));
     }
 
     #[test]

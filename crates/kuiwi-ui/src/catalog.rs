@@ -285,9 +285,6 @@ fn address(typed: &str, from: Origin) -> Option<String> {
     let host = typed.split(['/', '?']).next().unwrap_or(typed);
     let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
     let (name, port) = host.split_once(':').map_or((host, None), |(name, port)| (name, Some(port)));
-    if from == Origin::Cloud && matches!(typed.trim_end_matches('/'), "koofr.net" | "koofr.eu" | "app.koofr.net") {
-        return Some("https://app.koofr.net/dav/Koofr".into());
-    }
     // Passwords for a drive only go without `https` where it says so, or at home.
     let is_near = from != Origin::Cloud && port.is_some() || name.ends_with(".local") || !name.contains('.') || name.split('.').all(|part| part.parse::<u8>().is_ok());
     if !is_near {
@@ -1001,12 +998,11 @@ impl Catalog {
         self.touch.push((go, Action::Key(Key::Enter)));
         let texts: &[&str] = match (self.from, self.panel) {
             (Origin::Cloud, Panel::Address) => &[
-                "Any drive with WebDAV works. For Nextcloud, type the address you open it at. For Koofr, koofr.net is enough. Others show an address for WebDAV in their settings.",
-                "Dropbox, Google Drive and OneDrive do not have this. Koofr has 10 GB for free, and can link those three if you pay for it.",
+                "Any drive with WebDAV works. For Nextcloud, type the address you open it at. Others show an address for WebDAV in their settings.",
                 "Books come from the folder Books, or from the folder at the end of the address.",
             ],
             (Origin::Cloud, Panel::Name) => &["The name or the email address you sign in to the drive with."],
-            (Origin::Cloud, Panel::Password) => &["Better than your own password is one just for Kuiwi, which you can take back at any time. Nextcloud makes one under Security, and Koofr under Password in its preferences, where it is needed."],
+            (Origin::Cloud, Panel::Password) => &["Better than your own password is one just for Kuiwi, which you can take back at any time. Nextcloud makes one under Security."],
             (_, Panel::Address) => &[
                 "At home: in Calibre, choose Connect/share, then Start Content server. That menu then shows an address, such as 192.168.0.5. Leave this empty to find it automatically.",
                 "Away from home: set a username and password in Calibre first, under Sharing over the net. Then use a tunnel, such as Tailscale Funnel, on the computer and type the https address it gives you.",
@@ -1098,9 +1094,7 @@ mod tests {
         assert_eq!(["", "two words"].map(|typed| address(typed, Origin::Calibre)), [None, None]);
         let drive = |typed: &str| CloudDrive { address: address(typed, Origin::Cloud).unwrap(), ..CloudDrive::default() };
         let is = |typed: &str, url: &str, title: &str| assert_eq!((drive(typed).address.as_str(), drive(typed).title().as_str()), (url, title));
-        is("koofr.net", "https://app.koofr.net/dav/Koofr", "Koofr");
-        is("app.koofr.net/dav/Google%20Drive", "https://app.koofr.net/dav/Google%20Drive", "Google Drive");
-        is("app.koofr.net/dav/Dropbox/Apps/Rakuten Kobo", "https://app.koofr.net/dav/Dropbox/Apps/Rakuten Kobo", "Dropbox");
+        is("dav.example.org/My Books", "https://dav.example.org/My Books", "dav.example.org");
         is("cloud.example.org:8443/remote.php/webdav", "https://cloud.example.org:8443/remote.php/webdav", "Nextcloud");
         is("192.168.0.5:5005/books", "http://192.168.0.5:5005/books", "your cloud drive");
     }

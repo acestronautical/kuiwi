@@ -311,11 +311,6 @@ impl CloudDrive {
         let rest = self.address.split_once("://").map_or(self.address.as_str(), |(_, rest)| rest);
         let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
         let host = host.split(':').next().unwrap_or_default().to_lowercase();
-        if host == "app.koofr.net" {
-            // Dropbox and others can be linked there, and have a folder each.
-            let folder = path.strip_prefix("dav/").and_then(|path| path.split('/').next()).unwrap_or_default().replace("%20", " ");
-            return if folder.is_empty() { "Koofr".into() } else { folder };
-        }
         // Nobody thinks of it as a number.
         if host.parse::<std::net::Ipv4Addr>().is_ok() {
             return "your cloud drive".into();
