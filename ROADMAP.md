@@ -25,10 +25,13 @@ wants it.
 
 ## Formats
 
-Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, HTML, TXT and MD.
+Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, HTML, TXT and MD, and as fixed pages PDF, CBZ and CBR.
 
-- [ ] PDF, with cropping and zoom, and one column at a time for pages with two
-- [ ] Comics: CBZ and CBR, panel by panel for those who like it, and right to left for manga
+- [ ] Zooming into a page of a PDF or a comic, with two fingers
+- [ ] Comics panel by panel, for those who like it, and pages across two sides
+- [ ] Comics in 7-Zip and TAR archives (CB7, CBT)
+- [ ] PDFs with a password, and very large ones without reading them into memory
+- [ ] PDF text that flows like a book's, for small screens
 - [ ] DOCX and RTF, which the engine cannot read yet
 - [ ] KFX without DRM, if there is a good way to read it
 - [ ] The place where you stopped, in plain text and Markdown files of more than about 100 KB. It can come back wrong, as their parts
@@ -46,6 +49,9 @@ There today: sending books over a cable or Wi-Fi, and browsing your library from
 
 ## Looking after books
 
+- [ ] Taking over where someone left off: when Kuiwi first starts, books that were read, started or not opened yet in the original
+      software stay so, with how far they were read, and highlights where possible. A Kindle keeps that in a database of its library
+      (`cc.db`) and in the `.sdr` folders beside its books, and a Kobo in `KoboReader.sqlite`. It is only read, never changed.
 In a book's own menu, so that the library stays as it is.
 
 - [ ] Combine into One Book: several books as one EPUB, in an order to choose, each with its own part of the contents. The books it
@@ -53,6 +59,9 @@ In a book's own menu, so that the library stays as it is.
 
 ## Getting books onto it
 
+- [ ] One folder on the drive to drop anything into: books, comics, fonts and dictionaries. Kuiwi puts each where it belongs once the
+      cable is out, books by author and series, and says what it did not know. Files left at the top of the drive count too. Today
+      books are found in any folder under `documents`, but fonts and dictionaries each have a folder of their own to know about.
 - [ ] Cloud storage: Dropbox, Google Drive and others. Off until someone sets it up. A big one, so it comes after the smaller
       things above and below. It works both ways: books in a chosen cloud folder come to the Kindle, and books added on the
       Kindle go there. Deleting a book from the Kindle leaves it in the cloud, unless someone asks for both, and it does not

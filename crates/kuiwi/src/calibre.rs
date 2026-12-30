@@ -29,7 +29,7 @@ const CALIBRE_PORTS: [u16; 5] = [54982, 48123, 39001, 44044, 59678];
 /// Where its answers come.
 const OUR_PORT: u16 = 8134;
 /// Best first: Calibre sends the first one that it has.
-const FORMATS: [&str; 8] = ["epub", "azw3", "mobi", "azw", "prc", "fb2", "txt", "md"];
+const FORMATS: [&str; 11] = ["epub", "azw3", "mobi", "azw", "prc", "fb2", "txt", "md", "cbz", "cbr", "pdf"];
 /// The most in one message. Covers come with the details of a book.
 const LARGEST: usize = 16 * 1024 * 1024;
 

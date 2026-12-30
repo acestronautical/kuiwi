@@ -10,7 +10,7 @@ use image::{
     imageops::{FilterType, crop_imm, replace, resize},
 };
 
-use crate::Page;
+use crate::{Page, fixed};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Details {
@@ -32,7 +32,7 @@ fn kind(path: &Path) -> String {
 
 /// Whether this is a file Kuiwi can open.
 pub fn is_book(path: &Path) -> bool {
-    matches!(kind(path).as_str(), "epub" | "mobi" | "azw" | "azw3" | "prc" | "fb2" | "txt" | "md" | "html" | "htm" | "xhtml")
+    matches!(kind(path).as_str(), "epub" | "mobi" | "azw" | "azw3" | "prc" | "fb2" | "txt" | "md" | "html" | "htm" | "xhtml" | "pdf" | "cbz" | "cbr")
 }
 
 /// Plain text or a web page rather than a published book.
@@ -143,6 +143,10 @@ pub fn details(path: &Path) -> Result<Details> {
         let (series, number) = package.as_ref().and_then(series).unzip();
         let number = number.flatten();
         Details { title: book.title, author: book.creator, published, description: book.description, language: book.language, series, number }
+    } else if fixed::is_comic(path) {
+        fixed::comic_details(path)?
+    } else if fixed::is_pdf(path) {
+        fixed::pdf_details(path)?
     } else if is_page(path) {
         Details { title: page_title(path)?, ..Details::default() }
     } else {
@@ -165,6 +169,9 @@ fn cover_file(path: &Path) -> Option<Vec<u8>> {
         let header = pdb.mobi_header().ok()?;
         let record = header.first_image_index.checked_add(header.metadata_uint(201)?)?;
         return pdb.record(record as usize).map(<[u8]>::to_vec);
+    }
+    if fixed::is_comic(path) {
+        return fixed::first_pictures(path, 1).pop();
     }
     if kind(path) != "epub" {
         return None;
@@ -237,6 +244,10 @@ pub fn fit_cover(file: &[u8], width: u32, height: u32) -> Option<Page> {
 
 /// The cover, in exactly this many pixels.
 pub fn cover(path: &Path, width: u32, height: u32) -> Option<Page> {
+    if fixed::is_pdf(path) {
+        let first = fixed::first_page(path, width, height)?;
+        return Some(Page { width, height, gray: fill(&first, width, height).into_raw(), cover: true });
+    }
     fit_cover(&cover_file(path)?, width, height)
 }
 
@@ -251,6 +262,9 @@ pub fn pictures(path: &Path, most: usize) -> Vec<Vec<u8>> {
         let Ok(header) = pdb.mobi_header() else { return Vec::new() };
         let records = (header.first_image_index as usize)..pdb.records();
         return records.filter_map(|n| pdb.record(n)).filter(|file| upright(file)).take(most).map(<[u8]>::to_vec).collect();
+    }
+    if fixed::is_comic(path) {
+        return fixed::first_pictures(path, most).into_iter().filter(|file| upright(file)).collect();
     }
     let Ok(book) = EpubBook::open(path) else { return Vec::new() };
     let images = book.manifest.iter().filter(|item| item.media_type.starts_with("image/"));

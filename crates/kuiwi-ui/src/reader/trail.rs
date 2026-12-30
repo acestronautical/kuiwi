@@ -220,7 +220,7 @@ impl Reader {
                 Kind::Bookmark => icons::ribbon(c, middle, y + 44.0, 24.0, 36.0, true),
                 Kind::Highlight => icons::pencil(c, middle, y + 62.0),
             }
-            c.text(left + 60.0, y + 75.0, &format!("Page {}", entry.page), bold(36.0), Align::Left);
+            c.text(left + 60.0, y + 75.0, &format!("Page {}", self.book.number(entry.page)), bold(36.0), Align::Left);
             let chapter = self.chapter(entry.page).map(|chapter| self.chapters[chapter].title.clone()).unwrap_or_default();
             let gray = Type { gray: 90, ..plain(29.0) };
             let lines = [(chapter, plain(31.0)), (entry.text.clone(), Type { italic: true, ..plain(31.0) }), (entry.says(when(entry.at, now, status.clock, whole_day)), gray)];

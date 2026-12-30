@@ -377,6 +377,7 @@ impl<D: Hardware> Host for Machine<D> {
         let mut state = self.shelf.state(&book.path)?;
         state.opened = shelf::now();
         style.replaced.clone_from(&state.replaced_fonts);
+        style.columns = state.columns;
         let count = self.shelf.store.count(&book.path, &measures(&book.path, &style, &font.files));
         let pages = Book::open_with(&book.path, style, &font.files, state.place.as_deref(), count.as_deref())?;
         let laid_out = began.elapsed();

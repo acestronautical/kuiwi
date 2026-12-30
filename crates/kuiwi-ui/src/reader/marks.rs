@@ -164,7 +164,7 @@ impl Reader {
         for area in &marks.found {
             c.invert(on_page(area, 3.0));
         }
-        if marks.bookmark.is_some() && self.panel != Panel::Bookmarks && !self.shown.cover {
+        if marks.bookmark.is_some() && self.panel != Panel::Bookmarks && (!self.shown.cover || self.book.is_comic()) {
             icons::ribbon(c, c.width() - 77.0, 0.0, 44.0, 62.0, true);
         }
         Ok(())
@@ -342,7 +342,7 @@ impl Reader {
             if n > 0 {
                 c.fill(Rect::new(r.x + 5.0, y, r.w - 10.0, 2.0), GRAY);
             }
-            c.text(r.x + 52.0, y + 63.0, &format!("Page {page}"), plain(38.0), Align::Left);
+            c.text(r.x + 52.0, y + 63.0, &format!("Page {}", self.book.number(page)), plain(38.0), Align::Left);
             let chapter = self.chapter(page).map_or("", |index| self.chapters[index].title.as_str()).to_string();
             let chapter = c.fit(&chapter, plain(25.0), if n == 0 { 250.0 } else { 340.0 });
             c.text(r.x + 52.0, y + 98.0, &chapter, plain(25.0), Align::Left);
@@ -379,7 +379,7 @@ impl Reader {
         for (row, (page, index)) in order.iter().skip(top).take(rows).enumerate() {
             let y = list.y + row as f32 * NOTE_ROW;
             let highlight = self.state.highlights[*index].clone();
-            c.text(left, y + 48.0, &format!("Page {page}"), Type { gray: 90, ..plain(29.0) }, Align::Left);
+            c.text(left, y + 48.0, &format!("Page {}", self.book.number(*page)), Type { gray: 90, ..plain(29.0) }, Align::Left);
             let lines = if highlight.note.is_empty() { 3 } else { 2 };
             let t = Type { family: Some(&family), ..plain(34.0) };
             let (used, _) = c.paragraph(left, y + 94.0, width, 46.0, lines, &highlight.text, t, None);
@@ -422,7 +422,7 @@ impl Reader {
                     out += &format!("\n## {}\n", self.chapters[chapter].title);
                 }
             }
-            out += &format!("\n**Page {page}**\n\n{text}");
+            out += &format!("\n**Page {}**\n\n{text}", self.book.number(page));
         }
         out
     }
@@ -453,7 +453,7 @@ impl Reader {
             y += used as f32 * 45.0 + 30.0;
         }
         let hint = match edit.purpose {
-            Purpose::Page => format!("1 to {}", self.book.pages()),
+            Purpose::Page => format!("1 to {}", self.book.numbers()),
             Purpose::NewTheme => "Name".into(),
             _ => String::new(),
         };

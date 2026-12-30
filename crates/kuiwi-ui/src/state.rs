@@ -16,11 +16,14 @@ pub struct Look {
     pub justify: bool,
     pub hyphenate: bool,
     pub family: String,
+    /// The rest is for books with pages that are fixed.
+    pub trim: bool,
+    pub dark: usize,
 }
 
 impl Default for Look {
     fn default() -> Self {
-        Self { size: 3, bold: 0, margins: Margins::Narrow, spacing: Spacing::Normal, justify: true, hyphenate: true, family: "Libron".into() }
+        Self { size: 3, bold: 0, margins: Margins::Narrow, spacing: Spacing::Normal, justify: true, hyphenate: true, family: "Libron".into(), trim: true, dark: 0 }
     }
 }
 
@@ -33,6 +36,7 @@ impl Look {
         style.justify = self.justify;
         style.hyphenate = self.hyphenate;
         style.family.clone_from(&self.family);
+        (style.trim, style.dark) = (self.trim, self.dark);
     }
 }
 
@@ -509,6 +513,10 @@ pub struct BookState {
     pub font_chosen: bool,
     /// The book's own fonts that it takes the place of.
     pub replaced_fonts: Vec<String>,
+    /// Its pages have two columns, which are shown one at a time.
+    pub columns: bool,
+    /// It is read from right to left, or not. Nothing where nobody said so, and the book itself may know.
+    pub backwards: Option<bool>,
 }
 
 impl Default for BookState {
@@ -526,6 +534,8 @@ impl Default for BookState {
             slow: false,
             font_chosen: false,
             replaced_fonts: Vec::new(),
+            columns: false,
+            backwards: None,
         }
     }
 }

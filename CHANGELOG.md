@@ -4,6 +4,8 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 ## 1.4.0
 
+- Opens PDFs, with the dictionary, highlights, search, links and contents. Aa cuts away margins and can show one column at a time.
+- Opens comics, CBZ and CBR, also from right to left
 - Books that bring their own font show it as Publisher Font, and any other font you choose takes its place. Before, choosing one did nothing in those.
 - Turning the last page marks the book as read and goes back to the library. Its highlights, notes and timeline stay.
 - Recent goes by when you last read a book, or when it came to the reader. Books copied over a cable could end up far down, as their files keep an older date.

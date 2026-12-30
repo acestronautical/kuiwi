@@ -1,7 +1,7 @@
 //! The menus over the page.
 
 use anyhow::Result;
-use kuiwi_book::{BOLD_STEPS, FONT_SIZES, Margins, Spacing};
+use kuiwi_book::{BOLD_STEPS, DARK_STEPS, FONT_SIZES, Margins, Spacing};
 
 use super::{Action, Only, Panel, Purpose, Reader, TURNS_TO_LEARN, Tab};
 use crate::canvas::{Align, BLACK, Canvas, GRAY, Rect, Type, WHITE, bold, plain};
@@ -49,7 +49,7 @@ impl Reader {
         self.counted = self.book.is_laid_out();
         let left = match self.settings.progress {
             Progress::Page | Progress::TimeInBook if !self.counted => String::new(),
-            Progress::Page => format!("Page {}", self.page),
+            Progress::Page => format!("Page {}", self.book.number(self.page)),
             Progress::TimeInChapter => self.time_left(self.page, self.chapter_end(self.page), "chapter"),
             Progress::TimeInBook => self.time_left(self.page, self.book.pages(), "book"),
             Progress::Nothing => String::new(),
@@ -100,7 +100,7 @@ impl Reader {
         }
         let time = self.settings.times().then(|| self.time_left(self.page, self.chapter_end(self.page), "chapter"));
         let (page, percent) = if self.counted {
-            (format!("Page {} of {}", self.page, self.book.pages()), Some(format!("{}%", self.percent(self.page))))
+            (format!("Page {} of {}", self.book.number(self.page), self.book.numbers()), Some(format!("{}%", self.percent(self.page))))
         } else {
             (match self.tenths() {
                 0 => "Counting pages…".into(),
@@ -111,7 +111,7 @@ impl Reader {
         c.text(w / 2.0, h - 167.0, &where_at.join("  |  "), plain(33.0), Align::Center);
         if let Some(page) = self.came_from.as_ref().and_then(|place| self.book.page_now(place)) {
             icons::chevron(c, 50.0, h - 65.0, -18.0);
-            let wide = c.text(72.0, h - 54.0, &format!("Back to {page}"), plain(33.0), Align::Left);
+            let wide = c.text(72.0, h - 54.0, &format!("Back to {}", self.book.number(page)), plain(33.0), Align::Left);
             self.touch.push((Rect::new(0.0, h - 120.0, wide + 100.0, 120.0), Action::GoBack));
         }
         self.view_buttons(c, self.page);
@@ -172,9 +172,9 @@ impl Reader {
         let (number, is_away) = match self.panel {
             Panel::Grid { top } => {
                 let last = (top + 8).min(pages);
-                (format!("Pages {top} to {last} of {pages}"), !(top..=last).contains(&self.page))
+                (format!("Pages {} to {} of {}", self.book.number(top), self.book.number(last), self.book.numbers()), !(top..=last).contains(&self.page))
             }
-            _ => (format!("Page {page} of {pages}"), page != self.page),
+            _ => (format!("Page {} of {}", self.book.number(page), self.book.numbers()), page != self.page),
         };
         c.text(w / 2.0, top + 108.0, &number, plain(29.0), Align::Center);
 
@@ -196,7 +196,7 @@ impl Reader {
             c.dot(along(self.page), y, 13.0, WHITE);
             c.dot(along(self.page), y, 10.0, BLACK);
             icons::chevron(c, 50.0, top + 97.0, -16.0);
-            let wide = c.text(70.0, top + 108.0, &format!("Back to {}", self.page), bold(29.0), Align::Left);
+            let wide = c.text(70.0, top + 108.0, &format!("Back to {}", self.book.number(self.page)), bold(29.0), Align::Left);
             self.touch.push((Rect::new(0.0, top + 66.0, wide + 100.0, 60.0), Action::FlipTo(self.page)));
         }
         c.dot(along(page), y, 27.0, BLACK);
@@ -248,7 +248,7 @@ impl Reader {
                 c.place(small, x, y);
             }
             let number = if here { bold(29.0) } else { plain(29.0) };
-            c.text(x + small_w / 2.0, y + small_h + 39.0, &page.to_string(), number, Align::Center);
+            c.text(x + small_w / 2.0, y + small_h + 39.0, &self.book.number(page).to_string(), number, Align::Center);
             self.touch.push((Rect::new(x - gap / 2.0, y - gap / 2.0, small_w + gap, small_h + label + gap), Action::GoTo(page)));
         }
         let back = (top > 1).then(|| top.saturating_sub(9).max(1));
@@ -356,7 +356,7 @@ impl Reader {
             let chapter = self.chapters[index].clone();
             let y = list_top + row as f32 * CONTENTS_ROW;
             let t = if here == Some(index) { bold(42.0) } else { plain(42.0) };
-            let number = chapter.page.map_or(String::new(), |page| page.to_string());
+            let number = chapter.page.map_or(String::new(), |page| self.book.number(page).to_string());
             let number_width = c.text(right - 21.0, y + 80.0, &number, t, Align::Right);
             let indent = left + 17.0 + 60.0 * chapter.depth.min(4) as f32;
             let name = c.fit(&chapter.title, t, right - 60.0 - number_width - indent);
@@ -393,6 +393,10 @@ impl Reader {
 
     pub(super) fn draw_aa(&mut self, c: &mut Canvas, tab: Tab) {
         let top = self.sheet(c);
+        if self.book.is_fixed() {
+            self.draw_fixed(c, top);
+            return;
+        }
         let mut x = 62.0;
         for (this, name) in TABS {
             let on = this == tab;
@@ -615,9 +619,26 @@ impl Reader {
         }
     }
 
+    /// What can be changed about pages that are fixed, instead of the tabs.
+    fn draw_fixed(&mut self, c: &mut Canvas, top: f32) {
+        c.text(62.0, top + 67.0, "Page", bold(34.0), Align::Left);
+        let look = self.settings.look.clone();
+        let mut rows = vec![
+            ("Landscape", Some(self.settings.landscape), Action::Landscape(!self.settings.landscape)),
+            ("Cut Away Margins", Some(look.trim), Action::Trim),
+            ("Read from Right to Left", Some(self.is_backwards()), Action::Backwards),
+        ];
+        // A comic has nothing below its pages.
+        if !self.book.is_comic() {
+            rows.insert(1, ("One Column at a Time", Some(self.state.columns), Action::Columns));
+            rows.push(("Show Clock While Reading", Some(self.settings.clock), Action::Clock));
+            rows.push(("Reading Progress", None, Action::Open(Panel::Progress)));
+        }
+        let (bottom, tall) = self.rows_of_choices(c, top, &rows, 1);
+        self.stepper(c, bottom + tall / 2.0, "Darker", look.dark, DARK_STEPS, Action::Dark);
+    }
+
     fn draw_more(&mut self, c: &mut Canvas, top: f32) {
-        let (w, h) = (c.width(), c.height());
-        let progress = PROGRESS.iter().find(|(progress, _)| *progress == self.settings.progress).map_or("", |(_, name)| name);
         let rows = [
             ("Reading Progress", None, Action::Open(Panel::Progress)),
             ("Show Clock While Reading", Some(self.settings.clock), Action::Clock),
@@ -625,8 +646,15 @@ impl Reader {
             ("Show Details of New Books", Some(self.settings.about), Action::AboutFirst),
             ("Ask Before Highlighting", Some(self.settings.annotation_menu), Action::AnnotationMenu),
         ];
-        let tall = ((h - top - 111.0) / rows.len() as f32).min(150.0);
-        for (n, (name, switch, action)) in rows.into_iter().enumerate() {
+        self.rows_of_choices(c, top, &rows, 0);
+    }
+
+    /// Switches, and what else has a page of its own, with room for some more below. Returns where those go, and how tall each is.
+    fn rows_of_choices(&mut self, c: &mut Canvas, top: f32, rows: &[(&str, Option<bool>, Action)], more: usize) -> (f32, f32) {
+        let (w, h) = (c.width(), c.height());
+        let progress = PROGRESS.iter().find(|(progress, _)| *progress == self.settings.progress).map_or("", |(_, name)| name);
+        let tall = ((h - top - 111.0) / (rows.len() + more) as f32).min(150.0);
+        for (n, (name, switch, action)) in rows.iter().enumerate() {
             let y = top + 111.0 + n as f32 * tall;
             let middle = y + tall / 2.0;
             if n > 0 {
@@ -634,14 +662,19 @@ impl Reader {
             }
             c.text(63.0, middle + 12.0, name, plain(34.0), Align::Left);
             match switch {
-                Some(on) => icons::switch(c, Rect::new(w - 169.0, middle - 28.0, 106.0, 56.0), on),
+                Some(on) => icons::switch(c, Rect::new(w - 169.0, middle - 28.0, 106.0, 56.0), *on),
                 None => {
                     c.text(w - 126.0, middle + 11.0, progress, plain(33.0), Align::Right);
                     icons::chevron(c, w - 85.0, middle, 20.0);
                 }
             }
-            self.touch.push((Rect::new(0.0, y, w, tall), action));
+            self.touch.push((Rect::new(0.0, y, w, tall), *action));
         }
+        let bottom = top + 111.0 + rows.len() as f32 * tall;
+        if more > 0 {
+            c.fill(Rect::new(63.0, bottom - 1.0, w - 126.0, 2.0), BLACK);
+        }
+        (bottom, tall)
     }
 
     pub(super) fn draw_fonts(&mut self, c: &mut Canvas, from: usize) {

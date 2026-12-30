@@ -8,6 +8,9 @@ pub const FONT_SIZES: [f32; 14] = [
 /// Steps of the bold slider, besides none.
 pub const BOLD_STEPS: usize = 5;
 
+/// Steps of the slider that makes fixed pages darker, besides none.
+pub const DARK_STEPS: usize = 4;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Margins {
     Narrow,
@@ -43,6 +46,12 @@ pub struct PageStyle {
     pub family: String,
     /// The book's own fonts that this takes the place of. It keeps the others.
     pub replaced: Vec<String>,
+    /// The rest is for pages that are fixed. This cuts away the empty margins around them.
+    pub trim: bool,
+    /// One column at a time, for pages with two.
+    pub columns: bool,
+    /// Makes thin or pale print darker, from 0 to 4.
+    pub dark: usize,
 }
 
 impl PageStyle {
@@ -60,6 +69,9 @@ impl PageStyle {
             kerning: true,
             family: "Libron".into(),
             replaced: Vec::new(),
+            trim: true,
+            columns: false,
+            dark: 0,
         }
     }
 

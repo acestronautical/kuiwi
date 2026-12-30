@@ -13,7 +13,7 @@ use url::Url;
 use super::{Client, LARGEST_LIST, bytes};
 
 /// The kinds of file Kuiwi opens, the best first.
-const KINDS: [&str; 9] = ["epub", "azw3", "mobi", "azw", "prc", "fb2", "html", "txt", "md"];
+const KINDS: [&str; 12] = ["epub", "azw3", "mobi", "azw", "prc", "fb2", "html", "txt", "md", "cbz", "cbr", "pdf"];
 /// Books in one part of a list.
 const COUNT: usize = 30;
 
@@ -141,7 +141,7 @@ mod tests {
     #[test]
     fn a_book_has_its_files_the_best_first() {
         let book = r#"{"title": "Moby Dick", "authors": ["Herman Melville", "Someone"], "comments": "<p>A <b>whale</b>.</p>", "series": null,
-            "thumbnail": "/get/thumb/7/My_Books", "main_format": {"pdf": "/get/pdf/7/My_Books"},
+            "thumbnail": "/get/thumb/7/My_Books", "main_format": {"docx": "/get/docx/7/My_Books"},
             "other_formats": {"mobi": "/get/mobi/7/My_Books", "epub": "/get/epub/7/My_Books"}, "format_metadata": {"epub": {"size": 5}}}"#;
         let book = entry(serde_json::from_str(book).unwrap(), &Url::parse("http://me:pw@192.168.0.5:8080/ajax/books/x").unwrap());
         assert_eq!((book.author.as_str(), book.about.as_str()), ("Herman Melville & Someone", "A whale ."));

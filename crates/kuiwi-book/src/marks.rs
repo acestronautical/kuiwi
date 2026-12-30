@@ -8,7 +8,7 @@ use std::{
 use anyhow::Result;
 use cre_lib::{PagePosition, TextBox};
 
-use crate::Book;
+use crate::flow::Flow;
 
 /// Some words, from one place to another.
 #[derive(Clone, Debug, PartialEq)]
@@ -33,6 +33,12 @@ pub struct Area {
     pub y: f32,
     pub w: f32,
     pub h: f32,
+}
+
+impl Area {
+    pub(crate) fn has(&self, x: f32, y: f32) -> bool {
+        (self.x..=self.x + self.w).contains(&x) && (self.y..=self.y + self.h).contains(&y)
+    }
 }
 
 impl From<&TextBox> for Area {
@@ -62,7 +68,7 @@ pub struct Hit {
     /// When it was found. Later, `Book::hit_page` knows better.
     pub page: usize,
     /// The part of the book it is in, and how many pages into that.
-    part: (usize, usize),
+    pub(crate) part: (usize, usize),
     pub start: String,
     pub end: String,
     pub before: String,
@@ -73,10 +79,10 @@ pub struct Hit {
 /// A search that goes through a book part by part.
 #[derive(Clone, Debug, Default)]
 pub struct Search {
-    query: String,
-    part: usize,
-    parts: usize,
-    found: usize,
+    pub(crate) query: String,
+    pub(crate) part: usize,
+    pub(crate) parts: usize,
+    pub(crate) found: usize,
 }
 
 impl Search {
@@ -161,12 +167,12 @@ fn may_have(html: &str, query: &str) -> bool {
 const BEFORE: usize = 45;
 const AFTER: usize = 240;
 
-fn tidy(text: &str) -> String {
+pub(crate) fn tidy(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The `nth` place `query` appears in `text`, with what is around it, cut at whole words.
-fn context(text: &str, query: &str, nth: usize) -> Option<(String, String, String)> {
+pub(crate) fn context(text: &str, query: &str, nth: usize) -> Option<(String, String, String)> {
     let lower = |c: &char| c.to_lowercase().next().unwrap_or(*c);
     let letters: Vec<char> = text.chars().collect();
     let wanted: Vec<char> = query.chars().map(|c| lower(&c)).collect();
@@ -208,7 +214,7 @@ fn letters(html: &str) -> String {
 /// Letters that are enough to tell one passage of a book from every other.
 const PASSAGE: usize = 60;
 
-impl Book {
+impl Flow {
     /// The page where the text of a page from another copy of this book is.
     pub fn page_like(&mut self, text: &str) -> Result<Option<usize>> {
         let text: Vec<char> = letters(text).chars().collect();
@@ -313,16 +319,6 @@ impl Book {
         }
         let boxes = self.doc.boxes_between_xpointers(start, end)?;
         Ok(boxes.iter().filter(|b| b.page == page && b.width > 0.5).map(Area::from).collect())
-    }
-
-    /// Everything a search finds, all at once.
-    pub fn search(&mut self, query: &str) -> Result<Vec<Hit>> {
-        self.doc.ensure_layout_complete()?;
-        let (mut search, mut hits, mut page) = (Search::new(query), Vec::new(), 1);
-        while let Some(more) = self.search_on(&mut search, &mut page)? {
-            hits.extend(more);
-        }
-        Ok(hits)
     }
 
     /// The page of something that was found, which moves while pages are still being counted.

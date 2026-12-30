@@ -26,13 +26,13 @@ Others are not supported yet, as Kuiwi does not know their hardware.
 
 ## Features
 
-- Opens EPUB, MOBI, AZW3, FB2, HTML and plain text, without DRM.
+- Opens EPUB, MOBI, AZW3, FB2, PDF, HTML and plain text, without DRM, and comics as CBZ or CBR.
 - Gets books from Calibre over a cable or Wi-Fi, from a phone, and from Project Gutenberg.
 - Highlights, notes, footnotes, themes, fonts and dictionaries.
 - Finds the rest of a series, even when its books are labelled differently.
 - Wi-Fi, brightness, warmth, dark mode, page buttons and a web browser.
 
-**Not there yet:** PDF, comics and Bluetooth page turners. See the [roadmap](ROADMAP.md).
+**Not there yet:** Bluetooth page turners. See the [roadmap](ROADMAP.md).
 
 ## Installing it
 

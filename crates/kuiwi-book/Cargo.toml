@@ -13,10 +13,15 @@ anyhow.workspace = true
 cre-epub.workspace = true
 cre-lib.workspace = true
 cre-pdb.workspace = true
+hayro = "0.10"
 image.workspace = true
 parley_web.workspace = true
 # Already part of cre-lib.
 resvg = { version = "0.51", default-features = false, features = ["raster-images"] }
+rar-reader = "0.1"
 roxmltree = "0.21"
+self_cell = "1"
 serde.workspace = true
 zip.workspace = true
+# Already part of image, which cannot leave out the colours.
+zune-jpeg = "0.5"

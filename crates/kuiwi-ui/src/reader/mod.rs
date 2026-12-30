@@ -10,7 +10,7 @@ use std::{collections::BTreeMap, rc::Rc, time::{Duration, Instant}};
 
 use anyhow::Result;
 use kuiwi_dict::Dictionaries;
-use kuiwi_book::{Area, BOLD_STEPS, Book, Chapter, FONT_SIZES, Family, Hit, Margins, Page, PageStyle, Search, Spacing};
+use kuiwi_book::{Area, BOLD_STEPS, Book, Chapter, DARK_STEPS, FONT_SIZES, Family, Hit, Margins, Page, PageStyle, Search, Spacing};
 
 use crate::canvas::{Canvas, Rect};
 use crate::keyboard::{Key, Keyboard};
@@ -135,6 +135,10 @@ enum Action {
     AboutFirst,
     AnnotationMenu,
     Landscape(bool),
+    Trim,
+    Columns,
+    Dark(usize),
+    Backwards,
     Recent(usize),
     ForgetSearches,
     Bookmark,
@@ -610,6 +614,7 @@ impl Reader {
         let mut style = self.book.style().clone();
         look.apply(&mut style);
         style.replaced.clone_from(&self.state.replaced_fonts);
+        style.columns = self.state.columns;
         if self.settings.landscape != (style.width > style.height) {
             (style.width, style.height) = (style.height, style.width);
         }
@@ -746,7 +751,14 @@ impl Reader {
             }
             return Ok(Outcome::Redraw);
         }
-        self.turn(x > canvas.width() * 0.25)
+        // The larger part of the screen goes on, and is where the next page is.
+        let w = canvas.width();
+        self.turn(if self.is_backwards() { x < w * 0.75 } else { x > w * 0.25 })
+    }
+
+    /// Whether the pages go from right to left, as in manga.
+    pub(super) fn is_backwards(&self) -> bool {
+        self.book.is_fixed() && self.state.backwards.unwrap_or_else(|| self.book.is_backwards())
     }
 
     fn slide(&mut self, from: (f32, f32), to: (f32, f32)) -> Result<Outcome> {
@@ -776,7 +788,8 @@ impl Reader {
         match (self.panel, way) {
             (Panel::None | Panel::Menu, Way::Down) if from.1 < 200.0 => Ok(Outcome::Quick),
             (Panel::None, Way::Up | Way::Down) => Ok(Outcome::Nothing),
-            (Panel::None | Panel::Flip { .. } | Panel::Grid { .. }, _) => self.scroll(matches!(way, Way::Left | Way::Up)),
+            (Panel::None, Way::Left | Way::Right) => self.scroll((way == Way::Left) != self.is_backwards()),
+            (Panel::Flip { .. } | Panel::Grid { .. }, _) => self.scroll(matches!(way, Way::Left | Way::Up)),
             (Panel::Fonts { .. } | Panel::Contents { .. } | Panel::Notes { .. } | Panel::Trail { .. } | Panel::Search { .. } | Panel::ManageThemes { .. }, Way::Up | Way::Down) => {
                 self.scroll(way == Way::Up)
             }
@@ -901,6 +914,13 @@ impl Reader {
                     self.restyle(look.clone())?;
                 }
             }
+            Action::Trim => look.trim = !look.trim,
+            Action::Columns => self.state.columns = !self.state.columns,
+            Action::Dark(dark) => look.dark = dark.min(DARK_STEPS),
+            Action::Backwards => {
+                self.state.backwards = Some(!self.is_backwards());
+                self.changed = true;
+            }
             Action::Recent(index) => {
                 if let Some(search) = self.settings.searches.get(index) {
                     self.query.clone_from(search);
@@ -924,7 +944,7 @@ impl Reader {
             }
             Action::Key(key) => self.press(key)?,
         }
-        if look != self.settings.look || self.state.replaced_fonts != self.book.style().replaced {
+        if look != self.settings.look || self.state.replaced_fonts != self.book.style().replaced || self.state.columns != self.book.style().columns {
             self.restyle(look)?;
         }
         Ok(Outcome::Redraw)
@@ -991,7 +1011,7 @@ impl Reader {
                 self.panel = Panel::ManageThemes { top: 0 };
             }
             Purpose::Page => match text.parse() {
-                Ok(page) => self.jump(page)?,
+                Ok(page) => self.jump(self.book.numbered(page))?,
                 Err(_) => self.panel = Panel::Contents { top: 0 },
             },
         }
