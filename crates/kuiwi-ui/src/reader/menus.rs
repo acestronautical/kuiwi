@@ -652,7 +652,7 @@ impl Reader {
         // The book's own comes first, if it has one.
         let own = self.shows_own_font();
         let choices: Vec<Option<usize>> = self.has_own_font().then_some(None).into_iter().chain((0..self.families.len()).map(Some)).collect();
-        let rows = ((h - top - 156.0 - 85.0) / ROW) as usize;
+        let rows = ((h - top - 156.0 - 40.0) / ROW) as usize;
         let from = self.begin_list(from, rows, choices.len().div_ceil(2));
         self.panel = Panel::Fonts { top: from };
         let wide = (w - 190.0) / 2.0;
@@ -675,8 +675,6 @@ impl Reader {
             c.text(x + 43.0, y + 12.0, &name, t, Align::Left);
             self.touch.push((place, Action::Family(index)));
         }
-        let hint = "More fonts are in Settings, Reading options.";
-        c.text(w / 2.0, h - 34.0, hint, Type { gray: 90, ..plain(27.0) }, Align::Center);
         self.scroll_bar(c, w - 40.0, top + 150.0, rows as f32 * ROW, from);
     }
 
