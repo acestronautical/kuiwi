@@ -1,0 +1,50 @@
+# Working on Kuiwi
+
+## Trying it on a computer
+
+You need [Rust](https://rustup.rs) 1.99 or later.
+
+```sh
+cargo run --release -- ~/Books
+```
+
+Give it a folder for a library, or one book to open it straight away. **Delete** in the library deletes the real file, so
+try it on copies.
+
+Then open http://127.0.0.1:8780/. Click to tap, drag to swipe, hold down on a word to select it, and use the arrow keys as
+page buttons. Add `--screen 758x1024@212` to see it on an older Kindle's screen.
+
+Your place, highlights and settings are kept in `.kuiwi` in your home folder, or wherever `--data` says.
+
+To save a picture instead, give it steps:
+
+```sh
+cargo run --release -- book.epub --do page:12 --do shot:page.pgm
+```
+
+The web browser is a program of its own, and only shows up in the menus once it is built, with
+`cd web && cargo build --release`.
+
+## Working on it
+
+```sh
+cargo test --workspace                                       # needs no Kindle
+git config core.hooksPath tools/hooks                        # checks what GitHub would, before each push
+tools/kindle/build.sh                                        # target/kindle/kuiwi, the folder that goes on a Kindle
+tools/kobo/build.sh                                          # target/kobo/kuiwi, the same for a Kobo
+tools/kindle/deploy.sh root@192.168.0.128                    # sends what has changed over Wi-Fi, and reloads Kuiwi
+tools/kindle/screen.sh root@192.168.0.128 picture.png        # what is on the Kindle's screen
+tools/demo/build.sh                                          # target/page, the demo
+```
+
+The Kindle's address is under **SSH over Wi-Fi** in Settings, Developer, once that is on. To log in without a password, put your
+public key in `kuiwi/ssh/authorized_keys` on the Kindle's drive first.
+
+| Folder | |
+|---|---|
+| [crates/kuiwi-ui](crates/kuiwi-ui) | Every screen. Knows nothing of devices. |
+| [crates/kuiwi](crates/kuiwi) | The app: files, Calibre, updates and so on. `src/device`, `src/kindle` and `src/kobo` are all that needs one. |
+| [crates/kuiwi-book](crates/kuiwi-book), [crates/kuiwi-dict](crates/kuiwi-dict) | Books and dictionaries |
+| [crates/kuiwi-demo](crates/kuiwi-demo), [demo](demo) | The demo |
+| [web](web) | The web browser, a program of its own |
+| [vendor](vendor) | Libraries with [changes of ours](vendor/CHANGES.md) |

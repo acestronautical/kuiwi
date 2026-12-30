@@ -20,8 +20,8 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Restart is in Settings, Device options too, in case the power button is broken
 - Bolder text has more space between its letters, so that they stay apart. Pages are counted again when you change it.
 - What books are sorted by is beside the sort icon, which has an arrow for which way
-- Dictionaries you add are made ready in the background, and only once. Kuiwi stood still for up to half a minute before, again and again.
-- The list has its covers again when Kuiwi starts with it
+- Kuiwi no longer stands still while it gets dictionaries you added ready
+- Covers show in the list view right after starting too
 - While pages are counted, the menu says how far that is
 - Updating says when it is unpacking, where it seemed to stop before
 

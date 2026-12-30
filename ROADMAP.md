@@ -4,19 +4,23 @@ What is left to do for Kuiwi and [Unkindle](https://github.com/acestronautical/u
 Finished things are taken off.
 
 The aim: turn on an e-reader and see your books. Pick one, and it opens where you left off, with sharp text and pages that turn at
-once. Calibre still works. Nothing needs an Amazon account or talks to Amazon, and others can use it on their own Kindles.
+once. Calibre still works. Nothing needs an Amazon account or talks to Amazon, and others can use it on their own Kindles and Kobos.
 
-The library and the page stay as they are. Most of what is below belongs in the settings menus, off or out of the way until
-someone wants it.
+The library and the page stay calm. Most of what is below belongs in the settings menus, off or out of the way until someone
+wants it.
 
 ## Now, for 1.3
 
 - [ ] What's new in About, which scrolls and can be read after updating too
+- [ ] On a Kobo, checking that Wi-Fi still works after going to Kobo's own interface and back
+- [ ] New pictures for the READMEs and the setup page, with the new icons
 
 ## Sharp and fast
 
+- [ ] Opening very long books without a freeze. Ten novels in one file take 8 to 10 seconds on an Oasis 3, and the library stands
+      still for as long when that is the book being read, as it is opened ahead of time.
+- [ ] Searching a very long book without a freeze, and with a way to stop
 - [ ] Opening a book at once the first time too, and after changing how pages look. That takes 1 to 3 seconds.
-- [ ] Opening very long books faster. Ten novels in one file take 8 seconds on an Oasis 3, now that their pages are not counted again.
 - [ ] Changing the font, size or margins without a wait
 - [ ] Moving into the next chapter without a pause
 - [ ] Sharper bold text
@@ -156,7 +160,7 @@ Not important, for when there is nothing better to do.
 
 ## Not planned
 
-- Collections and tags, and joining books by hand
+- Collections and tags
 - More for notes and highlights, and reading statistics
 - To-do lists, habit trackers, calculators, chatbots and an app store
 - Converting books to other formats, as Kuiwi opens them as they are and Calibre does it better
