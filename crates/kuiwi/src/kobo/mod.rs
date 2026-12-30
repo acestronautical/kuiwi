@@ -1,6 +1,7 @@
 //! What only a Kobo has. Kobo's own software has to be closed first.
 
 mod hardware;
+mod wifi;
 
 use std::{
     io::{ErrorKind, PipeReader, Read, pipe},
@@ -54,9 +55,10 @@ pub fn shares_drive() -> bool {
     false
 }
 
-/// Whether someone is connected in another way than Kuiwi's own, and would be cut off by sleep.
+/// Whether someone is connected over SSH, and would be cut off by sleep.
 pub fn is_in_use() -> bool {
-    false
+    let terminals = std::fs::read_dir("/dev/pts").into_iter().flatten().flatten();
+    terminals.into_iter().any(|entry| entry.file_name().to_string_lossy().parse::<u32>().is_ok())
 }
 
 /// What restarts it, or leaves it to Kobo's software, which only starts well with the device.

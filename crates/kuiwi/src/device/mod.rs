@@ -9,6 +9,10 @@ mod frame;
 #[cfg(target_os = "linux")]
 mod input;
 #[cfg(target_os = "linux")]
+mod joining;
+#[cfg_attr(not(feature = "kobo"), allow(dead_code))]
+pub mod scan;
+#[cfg(target_os = "linux")]
 mod screen;
 #[cfg(target_os = "linux")]
 mod system;
@@ -17,5 +21,6 @@ mod system;
 pub use {
     app::start,
     clock::Time,
+    joining::{Joining, key, settle},
     system::{address, lock, run, supply},
 };

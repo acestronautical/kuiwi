@@ -240,7 +240,9 @@ pub fn start() -> Result<()> {
         let mut files = hands.files();
         files.push(power.file());
         let hold = pressed.map(|since: Instant| HOLD.saturating_sub(since.elapsed()));
-        wait(&files, [hold, pause.filter(|_| !asleep)].into_iter().flatten().min());
+        // Not while the power button is down, as that may be to wake it.
+        let rest = if asleep && pressed.is_none() { app.shell.host.device.rest() } else { None };
+        wait(&files, [hold, rest, pause.filter(|_| !asleep)].into_iter().flatten().min());
         let now = Instant::now();
 
         match power.read()? {
@@ -257,6 +259,7 @@ pub fn start() -> Result<()> {
             }
             Some(false) if asleep => {
                 println!("waking up");
+                app.shell.host.device.wake();
                 (asleep, touched) = (false, now);
                 app.shell.host.device.refresh();
                 app.wake()?;
@@ -270,6 +273,12 @@ pub fn start() -> Result<()> {
             if let Hand::Held { sideways, flipped } = hand {
                 let (w, h) = app.canvas.size();
                 turning = (sideways == (w > h) && flipped != app.flipped).then_some((flipped, now));
+                continue;
+            }
+            if let Hand::Cover { closed } = hand {
+                if closed != asleep {
+                    app.shell.host.device.sleep();
+                }
                 continue;
             }
             if hand == Hand::PowerHeld {
@@ -296,7 +305,7 @@ pub fn start() -> Result<()> {
                 Hand::Up => inputs.extend(gestures.up()),
                 // Upside down, the lower button is the upper one.
                 Hand::Button { upper } => inputs.push(if upper != app.flipped { Input::Forward } else { Input::Back }),
-                Hand::Held { .. } | Hand::Power { .. } | Hand::PowerHeld => {}
+                Hand::Held { .. } | Hand::Power { .. } | Hand::PowerHeld | Hand::Cover { .. } => {}
             }
         }
         let long = pressed.take_if(|since| now.duration_since(*since) >= HOLD).is_some() && !holding;

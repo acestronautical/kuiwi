@@ -17,15 +17,13 @@ use kuiwi_ui::{Blocked, Clock, Lights, Link, Status, Wireless, state::Settings};
 
 use super::{checks, hash, ssh};
 use crate::{
-    device::{Time, address, lock, run, supply},
+    device::{Joining, Time, address, key, lock, run, settle, supply},
     machine::Hardware,
 };
 
 const POWER: &str = "com.lab126.powerd";
 const WIFI: &str = "com.lab126.wifid";
 const RADIOS: &str = "com.lab126.cmd";
-/// How long joining a network may take.
-const PATIENCE: Duration = Duration::from_secs(35);
 
 fn get(service: &str, name: &str) -> Option<String> {
     run("lipc-get-prop", &[service, name], None)
@@ -77,8 +75,7 @@ struct Notes {
 struct Clerk {
     notes: Arc<Mutex<Notes>>,
     jobs: Receiver<Job>,
-    /// Joining this network, since then. It is new if a password came with it.
-    joining: Option<(String, Instant, bool)>,
+    joining: Option<Joining>,
     /// The names of saved networks, until they change.
     saved: Option<Vec<String>>,
 }
@@ -169,12 +166,7 @@ impl Clerk {
                 self.forget(&name);
             }
             let secret = match &password {
-                Some(password) => {
-                    let mut key = [0; 32];
-                    pbkdf2::pbkdf2_hmac::<sha1::Sha1>(password.as_bytes(), name.as_bytes(), 4096, &mut key);
-                    let key: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
-                    format!("secured = \"yes\", smethod = \"wpa2\", psk = \"{key}\"")
-                }
+                Some(password) => format!("secured = \"yes\", smethod = \"wpa2\", psk = \"{}\"", key(&name, password)),
                 None => "secured = \"no\", smethod = \"open\"".into(),
             };
             let profile = format!("{{ essid = {}, {secret} }}\n", hash::quoted(&name));
@@ -185,7 +177,7 @@ impl Clerk {
         }
         self.saved = None;
         set(WIFI, "cmConnect", &name);
-        self.joining = Some((name, Instant::now(), new));
+        self.joining = Some(Joining::new(name, new));
     }
 
     fn forget(&mut self, name: &str) {
@@ -215,35 +207,17 @@ impl Clerk {
             network.saved = saved.contains(&network.name);
         }
         networks.sort_by_key(|network| !network.saved);
-        let mut failed = None;
-        if let Some((wanted, since, new)) = &self.joining {
-            if matches!(&link, Some(Link::Connected { name, .. }) if name == wanted) {
-                self.joining = None;
-            } else if since.elapsed() > PATIENCE || airplane {
-                let why = if *new { "The password may be wrong, or the signal too weak." } else { "It may be out of reach." };
-                failed = Some(Link::Failed { name: wanted.clone(), why: why.into() });
-                if *new {
-                    // A wrong password would be tried again for ever.
-                    self.forget(&wanted.clone());
-                }
-                self.joining = None;
-            }
+        let before = lock(&self.notes).wireless.link.clone();
+        let (link, forget) = settle(&mut self.joining, link, &before, airplane);
+        if let Some(name) = forget {
+            self.forget(&name);
         }
         let auto = number(POWER, "flAuto").map(|auto| auto == 1);
         let brightness = number(POWER, "flIntensity");
         let mut notes = lock(&self.notes);
         notes.wireless.airplane = airplane;
         notes.wireless.networks = networks;
-        notes.wireless.link = match (&self.joining, failed, link) {
-            (Some((name, ..)), ..) => Link::Connecting(name.clone()),
-            (None, Some(failed), _) => failed,
-            (None, None, Some(link)) => link,
-            // A failure stays until something else happens.
-            (None, None, None) => match &notes.wireless.link {
-                Link::Failed { name, why } => Link::Failed { name: name.clone(), why: why.clone() },
-                _ => Link::None,
-            },
-        };
+        notes.wireless.link = link;
         if auto == Some(true) {
             notes.lights.brightness = brightness;
         }
@@ -337,6 +311,13 @@ impl Kindle {
     pub fn stay_awake(&self) {
         self.ask(Job::StayAwake);
     }
+
+    /// What is left to do while asleep, and how long until there is more. The Kindle does all of that.
+    pub fn rest(&mut self) -> Option<Duration> {
+        None
+    }
+
+    pub fn wake(&mut self) {}
 
     /// The light may have followed the room.
     pub fn follow_light(&mut self) {

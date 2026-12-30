@@ -1,15 +1,16 @@
-//! The lights and the battery of a Kobo, straight from the kernel.
+//! The lights, battery and sleep of a Kobo, straight from the kernel.
 
 use std::{
     fs,
     io::{PipeWriter, Write},
     path::{Path, PathBuf},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use anyhow::Result;
-use kuiwi_ui::{BRIGHTEST, Clock, Lights, Link, Status, Wireless, state::Settings};
+use kuiwi_ui::{BRIGHTEST, Clock, Lights, Status, Wireless, state::Settings};
 
+use super::wifi::Wifi;
 use crate::{
     device::{Time, address, supply},
     machine::Hardware,
@@ -73,7 +74,18 @@ impl Lamps {
     }
 }
 
+/// How far it is with going to sleep.
+enum Rest {
+    Awake,
+    /// Wi-Fi is being turned off, since then.
+    Quieting(Instant),
+    /// Everything is ready, but only from then on.
+    Ready(Instant),
+}
+
 pub struct Kobo {
+    rest: Rest,
+    wifi: Wifi,
     lamps: Lamps,
     lights: Lights,
     buttons: bool,
@@ -88,13 +100,14 @@ pub struct Kobo {
 }
 
 impl Kobo {
-    pub fn new(buttons: bool, _data: &Path, say: PipeWriter) -> Self {
+    pub fn new(buttons: bool, data: &Path, say: PipeWriter) -> Self {
         let lamps = Lamps::find();
         let lights = lamps.now();
         println!("lights: {lights:?}, {:?}, {:?}", lamps.white, lamps.warmth);
         let (battery, cable) = (supply(&["Battery"], "capacity"), supply(&["Mains", "USB", "USB_DCP", "USB_CDP"], "online"));
         println!("battery: {battery:?}, cable: {cable:?}");
-        Self { lamps, lights, buttons, battery, cable, level: (100, false), online: false, time: Time::default(), say, started: Instant::now() }
+        let wifi = Wifi::new(data);
+        Self { rest: Rest::Awake, wifi, lamps, lights, buttons, battery, cable, level: (100, false), online: false, time: Time::default(), say, started: Instant::now() }
     }
 
     /// Reads what changes by itself.
@@ -124,6 +137,51 @@ impl Kobo {
         let _ = (&self.say).write_all(b"!");
     }
 
+    /// Goes further to sleep, and says how long until there is more to do. When something wakes it, this returns, and what that was
+    /// is still to be read. The steps and the waits between them are as in KOReader.
+    pub fn rest(&mut self) -> Option<Duration> {
+        /// Tells the kernel that this is more than a nap.
+        const DEEP: &str = "/sys/power/state-extended";
+        let write = |path: &str, what: &str| fs::write(path, what).inspect_err(|e| println!("sleep: {path}: {e}")).is_ok();
+        let now = Instant::now();
+        match self.rest {
+            Rest::Awake => {
+                self.lamps.set(Lights { brightness: Some(0), auto: None, warmth: None });
+                self.wifi.sleep();
+                self.rest = Rest::Quieting(now);
+            }
+            Rest::Quieting(since) => {
+                if Wifi::is_off() || since.elapsed() > Duration::from_secs(15) {
+                    write(DEEP, "1");
+                    // The screen refuses until its power has drained, about ten seconds after the last picture.
+                    self.rest = Rest::Ready(now.max(since + Duration::from_secs(8)) + Duration::from_secs(2));
+                }
+            }
+            Rest::Ready(at) if now >= at => {
+                // SAFETY: takes and returns nothing.
+                unsafe { libc::sync() };
+                let before = std::time::SystemTime::now();
+                let slept = write("/sys/power/state", "mem");
+                println!("slept: {slept}, {} seconds", before.elapsed().unwrap_or_default().as_secs());
+                // After sleep, the wait is for a press to arrive, as something else may have woken it, such as the cable.
+                self.rest = Rest::Ready(Instant::now() + Duration::from_secs(if slept { 10 } else { 2 }));
+            }
+            Rest::Ready(at) => return Some(at - now),
+        }
+        Some(Duration::from_millis(250))
+    }
+
+    pub fn wake(&mut self) {
+        if matches!(std::mem::replace(&mut self.rest, Rest::Awake), Rest::Awake) {
+            return;
+        }
+        let _ = fs::write("/sys/power/state-extended", "0");
+        // The kernel needs a moment.
+        std::thread::sleep(Duration::from_millis(100));
+        self.lamps.set(self.lights);
+        self.wifi.wake();
+    }
+
     pub fn stay_awake(&self) {}
 
     pub fn follow_light(&mut self) {}
@@ -136,6 +194,7 @@ impl Hardware for Kobo {
             battery: self.level.0,
             charging: self.level.1,
             plugged: false,
+            airplane: self.wifi.is_airplane(),
             online: self.online,
             lights: self.lights,
             buttons: self.buttons,
@@ -148,7 +207,9 @@ impl Hardware for Kobo {
         self.lamps.set(lights);
     }
 
-    fn set_airplane(&mut self, _on: bool) {}
+    fn set_airplane(&mut self, on: bool) {
+        self.wifi.set_airplane(on);
+    }
 
     fn set_clock(&mut self, clock: Clock) -> Result<()> {
         self.time.set(clock)
@@ -159,13 +220,18 @@ impl Hardware for Kobo {
     }
 
     fn wireless(&mut self) -> Wireless {
-        let link = address().map_or(Link::None, |address| Link::Connected { name: "Wi-Fi".into(), address });
-        Wireless { link, ..Wireless::default() }
+        self.wifi.now()
     }
 
-    fn scan(&mut self) {}
+    fn scan(&mut self) {
+        self.wifi.scan();
+    }
 
-    fn join(&mut self, _name: &str, _password: Option<&str>) {}
+    fn join(&mut self, name: &str, password: Option<&str>) {
+        self.wifi.join(name, password);
+    }
 
-    fn forget_network(&mut self, _name: &str) {}
+    fn forget_network(&mut self, name: &str) {
+        self.wifi.forget(name);
+    }
 }

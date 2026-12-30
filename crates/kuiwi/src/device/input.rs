@@ -30,6 +30,8 @@ const RAW: u16 = 3;
 const PAGE_UP: u16 = if cfg!(feature = "kobo") { 193 } else { 104 };
 const PAGE_DOWN: u16 = if cfg!(feature = "kobo") { 194 } else { 109 };
 const POWER: u16 = 116;
+/// The cover, on Kobos.
+const COVER: u16 = 59;
 
 /// `struct input_event` on a 32-bit device.
 #[repr(C)]
@@ -176,6 +178,8 @@ pub enum Hand {
     Power { down: bool },
     /// The power button has been down for a while.
     PowerHeld,
+    /// A cover with a magnet, on a Kobo. A Kindle sleeps and wakes by itself.
+    Cover { closed: bool },
     /// Held another way: upside down or not, from upright or from sideways with the buttons at the bottom.
     Held { sideways: bool, flipped: bool },
 }
@@ -322,6 +326,7 @@ impl Hands {
             hands.extend(buttons.read()?.into_iter().filter_map(|event| match (event.kind, event.code, event.value) {
                 (EV_KEY, PAGE_UP, 1) => Some(Hand::Button { upper: true }),
                 (EV_KEY, PAGE_DOWN, 1) => Some(Hand::Button { upper: false }),
+                (EV_KEY, COVER, 0 | 1) if cfg!(feature = "kobo") => Some(Hand::Cover { closed: event.value == 1 }),
                 (EV_MSC, RAW, way) => held_raw(way),
                 _ => None,
             }));
