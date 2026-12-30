@@ -1,5 +1,17 @@
 //! Turning a picture to match how the device is held, and finding what changed.
 
+/// Makes what is nearly white or black entirely so. E-ink has 16 grays, so it is the same one, but some ways to redraw treat a white
+/// that stays white differently. Around pictures with a background that is not quite white, that showed as a gray box.
+pub fn clean(picture: &mut [u8]) {
+    for gray in picture {
+        *gray = match *gray {
+            247.. => 255,
+            ..=8 => 0,
+            other => other,
+        };
+    }
+}
+
 /// How a picture is turned from how the panel is built, clockwise.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Turn {

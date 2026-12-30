@@ -11,6 +11,8 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Back to top in the library, once you have scrolled down. Holding an arrow of the scroll bar goes all the way too.
 - Dragging through many covers no longer leaves them on top of each other
 - Puts back the space that some books lose after a large first letter, as in "Iwas"
+- Columns of tables no longer touch, and their words are not pulled apart
+- No more gray boxes around drawings whose background is not quite white
 - More books from Amazon open: those that are not locked, but packed more tightly than most (HUFF/CDIC)
 - Every chapter in the contents of Kindle books has its page, and links in them go to the right place. In some books, none of the contents worked.
 - No more specks of the next line at the bottom of a page in some books

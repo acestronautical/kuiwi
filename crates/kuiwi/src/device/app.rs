@@ -9,7 +9,7 @@ use kuiwi_book::PageStyle;
 use kuiwi_ui::{Calibre, Canvas, Host, Input, Place, PowerChoice, Receiving, Shell};
 
 use super::clock::since_start;
-use super::frame::{Area, Turn};
+use super::frame::{Area, Turn, clean};
 use super::input::{Hand, Hands};
 use super::screen::{How, Screen};
 use crate::gestures::Gestures;
@@ -76,6 +76,7 @@ impl App {
         }
         let turn = if turned_over { self.turn.opposite() } else { self.turn };
         turn.apply(&self.canvas.gray, self.screen.size, &mut self.panel);
+        clean(&mut self.panel);
         let (w, h) = self.canvas.size();
         let (w, h, high) = (w as usize, h as usize, (60.0 * self.canvas.scale()) as usize);
         self.foot = turn.area(Area { x: 0, y: h - high, w, h: high }, self.screen.size);
