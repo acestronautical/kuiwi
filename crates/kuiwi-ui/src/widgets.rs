@@ -325,7 +325,7 @@ pub fn qr_code(c: &mut Canvas, text: &str, r: Rect) {
 }
 
 /// A list to choose from in the middle of the screen: names, with a few words about each or none. Returns where each is.
-pub fn choices(c: &mut Canvas, title: &str, rows: &[(&str, &str)]) -> Vec<Rect> {
+pub fn choices(c: &mut Canvas, title: &str, rows: &[(&str, &str)]) -> (Rect, Vec<Rect>) {
     const HEAD: f32 = 140.0;
     // Names by themselves need less room.
     let each = if rows.iter().all(|(_, about)| about.is_empty()) { 116.0 } else { 136.0 };
@@ -343,7 +343,7 @@ pub fn choices(c: &mut Canvas, title: &str, rows: &[(&str, &str)]) -> Vec<Rect> 
         c.text(place.x + 60.0, y + 42.0, about, plain(27.0), Align::Left);
         place
     };
-    rows.iter().enumerate().map(row).collect()
+    (r, rows.iter().enumerate().map(row).collect())
 }
 
 /// The grays of a book without a cover, and of the line around one with a cover.

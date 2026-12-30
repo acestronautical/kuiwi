@@ -13,7 +13,9 @@ pub(super) struct Message {
     title: String,
     text: String,
     kind: Kind,
-    /// Where everything to tap is, as it was last drawn.
+    /// Where it is, as it was last drawn. A tap beside it closes it, which never agrees to anything.
+    window: Option<Rect>,
+    /// Where everything to tap is.
     touch: Vec<(Rect, Answer)>,
 }
 
@@ -150,7 +152,7 @@ fn ssh_rows((address, password): (String, String)) -> Vec<Row> {
     vec![
         (format!("ssh root@{address}"), String::new(), None),
         (format!("Password: {password}"), String::new(), None),
-        choice("Turn Off", PowerChoice::SshOff),
+        ("Turn Off".into(), "Until then, Wi-Fi stays on.".into(), Some(Answer::Choose(PowerChoice::SshOff))),
         close("Close"),
     ]
 }
@@ -195,7 +197,7 @@ fn blocked_rows(found: &Blocked, maker: &str, ssh: bool) -> Vec<Row> {
 
 impl<H: Host> Shell<H> {
     fn show(&mut self, title: &str, text: String, kind: Kind) {
-        self.message = Some(Message { title: title.into(), text, kind, touch: Vec::new() });
+        self.message = Some(Message { title: title.into(), text, kind, window: None, touch: Vec::new() });
     }
 
     pub(super) fn say_heat(&mut self, text: String) {
@@ -241,7 +243,10 @@ impl<H: Host> Shell<H> {
     pub(super) fn message_input(&mut self, c: &Canvas, input: Input) -> Result<bool> {
         let s = c.scale();
         let answer = match input {
-            Input::Tap { x, y } => self.message.as_ref().and_then(|message| widgets::hit(&message.touch, x / s, y / s)),
+            Input::Tap { x, y } => self.message.as_ref().and_then(|message| {
+                let beside = message.window.is_some_and(|window| !window.contains(x / s, y / s));
+                widgets::hit(&message.touch, x / s, y / s).or(beside.then_some(Answer::Close))
+            }),
             Input::Forward | Input::Back | Input::Power | Input::Key(Key::Enter) => Some(Answer::Close),
             _ => None,
         };
@@ -302,7 +307,7 @@ impl<H: Host> Shell<H> {
             PowerChoice::Ssh if status.ssh == Some(true) => self.show_menu("SSH is on", Menu::Ssh),
             PowerChoice::Ssh => {
                 if self.has_network() {
-                    let text = "Anyone with the password can change everything on this device. Only use it on a network you trust.";
+                    let text = "Anyone with the password can change everything on this device. Only use it on a network you trust. Wi-Fi stays on until you turn SSH off, so airplane mode does not turn on by itself.";
                     self.ask("Turn on SSH?", text.into(), Question::Ssh);
                 }
             }
@@ -345,6 +350,7 @@ impl<H: Host> Shell<H> {
                 if let Kind::Kiwi(kiwi) = kind {
                     kiwi.draw(c, r.x + r.w / 2.0, r.y + 440.0, kiwi.wide(405.0));
                 }
+                message.window = Some(r);
                 message.touch = places.into_iter().zip([Answer::Close, Answer::Agree]).collect();
                 return;
             }
@@ -356,7 +362,8 @@ impl<H: Host> Shell<H> {
             Menu::Blocked(found) => blocked_rows(found, status.brand.maker(), status.ssh == Some(true)),
         };
         let words: Vec<(&str, &str)> = rows.iter().map(|(name, about, _)| (name.as_str(), about.as_str())).collect();
-        let places = widgets::choices(c, &message.title, &words);
+        let (window, places) = widgets::choices(c, &message.title, &words);
+        message.window = Some(window);
         message.touch = places.into_iter().zip(&rows).filter_map(|(place, (.., answer))| Some((place, (*answer)?))).collect();
     }
 }

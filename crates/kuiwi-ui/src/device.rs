@@ -332,6 +332,8 @@ pub enum Update {
     Newer { version: String, size: u64, notes: Vec<String> },
     /// In percent.
     Getting(u8),
+    /// It is here, and this much of it is in place.
+    Unpacking(u8),
     /// All is ready, and only starting again is left.
     Restart,
     Failed(String),

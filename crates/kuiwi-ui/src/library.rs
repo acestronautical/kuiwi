@@ -103,6 +103,8 @@ pub enum Wish {
 
 pub struct Library {
     pub books: Vec<BookInfo>,
+    /// Where the ways to the filters and the order are, if they are on the screen.
+    tools: Option<(Rect, Rect)>,
     covers: HashMap<PathBuf, Option<Page>>,
     /// The largest cover, in pixels.
     cover_size: (u32, u32),
@@ -204,6 +206,7 @@ fn matches(book: &BookInfo, query: &str) -> bool {
 impl Library {
     pub fn new(books: Vec<BookInfo>) -> Self {
         Self {
+            tools: None,
             books,
             covers: HashMap::new(),
             cover_size: (1, 1),
@@ -675,6 +678,7 @@ impl Library {
         let order = self.order(&settings.shelf);
         let area = Rect::new(0.0, if self.found { 247.0 } else { 320.0 }, w, 0.0);
         let area = Rect { h: h - 111.0 - area.y, ..area };
+        self.tools = None;
         self.visible.clear();
         self.nearby.clear();
         if order.is_empty() {
@@ -753,6 +757,15 @@ impl Library {
         self.touch.push((window, Action::Nothing));
     }
 
+    /// With a sheet open, what opens the other one still does, unless the sheet is over it.
+    fn keep_tool(&mut self, top: f32, other: Panel) {
+        let Some((filters, sort)) = self.tools else { return };
+        let place = if other == Panel::Filters { filters } else { sort };
+        if place.y + place.h <= top {
+            self.touch.push((place, Action::Show(other)));
+        }
+    }
+
     fn draw_tools(&mut self, c: &mut Canvas, shelf: &Shelf) {
         let w = c.width();
         let field = Rect::new(37.0, 109.0, w - 160.0, 99.0);
@@ -774,6 +787,7 @@ impl Library {
             Some(_) => widgets::tools(c, "", "Related", true),
             None => widgets::tools(c, &only, by, shelf.descending),
         };
+        self.tools = Some((filters, sort));
         self.touch.push((filters, Action::Show(Panel::Filters)));
         self.touch.push((sort, Action::Show(Panel::Sort)));
         if up {
@@ -948,6 +962,7 @@ impl Library {
         let w = c.width();
         let top = widgets::sheet(c, 762.0);
         self.cover_all(c, Rect::new(0.0, top, w, 762.0));
+        self.keep_tool(top, Panel::Filters);
         self.touch.push((Rect::new(0.0, top, w, 100.0), Action::Show(Panel::None)));
         widgets::heading(c, top + 146.0, "Sort by");
         let sorted = self.related.is_none();
@@ -1013,6 +1028,7 @@ impl Library {
         let height = y - 16.0;
         let top = widgets::sheet(c, height);
         self.cover_all(c, Rect::new(0.0, top, w, height));
+        self.keep_tool(top, Panel::Sort);
         self.touch.push((Rect::new(0.0, top, w, 95.0), Action::Show(Panel::None)));
         c.text(LEFT, top + 147.0, "Filters", bold(42.0), Align::Left);
         let wide = c.text(w - 33.0, top + 145.0, "Clear all", plain(32.0), Align::Right);

@@ -127,21 +127,86 @@ pub fn fetch(url: &str, size: u64, wanted: &str, to: &Path, mut progress: impl F
     Ok(file.sync_all()?)
 }
 
-/// Unpacks a release into `to`.
-fn unpack(archive: &Path, to: &Path) -> Result<()> {
+/// What `kuiwi-start` puts in place as a whole: something in `assets`, or one of the others.
+fn piece(name: &Path) -> PathBuf {
+    let depth = if name.starts_with("assets") { 2 } else { 1 };
+    name.components().take(depth).collect()
+}
+
+/// How many files there are in a folder. A file is one.
+fn count(path: &Path) -> usize {
+    match fs::read_dir(path) {
+        Ok(entries) => entries.flatten().map(|entry| count(&entry.path())).sum(),
+        Err(_) => usize::from(path.exists()),
+    }
+}
+
+fn is_same(path: &Path, size: u64, sum: u32) -> bool {
+    let read = || -> std::io::Result<u32> {
+        let mut file = File::open(path)?;
+        let (mut have, mut buffer) = (flate2::Crc::new(), vec![0; 256 * 1024]);
+        loop {
+            match file.read(&mut buffer)? {
+                0 => return Ok(have.sum()),
+                count => have.update(&buffer[..count]),
+            }
+        }
+    };
+    fs::metadata(path).is_ok_and(|file| file.len() == size) && read().is_ok_and(|have| have == sum)
+}
+
+/// Unpacks a release into `to`, without what is the same in `home` already. Drives are slow: writing takes most of the time.
+fn unpack(archive: &Path, to: &Path, home: &Path, mut progress: impl FnMut(u8)) -> Result<()> {
     let mut archive = zip::ZipArchive::new(File::open(archive)?)?;
+    let mut files = Vec::new();
     for n in 0..archive.len() {
-        let mut entry = archive.by_index(n)?;
+        let entry = archive.by_index(n)?;
         let Some(name) = entry.enclosed_name() else { bail!("the download has a file with a strange name") };
         let Ok(name) = name.strip_prefix("kuiwi") else { continue };
-        if entry.is_dir() || !name.components().next().is_some_and(|first| PARTS.iter().any(|part| first.as_os_str() == *part)) {
-            continue;
+        if !entry.is_dir() && name.components().next().is_some_and(|first| PARTS.iter().any(|part| first.as_os_str() == *part)) {
+            files.push((n, name.to_path_buf(), entry.size(), entry.crc32()));
         }
-        let path = to.join(name);
+    }
+    let has = |part: &str| files.iter().any(|(_, name, ..)| name.starts_with(part));
+    ensure!(has("kuiwi") && has("assets"), "parts of the download are missing");
+
+    // This goes along with whatever is new.
+    let start = Path::new("kuiwi-start");
+    let mut pieces: Vec<PathBuf> = files.iter().map(|(_, name, ..)| piece(name)).collect();
+    pieces.sort();
+    pieces.dedup();
+    let changed = |piece: &PathBuf| {
+        let of_it = || files.iter().filter(|(_, name, ..)| name.starts_with(piece));
+        piece == start || of_it().count() != count(&home.join(piece)) || !of_it().all(|(_, name, size, sum)| is_same(&home.join(name), *size, *sum))
+    };
+    // Those from before 1.7 only take all of `assets`.
+    let by_piece = fs::read_to_string(home.join(start)).is_ok_and(|script| script.contains("pieces()"));
+    if by_piece {
+        pieces.retain(changed);
+    }
+    files.retain(|(_, name, ..)| pieces.contains(&piece(name)));
+
+    let all = files.iter().map(|(_, _, size, _)| size).sum::<u64>().max(1);
+    let (mut done, mut told) = (0, 0);
+    let mut buffer = vec![0; 256 * 1024];
+    for (n, name, ..) in files {
+        let path = to.join(&name);
         fs::create_dir_all(path.parent().context("a file without a folder")?)?;
-        let mut file = File::create(&path)?;
-        std::io::copy(&mut entry, &mut file)?;
-        file.sync_all()?;
+        let (mut entry, mut file) = (archive.by_index(n)?, File::create(&path)?);
+        loop {
+            let count = entry.read(&mut buffer)?;
+            if count == 0 {
+                break;
+            }
+            file.write_all(&buffer[..count])?;
+            done += count as u64;
+            // Otherwise all of it waits until the end, and this would stand still at 100.
+            if done * 20 / all != told {
+                told = done * 20 / all;
+                file.sync_data()?;
+                progress((told * 5).min(99) as u8);
+            }
+        }
         #[cfg(unix)]
         if name.components().count() == 1 && !name.starts_with("LICENSE") {
             use std::os::unix::fs::PermissionsExt;
@@ -149,7 +214,9 @@ fn unpack(archive: &Path, to: &Path) -> Result<()> {
             let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o755));
         }
     }
-    ensure!(to.join("kuiwi").is_file() && to.join("assets").is_dir(), "parts of the download are missing");
+    // Once for all of them, as each time takes a while.
+    #[cfg(not(target_os = "wasi"))]
+    rustix::fs::sync();
     Ok(())
 }
 
@@ -178,7 +245,7 @@ impl Updater {
     }
 
     pub fn look(&self) {
-        if matches!(self.state(), Update::Looking | Update::Getting(_) | Update::Restart) {
+        if matches!(self.state(), Update::Looking | Update::Getting(_) | Update::Unpacking(_) | Update::Restart) {
             return;
         }
         Self::set(&self.state, Update::Looking);
@@ -202,7 +269,7 @@ impl Updater {
     pub fn get(&self) {
         let Some(release) = self.found.lock().unwrap_or_else(PoisonError::into_inner).take() else { return };
         Self::set(&self.state, Update::Getting(0));
-        let (state, folder) = (self.state.clone(), self.home.join("update"));
+        let (state, home, folder) = (self.state.clone(), self.home.clone(), self.home.join("update"));
         thread::spawn(move || {
             let ready = || -> Result<()> {
                 let _ = fs::remove_dir_all(&folder);
@@ -210,8 +277,8 @@ impl Updater {
                 let archive = folder.join("kuiwi.zip");
                 let size = release.size.max(1);
                 fetch(&release.url, release.size, &release.sha256, &archive, |here| Self::set(&state, Update::Getting((here * 100 / size).min(99) as u8)))?;
-                Self::set(&state, Update::Getting(100));
-                unpack(&archive, &folder.join("new"))?;
+                Self::set(&state, Update::Unpacking(0));
+                unpack(&archive, &folder.join("new"), &home, |percent| Self::set(&state, Update::Unpacking(percent)))?;
                 fs::remove_file(&archive)?;
                 // Last, as it says that all the rest is there.
                 File::create(folder.join("ready"))?.sync_all()?;
@@ -275,23 +342,39 @@ mod tests {
         let _ = fs::remove_dir_all(&home);
         fs::create_dir_all(home.join("assets")).unwrap();
         fs::write(home.join("assets/font"), "one").unwrap();
+        fs::create_dir_all(home.join("assets/words")).unwrap();
+        fs::write(home.join("assets/words/a"), "same").unwrap();
+        fs::write(home.join("assets/words/b"), "same too").unwrap();
         fs::write(home.join("kuiwi"), "#!/bin/sh\necho one\n").unwrap();
         fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/kindle/kuiwi-start"), home.join("kuiwi-start")).unwrap();
         let archive = home.join("new.zip");
         let mut zip = zip::ZipWriter::new(File::create(&archive).unwrap());
         let options = zip::write::SimpleFileOptions::default();
-        for (path, text) in [("kuiwi/assets/font", "two"), ("kuiwi/kuiwi", new), ("kuiwi/kuiwi-start", "newer"), ("kuiwi/data/settings.json", "no"), ("other", "no")] {
+        for (path, text) in [("kuiwi/assets/font", "two"), ("kuiwi/assets/words/a", "same"), ("kuiwi/assets/words/b", "same too"), ("kuiwi/LICENSE", "new here"), ("kuiwi/kuiwi", new), ("kuiwi/kuiwi-start", "newer"), ("kuiwi/data/settings.json", "no"), ("other", "no")] {
             zip.start_file(path, options).unwrap();
             zip.write_all(text.as_bytes()).unwrap();
         }
         zip.finish().unwrap();
-        unpack(&archive, &home.join("update/new")).unwrap();
+        unpack(&archive, &home.join("update/new"), &home, |_| {}).unwrap();
         assert!(!home.join("update/new/data").exists());
+        assert!(!home.join("update/new/assets/words").exists(), "it is here already");
         fs::write(home.join("update/ready"), "").unwrap();
         for name in ["kuiwi", "kuiwi-start"] {
             Command::new("chmod").arg("+x").arg(home.join(name)).status().unwrap();
         }
         home
+    }
+
+    #[test]
+    fn an_older_start_script_gets_everything() {
+        let home = waiting("older", "#!/bin/sh\necho two\n");
+        fs::write(home.join("kuiwi-start"), "#!/bin/sh\n").unwrap();
+        fs::remove_dir_all(home.join("update")).unwrap();
+        let mut told = Vec::new();
+        unpack(&home.join("new.zip"), &home.join("update/new"), &home, |percent| told.push(percent)).unwrap();
+        assert!(home.join("update/new/assets/words/a").exists());
+        assert!(told.is_sorted() && told.last() == Some(&99), "{told:?}");
+        fs::remove_dir_all(home).unwrap();
     }
 
     fn start(home: &Path) -> String {
@@ -305,6 +388,8 @@ mod tests {
         assert!(start(&home).ends_with("two\n"));
         updater.confirm();
         assert_eq!(fs::read_to_string(home.join("assets/font")).unwrap(), "two");
+        assert_eq!(fs::read_to_string(home.join("assets/words/b")).unwrap(), "same too");
+        assert_eq!(fs::read_to_string(home.join("LICENSE")).unwrap(), "new here");
         assert_eq!(fs::read_to_string(home.join("kuiwi-start")).unwrap(), "newer");
         assert!(!home.join("update").exists());
         fs::remove_dir_all(home).unwrap();
@@ -316,6 +401,7 @@ mod tests {
         assert_eq!(start(&home), "putting a new version in place\n");
         assert!(start(&home).ends_with("one\n"));
         assert_eq!(fs::read_to_string(home.join("assets/font")).unwrap(), "one");
+        assert_eq!(fs::read_to_string(home.join("assets/words/b")).unwrap(), "same too");
         assert!(!home.join("update").exists());
         assert!(matches!(Updater::new(&home).unwrap().state(), Update::Failed(_)));
         assert_eq!(Updater::new(&home).unwrap().state(), Update::Unknown, "it says so once");

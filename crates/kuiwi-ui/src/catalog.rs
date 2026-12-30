@@ -196,6 +196,8 @@ struct Open {
 }
 
 pub struct Catalog {
+    /// Where the ways to the filters and the order are, if they are on the screen.
+    tools: Option<(Rect, Rect)>,
     /// It shows someone's own Calibre.
     own: bool,
     /// It closes once the address is typed.
@@ -303,6 +305,7 @@ impl Catalog {
 
     fn empty(own: bool) -> Self {
         Self {
+            tools: None,
             own,
             only_address: false,
             entries: Vec::new(),
@@ -656,6 +659,15 @@ impl Catalog {
         self.touch.push((window, Action::Nothing));
     }
 
+    /// With a sheet open, what opens the other one still does, unless the sheet is over it.
+    fn keep_tool(&mut self, top: f32, other: Panel) {
+        let Some((filters, sort)) = self.tools else { return };
+        let place = if other == Panel::Filters { filters } else { sort };
+        if place.y + place.h <= top {
+            self.touch.push((place, Action::Show(other)));
+        }
+    }
+
     fn draw_top(&mut self, c: &mut Canvas, settings: &Settings) {
         let w = c.width();
         icons::back(c, 58.0, 158.0);
@@ -683,6 +695,7 @@ impl Catalog {
             (FREE_SORTS.iter().find(|(sort, _)| *sort == by).map(|(_, name)| *name), by != FreeSort::Title)
         };
         let (filters, sort) = widgets::tools(c, &on.join(", "), by.unwrap_or_default(), descending);
+        self.tools = Some((filters, sort));
         self.touch.push((filters, Action::Show(Panel::Filters)));
         self.touch.push((sort, Action::Show(Panel::Sort)));
         if !self.own {
@@ -776,6 +789,7 @@ impl Catalog {
         let below = if self.own { 547.0 } else { 416.0 };
         let top = widgets::sheet(c, below + 215.0);
         self.cover_all(c, Rect::new(0.0, top, w, below + 215.0));
+        self.keep_tool(top, Panel::Filters);
         self.touch.push((Rect::new(0.0, top, w, 100.0), Action::Show(Panel::None)));
         widgets::heading(c, top + 146.0, "Sort by");
         let mut row = |c: &mut Canvas, y: f32, pills: &[(&str, Option<icons::Icon>, bool)], action: &dyn Fn(usize) -> Action| {
@@ -819,6 +833,7 @@ impl Catalog {
         let height = y - 17.0;
         let top = widgets::sheet(c, height);
         self.cover_all(c, Rect::new(0.0, top, w, height));
+        self.keep_tool(top, Panel::Sort);
         self.touch.push((Rect::new(0.0, top, w, 95.0), Action::Show(Panel::None)));
         c.text(58.0, top + 147.0, "Filters", bold(42.0), Align::Left);
         let wide = c.text(w - 33.0, top + 145.0, "Clear all", plain(32.0), Align::Right);

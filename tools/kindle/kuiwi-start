@@ -1,7 +1,8 @@
 #!/bin/sh
 # Starts Kuiwi on a Kindle, and first puts a new version in place if there is one. See crates/kuiwi/src/update.rs.
 
-parts="assets kuiwi kuiwi-web LICENSE"
+# What is there to put in place, in this folder. Only what has changed is, so each thing in assets goes by itself.
+pieces() { (cd "$1" 2>/dev/null && for name in kuiwi kuiwi-web LICENSE assets/*; do [ ! -e "$name" ] || echo "$name"; done); }
 
 # In a function, so that all of this is read before any file changes.
 main() {
@@ -12,8 +13,8 @@ main() {
     if [ -f update/trying ]; then
         # The new version stopped before it could say that it works.
         echo "going back to the version before"
-        for name in $parts; do
-            [ -e "update/old/$name" ] && rm -rf "$name" && mv "update/old/$name" .
+        for name in $(pieces update/old); do
+            rm -rf "${name:?}" && mv "update/old/$name" "$name"
         done
         : >update-failed
         rm -rf update/old update/new
@@ -21,13 +22,12 @@ main() {
         sync
     elif [ -f update/ready ]; then
         echo "putting a new version in place"
-        mkdir -p update/old
+        mkdir -p update/old/assets assets
         mv update/ready update/trying
         sync
-        for name in $parts; do
-            [ -e "update/new/$name" ] || continue
-            [ ! -e "$name" ] || mv "$name" update/old/
-            mv "update/new/$name" .
+        for name in $(pieces update/new); do
+            [ ! -e "$name" ] || mv "$name" "update/old/$name"
+            mv "update/new/$name" "$name"
         done
         sync
     fi

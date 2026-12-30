@@ -158,7 +158,7 @@ impl<D: Hardware> Host for Machine<D> {
     }
 
     fn needs_wifi(&self) -> bool {
-        let updates = matches!(self.update(), Some(Update::Looking | Update::Getting(_)));
+        let updates = matches!(self.update(), Some(Update::Looking | Update::Getting(_) | Update::Unpacking(_)));
         let open = matches!(self.calibre.state(), Calibre::Looking | Calibre::Connected { .. }) || self.receiver.state() != Receiving::Off;
         updates || open || self.lookup.is_some() || self.fetcher.is_busy() || self.device.needs_wifi()
     }
