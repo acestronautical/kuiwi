@@ -4,7 +4,10 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 ## 1.4.0
 
-- Searching a book is many times faster, shows results as it finds them, and stops when you leave
+- Searching a book is many times faster, shows results as it finds them, and stops when you leave. Pages do not have to be counted first.
+- Changing the font or size of the text is faster, and so is every page that was not ready yet
+- Turning pages stays quick in a book with many highlights
+- Going back several pages is as quick as going forward
 - The list of places where you stopped opens at once, and not after several seconds
 - Taps you make while the screen is stuck no longer do something on the next screen
 - The library no longer stands still while a very long book you are reading is opened ahead of time

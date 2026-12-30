@@ -194,8 +194,9 @@ impl Document {
         trim_memory();
         // The current chunk is laid out, so the page under the reader is
         // usable; the rest are laid out in the background, in reading order,
-        // and installed as they finish.
-        self.start_background_layout();
+        // and installed as they finish. Not at once, as that would slow down
+        // drawing the page, and people often try a few settings in a row.
+        self.start_background_layout_after(std::time::Duration::from_millis(800));
         Ok(true)
     }
 
@@ -207,6 +208,10 @@ impl Document {
     /// pages; `Document` itself is not `Send` and is never touched by the
     /// worker.
     pub(super) fn start_background_layout(&mut self) {
+        self.start_background_layout_after(std::time::Duration::ZERO);
+    }
+
+    fn start_background_layout_after(&mut self, wait: std::time::Duration) {
         // Testing knob: keep the old behaviour (only the chunk under the reader
         // is laid out) so the two can be compared on a device.
         if std::env::var_os("CRE_NO_BACKGROUND_LAYOUT").is_some() {
@@ -235,7 +240,7 @@ impl Document {
         // Without threads, `drain_background_layouts` does a chunk each time it is asked.
         #[cfg(target_family = "wasm")]
         let work: Option<Box<dyn FnMut() -> bool>> = {
-            let _ = cancel_source;
+            let _ = (cancel_source, wait);
             let mut indices = indices.into_iter();
             Some(Box::new(move || {
                 let layout = indices.next().and_then(|index| Some((index, pass.layout_pages(index).ok()?)));
@@ -244,6 +249,7 @@ impl Document {
         };
         #[cfg(not(target_family = "wasm"))]
         std::thread::spawn(move || {
+            std::thread::sleep(wait);
             for &index in &indices {
                 if cancel_source.load(std::sync::atomic::Ordering::SeqCst) != 0 {
                     break;
@@ -416,6 +422,20 @@ impl Document {
     /// How many chunks there are.
     pub fn chunks(&self) -> usize {
         self.sources.len()
+    }
+
+    /// The page a chunk starts on, as far as is known now.
+    pub fn chunk_starts_on(&self, index: usize) -> usize {
+        self.page_table.first_page(index)
+    }
+
+    /// The chunk a page is in, and the one a place is in. Neither needs anything to be laid out.
+    pub fn chunk_of_page(&self, page: usize) -> Option<usize> {
+        self.page_table.page_at(page.checked_sub(1)?).map(|page| page.chunk())
+    }
+
+    pub fn chunk_of_xpointer(&self, xpointer: &str) -> Option<usize> {
+        self.spine_to_chunk.get(&parse_text_position(xpointer.trim()).ok()?.spine_index).copied()
     }
 
     /// Whether the HTML of a chunk passes a test, without laying it out.

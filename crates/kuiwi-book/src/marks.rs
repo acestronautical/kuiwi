@@ -59,7 +59,10 @@ fn is_mark(text: &str) -> bool {
 /// Something a search found, with the text around it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
+    /// When it was found. Later, `Book::hit_page` knows better.
     pub page: usize,
+    /// The part of the book it is in, and how many pages into that.
+    part: (usize, usize),
     pub start: String,
     pub end: String,
     pub before: String,
@@ -250,6 +253,11 @@ impl Book {
         page
     }
 
+    /// Whether a place is on a page, without looking further than the part of the book that page is in.
+    pub fn is_on(&self, page: usize, place: &str) -> bool {
+        self.doc.chunk_of_xpointer(place) == self.doc.chunk_of_page(page) && self.page_now(place) == Some(page)
+    }
+
     /// Whether `page_now` can say at once where a place is.
     pub fn knows(&self, place: &str) -> bool {
         self.known_places().pages.contains_key(place)
@@ -291,6 +299,13 @@ impl Book {
 
     /// Where a span appears on a page, one area for each line.
     pub fn areas(&self, page: usize, start: &str, end: &str) -> Result<Vec<Area>> {
+        // Finding the exact page of one in another part of the book would take long, for each of them on every page.
+        let part = |place: &str| self.doc.chunk_of_xpointer(place);
+        if let (Some(first), Some(here), Some(last)) = (part(start), self.doc.chunk_of_page(page), part(end))
+            && !(first..=last).contains(&here)
+        {
+            return Ok(Vec::new());
+        }
         let first = self.doc.page_from_xpointer(start)?;
         let last = self.doc.page_from_xpointer(end)?;
         if !(first..=last).contains(&page) {
@@ -303,15 +318,21 @@ impl Book {
     /// Everything a search finds, all at once.
     pub fn search(&mut self, query: &str) -> Result<Vec<Hit>> {
         self.doc.ensure_layout_complete()?;
-        let (mut search, mut hits) = (Search::new(query), Vec::new());
-        while let Some(more) = self.search_on(&mut search)? {
+        let (mut search, mut hits, mut page) = (Search::new(query), Vec::new(), 1);
+        while let Some(more) = self.search_on(&mut search, &mut page)? {
             hits.extend(more);
         }
         Ok(hits)
     }
 
-    /// Goes on with a search for a moment, and returns what that found, or nothing at the end. All pages have to be counted.
-    pub fn search_on(&mut self, search: &mut Search) -> Result<Option<Vec<Hit>>> {
+    /// The page of something that was found, which moves while pages are still being counted.
+    pub fn hit_page(&self, hit: &Hit) -> usize {
+        self.doc.chunk_starts_on(hit.part.0) + hit.part.1
+    }
+
+    /// Goes on with a search for a moment, and returns what that found, or nothing at the end. `page` is the one being read, which
+    /// can move.
+    pub fn search_on(&mut self, search: &mut Search, page: &mut usize) -> Result<Option<Vec<Hit>>> {
         const MOMENT: Duration = Duration::from_millis(30);
         let (began, parts) = (Instant::now(), self.doc.chunks());
         search.parts = parts;
@@ -320,7 +341,9 @@ impl Book {
             search.part += 1;
             // Laying a part out takes much longer than looking whether it has the words.
             if self.doc.chunk_passes(part, |html| may_have(html, &search.query))? {
+                self.doc.go_to_page(*page)?;
                 let hits = self.search_part(part, &search.query, Search::MOST - search.found)?;
+                *page = self.doc.current_page();
                 search.found += hits.len();
                 return Ok(Some(hits));
             }
@@ -331,11 +354,13 @@ impl Book {
         Ok(None)
     }
 
-    fn search_part(&self, part: usize, query: &str, most: usize) -> Result<Vec<Hit>> {
+    fn search_part(&mut self, part: usize, query: &str, most: usize) -> Result<Vec<Hit>> {
         let mut hits: Vec<Hit> = Vec::new();
         let mut page_text = (0, String::new());
         let mut nth = 0;
-        for hit in self.doc.find_text_in_chunk(part, query, most)? {
+        let found = self.doc.find_text_in_chunk(part, query, most)?;
+        let first = self.doc.chunk_starts_on(part);
+        for hit in found {
             if hit.page != page_text.0 {
                 page_text = (hit.page, tidy(&self.doc.searchable_text(hit.page)?));
                 nth = 0;
@@ -345,7 +370,7 @@ impl Book {
             nth += 1;
             let start = hit.xpointer_range.start.to_xpointer();
             let end = hit.xpointer_range.end.as_ref().map_or_else(|| start.clone(), |end| end.to_xpointer());
-            hits.push(Hit { page: hit.page, start, end, before, found, after });
+            hits.push(Hit { page: hit.page, part: (part, hit.page.saturating_sub(first)), start, end, before, found, after });
         }
         Ok(hits)
     }

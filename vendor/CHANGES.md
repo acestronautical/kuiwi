@@ -24,6 +24,11 @@ tests need those fixtures and fail here.
 - **Opening at a place:** `Document::start_at` lays out the chunk being read first, once, with everything already set. The
   rest follows from there to the end, and then from the beginning. (`cre-lib/src/document/open.rs`, `lifecycle.rs`)
 - **Finding a passage** without laying out the whole book: `Document::find_chunk`. (`cre-lib/src/document/lifecycle.rs`)
+- **Drawing a page takes half as long:** letters are drawn a row at a time with whole numbers, and white is skipped when a page is
+  turned gray. (`cre-paint/src/glyphs.rs`, `lib.rs`)
+- **Counting pages waits a moment** after a change of settings, so that the page itself comes first. (`cre-lib/src/document/lifecycle.rs`)
+- **Which chunk a page or a place is in**, without laying anything out: `Document::chunk_of_page` and `chunk_of_xpointer`.
+  (`cre-lib/src/document/lifecycle.rs`)
 - **Searching a chunk at a time**, and only those that have the words: `Document::chunk_passes` and `find_text_in_chunk`.
   (`cre-lib/src/document/lifecycle.rs`, `cre-lib/src/reading/search.rs`)
 - **Three chunks stay laid out** instead of one, so turning pages back and forth across a boundary is quick, and

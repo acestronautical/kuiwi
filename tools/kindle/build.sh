@@ -14,7 +14,8 @@ if [ -n "${KUIWI_TOOLCHAIN:-}" ]; then
     export PATH="$KUIWI_TOOLCHAIN/cargo/bin:$KUIWI_TOOLCHAIN/zig-0.13.0:$PATH"
 fi
 # The oldest processor among the Kindles Unkindle supports.
-export RUSTFLAGS="-C target-cpu=cortex-a9"
+# All of them have NEON, which Rust does not take for granted.
+export RUSTFLAGS="-C target-cpu=cortex-a9 -C target-feature=+neon"
 cargo zigbuild --locked --release --target "$target" -p kuiwi
 # The web browser is a program of its own.
 (cd web && cargo zigbuild --locked --release --target "$target")

@@ -413,7 +413,9 @@ fn rasterize_glyph_styled(
             dash: None,
         };
         let tall = path.clone().transform(Transform::from_scale(1.0, FLAT))?;
-        PathStroker::new().stroke(&tall, &stroke, 1.0)?.transform(Transform::from_scale(1.0, 1.0 / FLAT))
+        PathStroker::new()
+            .stroke(&tall, &stroke, 1.0)?
+            .transform(Transform::from_scale(1.0, 1.0 / FLAT))
     });
     let wider = wider.flatten();
     let paths: Vec<(tiny_skia::Path, FillRule)> = match style {
@@ -567,23 +569,66 @@ pub(crate) fn draw_glyphs<'a>(
         faces,
         glyph_cache,
         options,
-        |x, y, coverage| {
-            let coverage = glyph_antialiasing(coverage, options.anti_alias);
-            let mask_a = clip_mask.map_or(1.0, |mask| {
-                mask.data()[(y * width + x) as usize] as f32 / 255.0
+        |x, y, ink| {
+            let mut dot = |x: u32, coverage: f32| {
+                let coverage = glyph_antialiasing(coverage, options.anti_alias);
+                let mask_a = clip_mask.map_or(1.0, |mask| {
+                    mask.data()[(y * width + x) as usize] as f32 / 255.0
+                });
+                if mask_a <= 0.0 {
+                    return;
+                }
+                blend_pixel(
+                    pixmap,
+                    x,
+                    y,
+                    rgba.r,
+                    rgba.g,
+                    rgba.b,
+                    coverage * alpha * mask_a,
+                );
+            };
+            let line = match ink {
+                Ink::One(coverage) => return dot(x, coverage),
+                Ink::Row(line) => line,
+            };
+            let at = (y * width + x) as usize;
+            let clipped = clip_mask.is_some_and(|mask| {
+                mask.data()[at..at + line.len()]
+                    .iter()
+                    .any(|cover| *cover != 255)
             });
-            if mask_a <= 0.0 {
+            if clipped || alpha < 1.0 || !options.anti_alias {
+                for (n, cover) in line.iter().enumerate().filter(|(_, cover)| **cover != 0) {
+                    dot(
+                        x + n as u32,
+                        f32::from(coverage_lut[usize::from(*cover)]) / 255.0,
+                    );
+                }
                 return;
             }
-            blend_pixel(
-                pixmap,
-                x,
-                y,
-                rgba.r,
-                rgba.g,
-                rgba.b,
-                coverage * alpha * mask_a,
-            );
+            // Plain ink, as nearly all text is.
+            let ink = [rgba.r, rgba.g, rgba.b];
+            let pixels = &mut pixmap.data_mut()[at * 4..(at + line.len()) * 4];
+            for (pixel, cover) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(line) {
+                let cover = u32::from(coverage_lut[usize::from(*cover)]);
+                if cover == 0 {
+                    continue;
+                }
+                let left = 255 - cover;
+                if pixel[3] == 255 {
+                    for (channel, ink) in pixel.iter_mut().zip(ink) {
+                        *channel =
+                            ((u32::from(ink) * cover + u32::from(*channel) * left) / 255) as u8;
+                    }
+                } else {
+                    // Premultiplied, on something that can be seen through.
+                    for (channel, ink) in pixel.iter_mut().zip([ink[0], ink[1], ink[2], 255]) {
+                        *channel = ((u32::from(ink) * cover + u32::from(*channel) * left + 127)
+                            / 255) as u8;
+                    }
+                }
+            }
         },
     );
 }
@@ -630,11 +675,24 @@ pub(crate) fn draw_glyphs_with_brush<'a>(
         faces,
         glyph_cache,
         options,
-        |x, y, coverage| {
-            let coverage = glyph_antialiasing(coverage, options.anti_alias);
-            let alpha = (coverage * brush_alpha * 255.0).clamp(0.0, 255.0) as u8;
-            let slot = &mut mask.data_mut()[(y * width + x) as usize];
-            *slot = (*slot).max(alpha);
+        |x, y, ink| {
+            let mut dot = |x: u32, coverage: f32| {
+                let coverage = glyph_antialiasing(coverage, options.anti_alias);
+                let alpha = (coverage * brush_alpha * 255.0).clamp(0.0, 255.0) as u8;
+                let slot = &mut mask.data_mut()[(y * width + x) as usize];
+                *slot = (*slot).max(alpha);
+            };
+            match ink {
+                Ink::One(coverage) => dot(x, coverage),
+                Ink::Row(line) => {
+                    for (n, cover) in line.iter().enumerate().filter(|(_, cover)| **cover != 0) {
+                        dot(
+                            x + n as u32,
+                            f32::from(coverage_lut[usize::from(*cover)]) / 255.0,
+                        );
+                    }
+                }
+            }
         },
     );
     let mask = intersect_optional(clip_mask, Some(mask));
@@ -762,6 +820,13 @@ fn glyph_variant_key(style: &Style, embolden: Vec2, hint_variant: u64) -> u64 {
     (hash ^ hint_variant).wrapping_mul(0x0000_0100_0000_01b3)
 }
 
+/// How much of one pixel a glyph covers, or of several beside each other.
+enum Ink<'a> {
+    One(f32),
+    /// Before the contrast curve. 0 is none.
+    Row(&'a [u8]),
+}
+
 /// Walks every covered pixel of a glyph run, reporting the gamma-mapped
 /// coverage in `0..=1`. Shared by the solid and shader glyph paths so glyph
 /// placement and caching stay in one place.
@@ -781,7 +846,7 @@ fn for_each_glyph_pixel<'a>(
     faces: &mut HashMap<usize, skrifa::FontRef<'a>>,
     glyph_cache: &mut PaintCache,
     options: &GlyphOptions<'_>,
-    mut emit: impl FnMut(u32, u32, f32),
+    mut emit: impl FnMut(u32, u32, Ink<'_>),
 ) {
     let data = font_data.data.data();
     let key = data.as_ptr() as usize ^ font_data.index as usize;
@@ -904,22 +969,25 @@ fn for_each_glyph_pixel<'a>(
                 continue;
             }
 
-            for row in 0..raster.height {
-                for col in 0..raster.width {
-                    let coverage_byte = raster.data[(row * raster.width + col) as usize];
-                    if coverage_byte == 0 {
-                        continue;
-                    }
-                    let coverage = coverage_lut[coverage_byte as usize] as f32 / 255.0;
-                    let x = x0.round() as i32 + col as i32;
-                    let y = y0.round() as i32 + row as i32;
-                    if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
-                        continue;
-                    }
-                    if (y as f32) < clip_top || (y as f32) >= clip_bottom {
-                        continue;
-                    }
-                    emit(x as u32, y as u32, coverage);
+            let (x0, y0) = (x0.round() as i32, y0.round() as i32);
+            let from = (-x0).clamp(0, raster.width as i32) as usize;
+            let to = (width as i32 - x0).clamp(from as i32, raster.width as i32) as usize;
+            for (row, line) in raster
+                .data
+                .chunks_exact(raster.width.max(1) as usize)
+                .enumerate()
+            {
+                let y = y0 + row as i32;
+                if y < 0 || y >= height as i32 || (y as f32) < clip_top || (y as f32) >= clip_bottom
+                {
+                    continue;
+                }
+                if from < to {
+                    emit(
+                        (x0 + from as i32) as u32,
+                        y as u32,
+                        Ink::Row(&line[from..to]),
+                    );
                 }
             }
             continue;
@@ -984,7 +1052,7 @@ fn for_each_glyph_pixel<'a>(
                     continue;
                 }
                 let coverage = coverage_lut[coverage_byte as usize] as f32 / 255.0;
-                emit(x as u32, y as u32, coverage);
+                emit(x as u32, y as u32, Ink::One(coverage));
             }
         }
     }

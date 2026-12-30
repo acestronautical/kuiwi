@@ -45,7 +45,7 @@ impl Reader {
     pub(super) fn search_on(&mut self) -> Result<bool> {
         let Some(mut search) = self.search.take() else { return Ok(false) };
         let (before, tenths) = (self.hits.len(), (search.progress() * 10.0) as usize);
-        let Some(hits) = self.book.search_on(&mut search)? else {
+        let Some(hits) = self.book.search_on(&mut search, &mut self.page)? else {
             self.forget_drawn();
             return Ok(true);
         };
@@ -97,13 +97,9 @@ impl Reader {
         if only != Only::Notes {
             found.extend((0..hits).map(Action::GoToHit));
         }
-        // All pages are counted first, as results say which page they are on.
-        let counted = self.book.is_laid_out();
-        let done = self.search.as_ref().map(|search| if counted { search.progress() } else { 0.0 });
-        let done = done.map(|done| format!("Searching… {}%", (done * 10.0) as usize * 10));
+        let done = self.search.as_ref().map(|search| format!("Searching… {}%", (search.progress() * 10.0) as usize * 10));
         if found.is_empty() {
             let says = match done {
-                Some(_) if !counted => format!("Counting pages first… {}%", self.tenths() * 10),
                 Some(done) => done,
                 None => format!("Nothing found for “{}”.", self.query),
             };
@@ -134,11 +130,12 @@ impl Reader {
                 Action::GoToHit(index) => {
                     let hit = self.hits[*index].clone();
                     let mark = hit.before.len()..hit.before.len() + hit.found.len();
-                    (Some(hit.page), "", format!("{}{}{}", hit.before, hit.found, hit.after), Some(mark))
+                    (Some(self.book.hit_page(&hit)), "", format!("{}{}{}", hit.before, hit.found, hit.after), Some(mark))
                 }
                 _ => continue,
             };
-            let place = page.map_or(String::new(), |page| format!("Page {page}"));
+            let about = if self.book.is_laid_out() { "Page" } else { "About page" };
+            let place = page.map_or(String::new(), |page| format!("{about} {page}"));
             let label = if kind.is_empty() { place } else { format!("{place}  |  {kind}") };
             c.text(56.0, y + 52.0, &label, Type { gray: 90, ..plain(29.0) }, Align::Left);
             c.paragraph(56.0, y + 104.0, w - 170.0, 49.0, 3, &text, Type { family: Some(&family), ..plain(35.0) }, mark);

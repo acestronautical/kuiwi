@@ -127,7 +127,7 @@ impl Reader {
             if let Some((start, end)) = &self.found {
                 marks.found = self.book.areas(self.page, start, end).unwrap_or_default();
             }
-            marks.bookmark = self.state.bookmarks.iter().position(|mark| self.book.page_now(&mark.place) == Some(self.page));
+            marks.bookmark = self.state.bookmarks.iter().position(|mark| self.book.is_on(self.page, &mark.place));
             self.marks = Some(marks);
         }
         Ok(self.marks.get_or_insert_default())

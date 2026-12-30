@@ -365,12 +365,28 @@ fn page_clip_mask(
 /// Converts premultiplied RGBA pixels to the 8-bit gray page bitmap.
 ///
 /// The formula matches the per-pixel version this replaces (Rec. 601 luma,
-/// composited over white), but reads the pixmap as `u32` words and writes into
-/// a preallocated buffer, which is a third of the cost on a full page.
+/// composited over white). Nearly all of a page is white, which is skipped
+/// four pixels at a time, and most of the rest is gray already.
 pub(crate) fn rgba_to_gray(rgba: &[u8], pixels: usize) -> Vec<u8> {
-    let mut out = vec![0u8; pixels];
-    let words = rgba.as_chunks::<4>().0;
-    for (slot, pixel) in out.iter_mut().zip(words.iter().take(pixels)) {
+    let mut out = vec![255u8; pixels];
+    let (fours, _) = rgba[..rgba.len().min(pixels * 4)].as_chunks::<16>();
+    let done = fours.len() * 4;
+    let (slots, rest) = out.split_at_mut(done);
+    for (slots, four) in slots.as_chunks_mut::<4>().0.iter_mut().zip(fours) {
+        if u128::from_ne_bytes(*four) != u128::MAX {
+            gray_pixels(slots, four);
+        }
+    }
+    gray_pixels(rest, rgba.get(done * 4..).unwrap_or_default());
+    out
+}
+
+fn gray_pixels(out: &mut [u8], rgba: &[u8]) {
+    for (slot, pixel) in out.iter_mut().zip(rgba.as_chunks::<4>().0) {
+        if pixel[3] == 255 && pixel[0] == pixel[1] && pixel[1] == pixel[2] {
+            *slot = pixel[0];
+            continue;
+        }
         let r = u32::from(pixel[0]);
         let g = u32::from(pixel[1]);
         let b = u32::from(pixel[2]);
@@ -387,7 +403,6 @@ pub(crate) fn rgba_to_gray(rgba: &[u8], pixels: usize) -> Vec<u8> {
             (luma + 255 - a).min(255) as u8
         };
     }
-    out
 }
 
 fn draw_fill(

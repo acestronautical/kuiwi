@@ -415,7 +415,7 @@ impl Reader {
 
     /// Work for quiet moments. Returns whether the screen should be drawn again.
     pub fn idle(&mut self) -> Result<bool> {
-        if self.is_searching() && self.book.is_laid_out() {
+        if self.is_searching() {
             return self.search_on();
         }
         if let Panel::Flip { page } = self.panel.within(self.book.pages())
@@ -437,7 +437,7 @@ impl Reader {
             self.counted = true;
             return Ok(true);
         }
-        if !self.counted && (matches!(self.panel, Panel::Menu | Panel::More) || self.is_searching()) {
+        if !self.counted && matches!(self.panel, Panel::Menu | Panel::More) {
             let told = self.tenths();
             if std::mem::replace(&mut self.told, told) != told {
                 return Ok(true);
@@ -461,6 +461,9 @@ impl Reader {
         if self.panel == Panel::None && next <= self.book.pages() && !ready {
             self.ahead = Some((next, self.book.draw(next)?));
             self.chapters = self.book.chapters();
+        } else if self.panel == Panel::None && self.counted && self.page > 1 && self.behind.as_ref().is_none_or(|(page, _)| page + 1 != self.page) {
+            // Going forward keeps the page that was left. This is for going back more than once.
+            self.behind = Some((self.page - 1, self.book.draw(self.page - 1)?));
         } else if self.find_a_stop() {
             self.strayed = true;
         } else if std::mem::take(&mut self.strayed) {
@@ -770,7 +773,7 @@ impl Reader {
             Action::GoTo(page) => self.jump(page)?,
             Action::GoToHit(index) => {
                 if let Some(hit) = self.hits.get(index).cloned() {
-                    self.jump(hit.page)?;
+                    self.jump(self.book.hit_page(&hit))?;
                     self.found = Some((hit.start, hit.end));
                 }
             }

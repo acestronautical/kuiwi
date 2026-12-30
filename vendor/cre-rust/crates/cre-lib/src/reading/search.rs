@@ -91,8 +91,11 @@ impl Document {
         )
     }
 
-    /// The same as `find_text_with`, in one chunk only, and whatever the capitals.
-    pub fn find_text_in_chunk(&self, chunk: usize, query: &str, max_hits: usize) -> Result<Vec<SearchHit>> {
+    /// The same as `find_text_with`, in one chunk only, and whatever the capitals. Only that one is laid out, if it is not yet.
+    pub fn find_text_in_chunk(&mut self, chunk: usize, query: &str, max_hits: usize) -> Result<Vec<SearchHit>> {
+        if self.page_table.needs_layout(chunk) {
+            self.ensure_page_layout(self.page_table.first_page(chunk))?;
+        }
         self.find_text_matches(query, true, false, 0, None, Some(max_hits), Some(chunk))
     }
 
@@ -158,7 +161,7 @@ impl Document {
         if query.is_empty() {
             bail!("search query must not be empty");
         }
-        if !self.page_table.all_fresh() {
+        if only.is_none() && !self.page_table.all_fresh() {
             // A lazily opened book (or one whose background pass is still
             // running) has no lines for its unlaid chunks, and skipping them
             // would silently hide matches.

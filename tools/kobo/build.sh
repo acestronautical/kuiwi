@@ -12,7 +12,7 @@ if [ -n "${KUIWI_TOOLCHAIN:-}" ]; then
     export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"
     export PATH="$KUIWI_TOOLCHAIN/cargo/bin:$KUIWI_TOOLCHAIN/zig-0.13.0:$PATH"
 fi
-export RUSTFLAGS="-C target-cpu=cortex-a9"
+export RUSTFLAGS="-C target-cpu=cortex-a9 -C target-feature=+neon"
 # In a folder of its own, as it would otherwise build everything again after each build for a Kindle.
 cargo zigbuild --locked --release --target "$target" -p kuiwi --features kobo --target-dir target/kobo/build
 (cd web && cargo zigbuild --locked --release --target "$target")
