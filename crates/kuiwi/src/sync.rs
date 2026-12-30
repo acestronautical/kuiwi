@@ -85,7 +85,7 @@ fn id(book: &BookInfo) -> String {
         words
     };
     // Files do not agree on initials and on who else had a part in it.
-    let author = words(&book.author.split(['&', ';']).next().unwrap_or_default()).into_iter().max_by_key(String::len).unwrap_or_default();
+    let author = words(book.author.split(['&', ';']).next().unwrap_or_default()).into_iter().max_by_key(String::len).unwrap_or_default();
     format!("kuiwi{:x}", md5::compute(format!("{}/{author}", words(&book.title).join(" "))))
 }
 
