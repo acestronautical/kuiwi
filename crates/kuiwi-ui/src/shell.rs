@@ -908,7 +908,10 @@ impl<H: Host> Shell<H> {
         if settings.dark {
             c.invert(Rect::new(0.0, 0.0, c.width(), c.height()));
         }
-        if self.web.is_none()
+        // The page as a whole is what a book opens with the next time.
+        if self.reader.as_ref().is_some_and(|(_, reader)| reader.is_closer()) {
+            self.drawn = None;
+        } else if self.web.is_none()
             && self.shows_page()
             && let Some((book, reader)) = &self.reader
         {

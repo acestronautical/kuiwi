@@ -147,6 +147,42 @@ impl Book {
         ask!(&self.0, book => book.chapters(), book => book.chapters())
     }
 
+    /// A page the way someone looks at it, which may be closer. Pages count from 1.
+    pub fn draw_closer(&mut self, page: usize) -> Result<Page> {
+        ask!(&mut self.0, book => book.draw(page), book => Ok(book.draw_closer(page)))
+    }
+
+    pub fn is_zoomed(&self, page: usize) -> bool {
+        ask!(&self.0, _book => false, book => book.is_zoomed(page))
+    }
+
+    /// Looks closer at a fixed page: what was at `from` is then at `to`. Returns whether that changed anything.
+    pub fn zoom(&mut self, page: usize, by: f32, from: (f32, f32), to: (f32, f32)) -> bool {
+        ask!(&mut self.0, _book => false, book => book.zoom(page, by, from, to))
+    }
+
+    /// Moves along a page that is shown closer. Returns whether there was anything left to see there.
+    pub fn pan(&mut self, page: usize, x: f32, y: f32) -> bool {
+        ask!(&mut self.0, _book => false, book => book.pan(page, x, y))
+    }
+
+    /// The same up or down, by nearly as much as is on the screen.
+    pub fn pan_on(&mut self, page: usize, forward: bool) -> bool {
+        ask!(&mut self.0, _book => false, book => {
+            let step = book.step();
+            book.pan(page, 0.0, if forward { step } else { -step })
+        })
+    }
+
+    /// Shows another page as close as this one.
+    pub fn zoom_on(&mut self, page: usize, to: usize, at_end: bool) {
+        ask!(&mut self.0, _book => (), book => book.zoom_on(page, to, at_end));
+    }
+
+    pub fn zoom_out(&mut self) {
+        ask!(&mut self.0, _book => (), book => book.zoom_out());
+    }
+
     /// Pages count from 1.
     pub fn draw(&mut self, page: usize) -> Result<Page> {
         ask!(&mut self.0, book => book.draw(page), book => Ok(book.draw(page)))

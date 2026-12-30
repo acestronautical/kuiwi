@@ -19,6 +19,7 @@ pub fn inputs(step: &str) -> Result<Option<Vec<Input>>> {
         ("hold", [x, y]) => Input::Hold { x: *x, y: *y },
         ("drag", [x, y]) => Input::Drag { x: *x, y: *y },
         ("drop", _) => Input::Drop,
+        ("pinch", [x, y, to_x, to_y, by]) => Input::Pinch { from: (*x, *y), to: (*to_x, *to_y), by: *by },
         ("scroll", _) => Input::Scroll(rest == "down"),
         ("key", _) => Input::Key(match rest {
             "enter" => Key::Enter,

@@ -331,13 +331,15 @@ pub fn start() -> Result<()> {
             }
             touched = now;
             // Meant for what was on the screen before.
-            if stuck && matches!(hand, Hand::Down(..) | Hand::Moved(..) | Hand::Up) {
+            if stuck && matches!(hand, Hand::Down(..) | Hand::Moved(..) | Hand::Up | Hand::Two(..) | Hand::Apart) {
                 continue;
             }
             match hand {
                 Hand::Down(x, y) => gestures.down(app.turn.undo((x, y), app.screen.size), now),
                 Hand::Moved(x, y) => gestures.moved(app.turn.undo((x, y), app.screen.size)),
                 Hand::Up => inputs.extend(gestures.up()),
+                Hand::Two(a, b) => gestures.two(app.turn.undo(a, app.screen.size), app.turn.undo(b, app.screen.size)),
+                Hand::Apart => inputs.extend(gestures.apart()),
                 // Upside down, the lower button is the upper one.
                 Hand::Button { upper } => inputs.push(if upper != app.flipped { Input::Forward } else { Input::Back }),
                 Hand::Held { .. } | Hand::Power { .. } | Hand::PowerHeld | Hand::Cover { .. } => {}

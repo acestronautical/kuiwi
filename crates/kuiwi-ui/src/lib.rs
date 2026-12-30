@@ -48,6 +48,8 @@ pub enum Input {
     Hold { x: f32, y: f32 },
     Drag { x: f32, y: f32 },
     Drop,
+    /// Two fingers, once they have lifted: where the middle between them was and went, and how many times further apart they are.
+    Pinch { from: (f32, f32), to: (f32, f32), by: f32 },
     /// The upper page button and the lower one. The settings say which of them goes back.
     Forward,
     Back,

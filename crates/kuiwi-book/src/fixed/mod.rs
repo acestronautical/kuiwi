@@ -84,6 +84,21 @@ struct View {
     top: f32,
 }
 
+/// A closer look at what a screen shows.
+#[derive(Clone, Copy, Debug)]
+struct Zoom {
+    page: usize,
+    piece: usize,
+    /// How many times larger.
+    by: f32,
+    /// What is in the middle, in the units of the page.
+    x: f32,
+    y: f32,
+}
+
+/// More only shows dots.
+const CLOSEST: f32 = 8.0;
+
 pub(crate) struct Fixed {
     source: Source,
     style: PageStyle,
@@ -95,6 +110,7 @@ pub(crate) struct Fixed {
     usual: Cell<Option<[Area; 2]>>,
     /// Of the pages that were needed last.
     texts: RefCell<VecDeque<(usize, Rc<Text>)>>,
+    zoom: Option<Zoom>,
 }
 
 fn joined(a: Area, b: Area) -> Area {
@@ -132,7 +148,7 @@ impl Fixed {
 
     pub fn open(path: &Path, style: PageStyle) -> Result<Self> {
         let source = if is_pdf(path) { Source::Pdf(Pdf::open(path)?) } else { Source::Comic(Box::new(Comic::open(path)?)) };
-        let mut book = Self { source, style, starts: Vec::new(), insides: RefCell::default(), usual: Cell::new(None), texts: RefCell::default() };
+        let mut book = Self { source, style, starts: Vec::new(), insides: RefCell::default(), usual: Cell::new(None), texts: RefCell::default(), zoom: None };
         if book.count() == 0 {
             bail!("there are no pages in it");
         }
@@ -216,6 +232,7 @@ impl Fixed {
             self.insides.borrow_mut().clear();
         }
         self.style = style;
+        self.zoom = None;
         self.arrange();
     }
 
@@ -304,7 +321,8 @@ impl Fixed {
         usual
     }
 
-    fn view(&self, page: usize, piece: usize) -> View {
+    /// What a screen shows when nobody looks closer.
+    fn whole_view(&self, page: usize, piece: usize) -> View {
         let (room, inside) = (self.room(), self.inside(page));
         let strips = self.strips();
         let each = (self.pieces(page) / strips).max(1);
@@ -318,9 +336,87 @@ impl Fixed {
         View { part, scale, left: room.x + (room.w - part.w * scale) / 2.0, top: room.y + (room.h - part.h * scale) / 2.0 }
     }
 
+    fn view(&self, page: usize, piece: usize) -> View {
+        let view = self.whole_view(page, piece);
+        let Some(zoom) = self.zoom.filter(|zoom| (zoom.page, zoom.piece) == (page, piece)) else { return view };
+        // All of the page can be reached, whatever part of it this was.
+        let (room, inside, scale) = (self.room(), self.inside(page), view.scale * zoom.by);
+        let (w, h) = ((room.w / scale).min(inside.w), (room.h / scale).min(inside.h));
+        let x = (zoom.x - w / 2.0).clamp(inside.x, inside.x + inside.w - w);
+        let y = (zoom.y - h / 2.0).clamp(inside.y, inside.y + inside.h - h);
+        View { part: Area { x, y, w, h }, scale, left: room.x + (room.w - w * scale) / 2.0, top: room.y + (room.h - h * scale) / 2.0 }
+    }
+
+    /// Whether this screen shows something closer.
+    pub fn is_zoomed(&self, screen: usize) -> bool {
+        self.zoom.is_some_and(|zoom| (zoom.page, zoom.piece) == self.locate(screen))
+    }
+
+    /// Looks closer, or from further away. What was at `from` on the screen is then at `to`. Returns whether that changed anything.
+    pub fn zoom(&mut self, screen: usize, by: f32, from: (f32, f32), to: (f32, f32)) -> bool {
+        let was = if self.is_zoomed(screen) { self.zoom } else { None };
+        let by = (was.map_or(1.0, |zoom| zoom.by) * by).clamp(1.0, CLOSEST);
+        if by < 1.08 {
+            self.zoom = None;
+            return was.is_some();
+        }
+        let (page, x, y, _) = self.on_page(screen, from.0, from.1);
+        let piece = self.locate(screen).1;
+        let (room, scale) = (self.room(), self.whole_view(page, piece).scale * by);
+        let (x, y) = (x + (room.x + room.w / 2.0 - to.0) / scale, y + (room.y + room.h / 2.0 - to.1) / scale);
+        self.look_at(Zoom { page, piece, by, x, y });
+        true
+    }
+
+    /// Notes what is really in the middle, as a page ends somewhere.
+    fn look_at(&mut self, zoom: Zoom) {
+        self.zoom = Some(zoom);
+        let part = self.view(zoom.page, zoom.piece).part;
+        self.zoom = Some(Zoom { x: part.x + part.w / 2.0, y: part.y + part.h / 2.0, ..zoom });
+    }
+
+    /// Moves along a page that is shown closer, by this much of the screen. Returns whether there was anything left to see there.
+    pub fn pan(&mut self, screen: usize, x: f32, y: f32) -> bool {
+        let Some(zoom) = self.zoom.filter(|_| self.is_zoomed(screen)) else { return false };
+        let before = self.view(zoom.page, zoom.piece);
+        self.look_at(Zoom { x: zoom.x + x / before.scale, y: zoom.y + y / before.scale, ..zoom });
+        let after = self.view(zoom.page, zoom.piece);
+        ((after.part.x - before.part.x).abs() + (after.part.y - before.part.y).abs()) * after.scale > 4.0
+    }
+
+    /// Shows another page as close as this one, at the same distance from its side, from the top or at the end.
+    pub fn zoom_on(&mut self, screen: usize, to: usize, at_end: bool) {
+        let Some(zoom) = self.zoom.filter(|_| self.is_zoomed(screen)) else { return };
+        let along = |area: Area| (zoom.x - area.x) / area.w.max(1.0);
+        let along = along(self.inside(zoom.page));
+        let (page, piece) = self.locate(to);
+        let inside = self.inside(page);
+        let y = if at_end { inside.y + inside.h } else { inside.y };
+        self.look_at(Zoom { page, piece, x: inside.x + along * inside.w, y, ..zoom });
+    }
+
+    pub fn zoom_out(&mut self) {
+        self.zoom = None;
+    }
+
+    /// How much of the page is seen at once, for going on by nearly that.
+    pub fn step(&self) -> f32 {
+        self.room().h * 0.9
+    }
+
+    /// The whole of what belongs on a screen.
     pub fn draw(&self, screen: usize) -> Page {
         let (page, piece) = self.locate(screen);
-        let view = self.view(page, piece);
+        self.draw_view(page, self.whole_view(page, piece))
+    }
+
+    /// The same, or what someone looks at more closely.
+    pub fn draw_closer(&self, screen: usize) -> Page {
+        let (page, piece) = self.locate(screen);
+        self.draw_view(page, self.view(page, piece))
+    }
+
+    fn draw_view(&self, page: usize, view: View) -> Page {
         let (width, height) = (self.style.width, self.style.height);
         let (w, h) = (((view.part.w * view.scale).round() as u32).clamp(1, width), ((view.part.h * view.scale).round() as u32).clamp(1, height));
         let mut drawn = match &self.source {
@@ -365,7 +461,7 @@ impl Fixed {
         if self.pieces(page) == 1 || text.words.is_empty() {
             return text.between(0, text.words.len());
         }
-        let part = self.view(page, piece).part;
+        let part = self.whole_view(page, piece).part;
         let here = |at: &Area| {
             let (x, y) = (at.x + at.w / 2.0, at.y + at.h / 2.0);
             x >= part.x && x <= part.x + part.w && y >= part.y && y <= part.y + part.h
@@ -387,7 +483,7 @@ impl Fixed {
             At::Piece(piece, of) => (piece * pieces / of).min(pieces - 1),
             At::Word(word) => {
                 let text = self.words(place.page);
-                text.words.get(word).and_then(|word| (0..pieces).find(|piece| self.view(place.page, *piece).part.has(word.at.x + word.at.w / 2.0, word.at.y + word.at.h / 2.0))).unwrap_or(0)
+                text.words.get(word).and_then(|word| (0..pieces).find(|piece| self.whole_view(place.page, *piece).part.has(word.at.x + word.at.w / 2.0, word.at.y + word.at.h / 2.0))).unwrap_or(0)
             }
         };
         Ok(self.starts[place.page] + piece + 1)
@@ -613,6 +709,28 @@ mod tests {
         book.restyle(PageStyle::new(600, 800, 150));
         assert_eq!((book.pages(), book.page_of(&place).unwrap(), book.page_of(word).unwrap()), (3, 2, 2));
         assert!(book.page_of("page:9:0/1").is_err() && book.page_of("somewhere else").is_err());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_closer_look_keeps_what_is_under_the_fingers_and_ends_at_the_edges() {
+        let path = pdf("closer", &["One", "Two"]);
+        let mut book = Fixed::open(&path, PageStyle::new(600, 800, 150)).unwrap();
+        let word = |book: &Fixed| book.areas(1, "page:1:w0", "page:1:w1")[0];
+        let (before, plain) = (word(&book), book.draw(1).gray);
+        let at = (before.x + before.w / 2.0, before.y + before.h / 2.0);
+        assert!(book.zoom(1, 2.0, at, (300.0, 400.0)) && book.is_zoomed(1) && !book.is_zoomed(2));
+        let after = word(&book);
+        assert!((after.h / before.h - 2.0).abs() < 0.05, "{before:?} {after:?}");
+        // As close to the middle as the edge of the page allows.
+        assert!(after.x + after.w / 2.0 <= 301.0 && after.y + after.h / 2.0 <= 401.0);
+        assert!(book.word(1, after.x + after.w / 2.0, after.y + after.h / 2.0).is_some_and(|word| word.text.contains("One")));
+        assert!(book.draw_closer(1).gray != plain && book.draw(1).gray == plain, "the page itself stays as it is");
+        assert!(book.pan(1, 0.0, 5000.0) && !book.pan(1, 0.0, 100.0), "it ends somewhere");
+        book.zoom_on(1, 2, false);
+        assert!(book.is_zoomed(2) && !book.is_zoomed(1) && !book.pan(2, 0.0, -50.0), "it begins at the top");
+        assert!(book.zoom(2, 0.3, at, at) && !book.is_zoomed(2));
+        assert!(!book.zoom(2, 0.5, at, at));
         std::fs::remove_file(path).unwrap();
     }
 

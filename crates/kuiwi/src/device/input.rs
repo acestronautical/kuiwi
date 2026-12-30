@@ -172,6 +172,9 @@ pub enum Hand {
     Down(f32, f32),
     Moved(f32, f32),
     Up,
+    /// Where two fingers are that are both on the screen, and that there are fewer again.
+    Two((f32, f32), (f32, f32)),
+    Apart,
     /// The upper page button, when it is held upright, or the lower one.
     Button { upper: bool },
     /// The power button, going down or up. A Kindle hears it too, and sleeps or wakes.
@@ -184,7 +187,7 @@ pub enum Hand {
     Held { sideways: bool, flipped: bool },
 }
 
-/// Follows the first finger on the screen.
+/// Follows the first finger on the screen, or two at once.
 #[derive(Default)]
 struct Touch {
     slot: i32,
@@ -194,6 +197,10 @@ struct Touch {
     y: i32,
     /// Where the other slots last were, as a finger can come back to the same place without saying so.
     places: [(i32, i32); 16],
+    /// Which slots have a finger.
+    down: [bool; 16],
+    /// There were two, so what is left of them means nothing. Whether anyone has been told that they are apart.
+    several: Option<bool>,
     landed: bool,
     lifted: bool,
     moved: bool,
@@ -202,6 +209,9 @@ struct Touch {
 impl Touch {
     fn take(&mut self, event: Event, scale: impl Fn(i32, i32) -> (f32, f32), is_beside: impl Fn((f32, f32)) -> bool, hands: &mut Vec<Hand>) {
         let slot = self.slot.clamp(0, 15) as usize;
+        if (event.kind, event.code) == (EV_ABS, TRACKING_ID) {
+            self.down[slot] = event.value >= 0;
+        }
         match (event.kind, event.code) {
             (EV_ABS, SLOT) => self.slot = event.value,
             (EV_ABS, TRACKING_ID) if event.value >= 0 && self.ours.is_none() => {
@@ -217,6 +227,24 @@ impl Touch {
                 self.moved |= self.ours == Some(self.slot);
             }
             (EV_SYN, 0) => {
+                let mut fingers = (0..16).filter(|slot| self.down[*slot]).map(|slot| scale(self.places[slot].0, self.places[slot].1)).filter(|at| !is_beside(*at));
+                let (one, two) = (fingers.next(), fingers.next());
+                if let (Some(a), Some(b)) = (one, two)
+                    && self.several != Some(true)
+                {
+                    self.several = Some(false);
+                    hands.push(Hand::Two(a, b));
+                } else if let Some(told) = self.several {
+                    if !told {
+                        hands.push(Hand::Apart);
+                    }
+                    self.several = self.down.contains(&true).then_some(true);
+                }
+                if self.several.is_some() || one.is_none() && self.ours.is_none() {
+                    self.ours = None;
+                    (self.landed, self.moved, self.lifted) = (false, false, false);
+                    return;
+                }
                 if let Some(ours) = self.ours {
                     (self.x, self.y) = self.places[ours.clamp(0, 15) as usize];
                 }

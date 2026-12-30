@@ -9,6 +9,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
             ("Forward and back", "Tap the right side of the page to go forward, and the left edge to go back. You can also swipe or use the page buttons."),
             ("Jumping", "Tap the top of the page for the menu. The two icons at the bottom show one page at a time or nine at once."),
             ("Going back", "After a jump, the menu has a way back."),
+            ("Looking closer", "Spread two fingers on a PDF or a comic, and swipe to move around. In other books, that makes the text larger."),
         ],
     ),
     (

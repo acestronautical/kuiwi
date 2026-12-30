@@ -174,6 +174,8 @@ pub struct Reader {
     ahead: Option<(usize, Page)>,
     /// The page before, for turning back.
     behind: Option<(usize, Page)>,
+    /// What is on the screen is a closer look at the page.
+    closer: bool,
     /// Whether the page numbers on the screen are final.
     counted: bool,
     /// How many parts of the book were counted when that was last kept, and when.
@@ -255,6 +257,7 @@ impl Reader {
             shown,
             ahead: None,
             behind: None,
+            closer: false,
             counted: false,
             // One that comes back counted has nothing to keep.
             kept: (if is_counted { parts } else { 0 }, Instant::now()),
@@ -337,6 +340,11 @@ impl Reader {
         self.panel == Panel::None
     }
 
+    /// Whether what is there is only a part of the page, larger.
+    pub(crate) fn is_closer(&self) -> bool {
+        self.closer
+    }
+
     /// Whether the time is on the screen.
     pub fn shows_time(&self) -> bool {
         self.settings.clock || matches!(self.panel, Panel::Menu | Panel::More | Panel::Search { .. })
@@ -388,13 +396,19 @@ impl Reader {
     fn show(&mut self, page: usize) -> Result<()> {
         let page = page.clamp(1, self.book.pages().max(1));
         let pages = self.book.pages();
-        let drawn = match [self.ahead.take(), self.behind.take()].into_iter().flatten().find(|(ready, _)| *ready == page) {
-            Some((_, drawn)) => drawn,
-            None => self.book.draw(page)?,
+        let ready = [self.ahead.take(), self.behind.take()].into_iter().flatten().find(|(ready, _)| *ready == page);
+        let closer = self.book.is_zoomed(page);
+        let was_closer = std::mem::replace(&mut self.closer, closer);
+        if !closer {
+            self.book.zoom_out();
+        }
+        let drawn = match ready {
+            Some((_, drawn)) if !closer => drawn,
+            _ => self.book.draw_closer(page)?,
         };
         let before = (self.page, std::mem::replace(&mut self.shown, drawn));
         // The page just left is likely to be the next one too. Drawing may have moved it, if that part was not counted yet.
-        if self.book.pages() != pages || self.restyled {
+        if self.book.pages() != pages || self.restyled || was_closer {
             self.restyled = false;
         } else if page == before.0 + 1 {
             self.behind = Some(before);
@@ -568,7 +582,56 @@ impl Reader {
         self.marks = None;
     }
 
+    /// Draws the page again after someone has looked closer, or moved along it.
+    fn show_closer(&mut self) -> Result<Outcome> {
+        self.closer = self.book.is_zoomed(self.page);
+        self.shown = self.book.draw_closer(self.page)?;
+        self.marks = None;
+        Ok(Outcome::Redraw)
+    }
+
+    /// Two fingers look closer at a fixed page, and change the size of other text.
+    fn pinch(&mut self, from: (f32, f32), to: (f32, f32), by: f32) -> Result<Outcome> {
+        if self.panel != Panel::None {
+            return Ok(Outcome::Nothing);
+        }
+        if self.book.is_fixed() {
+            return if self.book.zoom(self.page, by, from, to) { self.show_closer() } else { Ok(Outcome::Nothing) };
+        }
+        let steps = (by.ln() / 1.25f32.ln()).round() as isize;
+        let size = self.settings.look.size.saturating_add_signed(steps).clamp(1, FONT_SIZES.len());
+        if size == self.settings.look.size {
+            return Ok(Outcome::Nothing);
+        }
+        self.set_size(size)?;
+        Ok(Outcome::Redraw)
+    }
+
+    /// Goes on along a page that is shown closer, and then to the next one, which is as close.
+    fn turn_closer(&mut self, forward: bool) -> Result<Outcome> {
+        if self.book.pan_on(self.page, forward) {
+            return self.show_closer();
+        }
+        let number = self.book.number(self.page);
+        let number = if forward { number + 1 } else { number - 1 };
+        if number == 0 {
+            return Ok(Outcome::Nothing);
+        }
+        if number > self.book.numbers() {
+            self.state.finished = true;
+            self.changed = true;
+            return Ok(Outcome::Library);
+        }
+        let to = self.book.numbered(number);
+        self.book.zoom_on(self.page, to, !forward);
+        self.go_to(to)?;
+        Ok(Outcome::Redraw)
+    }
+
     fn turn(&mut self, forward: bool) -> Result<Outcome> {
+        if self.closer {
+            return self.turn_closer(forward);
+        }
         let to = if forward { self.page + 1 } else { self.page.saturating_sub(1) };
         if to < 1 {
             return Ok(Outcome::Nothing);
@@ -688,6 +751,7 @@ impl Reader {
                 }
                 Ok(Outcome::Nothing)
             }
+            Input::Pinch { from, to, by } => self.pinch(from, to, by),
             Input::Key(key) if self.typing() => self.act(Action::Key(key), 0.0, 0.0),
             Input::Key(_) => Ok(Outcome::Nothing),
         }
@@ -793,6 +857,7 @@ impl Reader {
         }
         match (self.panel, way) {
             (Panel::None | Panel::Menu, Way::Down) if from.1 < 200.0 => Ok(Outcome::Quick),
+            (Panel::None, _) if self.closer && self.book.pan(self.page, (from.0 - to.0) * s, (from.1 - to.1) * s) => self.show_closer(),
             (Panel::None, Way::Up | Way::Down) => Ok(Outcome::Nothing),
             (Panel::None, Way::Left | Way::Right) => self.scroll((way == Way::Left) != self.is_backwards()),
             (Panel::Flip { .. } | Panel::Grid { .. }, _) => self.scroll(matches!(way, Way::Left | Way::Up)),

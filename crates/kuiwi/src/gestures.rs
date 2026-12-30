@@ -35,10 +35,12 @@ struct Finger {
     news: bool,
 }
 
-/// Follows one finger. Others are ignored until it lifts.
+/// Follows one finger, or two together.
 #[derive(Debug, Default)]
 pub struct Gestures {
     finger: Option<Finger>,
+    /// Where two fingers were first, and are now.
+    two: Option<[[(f32, f32); 2]; 2]>,
 }
 
 impl Gestures {
@@ -54,6 +56,24 @@ impl Gestures {
         }
     }
 
+    /// Two fingers are on the screen, so neither of them taps or swipes.
+    pub fn two(&mut self, a: (f32, f32), b: (f32, f32)) {
+        self.finger = None;
+        let first = self.two.map_or([a, b], |[first, _]| first);
+        self.two = Some([first, [a, b]]);
+    }
+
+    /// One of them has lifted.
+    pub fn apart(&mut self) -> Option<Input> {
+        let [[a, b], [now_a, now_b]] = self.two.take()?;
+        let middle = |a: (f32, f32), b: (f32, f32)| ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+        // Fingers side by side are never closer than this.
+        let far = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).hypot(a.1 - b.1).max(60.0);
+        let (from, to, by) = (middle(a, b), middle(now_a, now_b), far(now_a, now_b) / far(a, b));
+        let moved = (from.0 - to.0).hypot(from.1 - to.1) > SLOP;
+        (moved || !(0.92..1.08).contains(&by)).then_some(Input::Pinch { from, to, by })
+    }
+
     pub fn up(&mut self) -> Vec<Input> {
         match self.finger.take() {
             Some(Finger { held: true, now: (x, y), .. }) => vec![Input::Drag { x, y }, Input::Drop],
@@ -65,6 +85,7 @@ impl Gestures {
     /// Forgets the finger, as when the screen goes to sleep under it.
     pub fn clear(&mut self) {
         self.finger = None;
+        self.two = None;
     }
 
     /// Where a finger that is still down has got to. Asked once for each time the screen is drawn, so a slow screen
@@ -121,5 +142,19 @@ mod tests {
         assert_eq!(gestures.progress(start + HOLD), Some(Input::Drag { x: 300.0, y: 120.0 }));
         assert_eq!(gestures.up(), [Input::Drag { x: 300.0, y: 120.0 }, Input::Drop]);
         assert_eq!(gestures.up(), []);
+    }
+
+    #[test]
+    fn two_fingers_pinch_and_do_not_tap() {
+        let (mut gestures, start) = (Gestures::default(), Instant::now());
+        gestures.down((100.0, 500.0), start);
+        gestures.two((100.0, 500.0), (300.0, 500.0));
+        gestures.two((50.0, 500.0), (450.0, 500.0));
+        assert_eq!(gestures.progress(start + HOLD), None);
+        assert_eq!(gestures.apart(), Some(Input::Pinch { from: (200.0, 500.0), to: (250.0, 500.0), by: 2.0 }));
+        assert_eq!((gestures.up(), gestures.apart()), (vec![], None));
+        gestures.two((100.0, 500.0), (300.0, 500.0));
+        gestures.two((103.0, 502.0), (301.0, 500.0));
+        assert_eq!(gestures.apart(), None, "resting fingers mean nothing");
     }
 }

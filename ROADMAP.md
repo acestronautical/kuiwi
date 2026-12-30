@@ -7,9 +7,7 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 
 ## Next
 
-- [ ] Highlights, notes and bookmarks from the original software, as is done for how far each book was read
 - [ ] One folder on the drive to drop anything into: books, comics, fonts and dictionaries. Kuiwi puts each where it belongs.
-- [ ] Zooming into a page of a PDF or a comic, with two fingers
 
 ## Sharp and fast
 
@@ -25,6 +23,7 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 
 ## Getting and looking after books
 
+- [ ] Highlights, notes and bookmarks from the original software, as is done for how far each book was read
 - [ ] Calibre: sending EPUB over a cable without changing its settings first, and showing correctly what was deleted in Kuiwi
 - [ ] Saving a changed cover and details into the EPUB itself, for those who want that
 - [ ] Cloud storage, such as Dropbox and Google Drive, both ways. Deleting a book from the e-reader leaves it in the cloud.
