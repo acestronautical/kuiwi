@@ -197,6 +197,16 @@ impl Book {
         ask!(&mut self.0, book => book.page_like(text), _book => Ok(None))
     }
 
+    /// How much of the book comes before a page, from 0 to 1. It is about the same in every format and style.
+    pub fn share(&self, page: usize) -> f32 {
+        ask!(&self.0, book => book.share(page), book => (page.max(1) as f32 - 0.9) / book.pages().max(1) as f32)
+    }
+
+    /// The page that `share` gives this for.
+    pub fn page_at(&mut self, share: f32) -> Result<usize> {
+        ask!(&mut self.0, book => book.page_at(share), book => Ok(((book.pages() as f32 * share) as usize + 1).clamp(1, book.pages())))
+    }
+
     /// Where another program left off: at a link into the book or a position in its file if there is one, or else after a share of its
     /// text.
     pub fn page_left(&mut self, share: f32, link: Option<&str>, position: Option<u32>) -> Result<usize> {

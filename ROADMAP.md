@@ -27,11 +27,12 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 - [ ] Saving a changed cover and details into the EPUB itself, for those who want that
 - [ ] More than one cloud drive, and drives without WebDAV, if there is a way that needs no account of ours with their makers
 - [ ] Other book servers, such as Calibre-Web and Kavita, if people ask for them
-- [ ] Sending a book to another Kuiwi nearby, or from a phone where there is no Wi-Fi
+- [ ] Sending books from a phone where there is no Wi-Fi
 
 ## Sync
 
-- [ ] Keeping your place the same on other devices, through KOReader's sync server or one of your own
+- [ ] Sending KOReader the exact place, and not only how much was read
+- [ ] Maybe, later: two Kuiwis on the same Wi-Fi that find each other, for moving books and your place without any server
 
 ## What you have read
 

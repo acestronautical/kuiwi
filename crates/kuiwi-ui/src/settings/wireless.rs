@@ -160,7 +160,11 @@ impl SettingsScreen {
         Wish::Redraw
     }
 
-    fn start_typing(&mut self, page: Page) {
+    pub(super) fn is_typing(&self) -> bool {
+        matches!(self.page(), Page::Password | Page::NetworkName | Page::SyncName | Page::SyncPassword | Page::SyncServer)
+    }
+
+    pub(super) fn start_typing(&mut self, page: Page) {
         self.typed.clear();
         self.keyboard = Keyboard::default();
         self.open(page);
@@ -168,7 +172,10 @@ impl SettingsScreen {
 
     fn can_go(&self) -> bool {
         match self.page() {
-            Page::NetworkName => !self.typed.trim().is_empty(),
+            Page::NetworkName | Page::SyncServer => !self.typed.trim().is_empty(),
+            // The server uses it for something else.
+            Page::SyncName => !self.typed.trim().is_empty() && !self.typed.contains(':'),
+            Page::SyncPassword => !self.typed.is_empty(),
             // One typed by name may turn out to be open.
             _ => self.typed.chars().count() >= SHORTEST || self.typed.is_empty() && self.known().is_none(),
         }
@@ -180,6 +187,24 @@ impl SettingsScreen {
         }
         if !self.can_go() {
             return Wish::Nothing;
+        }
+        match self.page() {
+            Page::SyncName => {
+                self.signing_in.0 = self.typed.trim().into();
+                self.pages.pop();
+                self.start_typing(Page::SyncPassword);
+                return Wish::Redraw;
+            }
+            Page::SyncPassword => {
+                self.pages.pop();
+                let (name, is_new) = self.signing_in.clone();
+                return Wish::SyncSignIn { name, password: std::mem::take(&mut self.typed), is_new };
+            }
+            Page::SyncServer => {
+                self.pages.pop();
+                return Wish::SyncServer(std::mem::take(&mut self.typed));
+            }
+            _ => {}
         }
         if self.page() == Page::NetworkName {
             self.network = self.typed.trim().to_string();
@@ -193,10 +218,20 @@ impl SettingsScreen {
     }
 
     /// Typing a password or a name.
-    pub(super) fn draw_typing(&mut self, c: &mut Canvas) {
+    pub(super) fn draw_typing(&mut self, c: &mut Canvas, page: Page) {
         let w = c.width();
-        let naming = self.page() == Page::NetworkName;
-        c.text(65.0, 320.0, if naming { "Name of the network" } else { "Password" }, bold(33.0), Align::Left);
+        let is_new = self.signing_in.1;
+        let (name, hint, go) = match page {
+            Page::NetworkName => ("Name of the network", "Capital letters matter.", "Next"),
+            Page::SyncName if is_new => ("Name", "Any name that nobody has yet. Capital letters matter.", "Next"),
+            Page::SyncName => ("Name", "Capital letters matter.", "Next"),
+            Page::SyncPassword if is_new => ("Password", "Use one that you use nowhere else, and write it down. Nobody can send you a new one.", "Create"),
+            Page::SyncPassword => ("Password", "", "Sign In"),
+            Page::SyncServer => ("Address of the server", "For a server of your own, or another one that works with KOReader.", "Save"),
+            _ if self.known().is_none() => ("Password", "At least 8 characters, or empty for an open network.", "Connect"),
+            _ => ("Password", "At least 8 characters.", "Connect"),
+        };
+        c.text(65.0, 320.0, name, bold(33.0), Align::Left);
         let field = Rect::new(65.0, 352.0, w - 130.0, 104.0);
         c.panel(field, 14.0, 4.0, BLACK, WHITE);
         // The end is what is being typed.
@@ -207,14 +242,9 @@ impl SettingsScreen {
         let shown = shown.to_string();
         let wide = c.text(field.x + 34.0, field.y + 67.0, &shown, plain(40.0), Align::Left);
         c.fill(Rect::new(field.x + 38.0 + wide, field.y + 26.0, 3.0, 52.0), BLACK);
-        let hint = match (naming, self.known().is_none()) {
-            (true, _) => "Capital letters matter.",
-            (false, true) => "At least 8 characters, or empty for an open network.",
-            (false, false) => "At least 8 characters.",
-        };
-        c.text(65.0, 510.0, hint, Type { gray: 90, ..plain(29.0) }, Align::Left);
+        let (lines, _) = c.paragraph(65.0, 510.0, w - 130.0, 40.0, 2, hint, Type { gray: 90, ..plain(29.0) }, None);
         let on = self.can_go();
-        let go = widgets::pill(c, 65.0, 550.0, 45.0, if naming { "Next" } else { "Connect" }, None, on, on);
+        let go = widgets::pill(c, 65.0, 510.0 + 40.0 * lines.max(1) as f32, 45.0, go, None, on, on);
         self.touch.push((go, Action::Key(Key::Enter)));
         let keys = self.keyboard.draw(c);
         self.touch.extend(keys.into_iter().map(|(place, key)| (place, Action::Key(key))));

@@ -459,6 +459,35 @@ pub enum Upload {
     Failed(String),
 }
 
+/// Where another device left off in a book.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Elsewhere {
+    pub device: String,
+    /// Of the pages, from 0 to 1.
+    pub share: f32,
+    /// How much of the text came before that page, from those that say so.
+    pub begin: Option<f32>,
+    /// Exactly where, if that is known for the same file.
+    pub place: Option<String>,
+    /// In seconds since 1970.
+    pub when: u64,
+}
+
+/// Keeping places in books the same on all devices.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Syncing {
+    Off { server: String, failed: Option<String> },
+    /// Signing in.
+    Busy,
+    On { name: String, failed: Option<String> },
+}
+
+impl Default for Syncing {
+    fn default() -> Self {
+        Self::Off { server: String::new(), failed: None }
+    }
+}
+
 /// A book that someone has read or is reading, which may be gone by now.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Past {
@@ -611,6 +640,23 @@ pub trait Host {
     }
     fn delete(&mut self, book: &BookInfo) -> Result<()>;
     fn set_finished(&mut self, book: &BookInfo, finished: bool) -> Result<()>;
+
+    fn syncing(&self) -> Syncing {
+        Syncing::default()
+    }
+    /// With a name and a password that someone has already, or new ones.
+    fn sync_sign_in(&mut self, _name: &str, _password: &str, _is_new: bool) {}
+    fn sync_sign_out(&mut self) {}
+    fn set_sync_server(&mut self, _address: &str) {}
+    /// Someone stops reading a book there. The device is this one.
+    fn left_off(&mut self, _book: &BookInfo, _here: Elsewhere) {}
+    /// Sends what could not be sent then. Asked often.
+    fn follow_sync(&mut self) {}
+    /// Looks where a book was left on other devices, and later what came of it.
+    fn ask_elsewhere(&mut self, _book: &BookInfo) {}
+    fn elsewhere(&mut self) -> Option<(PathBuf, Elsewhere)> {
+        None
+    }
 
     /// What was read, what is being read first and then the latest.
     fn history(&mut self) -> Vec<Past> {

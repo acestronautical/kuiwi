@@ -23,7 +23,7 @@ pub mod web;
 mod widgets;
 
 pub use canvas::Canvas;
-pub use device::{Arrival, BRIGHTEST, Blocked, Bluetooth, BookInfo, Brand, Calibre, Clock, Device, Extra, ExtraKind, Fetch, Host, Lights, Link, Network, Offer, Offered, Past, Radio, Receiving, Six, Status, Update, Upload, Wireless};
+pub use device::{Arrival, BRIGHTEST, Blocked, Bluetooth, BookInfo, Brand, Calibre, Clock, Device, Elsewhere, Extra, ExtraKind, Fetch, Host, Lights, Link, Network, Offer, Offered, Past, Radio, Receiving, Six, Status, Syncing, Update, Upload, Wireless};
 pub use keyboard::Key;
 pub use reader::Reader;
 pub use shell::{Place, OWN_PASSWORD, PowerChoice, Shell, developer};

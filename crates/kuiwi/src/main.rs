@@ -36,6 +36,7 @@ mod shelf;
 mod sort;
 mod steps;
 mod store;
+mod sync;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod time;
 mod update;

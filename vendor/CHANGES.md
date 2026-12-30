@@ -26,6 +26,7 @@ tests need those fixtures and fail here.
 - **Finding a passage** without laying out the whole book: `Document::find_chunk`. (`cre-lib/src/document/lifecycle.rs`)
 - **The book's own fonts are unpacked once.** They were kept, but unpacked again before looking whether they were. That was more than
   half of the time to lay out a chunk in books with many of them. (`cre-lib/src/net.rs`)
+- **How far a page is in the text:** `Document::chunk_shares`. (`cre-lib/src/document/lifecycle.rs`)
 - **Fonts whose files have the wrong labels** get the right family and style: those on Kindles, and any whose name says that it is italic. (`cre-engine-blitz/src/blitz.rs`)
 - **The reader's font can take the place of the book's main one,** while the others stay: `Document::main_font` and `replace_fonts`.
   (`cre-book/src/fonts.rs`, `cre-lib/src/document/query.rs`, `cre-engine-blitz/src/inline.rs`)

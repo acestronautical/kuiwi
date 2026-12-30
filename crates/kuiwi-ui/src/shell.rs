@@ -15,7 +15,7 @@ use crate::quick;
 use crate::settings::{self, SettingsScreen};
 use crate::state::Settings;
 use crate::web::{self, Browser};
-use crate::{BookInfo, Host, Input, Lights, Outcome, Reader, Receiving, Status, Update, Upload, Way, widgets};
+use crate::{BookInfo, Host, Input, Lights, Outcome, Reader, Receiving, Status, Syncing, Update, Upload, Way, widgets};
 use dialogs::{Message, Question};
 
 pub use dialogs::{OWN_PASSWORD, PowerChoice, developer};
@@ -218,6 +218,7 @@ impl<H: Host> Shell<H> {
         reader.cover = self.library.cover_of(index);
         reader.dictionaries = self.host.dictionaries();
         self.library.opening = None;
+        self.host.ask_elsewhere(&book);
         self.reader = Some((book, reader));
         self.save()
     }
@@ -262,6 +263,7 @@ impl<H: Host> Shell<H> {
             reader.close();
         }
         self.save()?;
+        self.leave_off();
         let closed = self.reader.take();
         self.early = None;
         if let Some((_, reader)) = &closed {
@@ -479,6 +481,7 @@ impl<H: Host> Shell<H> {
             reader.stop_here(false);
         }
         self.save()?;
+        self.leave_off();
         self.keep_page();
         self.follow_count(true);
         Ok(())
@@ -555,6 +558,33 @@ impl<H: Host> Shell<H> {
     fn uploaded(&self) -> Option<Upload> {
         let drive = &self.settings().cloud.drive;
         self.library.shown().filter(|_| drive.is_known()).and_then(|book| self.host.uploaded(book, drive))
+    }
+
+    /// Tells other devices where the book on the screen was left.
+    fn leave_off(&mut self) {
+        if let Some((book, reader)) = &self.reader
+            && matches!(self.host.syncing(), Syncing::On { .. })
+        {
+            self.host.left_off(book, reader.here());
+        }
+    }
+
+    /// Asks whether to go on where another device left off, if that was later than here. Returns whether it did.
+    fn follow_others(&mut self) -> bool {
+        // Less than this is where one page ends and the other begins.
+        const FAR: f32 = 0.01;
+        self.host.follow_sync();
+        let Some((path, there)) = self.host.elsewhere() else { return false };
+        let Some((book, reader)) = self.reader.as_ref().filter(|(book, _)| book.path == path) else { return false };
+        let here = reader.share();
+        if there.when <= book.opened || (there.share - here).abs() < FAR || self.message.is_some() {
+            return false;
+        }
+        let percent = |share: f32| (share * 100.0).round();
+        let device = if there.device.is_empty() { "Another device".into() } else { format!("Your {}", there.device) };
+        let text = format!("{device} is at {}% of this book. Here, you are at {}%.", percent(there.share), percent(here));
+        self.ask("Go on from there?", text, Question::Elsewhere(there));
+        true
     }
 
     /// Whether someone is only looking at the library.
@@ -650,6 +680,9 @@ impl<H: Host> Shell<H> {
         if self.message.is_none() && self.follow_updates() {
             return Ok(true);
         }
+        if self.follow_others() {
+            return Ok(true);
+        }
         self.rest_wifi();
         self.follow_count(false);
         if self.host.has_fetched() {
@@ -712,6 +745,7 @@ impl<H: Host> Shell<H> {
             _ if self.catalog.is_some() => false,
             Some(screen) if wireless && screen.is_wireless() => screen.wireless != self.host.wireless(),
             Some(screen) if wireless && screen.is_receiving() => screen.receiving != self.host.receiving(),
+            Some(screen) if wireless && screen.is_syncing() => screen.syncing != self.host.syncing(),
             Some(screen) if wireless && screen.is_offering() => screen.offered != self.host.offered(),
             Some(screen) if wireless && screen.is_calibre() => screen.calibre != self.host.calibre(),
             Some(screen) if wireless && screen.is_about() => screen.update != self.host.update(),
@@ -811,6 +845,13 @@ impl<H: Host> Shell<H> {
                 settings::Wish::Power(choice) => self.choose_in_settings(choice),
                 settings::Wish::LookForUpdate => self.host.look_for_update(),
                 settings::Wish::GetUpdate => self.host.get_update(),
+                settings::Wish::SyncSignIn { name, password, is_new } => {
+                    if self.has_network() {
+                        self.host.sync_sign_in(&name, &password, is_new);
+                    }
+                }
+                settings::Wish::SyncSignOut => self.host.sync_sign_out(),
+                settings::Wish::SyncServer(address) => self.host.set_sync_server(&address),
                 settings::Wish::ForgetPast(n) => self.host.forget_past(n),
                 settings::Wish::ExportPast => match self.host.export_history() {
                     Ok(name) => self.say("Your reading list is ready", format!("It is on the drive as {name}. To save it on a phone or a computer without a cable, open Extras, Send from phone.")),
@@ -1017,6 +1058,7 @@ impl<H: Host> Shell<H> {
             screen.update = self.host.update();
             screen.calibre = self.host.calibre();
             screen.receiving = self.host.receiving();
+            screen.syncing = self.host.syncing();
             if screen.is_past() {
                 screen.past = self.host.history();
             }

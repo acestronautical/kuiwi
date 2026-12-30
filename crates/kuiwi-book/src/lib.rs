@@ -272,4 +272,34 @@ mod tests {
         assert_eq!(broken(&mut book), 0);
         std::fs::remove_file(&path).unwrap();
     }
+
+    #[test]
+    fn a_share_of_the_text_leads_to_the_same_words_in_any_size() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let fonts = families(&[folder.join("assets/fonts")]);
+        let open = |size: u32| {
+            let mut style = PageStyle::new(600, 800, 300);
+            style.size += size as usize;
+            let mut book = Book::open(&folder.join("demo/books/pg11.epub"), style, &fonts[0].files, None).unwrap();
+            book.finish_layout().unwrap();
+            book
+        };
+        let (mut small, mut large) = (open(0), open(4));
+        assert!(small.pages() < large.pages());
+        for page in 1..=small.pages() {
+            let share = small.share(page);
+            // Without hyphens, as lines break elsewhere.
+            let letters = |text: String| text.chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+            let here = letters(small.text(page).unwrap());
+            // One with nothing but a picture counts as the end of the page before.
+            assert!(here.is_empty() || small.page_at(share).unwrap() == page, "page {page}");
+            if here.is_ascii() && here.len() > 200 {
+                let there = large.page_at(share).unwrap();
+                let mut near: String = (there.max(2) - 1..=there).map(|page| letters(large.text(page).unwrap())).collect();
+                // They may begin in the last line of that page.
+                near.extend(letters(large.text((there + 1).min(large.pages())).unwrap()).chars().take(29));
+                assert!(near.contains(&here[..30]), "page {page}: {}", &here[..30]);
+            }
+        }
+    }
 }

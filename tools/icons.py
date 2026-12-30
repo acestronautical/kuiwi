@@ -14,7 +14,7 @@ VERSION = "1.94.0"
 ICONS = """
 arrow-big-up arrow-down-wide-narrow arrow-left arrow-right arrow-up-wide-narrow book book-open bookmark chevron-first chevron-last
 chevron-left chevron-right circle-minus circle-plus circle-question-mark cloud corner-down-left delete download ellipsis-vertical
-file-text globe info landmark layout-grid library list minus moon pencil plane plus rotate-ccw-clock rows-4 search settings sliders-horizontal
+file-text globe info landmark layout-grid library list minus moon pencil plane plus refresh-cw rotate-ccw-clock rows-4 search settings sliders-horizontal
 smartphone square-terminal sun tablet thermometer trash wifi wifi-high wifi-low wifi-zero x
 """.split()
 OUT = Path(__file__).parent.parent / "crates/kuiwi-ui/src/icons/lucide.rs"

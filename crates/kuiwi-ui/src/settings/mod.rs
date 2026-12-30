@@ -10,7 +10,7 @@ use crate::widgets::{self, List, Scroll};
 use crate::device::{Extra, ExtraKind, Fetch, Offered, Part};
 use crate::help::{self, TOPICS};
 use crate::keyboard::{Key, Keyboard};
-use crate::{Arrival, Calibre, Clock, Input, Past, PowerChoice, Receiving, Status, Update, Way, Wireless, developer, icons};
+use crate::{Arrival, Calibre, Clock, Input, Past, PowerChoice, Receiving, Status, Syncing, Update, Way, Wireless, developer, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
 const AIRPLANE: [Option<u32>; 6] = [Some(5), Some(10), Some(20), Some(30), Some(60), None];
@@ -52,6 +52,11 @@ enum Page {
     Cloud,
     /// What was read.
     Past,
+    /// Keeping places the same on all devices, and typing for that.
+    Sync,
+    SyncName,
+    SyncPassword,
+    SyncServer,
     /// Sending files from a phone.
     Receive,
     Help,
@@ -94,6 +99,8 @@ impl Page {
             Page::FromCalibre => "Connect as device",
             Page::Cloud => "Cloud drive",
             Page::Past => "Reading list",
+            Page::Sync | Page::SyncName | Page::SyncPassword => "Sync your place",
+            Page::SyncServer => "Server",
             Page::Receive => "Send from phone",
             Page::Help => "Help",
             Page::Topic(topic) => TOPICS[topic].0,
@@ -159,6 +166,10 @@ enum Action {
     /// Asks before taking a book off the list of what was read.
     AskPast(usize),
     ExportPast,
+    /// Signing in to sync, with a new name or one there is.
+    SyncSignIn(bool),
+    SyncSignOut,
+    TypeServer,
     /// Asks before forgetting the network or device on show.
     AskForget,
     Yes,
@@ -206,6 +217,9 @@ pub enum Wish {
     /// One of the books that were read.
     ForgetPast(usize),
     ExportPast,
+    SyncSignIn { name: String, password: String, is_new: bool },
+    SyncSignOut,
+    SyncServer(String),
     /// One of those on offer.
     Fetch(usize),
     AutoBrightness,
@@ -308,6 +322,9 @@ pub struct SettingsScreen {
     pub calibre: Calibre,
     pub receiving: Receiving,
     pub past: Vec<Past>,
+    pub syncing: Syncing,
+    /// Who signs in, and whether that name is new.
+    signing_in: (String, bool),
     /// The network or device on show.
     network: String,
     device: String,
@@ -330,6 +347,8 @@ impl SettingsScreen {
             calibre: Calibre::Off,
             receiving: Receiving::Off,
             past: Vec::new(),
+            syncing: Syncing::default(),
+            signing_in: (String::new(), false),
             network: String::new(),
             device: String::new(),
             typed: String::new(),
@@ -367,7 +386,7 @@ impl SettingsScreen {
 
     /// Whether this page is about something that needs Wi-Fi.
     pub fn is_online(&self) -> bool {
-        self.is_wireless() || self.is_offering() || self.is_receiving() || self.is_calibre()
+        self.is_wireless() || self.is_offering() || self.is_receiving() || self.is_syncing() || self.is_calibre()
     }
 
     pub fn is_offering(&self) -> bool {
@@ -387,6 +406,10 @@ impl SettingsScreen {
 
     pub fn is_past(&self) -> bool {
         self.page() == Page::Past
+    }
+
+    pub fn is_syncing(&self) -> bool {
+        matches!(self.page(), Page::Sync | Page::SyncName | Page::SyncPassword)
     }
 
     pub fn is_receiving(&self) -> bool {
@@ -420,7 +443,7 @@ impl SettingsScreen {
             },
             Input::Forward | Input::Back => (Action::Scroll(Scroll::Page(input == Input::Forward)), 0.0),
             Input::Scroll(on) => (Action::Scroll(Scroll::Page(on)), 0.0),
-            Input::Key(key) if matches!(self.page(), Page::Password | Page::NetworkName) => (Action::Key(key), 0.0),
+            Input::Key(key) if self.is_typing() => (Action::Key(key), 0.0),
             _ => return Wish::Nothing,
         };
         match action {
@@ -483,6 +506,17 @@ impl SettingsScreen {
             Action::Ask(index) => self.asking = Some(Ask::Extra(index)),
             Action::AskPast(n) => self.asking = Some(Ask::Past(n)),
             Action::ExportPast => return Wish::ExportPast,
+            Action::SyncSignIn(is_new) => {
+                self.signing_in = (String::new(), is_new);
+                self.start_typing(Page::SyncName);
+            }
+            Action::SyncSignOut => return Wish::SyncSignOut,
+            Action::TypeServer => {
+                self.start_typing(Page::SyncServer);
+                if let Syncing::Off { server, .. } = &self.syncing {
+                    self.typed.clone_from(server);
+                }
+            }
             Action::Keep => self.asking = None,
             Action::Yes => {
                 let Some(asking) = self.asking.take() else { return Wish::Nothing };
@@ -523,6 +557,7 @@ impl SettingsScreen {
                 let row = |icon: icons::Icon, name, detail, action| Row { icon: Some(icon), ..Row::more(name, detail, "", action) };
                 let missing = |row: Row| Row { value: Value::Missing, detail: "Not in this demo".into(), ..row };
                 let cloud = row(icons::cloud, "Cloud drive", "", Action::Open(Page::Cloud));
+                let sync = row(icons::sync, "Sync your place", "", Action::Open(Page::Sync));
                 let books = row(icons::library, "Project Gutenberg", "", Action::Gutenberg);
                 let mut rows = vec![
                     if status.demo { missing(books) } else { books },
@@ -530,6 +565,7 @@ impl SettingsScreen {
                     if status.demo { missing(cloud) } else { cloud },
                     row(icons::send, "Send from phone", "", Action::Open(Page::Receive)),
                     row(icons::open_book, "Reading list", "", Action::Open(Page::Past)),
+                    if status.demo { missing(sync) } else { sync },
                 ];
                 let web = row(icons::globe, "Web browser", "", Action::Web);
                 if status.has_web {
@@ -560,6 +596,19 @@ impl SettingsScreen {
                     Row::more("Disconnect", "Your books stay where they are", "", Action::LeaveCloud),
                 ]
             }
+            Page::Sync => match &self.syncing {
+                Syncing::Busy => vec![Row { value: Value::Fact("Signing in…".into()), ..Row::more("Account", "", "", Action::Nothing) }],
+                Syncing::On { name, .. } => vec![
+                    Row { value: Value::Fact(name.clone()), ..Row::more("Signed in as", "", "", Action::Nothing) },
+                    Row::more("Sign out", "Your places stay on this device", "", Action::SyncSignOut),
+                ],
+                Syncing::Off { server, .. } => vec![
+                    Row::more("Create an account", "A name and a password are enough", "", Action::SyncSignIn(true)),
+                    Row::more("Sign in", "Accounts from KOReader work too", "", Action::SyncSignIn(false)),
+                    Row::more("Server", "", server.split("://").last().unwrap_or_default(), Action::TypeServer),
+                ],
+            },
+            Page::SyncName | Page::SyncPassword | Page::SyncServer => Vec::new(),
             Page::Past if self.past.is_empty() => Vec::new(),
             Page::Past => {
                 let past = |(n, past): (usize, &Past)| Row {
@@ -776,6 +825,7 @@ impl SettingsScreen {
         let below = match page {
             Page::Extra(_) | Page::OfferedIn(ExtraKind::Dictionary, _) => 200.0,
             Page::Wifi | Page::Bluetooth => 240.0,
+            Page::Sync => 300.0,
             _ => 0.0,
         };
         let fits = ((h - 260.0 - below) / tall) as usize;
@@ -882,7 +932,8 @@ impl SettingsScreen {
                 c.paragraph(137.0, h - 115.0, w - 200.0, 40.0, 3, text, plain(29.0), None);
             }
             Page::Wifi | Page::Bluetooth => self.draw_below(c, page),
-            Page::NetworkName | Page::Password => self.draw_typing(c),
+            page if self.is_typing() => self.draw_typing(c, page),
+            Page::Sync => self.draw_sync(c),
             Page::Time if !settings.auto_time => self.draw_clock(c, y + 80.0, settings.whole_day_clock),
             _ => {}
         }
@@ -965,6 +1016,25 @@ impl SettingsScreen {
             c.panel(Rect::new(x + 254.0, y + from, 9.0, 50.0), 4.0, 4.0, WHITE, WHITE);
             c.text(x + 312.0, y + from + 36.0, name, bold(29.0), Align::Left);
         }
+    }
+
+    /// How it is going, and what it does.
+    fn draw_sync(&self, c: &mut Canvas) {
+        let failed = match &self.syncing {
+            Syncing::Off { failed, .. } | Syncing::On { failed, .. } => failed.clone(),
+            Syncing::Busy => None,
+        };
+        let is_on = matches!(self.syncing, Syncing::On { .. });
+        let text = failed.unwrap_or_else(|| {
+            if is_on {
+                "When you open a book, Kuiwi asks whether to go on where another device left off. Places are sent when you stop reading, or once Wi-Fi is on again.".into()
+            } else {
+                "Go on reading where you left off on another device with Kuiwi, in any format, or with KOReader, if it has the same file. The server is run by the makers of KOReader. It gets no titles, only how far you are.".into()
+            }
+        });
+        let (w, h) = (c.width(), c.height());
+        icons::info(c, 86.0, h - 193.0, BLACK);
+        c.paragraph(137.0, h - 205.0, w - 200.0, 40.0, 5, &text, plain(29.0), None);
     }
 
     fn draw_receive(&mut self, c: &mut Canvas) {

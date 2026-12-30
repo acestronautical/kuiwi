@@ -16,7 +16,7 @@ use crate::canvas::{Canvas, Rect};
 use crate::keyboard::{Key, Keyboard};
 use crate::state::{BookState, Look, Progress, Settings, Theme};
 use crate::widgets::{List, Scroll};
-use crate::{BookInfo, Input, Outcome, Status, Way};
+use crate::{BookInfo, Elsewhere, Input, Outcome, Status, Way};
 use card::Card;
 use marks::Selected;
 
@@ -423,6 +423,29 @@ impl Reader {
         // Going there may have laid out more of the book, which moves later chapters.
         self.chapters = self.book.chapters();
         Ok(())
+    }
+
+    /// How much of the book comes before the end of this page, from 0 to 1.
+    pub(crate) fn share(&self) -> f32 {
+        self.page as f32 / self.book.pages().max(1) as f32
+    }
+
+    /// Where this is, for other devices.
+    pub(crate) fn here(&self) -> Elsewhere {
+        Elsewhere { device: String::new(), share: self.share(), begin: Some(self.book.share(self.page)), place: self.place(), when: trail::now() }
+    }
+
+    /// Goes to where another device left off, leaving a way back.
+    pub(crate) fn go_elsewhere(&mut self, there: &Elsewhere) -> Result<()> {
+        let near = match there.begin {
+            Some(begin) => self.book.page_at(begin)?,
+            // Rather a page too early, as nobody misses anything then.
+            None => self.book.page_left((there.share - 1.0 / self.book.pages().max(1) as f32).max(0.0), None, None)?,
+        };
+        // Other software may count in another way, so it has to be about as far.
+        let most = self.book.pages() / 20 + 2;
+        let exact = there.place.as_deref().and_then(|place| self.book.page_of(place).ok()).filter(|page| page.abs_diff(near) <= most);
+        self.jump(exact.unwrap_or(near))
     }
 
     /// Goes somewhere far, leaving a way back.

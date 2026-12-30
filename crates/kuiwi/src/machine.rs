@@ -10,9 +10,9 @@ use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_dict::Dictionaries;
 use kuiwi_ui::state::{BookState, CloudDrive, Settings};
 use kuiwi_ui::web::{Ask, News};
-use kuiwi_ui::{Blocked, BookInfo, Calibre, Clock, Extra, Fetch, Host, ExtraKind, Lights, Offer, Offered, Past, Reader, Receiving, Status, Update, Upload, Wireless};
+use kuiwi_ui::{Blocked, BookInfo, Calibre, Clock, Elsewhere, Extra, Fetch, Host, ExtraKind, Lights, Offer, Offered, Past, Reader, Receiving, Status, Syncing, Update, Upload, Wireless};
 
-use crate::{calibre::Link, catalog::{Catalog, cloud::Uploads}, extras::Extras, fetch::Fetcher, history::History, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, update::Updater, web::Web};
+use crate::{calibre::Link, catalog::{Catalog, cloud::Uploads}, extras::Extras, fetch::Fetcher, history::History, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, sync::Sync, update::Updater, web::Web};
 
 pub trait Hardware {
     /// Without the storage.
@@ -107,6 +107,7 @@ pub struct Machine<D> {
     catalog: Catalog,
     pub uploads: Uploads,
     history: History,
+    sync: Sync,
     /// A font that was hidden is back.
     shown: bool,
     /// The top of the drive, for files that people take from there.
@@ -115,7 +116,7 @@ pub struct Machine<D> {
     open: bool,
 }
 
-impl<D> Machine<D> {
+impl<D: Hardware> Machine<D> {
     pub fn new(device: D, places: &Places, style: PageStyle, font: Option<String>) -> Result<Self> {
         if places.home != places.extras {
             crate::extras::bring_up(&places.home, &places.extras);
@@ -123,6 +124,7 @@ impl<D> Machine<D> {
         let extras = Extras::new(places.fonts.clone(), places.dictionary.clone(), &places.extras, &places.data)?;
         let mut shelf = Shelf::new(places.books.clone(), Store::open(&places.data)?);
         let history = History::open(&shelf.store);
+        let sync = Sync::open(&places.data, device.status().brand.name());
         let calibre = Link::new(shelf.folder(), &places.data);
         let web = places.fonts.first().and_then(|fonts| Web::find(&places.web, &places.data.join("web"), &shelf.folder().join("Downloads"), fonts));
         let folders = extras.folders(shelf.folder());
@@ -130,7 +132,7 @@ impl<D> Machine<D> {
         shelf.leave_out = folders.fonts.iter().chain([&folders.dictionaries]).cloned().collect();
         let fetcher = Fetcher::new(folders.fonts, folders.dictionaries, extras.indexes().into());
         let catalog = Catalog::new(shelf.folder().join("Downloads"));
-        Ok(Self { catalog, uploads: Uploads::default(), history, shown: false, drive: places.extras.clone(), fetcher, sorted: None, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
+        Ok(Self { catalog, uploads: Uploads::default(), sync, history, shown: false, drive: places.extras.clone(), fetcher, sorted: None, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
     }
 }
 
@@ -174,7 +176,7 @@ impl<D: Hardware> Host for Machine<D> {
     fn needs_wifi(&self) -> bool {
         let updates = matches!(self.update(), Some(Update::Looking | Update::Getting(_) | Update::Unpacking(_)));
         let open = matches!(self.calibre.state(), Calibre::Looking | Calibre::Connected { .. }) || self.receiver.state() != Receiving::Off;
-        updates || open || self.lookup.is_some() || self.fetcher.is_busy() || self.uploads.is_busy() || self.device.needs_wifi()
+        updates || open || self.lookup.is_some() || self.fetcher.is_busy() || self.uploads.is_busy() || self.sync.is_busy() || self.device.needs_wifi()
     }
 
     fn set_clock(&mut self, clock: Clock) -> Result<()> {
@@ -318,6 +320,42 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn stop_catalog(&mut self) {
         self.catalog.stop();
+    }
+
+    fn syncing(&self) -> Syncing {
+        self.sync.state()
+    }
+
+    fn sync_sign_in(&mut self, name: &str, password: &str, is_new: bool) {
+        self.sync.sign_in(name, password, is_new);
+    }
+
+    fn sync_sign_out(&mut self) {
+        self.sync.sign_out();
+    }
+
+    fn set_sync_server(&mut self, address: &str) {
+        self.sync.set_server(address);
+    }
+
+    fn left_off(&mut self, book: &BookInfo, here: Elsewhere) {
+        let online = self.device.status().online;
+        self.sync.left_off(book, here, online);
+    }
+
+    fn follow_sync(&mut self) {
+        let device = &self.device;
+        self.sync.follow(|| device.status().online);
+    }
+
+    fn ask_elsewhere(&mut self, book: &BookInfo) {
+        if self.device.status().online {
+            self.sync.ask(book);
+        }
+    }
+
+    fn elsewhere(&mut self) -> Option<(PathBuf, Elsewhere)> {
+        self.sync.found()
     }
 
     fn upload(&mut self, book: &BookInfo, drive: &CloudDrive) {

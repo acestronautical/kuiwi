@@ -455,6 +455,18 @@ impl Document {
         Ok(self.page_count())
     }
 
+    /// How much of the text comes before each chunk, from 0 to 1, and 1 at the end.
+    pub fn chunk_shares(&self) -> Vec<f64> {
+        let all: usize = self.sources.iter().map(|source| source.text_len).sum();
+        let mut before = 0;
+        let starts = self.sources.iter().map(|source| {
+            let start = before as f64 / all.max(1) as f64;
+            before += source.text_len;
+            start
+        });
+        starts.collect::<Vec<_>>().into_iter().chain([1.0]).collect()
+    }
+
     /// How many chunks there are.
     pub fn chunks(&self) -> usize {
         self.sources.len()

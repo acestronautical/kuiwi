@@ -236,6 +236,41 @@ impl Flow {
         Ok(at.map(|at| first + ends.partition_point(|end| *end <= at)))
     }
 
+    /// The letters on each page of a chunk, with the page it starts on. Pictures and gaps make pages a poor measure.
+    fn letters(&self, chunk: usize) -> (usize, Vec<usize>) {
+        let first = self.doc.chunk_starts_on(chunk);
+        let end = if chunk + 1 < self.doc.chunks() { self.doc.chunk_starts_on(chunk + 1) } else { self.pages() + 1 };
+        let count = |page| self.text(page).map_or(0, |text| text.chars().filter(|c| c.is_alphanumeric()).count());
+        (first, (first..end.max(first + 1)).map(count).collect())
+    }
+
+    pub fn share(&self, page: usize) -> f32 {
+        let shares = self.doc.chunk_shares();
+        let chunk = (0..self.doc.chunks()).rev().find(|chunk| self.doc.chunk_starts_on(*chunk) <= page).unwrap_or(0);
+        let (first, letters) = self.letters(chunk);
+        let before: usize = letters.iter().take(page.saturating_sub(first)).sum();
+        // A little into the page, so that it does not come out as the end of the one before.
+        let into = (before as f64 + 0.5) / letters.iter().sum::<usize>().max(1) as f64;
+        (shares[chunk] + (shares[chunk + 1] - shares[chunk]) * into.min(1.0)) as f32
+    }
+
+    pub fn page_at(&mut self, share: f32) -> Result<usize> {
+        // This has that part of the book laid out.
+        self.doc.page_at_share(share)?;
+        let (shares, share) = (self.doc.chunk_shares(), f64::from(share));
+        let chunk = (0..self.doc.chunks()).rev().find(|chunk| shares[*chunk] <= share).unwrap_or(0);
+        let (first, letters) = self.letters(chunk);
+        let into = (share - shares[chunk]) / (shares[chunk + 1] - shares[chunk]).max(f64::EPSILON) * letters.iter().sum::<usize>() as f64;
+        let mut before = 0.0;
+        for (n, count) in letters.iter().enumerate() {
+            before += *count as f64;
+            if into < before {
+                return Ok(first + n);
+            }
+        }
+        Ok((first + letters.len() - 1).clamp(1, self.pages().max(1)))
+    }
+
     /// Where another program left off: at a link into the book or a position in its file if there is one, or else after a share of its
     /// text.
     pub fn page_left(&mut self, share: f32, link: Option<&str>, position: Option<u32>) -> Result<usize> {

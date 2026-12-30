@@ -7,7 +7,7 @@ use anyhow::Result;
 use super::Shell;
 use crate::canvas::{Canvas, Rect};
 use crate::kiwi::{self, Kiwi};
-use crate::{Blocked, Brand, Host, Input, Key, Six, Status, widgets};
+use crate::{Blocked, Brand, Elsewhere, Host, Input, Key, Six, Status, widgets};
 
 pub(super) struct Message {
     title: String,
@@ -42,6 +42,8 @@ pub(super) enum Question {
     Share,
     /// Whether to open a book.
     Read(PathBuf),
+    /// Whether to go on where another device left off.
+    Elsewhere(Elsewhere),
     Restart,
     /// Whether to leave Kuiwi for the maker's own interface.
     Stock,
@@ -57,6 +59,7 @@ impl Question {
         match self {
             Self::Share => ["NOT NOW", "CONNECT"],
             Self::Read(_) => ["LATER", "READ NOW"],
+            Self::Elsewhere(_) => ["STAY HERE", "GO THERE"],
             Self::Restart => ["CANCEL", "RESTART"],
             Self::Stock => ["CANCEL", "GO BACK"],
             Self::Ssh | Self::SshCable => ["CANCEL", "TURN ON"],
@@ -298,6 +301,11 @@ impl<H: Host> Shell<H> {
         match question {
             Question::Share => self.leaving = true,
             Question::Read(path) => self.read_from_web(&path)?,
+            Question::Elsewhere(there) => {
+                if let Some((_, reader)) = &mut self.reader {
+                    reader.go_elsewhere(&there)?;
+                }
+            }
             Question::Restart => self.power = Some(PowerChoice::Restart),
             Question::Stock => self.power = Some(PowerChoice::Stock),
             Question::Ssh => match self.host.start_ssh() {
