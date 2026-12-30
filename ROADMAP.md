@@ -11,8 +11,6 @@ someone wants it.
 
 ## Now, for 1.2
 
-- [ ] Trying your Calibre library away from home, through Tailscale Funnel
-- [ ] Trying on the Oasis 3: coming back when a computer never answers
 - [ ] Trying on the Oasis 3: updating from About
 
 ## Sharp and fast

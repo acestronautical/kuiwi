@@ -97,7 +97,7 @@ public key in `kuiwi/ssh/authorized_keys` on the Kindle's drive first.
 In Calibre, choose **Connect/share**, then **Start Content server**. On the Kindle, open **Settings, Extras, Calibre, Browse your
 library**. It finds Calibre by itself on the same Wi-Fi.
 
-To use it away from home too:
+To use it away from home too (these steps have not been tried yet, so please say how it goes):
 
 1. In Calibre's preferences, under **Sharing over the net**, turn on **Require username and password**, add a user, and start
    the Content server again. Without this, anyone who finds the address can download your books.
