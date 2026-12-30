@@ -13,6 +13,9 @@ someone wants it.
 
 - [ ] A Kobo Libra 2 (N418, software 4.38), which needs no jailbreak. A first test drew on its screen and read touches.
       Touches and page buttons have to follow the way it is held.
+- [ ] Text that fits a Kobo too: the device's own name in the app, no Amazon rows where there is no Amazon, a README about
+      e-readers, and Unkindle's setup page asking for the brand first. Unkindle keeps its name. On a Kobo it only installs Kuiwi
+      beside Kobo's software to begin with; starting straight into Kuiwi may come later.
 - [ ] What's new in About, which scrolls and can be read after updating too
 
 ## Sharp and fast
