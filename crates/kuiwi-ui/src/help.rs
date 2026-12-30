@@ -55,8 +55,8 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
     (
         "Adding fonts and dictionaries",
         &[
-            ("Fonts", "Download them in Settings, Reading options, or put .ttf or .otf files in the fonts folder."),
-            ("Dictionaries", "Download them in the same place, or put unpacked StarDict dictionaries in the dictionaries folder."),
+            ("Fonts", "Download them in Settings, Reading options, or put .ttf or .otf files in the fonts folder at the top of the drive."),
+            ("Dictionaries", "Download them in the same place, or put unpacked StarDict dictionaries in the dictionaries folder there."),
             ("Removing them", "Open Settings, Reading options, Fonts and dictionaries."),
         ],
     ),

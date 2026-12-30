@@ -7,6 +7,8 @@ mod app;
 mod clock;
 mod frame;
 #[cfg(target_os = "linux")]
+mod hidden;
+#[cfg(target_os = "linux")]
 mod input;
 #[cfg(target_os = "linux")]
 mod joining;

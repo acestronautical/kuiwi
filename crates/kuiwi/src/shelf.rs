@@ -91,6 +91,8 @@ const SAVE_EVERY: Duration = Duration::from_secs(10);
 pub struct Shelf {
     /// Folders to look in, or single books.
     roots: Vec<PathBuf>,
+    /// Folders in those without books.
+    pub leave_out: Vec<PathBuf>,
     pub store: Store,
     index: HashMap<PathBuf, Entry>,
     progress: HashMap<String, Progress>,
@@ -122,7 +124,7 @@ fn stamp(path: &Path) -> Option<(u64, u64)> {
     Some((about.len(), about.modified().map_or(0, seconds)))
 }
 
-fn find(folder: &Path, books: &mut Vec<PathBuf>) {
+fn find(folder: &Path, leave_out: &[PathBuf], books: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(folder) else {
         return;
     };
@@ -136,7 +138,8 @@ fn find(folder: &Path, books: &mut Vec<PathBuf>) {
         match entry.file_type() {
             // Browsers keep the parts of a saved page in a folder beside it.
             Ok(kind) if kind.is_dir() && name.ends_with("_files") => {}
-            Ok(kind) if kind.is_dir() => find(&path, books),
+            Ok(kind) if kind.is_dir() && leave_out.contains(&path) => {}
+            Ok(kind) if kind.is_dir() => find(&path, leave_out, books),
             Ok(kind) if kind.is_file() && is_book(&path) => books.push(path),
             _ => {}
         }
@@ -145,7 +148,7 @@ fn find(folder: &Path, books: &mut Vec<PathBuf>) {
 
 impl Shelf {
     pub fn new(roots: Vec<PathBuf>, store: Store) -> Self {
-        Self { roots, index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new(), arrived: HashMap::new(), saved: None, before: None, listed: HashMap::new(), lists: Vec::new() }
+        Self { roots, leave_out: Vec::new(), index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new(), arrived: HashMap::new(), saved: None, before: None, listed: HashMap::new(), lists: Vec::new() }
     }
 
     fn info(&mut self, path: &Path, added: u64, entry: Option<&Entry>) -> BookInfo {
@@ -219,7 +222,7 @@ impl Shelf {
     fn look(&self) -> Vec<PathBuf> {
         let mut paths = Vec::new();
         for root in &self.roots {
-            if root.is_dir() { find(root, &mut paths) } else if root.is_file() { paths.push(root.clone()) }
+            if root.is_dir() { find(root, &self.leave_out, &mut paths) } else if root.is_file() { paths.push(root.clone()) }
         }
         paths.sort();
         paths

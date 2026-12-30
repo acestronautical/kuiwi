@@ -230,6 +230,7 @@ impl App {
             books: options.books.clone(),
             data: options.data.clone(),
             extras: options.data.clone(),
+            home: options.data.clone(),
             fonts: options.fonts.clone(),
             dictionary: concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/dictionary/english.dict").into(),
             web: concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/target/release/kuiwi-web").into(),

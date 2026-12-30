@@ -74,6 +74,8 @@ pub struct Places {
     pub data: PathBuf,
     /// Where people put their `fonts` and `dictionaries`.
     pub extras: PathBuf,
+    /// Kuiwi's own folder.
+    pub home: PathBuf,
     pub fonts: Vec<PathBuf>,
     pub dictionary: PathBuf,
     /// The program that loads web pages, if it is there.
@@ -102,14 +104,19 @@ pub struct Machine<D> {
 
 impl<D> Machine<D> {
     pub fn new(device: D, places: &Places, style: PageStyle, font: Option<String>) -> Result<Self> {
+        if places.home != places.extras {
+            crate::extras::bring_up(&places.home, &places.extras);
+        }
         let extras = Extras::new(places.fonts.clone(), places.dictionary.clone(), &places.extras, &places.data)?;
-        let shelf = Shelf::new(places.books.clone(), Store::open(&places.data)?);
+        let mut shelf = Shelf::new(places.books.clone(), Store::open(&places.data)?);
         let calibre = Link::new(shelf.folder(), &places.data);
         let web = places.fonts.first().and_then(|fonts| Web::find(&places.web, &places.data.join("web"), &shelf.folder().join("Downloads"), fonts));
         let folders = extras.folders(shelf.folder());
+        // What comes with them, such as licenses, is not for reading.
+        shelf.leave_out = folders.fonts.iter().chain([&folders.dictionaries]).cloned().collect();
         let fetcher = Fetcher::new(folders.fonts, folders.dictionaries, extras.indexes().into());
         let catalog = Catalog::new(shelf.folder().join("Downloads"));
-        Ok(Self { catalog, fetcher, sorted: None, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras), calibre, receiver: Receiver::default(), open: false })
+        Ok(Self { catalog, fetcher, sorted: None, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
     }
 }
 
@@ -491,7 +498,7 @@ mod tests {
         let books = folder.join("documents");
         fs::create_dir_all(&books).unwrap();
         let none = folder.join("none");
-        let places = Places { books: vec![books.clone()], data: folder.join("data"), extras: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
+        let places = Places { books: vec![books.clone()], data: folder.join("data"), extras: folder.clone(), home: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
         let mut machine = Machine::new(Alone::default(), &places, PageStyle::new(600, 800, 150), None).unwrap();
         machine.books();
 
@@ -513,7 +520,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("kuiwi-airplane-{}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         let none = folder.join("none");
-        let places = Places { books: vec![folder.join("documents")], data: folder.join("data"), extras: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
+        let places = Places { books: vec![folder.join("documents")], data: folder.join("data"), extras: folder.clone(), home: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
         let turns_on = |after: Option<u32>, receiving: bool, asleep: &[u64]| {
             let airplane = Rc::new(Cell::new(false));
             let mut machine = Machine::new(Alone { airplane: airplane.clone() }, &places, PageStyle::new(600, 800, 150), None).unwrap();

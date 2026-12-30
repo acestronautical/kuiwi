@@ -40,6 +40,27 @@ fn look(folder: &Path, seen: &mut Vec<(PathBuf, u64, Option<SystemTime>)>) {
     }
 }
 
+/// Up to 1.5, people's fonts and dictionaries were in Kuiwi's own folder. Moves them to the top of the drive, where they are easier
+/// to find.
+pub fn bring_up(home: &Path, drive: &Path) {
+    for kind in ["fonts", "dictionaries"] {
+        let (old, new) = (home.join(kind), drive.join(kind));
+        for entry in fs::read_dir(&old).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with('.') {
+                continue;
+            }
+            // Beside others of the same name, which may not be the same.
+            let to = if new.join(&name).exists() { new.join("From Kuiwi") } else { new.clone() };
+            if let Err(e) = fs::create_dir_all(&to).and_then(|()| fs::rename(entry.path(), to.join(&name))) {
+                eprintln!("{} stays where it is: {e}", entry.path().display());
+            }
+        }
+        // Only when nothing is left in it.
+        let _ = fs::remove_dir(old);
+    }
+}
+
 impl Extras {
     /// `folder` is where `fonts` and `dictionaries` are, or will be. What is made from them goes in `data`.
     pub fn new(mut font_folders: Vec<PathBuf>, dictionary: PathBuf, folder: &Path, data: &Path) -> Result<Self> {
@@ -209,7 +230,24 @@ impl Folders {
 mod tests {
     use std::fs;
 
-    use super::Extras;
+    use super::{Extras, bring_up};
+
+    #[test]
+    fn what_was_in_the_old_folders_comes_along() {
+        let drive = std::env::temp_dir().join(format!("kuiwi-up-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&drive);
+        let home = drive.join("kuiwi");
+        for (file, text) in [("kuiwi/fonts/A/a.ttf", "ours"), ("kuiwi/fonts/b.ttf", "ours"), ("kuiwi/dictionaries/de/de.ifo", "ours"), ("fonts/b.ttf", "theirs")] {
+            fs::create_dir_all(drive.join(file).parent().unwrap()).unwrap();
+            fs::write(drive.join(file), text).unwrap();
+        }
+        bring_up(&home, &drive);
+        bring_up(&home, &drive);
+        let read = |file: &str| fs::read_to_string(drive.join(file)).unwrap();
+        assert_eq!([read("fonts/A/a.ttf"), read("fonts/From Kuiwi/b.ttf"), read("fonts/b.ttf"), read("dictionaries/de/de.ifo")], ["ours", "ours", "theirs", "ours"]);
+        assert_eq!(fs::read_dir(&home).unwrap().count(), 0);
+        fs::remove_dir_all(drive).unwrap();
+    }
 
     #[test]
     fn what_is_added_shows_up_and_goes_where_it_belongs() {

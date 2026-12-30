@@ -30,6 +30,8 @@ mod here {
 
     pub const BOOKS: &str = "/mnt/us/documents";
     pub const DRIVE: &str = "/mnt/us";
+    /// What nobody has to see on a computer.
+    pub const INNER: &[&str] = &["/mnt/us/kuiwi", "/mnt/us/unkindle"];
     /// Where Unkindle keeps notes while it runs.
     pub const RUN: &str = "/var/tmp/unkindle";
 

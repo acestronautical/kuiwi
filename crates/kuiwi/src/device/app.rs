@@ -214,12 +214,16 @@ pub fn start() -> Result<()> {
         let places = Places {
         books: vec![ours::BOOKS.into()],
         data: home.join("data"),
-        extras: home.clone(),
+        extras: ours::DRIVE.into(),
+        home: home.clone(),
         fonts: vec![home.join("assets/fonts")],
         dictionary: home.join("assets/dictionary/english.dict"),
         web: home.join("kuiwi-web"),
     };
     std::fs::create_dir_all(&places.data)?;
+    for folder in ours::INNER {
+        super::hidden::hide(std::path::Path::new(folder));
+    }
     let (device, mut power) = ours::open(hands.has_buttons(), &places.data)?;
     let mut host = Machine::new(device, &places, PageStyle::new(w as u32, h as u32, dpi), None)?;
     host.shelf.take_over(ours::before());

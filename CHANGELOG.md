@@ -7,6 +7,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Zoom into PDFs and comics with two fingers, and swipe to move around. Going forward follows the page down. In other books, two fingers change the size of the text.
 - A folder on the drive called Add to Kuiwi, for books, comics, fonts and dictionaries. Kuiwi puts each where it belongs, books by author and series. Archives with those in them work too.
 - The library stays where you were in it while you read, also in a search
+- Your fonts and dictionaries are in folders of those names at the top of the drive, no longer inside Kuiwi's own. Those you have move there by themselves. Fonts you added for the original software show up too.
 - More books from Amazon open: those that are not locked, but packed more tightly than most (HUFF/CDIC)
 - Every chapter in the contents of Kindle books has its page, and links in them go to the right place. In some books, none of the contents worked.
 - No more specks of the next line at the bottom of a page in some books
