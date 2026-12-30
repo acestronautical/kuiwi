@@ -22,7 +22,7 @@ pub const PARTS: [Part; 73] = [
     part!("piles", 0, 0),
     part!("wall", 0, 0),
     part!("bulb", 588, 304),
-    part!("shelf", 236, 310),
+    part!("shelf", 239, 310),
     part!("rug", 395, 632),
     part!("fern", 83, 459),
     part!("flags", 319, 156),
