@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 awk -v version="$1" '
     /^## / { on = ($2 == version); next }
-    on && /^ +[^ ]/ { print "CHANGELOG.md has a line that goes on, which would be cut off: " $0 > "/dev/stderr"; exit 2 }
+    on && /^ +[^ ]/ { print "CHANGELOG.md has a line that goes on, which would be cut off: " $0 > "/dev/stderr"; bad = 1; exit }
     on && /^- / { sub(/^- /, ""); gsub(/[*`]/, ""); print; found = 1 }
-    END { exit !found }
-' CHANGELOG.md || { echo "CHANGELOG.md says nothing about $1" >&2; exit 1; }
+    END { exit bad ? 2 : !found }
+' CHANGELOG.md || { [ $? = 2 ] || echo "CHANGELOG.md says nothing about $1" >&2; exit 1; }
