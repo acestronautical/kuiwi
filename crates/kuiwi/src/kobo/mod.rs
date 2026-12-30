@@ -59,10 +59,7 @@ pub fn open(buttons: bool, data: &Path) -> Result<(Device, Power)> {
 
 /// How far each book was read in Kobo's software.
 pub fn before() -> Before {
-    before::kobo(&Path::new(DRIVE).join(".kobo/KoboReader.sqlite"), Path::new("/tmp/kuiwi-before")).unwrap_or_else(|e| {
-        println!("what was read before is not known: {e:#}");
-        Before::new()
-    })
+    before::kobo(Path::new(DRIVE).join(".kobo/KoboReader.sqlite"), "/tmp/kuiwi-before".into())
 }
 
 /// Whether a computer gets the drive when there is a cable. Unkindle does that.

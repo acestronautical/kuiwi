@@ -236,10 +236,17 @@ impl Flow {
         Ok(at.map(|at| first + ends.partition_point(|end| *end <= at)))
     }
 
-    /// Where another program left off: at a link into the book if there is one, or else after a share of its text.
-    pub fn page_left(&mut self, share: f32, link: Option<&str>) -> Result<usize> {
+    /// Where another program left off: at a link into the book or a position in its file if there is one, or else after a share of its
+    /// text.
+    pub fn page_left(&mut self, share: f32, link: Option<&str>, position: Option<u32>) -> Result<usize> {
         if let Some(link) = link
             && let Some(page) = self.doc.page_at_href(link)?
+        {
+            return Ok(page);
+        }
+        // The engine changes the text of such files, so what counts is the words there.
+        if let Some(text) = position.and_then(|position| crate::details::text_at(&self.path, position))
+            && let Some(page) = self.page_like(&text)?
         {
             return Ok(page);
         }

@@ -22,6 +22,9 @@ To save a picture instead, give it steps:
 cargo run --release -- book.epub --do page:12 --do shot:page.pgm
 ```
 
+To see what Kuiwi takes over from a Kindle's own software, give it the Kindle's drive, or a copy, and its library `/var/local/cc.db`:
+`--take-over DRIVE cc.db`.
+
 The web browser is a program of its own, and only shows up in the menus once it is built, with
 `cd web && cargo build --release`.
 

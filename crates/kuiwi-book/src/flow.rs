@@ -8,7 +8,7 @@ use cre_lib::{Document, DocumentOptions, PageMargins};
 use crate::{Chapter, Page, PageStyle, marks};
 
 pub struct Flow {
-    path: PathBuf,
+    pub(crate) path: PathBuf,
     pub(crate) language: Option<String>,
     pub(crate) doc: Document,
     pub(crate) style: PageStyle,

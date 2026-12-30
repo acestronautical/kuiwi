@@ -236,7 +236,7 @@ impl Reader {
         if let Some(left) = state.left.take()
             && state.place.is_none()
         {
-            let page = book.page_left(left.share, left.link.as_deref())?;
+            let page = book.page_left(left.share, left.link.as_deref(), left.position)?;
             state.place = Some(book.place(page)?);
         }
         let page = state.place.as_ref().and_then(|place| book.page_of(place).ok()).unwrap_or(1);

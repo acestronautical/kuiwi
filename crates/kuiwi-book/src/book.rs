@@ -161,9 +161,10 @@ impl Book {
         ask!(&mut self.0, book => book.page_like(text), _book => Ok(None))
     }
 
-    /// Where another program left off: at a link into the book if there is one, or else after a share of its text.
-    pub fn page_left(&mut self, share: f32, link: Option<&str>) -> Result<usize> {
-        ask!(&mut self.0, book => book.page_left(share, link), book => Ok(((book.pages() as f32 * share).ceil() as usize).clamp(1, book.pages())))
+    /// Where another program left off: at a link into the book or a position in its file if there is one, or else after a share of its
+    /// text.
+    pub fn page_left(&mut self, share: f32, link: Option<&str>, position: Option<u32>) -> Result<usize> {
+        ask!(&mut self.0, book => book.page_left(share, link, position), book => Ok(((book.pages() as f32 * share).ceil() as usize).clamp(1, book.pages())))
     }
 
     /// The place at the top of a page.

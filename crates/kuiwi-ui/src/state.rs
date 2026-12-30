@@ -529,6 +529,9 @@ pub struct Left {
     /// Exactly where, for those that say so.
     #[serde(default)]
     pub link: Option<String>,
+    /// The same, as Kindles count: in bytes of the text in the file.
+    #[serde(default)]
+    pub position: Option<u32>,
 }
 
 impl Default for BookState {

@@ -39,11 +39,7 @@ mod here {
 
     /// How far each book was read in Amazon's software.
     pub fn before() -> Before {
-        let library = Path::new("/var/local/cc.db");
-        before::kindle(library, Path::new("/mnt/us/system/fmcache/fmcache.db"), Path::new("/var/tmp/kuiwi-before")).unwrap_or_else(|e| {
-            println!("what was read before is not known: {e:#}");
-            Before::new()
-        })
+        before::kindle("/var/local/cc.db".into(), "/mnt/us/system/fmcache/fmcache.db".into(), "/var/tmp/kuiwi-before".into(), "/mnt/us".into())
     }
 
     /// Whether a computer gets the drive when there is a cable.

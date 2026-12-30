@@ -74,6 +74,32 @@ fn names_languages(record: &[u8]) -> bool {
     record.get(16..20) == Some(b"MOBI") && record.get(96..104).is_some_and(|languages| languages.iter().any(|byte| *byte != 0))
 }
 
+/// How long the text of a MOBI or AZW3 book is, in which Kindles count where someone is.
+pub fn text_length(path: &Path) -> Option<u32> {
+    let pdb = is_mobi(path).then(|| Pdb::open(path).ok()).flatten()?;
+    let header = pdb.mobi_header().ok()?;
+    // Some have the book in both formats, and Kindles show the newer one.
+    let newer = header.metadata_uint(121).filter(|record| *record != u32::MAX).and_then(|record| pdb.record(record as usize)?.get(4..8)?.first_chunk().copied());
+    Some(newer.map_or(header.text_length, u32::from_be_bytes))
+}
+
+/// A few sentences of a MOBI or AZW3 book, from a position in its text as Kindles count it.
+pub(crate) fn text_at(path: &Path, position: u32) -> Option<String> {
+    const SOME: usize = 4000;
+    let pdb = is_mobi(path).then(|| Pdb::open(path).ok()).flatten()?;
+    let header = pdb.mobi_header().ok()?;
+    let has_newer = header.metadata_uint(121).is_some_and(|record| record != u32::MAX);
+    if header.encryption != 0 || has_newer {
+        return None;
+    }
+    let text = pdb.extract_text(&header, 1, header.text_record_count).ok()?;
+    let from = position as usize;
+    let text = header.encoding.decode(text.get(from..(from + SOME).min(text.len()))?);
+    // It may begin inside of a tag.
+    let start = text.find('>').filter(|end| text.find('<').is_none_or(|next| *end < next)).map_or(0, |end| end + 1);
+    Some(text[start..].to_string())
+}
+
 /// Text from a field that may hold HTML.
 pub fn unmarked(text: &str) -> String {
     let mut out = String::new();

@@ -58,6 +58,8 @@ struct Options {
     font: Option<String>,
     fonts: Vec<PathBuf>,
     kerning: bool,
+    /// The drive of a Kindle, or a copy, and its library, to try taking over how far books were read.
+    before: Option<(PathBuf, PathBuf)>,
     steps: Vec<String>,
 }
 
@@ -70,6 +72,7 @@ fn options() -> Result<Options> {
         font: None,
         fonts: vec![PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts"))],
         kerning: true,
+        before: None,
         steps: Vec::new(),
     };
     let mut args = std::env::args().skip(1);
@@ -87,6 +90,7 @@ fn options() -> Result<Options> {
             "--font" => found.font = Some(value()?),
             "--fonts" => found.fonts.push(value()?.into()),
             "--no-kerning" => found.kerning = false,
+            "--take-over" => found.before = Some((value()?.into(), value()?.into())),
             "--do" => found.steps.push(value()?),
             _ if arg.starts_with("--") => bail!("there is no option {arg}"),
             _ => found.books.push(arg.into()),
@@ -222,7 +226,11 @@ impl App {
             dictionary: concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/dictionary/english.dict").into(),
             web: concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/target/release/kuiwi-web").into(),
         };
-        let host = Machine::new(device, &places, style, options.font.clone())?;
+        let mut host = Machine::new(device, &places, style, options.font.clone())?;
+        if let Some((drive, library)) = &options.before {
+            let marks = drive.join("system/fmcache/fmcache.db");
+            host.shelf.take_over(before::kindle(library.clone(), marks, options.data.join("before"), drive.clone()));
+        }
         let settings = host.shelf.store.settings();
         let mut shell = Shell::new(host, settings);
         if let [book] = &options.books[..]
