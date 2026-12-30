@@ -8,9 +8,10 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 ## Next
 
 - [ ] Opening a book for the first time without a wait, above all a very long one
-- [ ] The fonts of the original software, such as Bookerly on a Kindle and Georgia on a Kobo, used from where they are. Nothing is copied.
-- [ ] Titles in Chinese, Japanese and other scripts, which show as boxes in the library and menus. The original software has fonts
-      for these too.
+- [ ] The fonts of the original software, such as Bookerly, used from where they are on a Kindle. Nothing is copied. Those on a Kobo are
+      scrambled, so only its own software can read them.
+- [ ] Titles in Chinese, Japanese and other scripts, which show as boxes in the library and menus. Kindles have fonts for
+      these.
 
 ## Formats
 
