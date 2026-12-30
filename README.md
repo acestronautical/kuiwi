@@ -19,6 +19,7 @@ its place.
 | Works on | |
 |---|---|
 | Kindle Oasis 3 (2019) | Tested with firmware 5.18.2. Needs a jailbreak. |
+| Kindle Voyage | Tested with firmware 5.13.6. Needs a jailbreak. |
 | Kobo Libra 2 | Tested with software 4.38. Needs no jailbreak. |
 | Kindle Oasis 2 (2017) | Has the same kind of screen and may work. Not tried yet. |
 
