@@ -96,6 +96,7 @@ enum Action {
     Web,
     Gutenberg,
     Library,
+    LibraryAddress,
     LookForUpdate,
     GetUpdate,
     Power,
@@ -158,6 +159,8 @@ pub enum Wish {
     Gutenberg,
     /// Books in someone's own Calibre.
     Library,
+    /// Where that is.
+    LibraryAddress,
     LookForUpdate,
     GetUpdate,
     /// The menu to restart from.
@@ -378,6 +381,7 @@ impl SettingsScreen {
             Action::Web => return Wish::Web,
             Action::Gutenberg => return Wish::Gutenberg,
             Action::Library => return Wish::Library,
+            Action::LibraryAddress => return Wish::LibraryAddress,
             Action::LookForUpdate => return Wish::LookForUpdate,
             Action::GetUpdate => return Wish::GetUpdate,
             Action::Power => return Wish::Power,
@@ -452,11 +456,14 @@ impl SettingsScreen {
                 rows
             }
             Page::Calibre => {
+                let device = Row::more("Connect as device", "", "", Action::Open(Page::FromCalibre));
                 let library = Row::more("Browse your library", "", "", Action::Library);
-                vec![
-                    Row::more("Connect as device", "", "", Action::Open(Page::FromCalibre)),
-                    if status.demo { Row { value: Value::Missing, detail: "Not in this demo", ..library } } else { library },
-                ]
+                if status.demo {
+                    return vec![device, Row { value: Value::Missing, detail: "Not in this demo", ..library }];
+                }
+                let typed = &settings.own_calibre.address;
+                let address = Row::more("Address of your library", "", if typed.is_empty() { "Automatic" } else { typed }, Action::LibraryAddress);
+                vec![device, library, address]
             }
             Page::FromCalibre | Page::Receive => Vec::new(),
             Page::Device => vec![

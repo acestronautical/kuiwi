@@ -16,6 +16,7 @@ kuiwi-dict = { path = "../kuiwi-dict" }
 kuiwi-ui = { path = "../kuiwi-ui" }
 flate2 = "1"
 lz4_flex = "0.11"
+md5 = "0.8"
 roxmltree = "0.21"
 rustix = { version = "1", features = ["fs"] }
 ring.workspace = true

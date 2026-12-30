@@ -11,8 +11,7 @@ someone wants it.
 
 ## Now, for 1.2
 
-- [ ] Browsing your Calibre library away from home: signing in with a name and password that Kuiwi remembers, and how to set up a
-      tunnel such as Tailscale Funnel, which Calibre has none of
+- [ ] Trying your Calibre library away from home, through Tailscale Funnel
 - [ ] Trying on the Oasis 3: coming back when a computer never answers
 - [ ] Trying on the Oasis 3: updating from About
 - [ ] Trying on the Oasis 3: SSH over the cable
@@ -77,8 +76,10 @@ More can be downloaded in Settings, and your own added over USB or from a phone.
 
 - [ ] Dutch, Swedish and Catalan dictionaries to download, and ones that explain English words in other languages
 
-## More Kindles
+## More Kindles, and a Kobo
 
+- [ ] For 1.3: a Kobo Libra 2 (N418, software 4.38), which needs no jailbreak. It also shows where Kuiwi takes a Kindle for granted. First a small test
+      that draws a page and reads the touch screen and buttons.
 - [ ] Oasis 2, which has the same kind of screen and may work already
 - [ ] Paperwhite 4
 - [ ] Older ones: Paperwhite 2 and 3, Voyage, and the first Oasis

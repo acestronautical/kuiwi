@@ -2,6 +2,7 @@
 
 mod calibre;
 mod gutenberg;
+mod sign_in;
 
 use std::{
     fs::{self, File},
@@ -17,7 +18,8 @@ use std::{
 };
 
 use anyhow::{Result, bail, ensure};
-use kuiwi_ui::catalog::{Ask, Feed, News, Search, Source};
+use kuiwi_ui::catalog::{Ask, Feed, News, Search, Source, Trouble};
+use sign_in::SignIn;
 use url::Url;
 
 use crate::{find, receive::free};
@@ -41,7 +43,8 @@ fn squeezed(text: &str) -> String {
 
 fn why(error: anyhow::Error) -> String {
     match error.downcast_ref::<ureq::Error>() {
-        Some(ureq::Error::Status(401 | 403, _)) => "The server wants a name and a password.".into(),
+        Some(ureq::Error::Status(401, _)) => "The name or the password is wrong.".into(),
+        Some(ureq::Error::Status(403, _)) => "The server does not allow this.".into(),
         Some(ureq::Error::Status(404, _)) => "The server has nothing there.".into(),
         Some(ureq::Error::Status(..)) => "The server has a problem. Try again later.".into(),
         Some(ureq::Error::Transport(_)) => "The server does not answer. Check the Wi-Fi and the address.".into(),
@@ -49,19 +52,15 @@ fn why(error: anyhow::Error) -> String {
     }
 }
 
-fn call(agent: &ureq::Agent, url: &str) -> Result<ureq::Response> {
-    let url = Url::parse(url)?;
-    let mut request = agent.request_url("GET", &url);
-    // As in http://name:password@server.
-    if let Some(password) = url.password() {
-        let decode = |text: &str| url::form_urlencoded::parse(format!("x={}", text.replace('+', "%2B")).as_bytes()).next().map(|(_, value)| value.into_owned()).unwrap_or_default();
-        request = request.set("Authorization", &format!("Basic {}", base64(format!("{}:{}", decode(url.username()), decode(password)).as_bytes())));
-    }
-    Ok(request.call()?)
+/// What everything is loaded with.
+#[derive(Clone)]
+struct Client {
+    agent: ureq::Agent,
+    sign_in: SignIn,
 }
 
-fn bytes(agent: &ureq::Agent, url: &str, most: u64) -> Result<(Vec<u8>, Url)> {
-    let answer = call(agent, url)?;
+fn bytes(client: &Client, url: &str, most: u64) -> Result<(Vec<u8>, Url)> {
+    let answer = client.sign_in.call(&client.agent, url)?;
     let from = Url::parse(answer.get_url())?;
     let mut found = Vec::new();
     answer.into_reader().take(most + 1).read_to_end(&mut found)?;
@@ -69,40 +68,47 @@ fn bytes(agent: &ureq::Agent, url: &str, most: u64) -> Result<(Vec<u8>, Url)> {
     Ok((found, from))
 }
 
-fn base64(bytes: &[u8]) -> String {
-    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for part in bytes.chunks(3) {
-        let number = part.iter().fold(0u32, |sum, byte| sum << 8 | u32::from(*byte)) << (8 * (3 - part.len()));
-        for n in 0..4 {
-            out.push(if n <= part.len() { char::from(LETTERS[(number >> (18 - 6 * n)) as usize & 63]) } else { '=' });
-        }
-    }
-    out
+/// Why a list did not come, and whether signing in would help.
+fn trouble(error: anyhow::Error, signed_in: bool) -> Trouble {
+    let sign_in = matches!(error.downcast_ref(), Some(ureq::Error::Status(401, _)));
+    let why = if sign_in && !signed_in { "This Calibre asks for a name and a password.".into() } else { why(error) };
+    Trouble { why, sign_in }
 }
 
-fn list(agent: &ureq::Agent, search: Search, next: Option<&str>, home: &mut Option<String>) -> Result<Feed, String> {
+fn list(client: &Client, search: Search, next: Option<&str>, home: &mut Option<String>) -> Result<Feed, Trouble> {
     match search {
         Search::Gutenberg { text, sort, language, subject } => {
             let url = next.map_or_else(|| gutenberg::address(&text, sort, language.as_deref(), subject.as_deref()), str::to_string);
-            gutenberg::list(agent, &url).map_err(why)
+            gutenberg::list(client, &url).map_err(|e| trouble(e, false))
         }
-        Search::Calibre { text, sort, descending, library, address } => {
+        Search::Calibre { text, sort, descending, library, address, login } => {
+            let trouble = |e| trouble(e, login.is_some());
             if let Some(next) = next {
-                return calibre::page(agent, next).map_err(why);
+                return calibre::page(client, next).map_err(trouble);
             }
-            let ask = |home: &str| calibre::list(agent, home, &text, sort, descending, library.as_deref());
+            let ask = |home: &str| {
+                client.sign_in.set(home, login.as_ref());
+                calibre::list(client, home, &text, sort, descending, library.as_deref())
+            };
             // Where it was typed, or where it was the last time, and else wherever it is found.
             let known = address.or_else(|| home.clone());
-            let first = known.map(|url| ask(&url));
-            if let Some(Ok(feed)) = first {
-                return Ok(feed);
+            let first = match known.map(|url| ask(&url)) {
+                Some(Ok(feed)) => return Ok(feed),
+                Some(Err(e)) => Some(trouble(e)),
+                None => None,
+            };
+            // It is there, but does not let anyone in.
+            if let Some(first) = first.as_ref().filter(|first| first.sign_in) {
+                return Err(first.clone());
             }
             *home = find::calibre();
             match (&*home, first) {
-                (Some(url), _) => ask(url).map_err(why),
-                (None, Some(Err(e))) => Err(why(e)),
-                (None, _) => Err("Calibre was not found. In Calibre, choose Connect/share, then Start Content server. Both have to be on the same Wi-Fi.".into()),
+                (Some(url), _) => ask(url).map_err(trouble),
+                (None, Some(first)) => Err(first),
+                (None, None) => {
+                    let why = "Calibre was not found. In Calibre, choose Connect/share, then Start Content server. Both have to be on the same Wi-Fi.";
+                    Err(Trouble { why: why.into(), sign_in: false })
+                }
             }
         }
     }
@@ -117,13 +123,13 @@ fn file_name(title: &str, author: &str, kind: &str) -> String {
     format!("{}.{kind}", if name.is_empty() { "Book" } else { name })
 }
 
-fn download(agent: &ureq::Agent, source: &Source, name: &str, folder: &Path, stop: &AtomicBool, mut progress: impl FnMut(u8)) -> Result<PathBuf> {
+fn download(client: &Client, source: &Source, name: &str, folder: &Path, stop: &AtomicBool, mut progress: impl FnMut(u8)) -> Result<PathBuf> {
     fs::create_dir_all(folder)?;
     let to = folder.join(name);
     if to.exists() {
         return Ok(to);
     }
-    let answer = call(agent, &source.url)?;
+    let answer = client.sign_in.call(&client.agent, &source.url)?;
     let promised: Option<u64> = answer.header("Content-Length").and_then(|size| size.parse().ok());
     let size = promised.or(source.size);
     ensure!(free(folder) > size.unwrap_or(0) + SPARE, "there is not enough room on the Kindle");
@@ -189,34 +195,33 @@ impl Catalog {
         let stop = Arc::<AtomicBool>::default();
         // Covers come beside everything else, and only two at a time, out of courtesy.
         let wanted = Arc::new(Mutex::new(wanted));
+        let client = Client { agent: agent(), sign_in: SignIn::default() };
         for _ in 0..2 {
-            let (wanted, tell, stop) = (wanted.clone(), tell.clone(), stop.clone());
+            let (wanted, tell, stop, client) = (wanted.clone(), tell.clone(), stop.clone(), client.clone());
             thread::spawn(move || {
-                let agent = agent();
                 loop {
                     let next = wanted.lock().unwrap_or_else(PoisonError::into_inner).recv();
                     let Ok(Ask::Cover { url, width, height }) = next else { return };
                     if stop.load(Ordering::Relaxed) {
                         return;
                     }
-                    let cover = bytes(&agent, &calibre::sized(&url, width, height), LARGEST_COVER).ok().and_then(|(file, _)| kuiwi_book::fit_cover(&file, width, height));
+                    let cover = bytes(&client, &calibre::sized(&url, width, height), LARGEST_COVER).ok().and_then(|(file, _)| kuiwi_book::fit_cover(&file, width, height));
                     let _ = tell.send(News::Cover { url, cover });
                 }
             });
         }
         let (folder, halt) = (self.folder.clone(), stop.clone());
         thread::spawn(move || {
-            let agent = agent();
             // Where Calibre was found.
             let mut home = None;
             while let Ok(ask) = asked.recv() {
                 let news = match ask {
-                    Ask::List { number, search, next } => News::List { number, found: list(&agent, search, next.as_deref(), &mut home) },
-                    Ask::Book { url } => News::Book { found: gutenberg::book(&agent, &url), url },
+                    Ask::List { number, search, next } => News::List { number, found: list(&client, search, next.as_deref(), &mut home) },
+                    Ask::Book { url } => News::Book { found: gutenberg::book(&client, &url), url },
                     Ask::Get { title, author, source } => {
                         let name = file_name(&title, &author, &source.kind);
                         let mut said = None;
-                        let got = download(&agent, &source, &name, &folder, &halt, |percent| {
+                        let got = download(&client, &source, &name, &folder, &halt, |percent| {
                             if said.replace(percent) != Some(percent) {
                                 let _ = tell.send(News::Getting(percent));
                             }
@@ -260,6 +265,5 @@ mod tests {
     fn names_of_files_are_safe() {
         assert_eq!(file_name("What: a \"title\"/..?", "A. B.", "epub"), "What a title .. - A. B.epub");
         assert_eq!(file_name("...", "", "mobi"), "Book.mobi");
-        assert_eq!([base64(b"a:b"), base64(b"user:pw"), base64(b"ab")], ["YTpi", "dXNlcjpwdw==", "YWI="]);
     }
 }

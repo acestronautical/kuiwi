@@ -600,6 +600,7 @@ impl<H: Host> Shell<H> {
                 settings::Wish::Power => self.show_power_menu(),
                 settings::Wish::LookForUpdate => self.host.look_for_update(),
                 settings::Wish::GetUpdate => self.host.get_update(),
+                settings::Wish::LibraryAddress => self.catalog = Some(Catalog::address(self.settings())),
                 settings::Wish::Gutenberg | settings::Wish::Library => {
                     if self.has_network() {
                         let is_library = wish == settings::Wish::Library;

@@ -92,6 +92,23 @@ public key in `kuiwi/ssh/authorized_keys` on the Kindle's drive first.
 | [web](web) | The web browser, a program of its own |
 | [vendor](vendor) | Libraries with [changes of ours](vendor/CHANGES.md) |
 
+## Your Calibre library from the Kindle
+
+In Calibre, choose **Connect/share**, then **Start Content server**. On the Kindle, open **Settings, Extras, Calibre, Browse your
+library**. It finds Calibre by itself on the same Wi-Fi.
+
+To use it away from home too:
+
+1. In Calibre's preferences, under **Sharing over the net**, turn on **Require username and password**, add a user, and start
+   the Content server again. Without this, anyone who finds the address can download your books.
+2. Give Calibre an `https` address with a tunnel. Calibre has none of its own. With [Tailscale](https://tailscale.com/kb/1223/funnel)
+   on the computer, that is `tailscale funnel 8080`, which shows the address.
+3. On the Kindle, type that address under **Settings, Extras, Calibre, Address of your library**, then browse your library and
+   sign in when it asks. Kuiwi remembers the password in `kuiwi/data/settings.json` on the Kindle, where anyone who connects it to
+   a computer can read it. So use one that you use nowhere else.
+
+The computer has to be on, with Calibre running.
+
 ## Adding fonts and dictionaries
 
 Kuiwi makes two folders beside its settings, which is `.kuiwi` in your home folder on a computer:

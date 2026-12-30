@@ -10,7 +10,7 @@ use kuiwi_ui::{
 use roxmltree::{Document, Node};
 use url::Url;
 
-use super::{LARGEST_LIST, bytes, squeezed, why};
+use super::{Client, LARGEST_LIST, bytes, squeezed, why};
 
 /// The kinds of file Kuiwi opens, the best first.
 const KINDS: [(&str, &str); 2] = [("epub", "application/epub+zip"), ("mobi", "application/x-mobipocket-ebook")];
@@ -97,15 +97,15 @@ pub fn address(text: &str, sort: FreeSort, language: Option<&str>, subject: Opti
     url.into()
 }
 
-pub fn list(agent: &ureq::Agent, url: &str) -> Result<Feed> {
-    let (found, base) = bytes(agent, url, LARGEST_LIST)?;
+pub fn list(client: &Client, url: &str) -> Result<Feed> {
+    let (found, base) = bytes(client, url, LARGEST_LIST)?;
     let (entries, next) = read(&String::from_utf8_lossy(&found), |node| listed(node, &base))?;
     let next = next.and_then(|next| Some(base.join(&next).ok()?.into()));
     Ok(Feed { entries, next, ..Feed::default() })
 }
 
-pub fn book(agent: &ureq::Agent, url: &str) -> Result<Entry, String> {
-    let (found, base) = bytes(agent, url, LARGEST_LIST).map_err(why)?;
+pub fn book(client: &Client, url: &str) -> Result<Entry, String> {
+    let (found, base) = bytes(client, url, LARGEST_LIST).map_err(why)?;
     let (versions, _) = read(&String::from_utf8_lossy(&found), |node| Some(whole(node, &base))).map_err(why)?;
     // It may be there with and without pictures.
     let best = versions.into_iter().filter(|version| !version.files.is_empty()).min_by_key(|version| worth(&version.files[0]));

@@ -99,8 +99,16 @@ pub struct Feed {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Search {
     Gutenberg { text: String, sort: FreeSort, language: Option<String>, subject: Option<String> },
-    /// `address` is only there if it was typed.
-    Calibre { text: String, sort: CalibreSort, descending: bool, library: Option<String>, address: Option<String> },
+    /// `address` is only there if it was typed. `login` is a name and a password.
+    Calibre { text: String, sort: CalibreSort, descending: bool, library: Option<String>, address: Option<String>, login: Option<(String, String)> },
+}
+
+/// Why a list did not come.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Trouble {
+    pub why: String,
+    /// A name and a password would help.
+    pub sign_in: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -113,7 +121,7 @@ pub enum Ask {
 }
 
 pub enum News {
-    List { number: u32, found: Result<Feed, String> },
+    List { number: u32, found: Result<Feed, Trouble> },
     Book { url: String, found: Result<Entry, String> },
     Cover { url: String, cover: Option<Page> },
     /// In percent.
@@ -132,6 +140,9 @@ enum Panel {
     Search,
     /// Typing where Calibre is.
     Address,
+    /// Typing who signs in, and then the password.
+    Name,
+    Password,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -187,6 +198,8 @@ struct Open {
 pub struct Catalog {
     /// It shows someone's own Calibre.
     own: bool,
+    /// It closes once the address is typed.
+    only_address: bool,
     entries: Vec<Entry>,
     /// The same books in the library, where they are there.
     owned: Vec<Option<PathBuf>>,
@@ -196,7 +209,7 @@ pub struct Catalog {
     /// Goes up with each new list, so that answers for the last one are known.
     number: u32,
     loaded: bool,
-    failed: Option<String>,
+    failed: Option<Trouble>,
     next: Option<String>,
     /// The rest of the list has been asked for.
     more: bool,
@@ -212,6 +225,8 @@ pub struct Catalog {
     panel: Panel,
     query: String,
     typed: String,
+    /// Who signs in, while the password is typed.
+    name: String,
     keyboard: Keyboard,
     about: List,
     touch: Vec<(Rect, Action)>,
@@ -274,8 +289,20 @@ fn toggle(now: &mut Option<String>, to: &str) {
 
 impl Catalog {
     pub fn new(own: bool, settings: &Settings) -> Self {
-        let mut catalog = Self {
+        let mut catalog = Self::empty(own);
+        catalog.start(settings);
+        catalog
+    }
+
+    /// Only for typing where Calibre is.
+    pub fn address(settings: &Settings) -> Self {
+        Self { panel: Panel::Address, typed: settings.own_calibre.address.clone(), only_address: true, ..Self::empty(true) }
+    }
+
+    fn empty(own: bool) -> Self {
+        Self {
             own,
+            only_address: false,
             entries: Vec::new(),
             owned: Vec::new(),
             compared: (0, 0, 0),
@@ -294,13 +321,12 @@ impl Catalog {
             panel: Panel::None,
             query: String::new(),
             typed: String::new(),
+            name: String::new(),
             keyboard: Keyboard::default(),
             about: List::default(),
             touch: Vec::new(),
             asks: Vec::new(),
-        };
-        catalog.start(settings);
-        catalog
+        }
     }
 
     /// What it wants to know, to be asked of the host.
@@ -312,7 +338,8 @@ impl Catalog {
         let text = self.query.trim().to_string();
         if self.own {
             let own = &settings.own_calibre;
-            Search::Calibre { text, sort: own.sort, descending: own.descending, library: own.library.clone(), address: address(&own.address) }
+            let login = Some((own.name.clone(), own.password.clone())).filter(|(name, _)| !name.is_empty());
+            Search::Calibre { text, sort: own.sort, descending: own.descending, library: own.library.clone(), address: address(&own.address), login }
         } else {
             let free = &settings.gutenberg;
             Search::Gutenberg { text, sort: free.sort, language: free.language.clone(), subject: free.subject.clone() }
@@ -348,7 +375,7 @@ impl Catalog {
                         self.loaded = true;
                     }
                     Err(_) if self.loaded => self.stuck = true,
-                    Err(why) => self.failed = Some(why),
+                    Err(trouble) => self.failed = Some(trouble),
                 }
             }
             News::Book { url, found } => {
@@ -380,7 +407,7 @@ impl Catalog {
 
     /// Whether something that is on the screen is still to come.
     pub fn is_busy(&self) -> bool {
-        !self.loaded && self.failed.is_none()
+        !self.loaded && self.failed.is_none() && !self.only_address
             || self.open.as_ref().is_some_and(|open| open.waiting || matches!(open.getting, Getting::Percent(_)))
             || !self.asked.is_empty()
     }
@@ -419,6 +446,10 @@ impl Catalog {
         self.changed = true;
     }
 
+    fn is_typing(&self) -> bool {
+        matches!(self.panel, Panel::Search | Panel::Address | Panel::Name | Panel::Password)
+    }
+
     fn turn(&mut self, forward: bool) -> Wish {
         let moved = if self.open.is_some() {
             self.about.scroll(Scroll::Page(forward), 0.0)
@@ -445,16 +476,18 @@ impl Catalog {
             Input::Swipe { way, .. } => return self.turn(matches!(way, Way::Up | Way::Left)),
             Input::Forward | Input::Scroll(true) => return self.turn(true),
             Input::Back | Input::Scroll(false) => return self.turn(false),
-            Input::Key(key) if matches!(self.panel, Panel::Search | Panel::Address) => (Action::Key(key), 0.0),
+            Input::Key(key) if self.is_typing() => (Action::Key(key), 0.0),
             _ => return Wish::Nothing,
         };
         match action {
             Action::Nothing => return Wish::Nothing,
             Action::Close => return Wish::Close,
             Action::Quick => return Wish::Quick,
+            Action::Show(Panel::None) if self.only_address => return Wish::Close,
             Action::Show(panel) => {
                 self.typed = match panel {
                     Panel::Address => settings.own_calibre.address.clone(),
+                    Panel::Name => settings.own_calibre.name.clone(),
                     _ => self.query.clone(),
                 };
                 self.keyboard = Keyboard::default();
@@ -466,11 +499,27 @@ impl Catalog {
             }
             Action::Key(key) => {
                 if self.keyboard.press(key, &mut self.typed) {
-                    if self.panel == Panel::Address {
-                        // Without one, it is looked for again.
-                        settings.own_calibre.address = self.typed.trim().into();
-                    } else {
-                        self.query = self.typed.trim().into();
+                    let typed = std::mem::take(&mut self.typed);
+                    match self.panel {
+                        Panel::Address => {
+                            let own = &mut settings.own_calibre;
+                            if own.address != typed.trim() {
+                                // The password was for the other one. Without an address, it is looked for again.
+                                own.address = typed.trim().into();
+                                (own.name, own.password) = (String::new(), String::new());
+                            }
+                            if self.only_address {
+                                return Wish::Close;
+                            }
+                        }
+                        Panel::Name => {
+                            self.name = typed.trim().into();
+                            self.keyboard = Keyboard::default();
+                            self.panel = if self.name.is_empty() { Panel::Name } else { Panel::Password };
+                            return Wish::Redraw;
+                        }
+                        Panel::Password => (settings.own_calibre.name, settings.own_calibre.password) = (std::mem::take(&mut self.name), typed),
+                        _ => self.query = typed.trim().into(),
                     }
                     self.panel = Panel::None;
                     self.start(settings);
@@ -554,7 +603,7 @@ impl Catalog {
         let (w, h) = (c.width(), c.height());
         self.touch.clear();
         c.fill(Rect::new(0.0, 0.0, w, h), WHITE);
-        if matches!(self.panel, Panel::Search | Panel::Address) {
+        if self.is_typing() {
             return self.draw_typing(c, status);
         }
         let now = (self.entries.len(), books.len(), books.iter().filter(|book| book.known).count());
@@ -567,8 +616,8 @@ impl Catalog {
         let area = Rect::new(0.0, 320.0, w, h - 320.0);
         let missing = self.own && settings.own_calibre.missing;
         let shown: Vec<usize> = (0..self.entries.len()).filter(|index| !missing || self.owned[*index].is_none()).collect();
-        if let Some(why) = self.failed.clone() {
-            self.draw_failed(c, &why);
+        if let Some(trouble) = self.failed.clone() {
+            self.draw_failed(c, &trouble);
         } else if shown.is_empty() {
             let coming = !self.loaded || self.next.is_some() && !self.stuck;
             let looking = self.own && self.libraries.is_empty();
@@ -589,7 +638,7 @@ impl Catalog {
                 self.cover_all(c, r);
                 self.touch.extend(places.into_iter().map(|place| (place, Action::Show(Panel::None))));
             }
-            Panel::None | Panel::Search | Panel::Address => {}
+            _ => {}
         }
         self.draw_open(c, books);
     }
@@ -627,10 +676,11 @@ impl Catalog {
         }
     }
 
-    fn draw_failed(&mut self, c: &mut Canvas, why: &str) {
-        let (lines, _) = c.paragraph(65.0, 430.0, c.width() - 130.0, 50.0, 5, why, plain(36.0), None);
-        let again = widgets::pill(c, 65.0, 430.0 + lines as f32 * 50.0, 44.0, "Try Again", None, true, true);
-        self.touch.push((again, Action::Again));
+    fn draw_failed(&mut self, c: &mut Canvas, trouble: &Trouble) {
+        let (lines, _) = c.paragraph(65.0, 430.0, c.width() - 130.0, 50.0, 5, &trouble.why, plain(36.0), None);
+        let (name, action) = if trouble.sign_in { ("Sign In", Action::Show(Panel::Name)) } else { ("Try Again", Action::Again) };
+        let again = widgets::pill(c, 65.0, 430.0 + lines as f32 * 50.0, 44.0, name, None, true, true);
+        self.touch.push((again, action));
         if self.own {
             let change = widgets::pill(c, again.x + again.w + 30.0, again.y, 44.0, "Type Its Address", None, false, true);
             self.touch.push((change, Action::Show(Panel::Address)));
@@ -758,7 +808,12 @@ impl Catalog {
         let quick = widgets::status_bar(c, status);
         self.touch.push((quick, Action::Quick));
         let is_address = self.panel == Panel::Address;
-        let hint = if is_address { "Address" } else { "Title or author" };
+        let hint = match self.panel {
+            Panel::Address => "Address",
+            Panel::Name => "Name",
+            Panel::Password => "Password",
+            _ => "Title or author",
+        };
         let (_, go, close) = widgets::search_field(c, &self.typed, hint, true);
         self.touch.push((close, Action::Show(Panel::None)));
         self.touch.push((go, Action::Key(Key::Enter)));
@@ -845,7 +900,7 @@ mod tests {
         catalog.hear(News::List { number: 1, found: Ok(feed(&["1"], Some("b"))) });
         assert!(matches!(&draw(&mut catalog, &settings, &[])[..], [Ask::List { next: Some(next), .. }] if next == "b"));
         assert_eq!(draw(&mut catalog, &settings, &[]), [], "it is only asked for once");
-        catalog.hear(News::List { number: 1, found: Err("No network.".into()) });
+        catalog.hear(News::List { number: 1, found: Err(Trouble { why: "No network.".into(), sign_in: false }) });
         assert_eq!(draw(&mut catalog, &settings, &[]), [], "nor again and again when that fails");
         catalog.turn(true);
         assert_eq!(draw(&mut catalog, &settings, &[]).len(), 1);
@@ -886,6 +941,26 @@ mod tests {
     }
 
     #[test]
+    fn signing_in_is_remembered() {
+        let mut settings = Settings::default();
+        let mut catalog = Catalog::new(true, &settings);
+        catalog.hear(News::List { number: 1, found: Err(Trouble { why: "Who?".into(), sign_in: true }) });
+        draw(&mut catalog, &settings, &[]);
+        let sign_in = catalog.touch.iter().find(|(_, action)| *action == Action::Show(Panel::Name)).unwrap().0;
+        let c = Canvas::new(1264, 1680, 300);
+        catalog.input(&c, &mut settings, &[], Input::Tap { x: sign_in.x + 5.0, y: sign_in.y + 5.0 });
+        for text in ["reader", "tea & Cake "] {
+            for letter in text.chars() {
+                catalog.input(&c, &mut settings, &[], Input::Key(Key::Char(letter)));
+            }
+            catalog.input(&c, &mut settings, &[], Input::Key(Key::Enter));
+        }
+        let wanted = Some(("reader".to_string(), "tea & Cake ".to_string()));
+        assert!(matches!(&catalog.asks()[..], [Ask::List { search: Search::Calibre { login, .. }, .. }] if *login == wanted));
+        assert!(matches!(&Catalog::new(true, &settings).asks()[..], [Ask::List { search: Search::Calibre { login, .. }, .. }] if *login == wanted));
+    }
+
+    #[test]
     fn calibre_is_looked_for_unless_its_address_was_typed() {
         let mut settings = Settings::default();
         let mut catalog = Catalog::new(true, &settings);
@@ -902,5 +977,13 @@ mod tests {
         catalog.input(&c, &mut settings, &[], Input::Key(Key::Enter));
         assert_eq!(typed(catalog.asks()).as_deref(), Some("http://192.168.0.5:8080"));
         assert_eq!(typed(Catalog::new(true, &settings).asks()).as_deref(), Some("http://192.168.0.5:8080"));
+
+        settings.own_calibre.password = "for the first".into();
+        let mut only = Catalog::address(&settings);
+        for _ in "192.168.0.5".chars() {
+            only.input(&c, &mut settings, &[], Input::Key(Key::Backspace));
+        }
+        assert_eq!(only.input(&c, &mut settings, &[], Input::Key(Key::Enter)), Wish::Close);
+        assert_eq!((typed(Catalog::new(true, &settings).asks()), settings.own_calibre.password.as_str()), (None, ""));
     }
 }

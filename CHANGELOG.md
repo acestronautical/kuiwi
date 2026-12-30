@@ -6,7 +6,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 - Books you have read before open at once, on the page you left
 - Search and download free books from Project Gutenberg, by language and subject, in Settings, Extras
-- Browse your own Calibre library from the Kindle, in Settings, Extras, Calibre
+- Browse your own Calibre library from the Kindle, also with a password, in Settings, Extras, Calibre
 - Download fonts, each shown as it looks, and dictionaries for 30 languages, in Settings, Reading options, Fonts and dictionaries
 - HTML files, such as saved web pages, open like books
 - Tap an author's name in a book's menu to see their other books

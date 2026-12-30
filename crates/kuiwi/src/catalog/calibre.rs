@@ -10,7 +10,7 @@ use kuiwi_ui::{
 use serde::{Deserialize, de::DeserializeOwned};
 use url::Url;
 
-use super::{LARGEST_LIST, bytes};
+use super::{Client, LARGEST_LIST, bytes};
 
 /// The kinds of file Kuiwi opens, the best first.
 const KINDS: [&str; 9] = ["epub", "azw3", "mobi", "azw", "prc", "fb2", "html", "txt", "md"];
@@ -49,8 +49,8 @@ struct File {
     size: Option<u64>,
 }
 
-fn json<T: DeserializeOwned>(agent: &ureq::Agent, url: &str) -> Result<T> {
-    let (found, _) = bytes(agent, url, LARGEST_LIST)?;
+fn json<T: DeserializeOwned>(client: &Client, url: &str) -> Result<T> {
+    let (found, _) = bytes(client, url, LARGEST_LIST)?;
     serde_json::from_slice(&found).context("This is not Calibre")
 }
 
@@ -86,9 +86,9 @@ fn at(url: &str, offset: usize) -> Result<Url> {
 }
 
 /// The start of a list.
-pub fn list(agent: &ureq::Agent, address: &str, text: &str, sort: CalibreSort, descending: bool, library: Option<&str>) -> Result<Feed> {
+pub fn list(client: &Client, address: &str, text: &str, sort: CalibreSort, descending: bool, library: Option<&str>) -> Result<Feed> {
     let home = home(address);
-    let Libraries { library_map, default_library } = json(agent, &format!("{home}/ajax/library-info"))?;
+    let Libraries { library_map, default_library } = json(client, &format!("{home}/ajax/library-info"))?;
     let library = library.filter(|library| library_map.contains_key(*library)).unwrap_or(&default_library);
     let sort = match sort {
         CalibreSort::Recent => "timestamp",
@@ -105,13 +105,13 @@ pub fn list(agent: &ureq::Agent, address: &str, text: &str, sort: CalibreSort, d
         .append_pair("sort_order", if descending { "desc" } else { "asc" })
         .append_pair("num", &COUNT.to_string())
         .append_pair("offset", "0");
-    let feed = page(agent, url.as_str())?;
+    let feed = page(client, url.as_str())?;
     Ok(Feed { libraries: library_map.into_iter().collect(), ..feed })
 }
 
 /// A part of a list.
-pub fn page(agent: &ureq::Agent, url: &str) -> Result<Feed> {
-    let found: Found = json(agent, url)?;
+pub fn page(client: &Client, url: &str) -> Result<Feed> {
+    let found: Found = json(client, url)?;
     if found.book_ids.is_empty() {
         return Ok(Feed::default());
     }
@@ -120,7 +120,7 @@ pub fn page(agent: &ureq::Agent, url: &str) -> Result<Feed> {
     books.path_segments_mut().ok().context("this is not an address")?.push(&found.library_id);
     let ids: Vec<String> = found.book_ids.iter().map(u64::to_string).collect();
     books.query_pairs_mut().append_pair("ids", &ids.join(","));
-    let mut about: HashMap<String, Option<Book>> = json(agent, books.as_str())?;
+    let mut about: HashMap<String, Option<Book>> = json(client, books.as_str())?;
     let end = found.offset + ids.len();
     Ok(Feed {
         entries: ids.iter().filter_map(|id| Some(entry(about.remove(id)??, &books))).collect(),

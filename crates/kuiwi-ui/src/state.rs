@@ -259,6 +259,9 @@ pub enum CalibreSort {
 pub struct OwnCalibre {
     /// Only when it was typed.
     pub address: String,
+    /// For signing in, where Calibre asks for that.
+    pub name: String,
+    pub password: String,
     pub sort: CalibreSort,
     pub descending: bool,
     /// Leave out books that are here already.
@@ -269,7 +272,7 @@ pub struct OwnCalibre {
 
 impl Default for OwnCalibre {
     fn default() -> Self {
-        Self { address: String::new(), sort: CalibreSort::Recent, descending: true, missing: false, library: None }
+        Self { address: String::new(), name: String::new(), password: String::new(), sort: CalibreSort::Recent, descending: true, missing: false, library: None }
     }
 }
 
