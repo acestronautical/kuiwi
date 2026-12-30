@@ -2,6 +2,10 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.7.0
+
+- Help says how to have Calibre send EPUBs over a cable without converting them
+
 ## 1.6.0
 
 - Zoom into PDFs and comics with two fingers, and swipe to move around. Going forward follows the page down. In other books, two fingers change the size of the text.

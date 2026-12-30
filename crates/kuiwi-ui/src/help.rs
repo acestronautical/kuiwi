@@ -49,7 +49,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
             ("From a phone", "Open Settings, Extras, Send from phone. This also works from a computer, and for fonts and dictionaries."),
             ("From Calibre over Wi-Fi", "Open Settings, Extras, Calibre. Connect as device to send books from the computer, or browse your library from here."),
             ("Free classics", "Open Settings, Extras, Project Gutenberg."),
-            ("With a cable", "Plug it in and tap Connect, or hold the power button and tap Connect to Computer. The folder Add to Kuiwi takes books, fonts and dictionaries, and Kuiwi puts them where they belong."),
+            ("With a cable", "Plug it in and tap Connect. The folder Add to Kuiwi takes books, fonts and dictionaries. For EPUBs from Calibre to a Kindle, choose the arrow beside Device there, Configure this device, and move EPUB to the top."),
         ],
     ),
     (
