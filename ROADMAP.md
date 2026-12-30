@@ -39,6 +39,10 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 
 It stays on your e-reader, and services only ever get a copy.
 
+- [ ] A kiwi that lives in Kuiwi and shows how your reading goes, instead of charts. It has a burrow that fills up as you read: a book
+      on its shelf for each one you finish, now and then a treat, and something new to do. It takes its time, as the creature in
+      [The Longing](https://en.wikipedia.org/wiki/The_Longing) does, and reads while you are away. It never gets sick, sad or
+      hungry when you do not read, and stays in its burrow unless you visit.
 - [ ] Sending it to [BookWyrm](https://joinbookwyrm.com) directly, once that has an official way in for apps
 - [ ] Hardcover, if people ask for it. Off to begin with, and nothing depends on it.
 
@@ -89,7 +93,8 @@ First it has to work for people we do not know, on models we do not have. Then, 
 
 ## Not planned
 
-- Collections, tags and reading statistics
+- Collections and tags
+- Reading statistics as charts, goals and streaks. The kiwi is for that.
 - To-do lists, habit trackers, calculators, chatbots and an app store
 - Converting books or combining several into one, as Calibre does it better
 - Goodreads, LibraryThing, of which Amazon owns a part, or any account with Amazon
