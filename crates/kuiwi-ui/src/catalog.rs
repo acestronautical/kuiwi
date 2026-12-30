@@ -400,8 +400,8 @@ impl Catalog {
                 Search::Calibre { text, sort: own.sort, descending: own.descending, library: own.library.clone(), address: address(&own.address, self.from), login }
             }
             Origin::Gutenberg => {
-            let free = &settings.gutenberg;
-            Search::Gutenberg { text, sort: free.sort, language: free.language.clone(), subject: free.subject.clone() }
+                let free = &settings.gutenberg;
+                Search::Gutenberg { text, sort: free.sort, language: free.language.clone(), subject: free.subject.clone() }
             }
         }
     }
@@ -1102,7 +1102,7 @@ mod tests {
         is("app.koofr.net/dav/Google%20Drive", "https://app.koofr.net/dav/Google%20Drive", "Google Drive");
         is("app.koofr.net/dav/Dropbox/Apps/Rakuten Kobo", "https://app.koofr.net/dav/Dropbox/Apps/Rakuten Kobo", "Dropbox");
         is("cloud.example.org:8443/remote.php/webdav", "https://cloud.example.org:8443/remote.php/webdav", "Nextcloud");
-        is("192.168.0.5:5005/books", "http://192.168.0.5:5005/books", "your drive");
+        is("192.168.0.5:5005/books", "http://192.168.0.5:5005/books", "your cloud drive");
     }
 
     #[test]

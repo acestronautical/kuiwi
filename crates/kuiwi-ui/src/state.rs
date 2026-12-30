@@ -318,7 +318,7 @@ impl CloudDrive {
         }
         // Nobody thinks of it as a number.
         if host.parse::<std::net::Ipv4Addr>().is_ok() {
-            return "your drive".into();
+            return "your cloud drive".into();
         }
         if path.contains("remote.php") || host.starts_with("nextcloud.") { "Nextcloud".into() } else { host }
     }

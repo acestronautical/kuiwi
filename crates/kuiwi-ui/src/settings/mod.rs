@@ -532,7 +532,7 @@ impl SettingsScreen {
             Page::Cloud => {
                 let drive = &settings.cloud.drive;
                 if !drive.is_known() {
-                    return vec![Row::more("Connect your drive", "Nextcloud, Koofr, a NAS and others that have WebDAV", "", Action::CloudAddress)];
+                    return vec![Row::more("Connect your cloud drive", "Nextcloud, Koofr, a NAS and others that have WebDAV", "", Action::CloudAddress)];
                 }
                 vec![
                     Row::more(&format!("Browse {}", drive.title()), "", "", Action::Cloud),
