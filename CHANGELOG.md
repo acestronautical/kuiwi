@@ -2,6 +2,10 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.8.0
+
+- The web browser's newer first bookmarks also come to those who have had Kuiwi since 1.0, unless they changed them
+
 ## 1.7.0
 
 - Browse the books on your own cloud drive, download them, upload yours, and delete them there: Settings, Extras, Cloud drive. It works with Nextcloud, a NAS and others that have WebDAV.

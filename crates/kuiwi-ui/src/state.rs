@@ -398,8 +398,10 @@ impl Default for Web {
 impl Web {
     /// Those there were to begin with up to 1.4 give way to the ones of today, unless someone has changed them.
     pub fn renew(&mut self) {
-        let old = ["https://bookdrop.cc/", "https://www.gutenberg.org/", "https://en.wikipedia.org/"];
-        if self.bookmarks.iter().map(|site| site.url.as_str()).eq(old) {
+        // The third was only there in 1.0.
+        let old = ["https://bookdrop.cc/", "https://www.gutenberg.org/", "https://standardebooks.org/ebooks", "https://en.wikipedia.org/"];
+        let now: Vec<&str> = self.bookmarks.iter().map(|site| site.url.as_str()).collect();
+        if now == old || now == [old[0], old[1], old[3]] {
             self.bookmarks = Self::default().bookmarks;
         }
     }
