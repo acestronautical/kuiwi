@@ -5,7 +5,7 @@ use std::{
     fs::{self, File},
     io::BufReader,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::Result;
@@ -82,6 +82,9 @@ impl From<&BookState> for Progress {
     }
 }
 
+/// While many new books are looked into.
+const SAVE_EVERY: Duration = Duration::from_secs(10);
+
 pub struct Shelf {
     /// Folders to look in, or single books.
     roots: Vec<PathBuf>,
@@ -93,6 +96,8 @@ pub struct Shelf {
     seen: Vec<PathBuf>,
     /// When those came that are not in the index yet.
     arrived: HashMap<PathBuf, u64>,
+    /// When the index was last saved because of a new book.
+    saved: Option<Instant>,
     /// Knows how far books were read in the maker's software.
     before: Option<Box<dyn Fn(&Path) -> Option<BookState>>>,
     /// The series that Calibre knows, for books that do not say.
@@ -137,7 +142,7 @@ fn find(folder: &Path, books: &mut Vec<PathBuf>) {
 
 impl Shelf {
     pub fn new(roots: Vec<PathBuf>, store: Store) -> Self {
-        Self { roots, index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new(), arrived: HashMap::new(), before: None, listed: HashMap::new(), lists: Vec::new() }
+        Self { roots, index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new(), arrived: HashMap::new(), saved: None, before: None, listed: HashMap::new(), lists: Vec::new() }
     }
 
     fn info(&mut self, path: &Path, added: u64, entry: Option<&Entry>) -> BookInfo {
@@ -313,8 +318,12 @@ impl Shelf {
         };
         self.index.insert(path.into(), entry.clone());
         self.ask_before(path, &entry.id);
-        if let Err(e) = self.store.save_index(&self.index) {
-            eprintln!("{e:#}");
+        // All of it is saved each time, which takes longer than looking once there are many. The last one always is.
+        if self.saved.is_none_or(|saved| saved.elapsed() > SAVE_EVERY) || self.seen.iter().all(|path| self.index.contains_key(path)) {
+            self.saved = Some(Instant::now());
+            if let Err(e) = self.store.save_index(&self.index) {
+                eprintln!("{e:#}");
+            }
         }
         self.info(path, arrived, Some(&entry))
     }
@@ -452,7 +461,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("kuiwi-arrival-{}", std::process::id()));
         let books = folder.join("documents");
         fs::create_dir_all(books.join("Later")).unwrap();
-        let old = UNIX_EPOCH + std::time::Duration::from_secs(1000);
+        let old = UNIX_EPOCH + Duration::from_secs(1000);
         let write = |name: &str| {
             fs::write(books.join(name), name).unwrap();
             File::options().write(true).open(books.join(name)).unwrap().set_modified(old).unwrap();
