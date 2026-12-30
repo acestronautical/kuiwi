@@ -84,7 +84,9 @@ impl Store {
     }
 
     pub fn settings(&self) -> Settings {
-        read(&self.folder.join("settings.json"))
+        let mut settings: Settings = read(&self.folder.join("settings.json"));
+        settings.web.renew();
+        settings
     }
 
     pub fn save_settings(&self, settings: &Settings) -> Result<()> {

@@ -14,7 +14,7 @@ const ROW: f32 = 50.0;
 const TOP: f32 = 122.0;
 const BOTTOM: f32 = 92.0;
 /// As tall as a card gets.
-const TALLEST: f32 = 686.0;
+const TALLEST: f32 = 886.0;
 /// More words than this are a passage, not something to look up.
 const WORDS: usize = 3;
 
@@ -25,6 +25,7 @@ enum Look {
     Definition,
     Example,
     Similar,
+    Origin,
     Text,
     /// In the font of the book.
     Reading,
@@ -71,13 +72,14 @@ impl Card {
             Look::Definition | Look::Text => plain(34.0),
             Look::Example => Type { italic: true, gray: 60, ..plain(33.0) },
             Look::Similar => Type { gray: 90, ..plain(31.0) },
+            Look::Origin => plain(32.0),
             Look::Reading => Type { family: Some(family), ..plain(35.0) },
         }
     }
 
     fn indent(look: Look) -> f32 {
         match look {
-            Look::Word | Look::Part | Look::Text | Look::Reading => 0.0,
+            Look::Word | Look::Part | Look::Origin | Look::Text | Look::Reading => 0.0,
             Look::Definition | Look::Example | Look::Similar => 30.0,
         }
     }
@@ -128,14 +130,22 @@ impl Reader {
                 lines.push((Look::Word, entry.word));
             }
             for line in entry.lines {
-                lines.push(match line {
+                let piece = match line {
                     Line::Part { name, said } if said.is_empty() => (Look::Part, name),
                     Line::Part { name, said } => (Look::Part, format!("{name}  /{said}/")),
                     Line::Definition(text) => (Look::Definition, text),
                     Line::Example(text) => (Look::Example, format!("“{text}”")),
                     Line::Similar(text) => (Look::Similar, format!("Similar: {text}")),
+                    Line::Origin(text) => {
+                        // One heading for all of them.
+                        if lines.last().is_none_or(|(look, _)| *look != Look::Origin) {
+                            lines.push((Look::Part, "origin".into()));
+                        }
+                        (Look::Origin, text)
+                    }
                     Line::Text(text) => (Look::Text, text),
-                });
+                };
+                lines.push(piece);
             }
         }
         if lines.is_empty() {

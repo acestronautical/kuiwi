@@ -290,7 +290,7 @@ impl<D: Hardware> Host for Machine<D> {
     }
 
     fn offered(&self) -> Vec<Offered> {
-        let known: Vec<String> = self.extras.families.iter().map(|family| family.name.clone()).collect();
+        let known: Vec<String> = self.extras.families.iter().map(|family| family.name.clone()).chain(self.extras.dictionaries.names()).collect();
         self.fetcher.offered(&known)
     }
 

@@ -5,6 +5,7 @@
 use std::{
     collections::HashMap,
     fs::{self, File},
+    io::{BufReader, Read, Seek},
     path::{Component, Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -27,9 +28,15 @@ const SPARE: u64 = 40_000_000;
 #[derive(Clone, Debug, Deserialize)]
 struct Item {
     name: String,
-    /// The name written in the font itself, made by `tools/font-names.py`.
+    /// The name written in the font itself, made by `tools/catalogue.py`.
     #[serde(default)]
-    look: String,
+    look: Arc<str>,
+    #[serde(default)]
+    group: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    about: String,
     files: Vec<Source>,
 }
 
@@ -37,7 +44,8 @@ struct Item {
 struct Source {
     url: String,
     size: u64,
-    sha256: String,
+    /// SHA-256, or SHA-512 where that is what a project says itself.
+    sum: String,
     /// Without one it is an archive, and what is in it counts.
     file: Option<String>,
 }
@@ -72,7 +80,13 @@ fn has_files(folder: &Path) -> bool {
 
 /// The files in an archive, without the folders they are in.
 fn unpack(archive: &Path, to: &Path) -> Result<()> {
-    let mut archive = tar::Archive::new(GzDecoder::new(File::open(archive)?));
+    let mut file = File::open(archive)?;
+    let mut start = [0; 6];
+    file.read_exact(&mut start)?;
+    file.rewind()?;
+    let file = BufReader::new(file);
+    let full: Box<dyn Read> = if &start == b"\xfd7zXZ\0" { Box::new(lzma_rust2::XzReader::new(file, true)) } else { Box::new(GzDecoder::new(file)) };
+    let mut archive = tar::Archive::new(full);
     for entry in archive.entries()? {
         let mut entry = entry?;
         if !entry.header().entry_type().is_file() {
@@ -100,7 +114,7 @@ fn get(item: &Item, kind: ExtraKind, into: &Path, indexes: &Path, mut progress: 
     let mut before = 0;
     for file in &item.files {
         let to = new.join(file.file.as_deref().unwrap_or("archive"));
-        fetch(&file.url, file.size, &file.sha256, &to, |here| progress(((before + here) * 100 / size.max(1)).min(99) as u8))?;
+        fetch(&file.url, file.size, &file.sum, &to, |here| progress(((before + here) * 100 / size.max(1)).min(99) as u8))?;
         before += file.size;
         if file.file.is_none() {
             unpack(&to, &new)?;
@@ -131,7 +145,7 @@ impl Fetcher {
         }
     }
 
-    /// Everything there is to download. `known` holds the names of fonts that are here in some other way.
+    /// Everything there is to download. `known` holds the names of fonts and dictionaries that are here in some other way.
     pub fn offered(&self, known: &[String]) -> Vec<Offered> {
         let states = lock(&self.states);
         let offer = |(kind, item): &(ExtraKind, Item)| {
@@ -142,9 +156,14 @@ impl Fetcher {
                 _ if here() => Fetch::Here,
                 other => other.unwrap_or_default(),
             };
-            Offered { kind: *kind, name: item.name.clone(), look: item.look.clone(), size: item.files.iter().map(|file| file.size).sum(), state }
+            let title = if item.title.is_empty() { &item.name } else { &item.title }.clone();
+            let (group, about) = (item.group.clone(), item.about.clone());
+            Offered { kind: *kind, name: item.name.clone(), group, title, about, look: item.look.clone(), size: item.files.iter().map(|file| file.size).sum(), state }
         };
-        self.items.iter().map(offer).collect()
+        // Kuiwi's own dictionary is only for those who deleted it.
+        let own = Path::new(kuiwi_dict::AGAIN).parent().and_then(Path::to_str);
+        let has_own = known.iter().any(|name| name == kuiwi_dict::BUILT_IN);
+        self.items.iter().filter(|(_, item)| !has_own || Some(item.name.as_str()) != own).map(offer).collect()
     }
 
     pub fn get(&self, kind: ExtraKind, name: &str) {
@@ -190,7 +209,7 @@ impl Fetcher {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read, Write};
+    use std::io::Write;
 
     use ring::digest;
 
@@ -202,10 +221,10 @@ mod tests {
         assert!(fetcher.items.len() > 30);
         for (kind, item) in &fetcher.items {
             assert!(!item.name.contains(['/', '.']) && !item.files.is_empty(), "{}", item.name);
-            assert_eq!(item.look.is_empty(), *kind == ExtraKind::Dictionary, "{} needs tools/font-names.py", item.name);
+            assert!(*kind == ExtraKind::Font || !item.group.is_empty(), "{}", item.name);
+            assert_eq!(item.look.is_empty(), *kind == ExtraKind::Dictionary, "{} needs tools/catalogue.py", item.name);
             for file in &item.files {
-                assert!(file.url.starts_with("https://") && file.sha256.len() == 64 && file.size > 1000);
-                assert_eq!(file.file.is_none(), *kind == ExtraKind::Dictionary);
+                assert!(file.url.starts_with("https://") && [64, 128].contains(&file.sum.len()) && file.size > 1000);
                 assert!(file.file.as_ref().is_none_or(|name| !name.contains('/')));
             }
         }
@@ -235,7 +254,14 @@ mod tests {
             }
         });
         let sum: String = digest::digest(&digest::SHA256, &archive).as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
-        let item = |sha256: String| Item { name: "Welsh".into(), look: "".into(), files: vec![Source { url: url.clone(), size: archive.len() as u64, sha256, file: None }] };
+        let item = |sum: String| Item {
+            name: "Welsh".into(),
+            look: "".into(),
+            group: "Welsh".into(),
+            title: String::new(),
+            about: String::new(),
+            files: vec![Source { url: url.clone(), size: archive.len() as u64, sum, file: None }],
+        };
         let (into, indexes) = (folder.join("dictionaries"), folder.join("indexes"));
         fs::create_dir_all(&indexes).unwrap();
 

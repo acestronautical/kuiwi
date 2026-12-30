@@ -2,6 +2,8 @@
 
 mod wireless;
 
+use std::sync::Arc;
+
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
 use crate::state::{Settings, ZONES};
 use crate::widgets::{self, List, Scroll};
@@ -41,6 +43,8 @@ enum Page {
     Extra(ExtraKind),
     /// More of them to download.
     Offered(ExtraKind),
+    /// One of the lists they are in.
+    OfferedIn(ExtraKind, usize),
     /// Things besides reading.
     More,
     Calibre,
@@ -79,8 +83,8 @@ impl Page {
             Page::Extras => "Fonts and dictionaries",
             Page::Extra(ExtraKind::Font) => "Fonts",
             Page::Extra(ExtraKind::Dictionary) => "Dictionaries",
-            Page::Offered(ExtraKind::Font) => "Download fonts",
-            Page::Offered(ExtraKind::Dictionary) => "Download dictionaries",
+            Page::Offered(ExtraKind::Font) | Page::OfferedIn(ExtraKind::Font, _) => "Download fonts",
+            Page::Offered(ExtraKind::Dictionary) | Page::OfferedIn(ExtraKind::Dictionary, _) => "Download dictionaries",
             Page::More => "Extras",
             Page::Calibre => "Calibre",
             Page::FromCalibre => "Connect as device",
@@ -213,7 +217,7 @@ struct Row {
     icon: Option<icons::Icon>,
     name: String,
     /// The name as an outline, when it has a look of its own.
-    look: String,
+    look: Arc<str>,
     detail: &'static str,
     value: Value,
     action: Action,
@@ -221,7 +225,7 @@ struct Row {
 
 impl Row {
     fn more(name: &str, detail: &'static str, value: &str, action: Action) -> Self {
-        Self { icon: None, name: name.into(), look: String::new(), detail, value: Value::More(value.into()), action }
+        Self { icon: None, name: name.into(), look: "".into(), detail, value: Value::More(value.into()), action }
     }
 
     fn page(icon: icons::Icon, page: Page) -> Self {
@@ -229,11 +233,11 @@ impl Row {
     }
 
     fn switch(name: &str, detail: &'static str, on: bool, action: Action) -> Self {
-        Self { icon: None, name: name.into(), look: String::new(), detail, value: Value::Switch(on), action }
+        Self { icon: None, name: name.into(), look: "".into(), detail, value: Value::Switch(on), action }
     }
 
     fn choice(name: &str, on: bool, action: Action) -> Self {
-        Self { icon: None, name: name.into(), look: String::new(), detail: "", value: Value::Choice(on), action }
+        Self { icon: None, name: name.into(), look: "".into(), detail: "", value: Value::Choice(on), action }
     }
 }
 
@@ -337,7 +341,18 @@ impl SettingsScreen {
     }
 
     pub fn is_offering(&self) -> bool {
-        matches!(self.page(), Page::Offered(_))
+        matches!(self.page(), Page::Offered(_) | Page::OfferedIn(..))
+    }
+
+    /// The lists of what can be downloaded, in order.
+    fn groups(&self, kind: ExtraKind) -> Vec<&str> {
+        let mut groups: Vec<&str> = Vec::new();
+        for offered in self.offered.iter().filter(|offered| offered.kind == kind && !offered.group.is_empty()) {
+            if !groups.contains(&offered.group.as_str()) {
+                groups.push(&offered.group);
+            }
+        }
+        groups
     }
 
     pub fn is_receiving(&self) -> bool {
@@ -521,7 +536,7 @@ impl SettingsScreen {
                 developer(status).into_iter().map(row).collect()
             }
             Page::Storage => {
-                let fact = |name: &str, value: String| Row { icon: None, name: name.into(), look: String::new(), detail: "", value: Value::Fact(value), action: Action::Nothing };
+                let fact = |name: &str, value: String| Row { icon: None, name: name.into(), look: "".into(), detail: "", value: Value::Fact(value), action: Action::Nothing };
                 match status.storage {
                     Some((free, all)) => vec![fact("Free", gigabytes(free)), fact("Used", gigabytes(all.saturating_sub(free))), fact("Total", gigabytes(all))],
                     None => vec![fact("Free", "Unknown".into())],
@@ -532,7 +547,7 @@ impl SettingsScreen {
                 let steps = |name: &str, at: u32, action: fn(bool) -> Action| Row {
                     icon: None,
                     name: name.into(),
-                    look: String::new(),
+                    look: "".into(),
                     detail: "",
                     value: Value::Steps(time(at), action(false), action(true)),
                     action: action(true),
@@ -601,12 +616,12 @@ impl SettingsScreen {
                 vec![row(ExtraKind::Font), row(ExtraKind::Dictionary)]
             }
             Page::Extra(kind) => {
-                // Those that can be deleted come first.
+                // Those someone added come first.
                 let mut some: Vec<(usize, &Extra)> = self.extras.iter().enumerate().filter(|(_, extra)| extra.kind == kind).collect();
                 some.sort_by_key(|(_, extra)| !extra.added);
                 let row = |(index, extra): (usize, &Extra)| {
-                    let value = if extra.added { Value::Bin(Action::Ask(index)) } else { Value::Fact("Comes with Kuiwi".into()) };
-                    Row { icon: None, name: extra.name.clone(), look: String::new(), detail: "", value, action: Action::Keep }
+                    let value = if extra.kept { Value::Fact("Always here".into()) } else { Value::Bin(Action::Ask(index)) };
+                    Row { icon: None, name: extra.name.clone(), look: "".into(), detail: "", value, action: Action::Keep }
                 };
                 let mut rows: Vec<Row> = some.into_iter().map(row).collect();
                 let more = Row::more("Download more", "", "", Action::Open(Page::Offered(kind)));
@@ -617,18 +632,32 @@ impl SettingsScreen {
                 }
                 rows
             }
-            Page::Offered(kind) => {
+            page @ (Page::Offered(kind) | Page::OfferedIn(kind, _)) => {
+                let groups = self.groups(kind);
+                let group = if let Page::OfferedIn(_, n) = page { groups.get(n).copied().unwrap_or_default() } else { "" };
                 let row = |(index, offered): (usize, &Offered)| {
                     let (value, action) = match offered.state {
-                        Fetch::Ready => (Value::Get(format!("{:.1} MB", offered.size as f64 / 1e6)), Action::Fetch(index)),
+                        Fetch::Ready => {
+                            let size = format!("{:.1} MB", offered.size as f64 / 1e6);
+                            let about = if offered.about.is_empty() { size } else { format!("{}, {size}", offered.about) };
+                            (Value::Get(about), Action::Fetch(index))
+                        }
                         Fetch::Waiting => (Value::Fact("Waiting".into()), Action::Nothing),
                         Fetch::Getting(percent) => (Value::Fact(format!("{percent}%")), Action::Nothing),
                         Fetch::Here => (Value::Fact("Added".into()), Action::Nothing),
                         Fetch::Failed => (Value::Get("Try again".into()), Action::Fetch(index)),
                     };
-                    Row { icon: None, name: offered.name.clone(), look: offered.look.clone(), detail: "", value, action }
+                    Row { icon: None, name: offered.title.clone(), look: offered.look.clone(), detail: "", value, action }
                 };
-                self.offered.iter().enumerate().filter(|(_, offered)| offered.kind == kind).map(row).collect()
+                let here = self.offered.iter().enumerate().filter(|(_, offered)| offered.kind == kind && offered.group == group);
+                let mut rows: Vec<Row> = here.map(row).collect();
+                if page == Page::Offered(kind) {
+                    let count = |group: &str| self.offered.iter().filter(|offered| offered.kind == kind && offered.group == group).count().to_string();
+                    let lists: Vec<Row> = groups.iter().enumerate().map(|(n, group)| Row::more(group, "", &count(group), Action::Open(Page::OfferedIn(kind, n)))).collect();
+                    // Before the fonts that are suggested, as nobody would look for them at the end.
+                    rows.splice(0..0, lists);
+                }
+                rows
             }
             Page::Help => TOPICS.iter().enumerate().map(|(n, (name, _))| Row::more(name, "", "", Action::Open(Page::Topic(n)))).collect(),
             Page::Topic(_) => Vec::new(),
@@ -655,7 +684,10 @@ impl SettingsScreen {
             self.touch.push((Rect::new(0.0, 97.0, 500.0, 115.0), Action::Back));
             left = 137.0;
         }
-        let title = self.wireless_title(page).unwrap_or_else(|| page.name().into());
+        let title = match page {
+            Page::OfferedIn(kind, n) => self.groups(kind).get(n).map_or(page.name(), |group| *group).to_string(),
+            _ => self.wireless_title(page).unwrap_or_else(|| page.name().into()),
+        };
         let title = c.fit(&title, bold(36.0), w - left - 150.0);
         c.text(left, 169.0, &title, bold(36.0), Align::Left);
         icons::cross(c, w - 57.0, 158.0);
@@ -666,7 +698,7 @@ impl SettingsScreen {
         let tall = if rows.iter().any(|row| !row.detail.is_empty()) { 153.0 } else { 117.0 };
         // Room for a few words at the bottom.
         let below = match page {
-            Page::Extra(_) | Page::Offered(ExtraKind::Dictionary) => 200.0,
+            Page::Extra(_) | Page::OfferedIn(ExtraKind::Dictionary, _) => 200.0,
             Page::Wifi | Page::Bluetooth => 240.0,
             _ => 0.0,
         };
@@ -707,7 +739,8 @@ impl SettingsScreen {
             if row.detail.is_empty() {
                 let taken = match &row.value {
                     Value::Fact(value) if value.is_empty() => 40.0,
-                    Value::Fact(_) | Value::Get(_) => 320.0,
+                    Value::Get(about) => 140.0 + c.text_width(about, plain(31.0)),
+                    Value::Fact(_) => 320.0,
                     Value::More(value) => 140.0 + c.text_width(value, plain(29.0)),
                     _ => 140.0,
                 };
@@ -750,8 +783,8 @@ impl SettingsScreen {
             Page::Receive => self.draw_receive(c),
             Page::About => self.draw_about(c),
             Page::Topic(topic) => help::draw(c, topic, 216.0),
-            Page::Offered(ExtraKind::Dictionary) => {
-                let text = "Definitions are in English, from Wiktionary (CC BY-SA).";
+            Page::OfferedIn(ExtraKind::Dictionary, _) => {
+                let text = "Free dictionaries, made by volunteers. Those with more words find more, and take more room.";
                 icons::info(c, 86.0, h - 103.0, BLACK);
                 c.paragraph(137.0, h - 115.0, w - 200.0, 40.0, 3, text, plain(29.0), None);
             }
@@ -775,8 +808,9 @@ impl SettingsScreen {
             Some(Ask::Extra(index)) => {
                 let Some(extra) = self.extras.get(*index) else { return };
                 let text = match extra.kind {
-                    ExtraKind::Font => "Books that use it change to Libron.",
-                    ExtraKind::Dictionary => "This deletes its files.",
+                    ExtraKind::Font => "Books that use it change to Libron. You can download it again.",
+                    ExtraKind::Dictionary if extra.added => "This deletes its files.",
+                    ExtraKind::Dictionary => "This deletes its files. You can download it again, under English.",
                 };
                 (format!("Delete {}?", extra.name), text, "DELETE")
             }

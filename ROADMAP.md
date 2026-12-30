@@ -47,7 +47,6 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 ## Settings and extras
 
 - [ ] A passcode
-- [ ] Dictionaries in Dutch, Swedish and Catalan, and ones that explain English words in other languages
 - [ ] Web browser: sites that do not work or look right yet
 - [ ] Bluetooth page turners, and headphones for audiobooks, where the hardware can do it
 - [ ] A display lab, for trying the screen's ways of refreshing. It helps with other models too.

@@ -162,7 +162,10 @@ impl StarDict {
         let stem = ifo.file_stem().unwrap_or_default().to_string_lossy().into_owned();
         let name = field("bookname").filter(|name| !name.is_empty()).map_or_else(|| stem.clone(), markup::unmarked);
         Ok(Self {
-            language: language::of_dictionary(&name).or_else(|| language::of_dictionary(&stem)),
+            language: language::of_dictionary(&name).or_else(|| language::of_dictionary(&stem)).or_else(|| {
+                // Kuiwi names the folder of one it downloads after its language.
+                language::of_dictionary(ifo.parent()?.file_name()?.to_str()?)
+            }),
             name,
             kinds: field("sametypesequence").unwrap_or_default().into(),
             wide: field("idxoffsetbits") == Some("64"),

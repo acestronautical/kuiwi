@@ -2,6 +2,13 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.5.0
+
+- Kuiwi's dictionary says where words come from, for 60,000 of them
+- 172 fonts to download instead of 29, and 360 dictionaries instead of 30, for 43 languages. Also Webster's of 1913, Littré and others.
+- Fonts and dictionaries that come with Kuiwi can be deleted, all but Libron. They stay gone after an update, and can be downloaded again.
+- The web browser's bookmarks begin with Wikipedia and Standard Ebooks
+
 ## 1.4.0
 
 - Kuiwi runs on the Kindle Voyage too

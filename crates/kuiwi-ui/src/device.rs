@@ -1,6 +1,6 @@
 //! What the screens need from the machine they run on.
 
-use std::{path::PathBuf, rc::Rc};
+use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use anyhow::Result;
 use kuiwi_book::{Family, Page, PageStyle};
@@ -344,8 +344,10 @@ pub enum ExtraKind {
 pub struct Extra {
     pub kind: ExtraKind,
     pub name: String,
-    /// Added by the reader, so it can be deleted.
+    /// Added by the reader. The others came with Kuiwi.
     pub added: bool,
+    /// Whether it cannot be deleted.
+    pub kept: bool,
 }
 
 /// A font or a dictionary that can be downloaded.
@@ -353,8 +355,14 @@ pub struct Extra {
 pub struct Offered {
     pub kind: ExtraKind,
     pub name: String,
+    /// The list it is in, such as a language. Without one it is suggested to everyone.
+    pub group: String,
+    /// What it is called in that list.
+    pub title: String,
+    /// A little more about it, such as how many words it has.
+    pub about: String,
     /// For a font, its name as an outline in that font. See `Canvas::written`.
-    pub look: String,
+    pub look: Arc<str>,
     /// In bytes.
     pub size: u64,
     pub state: Fetch,

@@ -25,6 +25,8 @@ pub enum Line {
     Example(String),
     /// Words with the same meaning.
     Similar(String),
+    /// Where the word comes from.
+    Origin(String),
     /// Anything else.
     Text(String),
 }
@@ -35,7 +37,9 @@ pub struct Entry {
     pub lines: Vec<Line>,
 }
 
-const BUILT_IN: &str = "English: WordNet and Wiktionary";
+pub const BUILT_IN: &str = "English: WordNet and Wiktionary";
+/// Where that is among the others, when it was deleted and downloaded again.
+pub const AGAIN: &str = "Kuiwi English/english.dict";
 
 /// Every dictionary there is. The one that comes with Kuiwi is first.
 #[derive(Default)]

@@ -12,11 +12,16 @@ use kuiwi_book::{Family, families, font_files, is_book};
 use kuiwi_dict::Dictionaries;
 use kuiwi_ui::{Arrival, Extra, ExtraKind};
 
+/// The font that stays, so that there always is one.
+const KEPT: &str = "Libron";
+
 pub struct Extras {
     /// The last of these is where people add theirs.
     font_folders: Vec<PathBuf>,
-    /// The dictionary that comes with Kuiwi.
+    /// The dictionary that comes with Kuiwi, and where it goes when it is downloaded again.
     dictionary: PathBuf,
+    /// What came with Kuiwi and was deleted. An update brings the files back, and they go again.
+    unwanted: PathBuf,
     dictionary_folder: PathBuf,
     cache: PathBuf,
     /// What was there last time.
@@ -48,17 +53,37 @@ impl Extras {
             dictionary,
             dictionary_folder,
             cache,
+            unwanted: data.join("unwanted"),
             seen: Vec::new(),
             families: Vec::new(),
             dictionaries: Rc::default(),
         };
+        for name in extras.unwanted() {
+            extras.built_in_files(&name).iter().for_each(|file| drop(fs::remove_file(file)));
+        }
         extras.read();
         Ok(extras)
     }
 
+    /// The names of those, each on a line.
+    fn unwanted(&self) -> Vec<String> {
+        fs::read_to_string(&self.unwanted).unwrap_or_default().lines().map(String::from).collect()
+    }
+
+    /// The files of a font or dictionary that came with Kuiwi.
+    fn built_in_files(&self, name: &str) -> Vec<PathBuf> {
+        if name == kuiwi_dict::BUILT_IN {
+            return Some(self.dictionary.clone()).filter(|file| file.exists()).into_iter().collect();
+        }
+        let folders = self.font_folders.split_last().map_or(&[][..], |(_, others)| others);
+        folders.iter().filter(|_| name != KEPT).flat_map(|folder| font_files(folder, name)).collect()
+    }
+
     fn read(&mut self) {
         self.families = families(&self.font_folders);
-        self.dictionaries = Rc::new(Dictionaries::open(&self.dictionary, &self.dictionary_folder, &self.cache));
+        let again = self.dictionary_folder.join(kuiwi_dict::AGAIN);
+        let dictionary = if self.dictionary.exists() { &self.dictionary } else { &again };
+        self.dictionaries = Rc::new(Dictionaries::open(dictionary, &self.dictionary_folder, &self.cache));
         self.seen = self.look();
     }
 
@@ -89,21 +114,34 @@ impl Extras {
             kind: ExtraKind::Font,
             name: family.name.clone(),
             added: own.is_some_and(|folder| family.files[0].starts_with(folder)),
+            kept: family.name == KEPT,
         });
         let dictionaries = self.dictionaries.names().into_iter().map(|name| Extra {
             kind: ExtraKind::Dictionary,
             added: self.dictionaries.is_added(&name),
+            kept: false,
             name,
         });
         fonts.chain(dictionaries).collect()
     }
 
     pub fn delete(&mut self, extra: &Extra) -> Result<()> {
-        let files = match extra.kind {
+        let mut files = match extra.kind {
             // Every weight, not only the ones that are used.
             ExtraKind::Font => self.font_folders.last().map(|folder| font_files(folder, &extra.name)).unwrap_or_default(),
+            ExtraKind::Dictionary if extra.name == kuiwi_dict::BUILT_IN => {
+                Some(self.dictionary_folder.join(kuiwi_dict::AGAIN)).filter(|file| file.exists()).into_iter().collect()
+            }
             ExtraKind::Dictionary => self.dictionaries.files(&extra.name),
         };
+        let built_in = self.built_in_files(&extra.name);
+        if !built_in.is_empty() {
+            let mut names = self.unwanted();
+            names.push(extra.name.clone());
+            // First, so that what is deleted does not come back.
+            fs::write(&self.unwanted, names.join("\n")).context("cannot note what was deleted")?;
+            files.extend(built_in);
+        }
         for file in files {
             fs::remove_file(&file).with_context(|| format!("cannot delete {}", file.display()))?;
         }
@@ -194,5 +232,34 @@ mod tests {
         assert!(extras.folders(&books).place("de.tar.xz").unwrap_err().to_string().contains("unpack"));
         assert!(extras.folders(&books).place("COPYING").is_err() && extras.folders(&books).place(".hidden.ttf").is_err());
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn what_came_with_kuiwi_stays_deleted_after_an_update() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-unwanted-{}", std::process::id()));
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        let (built, dictionary) = (folder.join("assets/fonts"), folder.join("assets/english.dict"));
+        // An update puts all of it there again.
+        let update = || {
+            for font in ["Charis", "Libron"] {
+                fs::create_dir_all(built.join(font)).unwrap();
+                fs::copy(assets.join("fonts").join(font).join("Regular.ttf"), built.join(font).join("Regular.ttf")).unwrap();
+            }
+            fs::copy(assets.join("dictionary/english.dict"), &dictionary).unwrap();
+            Extras::new(vec![built.clone()], dictionary.clone(), &folder, &folder).unwrap()
+        };
+        let mut extras = update();
+        for extra in extras.list() {
+            extras.delete(&extra).unwrap();
+        }
+        let names = |extras: &Extras| extras.list().into_iter().map(|extra| extra.name).collect::<Vec<_>>();
+        assert_eq!(names(&extras), ["Libron"]);
+        assert_eq!(names(&update()), ["Libron"]);
+        let again = folder.join("dictionaries").join(kuiwi_dict::AGAIN);
+        fs::create_dir_all(again.parent().unwrap()).unwrap();
+        fs::copy(assets.join("dictionary/english.dict"), &again).unwrap();
+        extras.refresh();
+        assert_eq!(names(&extras), ["Libron", kuiwi_dict::BUILT_IN], "it can be downloaded again");
+        let _ = fs::remove_dir_all(&folder);
     }
 }

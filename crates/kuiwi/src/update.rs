@@ -102,11 +102,12 @@ fn look(url: &str) -> Result<Option<Release>> {
     Ok(Some(release).filter(|release| numbers(&release.version) > numbers(env!("CARGO_PKG_VERSION"))))
 }
 
-/// Gets a file, and says how much of it is here about once a second. Fails unless it is exactly what was meant.
-pub fn fetch(url: &str, size: u64, sha256: &str, to: &Path, mut progress: impl FnMut(u64)) -> Result<()> {
+/// Gets a file, and says how much of it is here about once a second. Fails unless it is exactly what was meant: `wanted` is its
+/// SHA-256 or SHA-512.
+pub fn fetch(url: &str, size: u64, wanted: &str, to: &Path, mut progress: impl FnMut(u64)) -> Result<()> {
     let mut from = agent().get(url).call()?.into_reader().take(size + 1);
     let mut file = File::create(to)?;
-    let mut sum = digest::Context::new(&digest::SHA256);
+    let mut sum = digest::Context::new(if wanted.len() == 128 { &digest::SHA512 } else { &digest::SHA256 });
     let mut buffer = vec![0; 64 * 1024];
     let (mut copied, mut told) = (0, Instant::now());
     loop {
@@ -122,7 +123,7 @@ pub fn fetch(url: &str, size: u64, sha256: &str, to: &Path, mut progress: impl F
             progress(copied);
         }
     }
-    ensure!(copied == size && hex(sum.finish().as_ref()) == sha256.to_lowercase(), "the download is not complete");
+    ensure!(copied == size && hex(sum.finish().as_ref()) == wanted.to_lowercase(), "the download is not complete");
     Ok(file.sync_all()?)
 }
 

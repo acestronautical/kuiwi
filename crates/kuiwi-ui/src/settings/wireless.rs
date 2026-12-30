@@ -20,7 +20,7 @@ impl SettingsScreen {
 
     pub(super) fn wireless_rows(&self, page: Page, airplane_after: &str) -> Vec<Row> {
         let wireless = &self.wireless;
-        let fact = |name: &str, value: &str| Row { icon: None, name: name.into(), look: String::new(), detail: "", value: Value::Fact(value.into()), action: Action::Nothing };
+        let fact = |name: &str, value: &str| Row { icon: None, name: name.into(), look: "".into(), detail: "", value: Value::Fact(value.into()), action: Action::Nothing };
         let button = |name: &str, action: Action| Row { action, ..fact(name, "") };
         match page {
             Page::Wireless => {

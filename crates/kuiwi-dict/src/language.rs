@@ -51,9 +51,9 @@ pub fn of_dictionary(name: &str) -> Option<&'static str> {
     let words: Vec<&str> = name.split(|c: char| !c.is_alphabetic()).filter(|word| !word.is_empty()).collect();
     let short = |word: &str| LANGUAGES.iter().find(|(code, _)| *code == word).map(|(code, _)| *code);
     let long = |word: &str| LANGUAGES.iter().find(|(_, names)| names.contains(&word)).map(|(code, _)| *code);
-    words.iter().find_map(|word| long(word)).or_else(|| {
-        words.windows(2).find(|two| short(two[1]).is_some() && name.contains(&format!("{}-{}", two[0], two[1]))).and_then(|two| short(two[0]))
-    })
+    let pair = || words.windows(2).find(|two| short(two[1]).is_some() && name.contains(&format!("{}-{}", two[0], two[1]))).and_then(|two| short(two[0]));
+    // First, as a name can have the first language in its own words, which are not all known here.
+    pair().or_else(|| words.iter().find_map(|word| long(word)))
 }
 
 /// "de" for "de", "de-AT" or "deu".
@@ -71,6 +71,7 @@ mod tests {
         for (name, language) in [
             ("German - English Ding/FreeDict dictionary (de-en)", Some("de")),
             ("fra-eng", Some("fr")),
+            ("suomi-English FreeDict+WikDict dictionary (fi-en)", Some("fi")),
             ("en-de", Some("en")),
             ("Oxford Dictionary", None),
             ("no idea what it is", None),

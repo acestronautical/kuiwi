@@ -306,10 +306,21 @@ impl Default for Web {
             pictures: true,
             size: 2,
             bookmarks: vec![
-                site("BookDrop", "https://bookdrop.cc/"),
-                site("Project Gutenberg", "https://www.gutenberg.org/"),
                 site("Wikipedia", "https://en.wikipedia.org/"),
+                site("Standard Ebooks", "https://standardebooks.org/"),
+                site("Kuiwi", "https://github.com/acestronautical/kuiwi"),
+                site("Unkindle", "https://github.com/acestronautical/unkindle"),
             ],
+        }
+    }
+}
+
+impl Web {
+    /// Those there were to begin with up to 1.4 give way to the ones of today, unless someone has changed them.
+    pub fn renew(&mut self) {
+        let old = ["https://bookdrop.cc/", "https://www.gutenberg.org/", "https://en.wikipedia.org/"];
+        if self.bookmarks.iter().map(|site| site.url.as_str()).eq(old) {
+            self.bookmarks = Self::default().bookmarks;
         }
     }
 }
