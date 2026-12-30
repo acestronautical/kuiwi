@@ -4,8 +4,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 ## 1.3.0
 
-- Very long books and web serials have their page numbers at once, as pages are only counted once for each text size. When there
-  are new chapters, only those are counted.
+- Very long books and web serials have their page numbers at once, as pages are only counted once for each text size. When there are new chapters, only those are counted.
 - While pages are counted, the menu says how far that is
 - Updating says when it is unpacking, where it seemed to stop before
 
