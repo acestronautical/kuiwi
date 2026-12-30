@@ -110,11 +110,23 @@ impl PageStyle {
         } else {
             "body, [align=justify] { text-align: left; }"
         };
+        // Thicker letters take from the gaps between them, so they get that back. A book's own spacing stays. Letters that are
+        // joined to each other must stay so.
+        let spaced = if self.bold == 0 {
+            String::new()
+        } else {
+            format!(
+                "body, h1, h2, h3, h4, h5, h6 {{ letter-spacing: {}em; }}\n\
+                 :lang(ar), :lang(fa), :lang(ur), :lang(ps), :lang(ug), :lang(syr), :lang(hi), :lang(mr), :lang(ne), :lang(sa), :lang(bn), :lang(pa) \
+                 {{ letter-spacing: normal; }}\n",
+                self.weight()
+            )
+        };
         // A ratio rather than pixels, so headings get taller lines.
         format!(
             "body {{ font-feature-settings: \"kern\" {kerning}; }}\n\
              body, p, li, blockquote, dd {{ line-height: {ratio:.5} !important; }}\n\
-             {align}\n",
+             {spaced}{align}\n",
             kerning = u8::from(self.kerning),
             ratio = self.line_px() / self.font_px()
         )

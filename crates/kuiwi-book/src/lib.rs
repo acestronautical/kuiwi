@@ -110,9 +110,7 @@ impl Book {
     pub fn restyle(&mut self, style: PageStyle, fonts: &[PathBuf], page: usize, place: &str) -> Result<usize> {
         self.doc.go_to_page(page)?;
         self.doc.set_text_weight(style.weight());
-        // Boldness moves nothing, so there is no need to lay out the book again.
-        if (PageStyle { bold: style.bold, ..self.style.clone() }) == style {
-            self.style = style;
+        if self.style == style {
             return self.page_of(place);
         }
         parley_web::set_hyphenation(self.language.as_deref().filter(|_| style.hyphenate));

@@ -115,8 +115,7 @@ fn measures(book: &Path, style: &PageStyle, fonts: &[PathBuf]) -> String {
     let fonts: Vec<_> = fonts.iter().map(|font| (font, std::fs::metadata(font).map_or(0, |file| file.len()))).collect();
     // The text says for itself what has changed. What its styles are is in other files, and for some kinds of book hard to tell.
     let styles = kuiwi_book::styles(book).map_or_else(|| format!("{:?}", stamp(book)), |styles| styles.to_string());
-    // Bold letters take no more room.
-    format!("{kuiwi:?} {fonts:?} {styles} {:?}", PageStyle { bold: 0, ..style.clone() })
+    format!("{kuiwi:?} {fonts:?} {styles} {style:?}")
 }
 
 /// Everything that decides what a page of a book looks like on the screen.

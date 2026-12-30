@@ -1093,19 +1093,20 @@ mod tests {
     }
 
     #[test]
-    fn bolder_text_darkens_the_page_without_moving_words() {
+    fn bolder_text_darkens_the_page_and_keeps_the_place() {
         let mut reader = reader(BookState::default());
         reader.go_to(2).unwrap();
         let ink = |reader: &Reader| reader.shown.gray.iter().map(|gray| 255 - u64::from(*gray)).sum::<u64>();
-        let (text, thin) = (reader.book.text(2).unwrap(), ink(&reader));
+        let (text, thin, pages) = (reader.book.text(2).unwrap(), ink(&reader), reader.book.pages());
         reader.act(Action::Bold(2), 0.0, 0.0).unwrap();
         let middle = ink(&reader);
         reader.act(Action::Bold(9), 0.0, 0.0).unwrap();
         assert_eq!(reader.settings.look.bold, 5);
         assert!(thin < middle && middle < ink(&reader));
-        assert_eq!((reader.page(), reader.book.text(2).unwrap()), (2, text));
+        // Letters are further apart, so that they stay apart.
+        assert!(reader.book.pages() > pages);
         reader.act(Action::Bold(0), 0.0, 0.0).unwrap();
-        assert_eq!(ink(&reader), thin);
+        assert_eq!((reader.page(), reader.book.text(2).unwrap(), ink(&reader)), (2, text, thin));
     }
 
     #[test]
