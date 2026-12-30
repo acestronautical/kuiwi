@@ -71,12 +71,14 @@ pub fn pie(c: &mut Canvas, x: f32, y: f32, radius: f32, part: f32) {
     c.shape(&points, BLACK);
 }
 
-pub fn filters(c: &mut Canvas, x: f32, y: f32) {
-    for (row, knob) in [(-14.0, 9.0), (0.0, -9.0), (14.0, 9.0)] {
-        c.fill(Rect::new(x - 21.0, y + row - 2.0, 42.0, 4.0), BLACK);
-        c.dot(x + knob, y + row, 6.5, BLACK);
-        c.dot(x + knob, y + row, 3.0, WHITE);
+/// A funnel, filled when something is filtered out.
+pub fn filters(c: &mut Canvas, x: f32, y: f32, on: bool) {
+    let rim = [(x - 19.0, y - 17.0), (x + 19.0, y - 17.0)];
+    let points = [rim[0], rim[1], (x + 5.0, y + 1.0), (x + 5.0, y + 13.0), (x - 5.0, y + 19.0), (x - 5.0, y + 1.0), rim[0], rim[1]];
+    if on {
+        c.shape(&points[..6], BLACK);
     }
+    c.lines(&points, 4.0, BLACK);
 }
 
 pub fn sort(c: &mut Canvas, x: f32, y: f32) {
@@ -305,7 +307,7 @@ pub fn views(c: &mut Canvas, r: Rect, flipping: bool, grid: bool) {
     let y = r.y + r.h / 2.0 - 4.0;
     let (left, right) = (r.x + r.w * 0.27, r.x + r.w * 0.73);
     for (x, on) in [(left, flipping), (right, grid)] {
-        c.panel(Rect::new(x - 62.0, y - 34.0, 124.0, 68.0), 8.0, 2.0, GRAY, WHITE);
+        c.panel(Rect::new(x - 62.0, y - 34.0, 124.0, 68.0), 3.0, 2.0, GRAY, WHITE);
         if on {
             c.fill(Rect::new(x - 46.0, y + 40.0, 92.0, 8.0), BLACK);
         }
