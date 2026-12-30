@@ -79,7 +79,8 @@ impl Receiver {
         lock(&self.state).clone()
     }
 
-    pub fn start(&mut self, folders: Folders) {
+    /// `past` is a file with what someone has read, for whoever has the address.
+    pub fn start(&mut self, folders: Folders, past: Option<String>) {
         if matches!(self.state(), Receiving::On { .. }) {
             return;
         }
@@ -100,7 +101,7 @@ impl Receiver {
             }
         };
         *lock(&self.state) = Receiving::On { address, received: Vec::new(), now: None };
-        let desk = Arc::new(Desk { code, folders, state: self.state.clone(), stop: self.stop.clone(), open: AtomicUsize::new(0) });
+        let desk = Arc::new(Desk { code, folders, past, state: self.state.clone(), stop: self.stop.clone(), open: AtomicUsize::new(0) });
         thread::spawn(move || desk.serve(&listener));
     }
 
@@ -112,6 +113,7 @@ impl Receiver {
 
 struct Desk {
     code: String,
+    past: Option<String>,
     folders: Folders,
     state: Arc<Mutex<Receiving>>,
     stop: Arc<AtomicBool>,
@@ -179,10 +181,17 @@ impl Desk {
         let mut words = first.split(' ');
         let (method, target) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
         let (path, name) = target.split_once("?name=").unwrap_or((target, ""));
+        if let Some(past) = &self.past
+            && method == "GET"
+            && path.trim_matches('/').strip_suffix("/reading-list.csv") == Some(&self.code)
+        {
+            return reply(stream, "200 OK", "text/csv", past);
+        }
         if path.trim_matches('/') != self.code {
             return reply(stream, "404 Not Found", "text/plain", "There is nothing here. Check the address Kuiwi shows.");
         }
         match method {
+            "GET" if self.past.is_some() => reply(stream, "200 OK", "text/html", &PAGE.replace("id=\"past\" hidden", "id=\"past\"")),
             "GET" => reply(stream, "200 OK", "text/html", PAGE),
             "POST" => match self.take(&decoded(name), length, &mut from) {
                 // Two lines for the page there.
@@ -306,12 +315,14 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let state = Arc::new(Mutex::new(Receiving::On { address: "a".into(), received: Vec::new(), now: None }));
         let stop = Arc::new(AtomicBool::new(false));
-        let desk = Arc::new(Desk { code: "k7q2mm".into(), folders, state: state.clone(), stop: stop.clone(), open: AtomicUsize::new(0) });
+        let desk = Arc::new(Desk { code: "k7q2mm".into(), past: Some("Title\nEmma\n".into()), folders, state: state.clone(), stop: stop.clone(), open: AtomicUsize::new(0) });
         let served = thread::spawn(move || desk.serve(&listener));
 
         assert!(ask(port, "GET /", b"").starts_with("HTTP/1.1 404"));
         assert!(ask(port, "POST /wrong1?name=a.epub", b"abc").starts_with("HTTP/1.1 404"));
         assert!(ask(port, "GET /k7q2mm", b"").contains("<html"));
+        assert!(ask(port, "GET /k7q2mm/reading-list.csv", b"").ends_with("\r\n\r\nTitle\nEmma\n"));
+        assert!(ask(port, "GET /wrong1/reading-list.csv", b"").starts_with("HTTP/1.1 404"));
         let book = vec![b'x'; 200_000];
         assert!(ask(port, "POST /k7q2mm?name=Moby%20Dick%20%C3%A9.epub", &book).starts_with("HTTP/1.1 200"));
         assert_eq!(fs::read(folder.join("documents/Moby Dick é.epub")).unwrap(), book);

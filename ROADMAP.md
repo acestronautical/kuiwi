@@ -11,7 +11,6 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 - [ ] The fonts of the original software, such as Bookerly, used from where they are on a Kindle. Nothing is copied. Those on a Kobo are
       scrambled, so only its own software can read them.
 - [ ] Unkindle checks that the original software really came back, and restarts the Kindle if it did not
-- [ ] Newer versions of Unkindle for those who have Kuiwi already. Kuiwi only updates itself, so they need the setup page again.
 - [ ] Titles in Chinese, Japanese and other scripts, which show as boxes in the library and menus. Kindles have fonts for
       these.
 
@@ -40,7 +39,6 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 
 It stays on your e-reader, and services only ever get a copy.
 
-- [ ] A list of what you have read and when, which you can take to StoryGraph, BookWyrm or Hardcover as a file
 - [ ] Sending it to [BookWyrm](https://joinbookwyrm.com) directly, once that has an official way in for apps
 - [ ] Hardcover, if people ask for it. Off to begin with, and nothing depends on it.
 
@@ -49,6 +47,7 @@ It stays on your e-reader, and services only ever get a copy.
 - [ ] Hearing from people with other models, and fixing what does not work there. The Oasis 2 and the Paperwhite 3 and 4 come first.
 - [ ] Installing on Kindles that do not show up as a USB drive, as many from 2024 on
 - [ ] SSH over the cable on a Kobo
+- [ ] Saying when Unkindle is old. Kuiwi only updates itself, so that needs the setup page again.
 
 ## Settings and extras
 

@@ -811,6 +811,11 @@ impl<H: Host> Shell<H> {
                 settings::Wish::Power(choice) => self.choose_in_settings(choice),
                 settings::Wish::LookForUpdate => self.host.look_for_update(),
                 settings::Wish::GetUpdate => self.host.get_update(),
+                settings::Wish::ForgetPast(n) => self.host.forget_past(n),
+                settings::Wish::ExportPast => match self.host.export_history() {
+                    Ok(name) => self.say("Your reading list is ready", format!("It is on the drive as {name}. To save it on a phone or a computer without a cable, open Extras, Send from phone.")),
+                    Err(e) => self.say("The list could not be saved", format!("{e:#}.")),
+                },
                 settings::Wish::LibraryAddress => self.catalog = Some(Catalog::address(self.settings())),
                 settings::Wish::Cloud | settings::Wish::CloudAddress => {
                     if self.has_network() {
@@ -1012,6 +1017,9 @@ impl<H: Host> Shell<H> {
             screen.update = self.host.update();
             screen.calibre = self.host.calibre();
             screen.receiving = self.host.receiving();
+            if screen.is_past() {
+                screen.past = self.host.history();
+            }
             screen.draw(c, &settings, &status);
         } else if let Some(web) = &mut self.web {
             web.draw(c, &settings, &status);

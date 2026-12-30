@@ -376,6 +376,12 @@ impl Shelf {
         Ok(())
     }
 
+    /// The books there were the last time anyone looked.
+    pub fn known(&mut self) -> Vec<BookInfo> {
+        let seen: Vec<(PathBuf, Entry)> = self.seen.iter().filter_map(|path| Some((path.clone(), self.index.get(path)?.clone()))).collect();
+        seen.iter().map(|(path, entry)| self.info(path, 0, Some(entry))).collect()
+    }
+
     pub fn state(&mut self, path: &Path) -> Result<BookState> {
         let id = self.id(path)?;
         Ok(self.store.book(&id))

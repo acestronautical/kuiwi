@@ -150,7 +150,7 @@ fn read_info(text: &str) -> Option<Info> {
         Some((name.to_string(), page.attribute("Image")?.parse().ok()?))
     });
     Some(Info {
-        details: Details { title, author: field("Writer").or_else(|| field("Penciller")), published: field("Year"), description: field("Summary"), language: field("LanguageISO"), series, number },
+        details: Details { title, author: field("Writer").or_else(|| field("Penciller")), published: field("Year"), isbn: None, description: field("Summary"), language: field("LanguageISO"), series, number },
         is_backwards: field("Manga").is_some_and(|manga| manga.eq_ignore_ascii_case("YesAndRightToLeft")),
         marked: marked.collect(),
     })

@@ -24,6 +24,8 @@ pub struct Details {
     pub series: Option<String>,
     /// Its place in the series, as in "3" or "2.5".
     pub number: Option<String>,
+    /// Ten or thirteen digits, without hyphens.
+    pub isbn: Option<String>,
 }
 
 fn kind(path: &Path) -> String {
@@ -146,6 +148,28 @@ fn series(package: &roxmltree::Document) -> Option<(String, Option<String>)> {
     })
 }
 
+/// An ISBN, if that is what it is. Those of ten digits look like many other numbers, so the book has to say so.
+fn isbn(text: &str, is_named: bool) -> Option<String> {
+    let small = text.trim().to_ascii_lowercase();
+    let rest = small.rsplit("isbn").next().unwrap_or_default();
+    let is_named = is_named || rest.len() < small.len();
+    let digits: String = rest.trim_start_matches([':', ' ', '-']).chars().filter(|c| !matches!(c, '-' | ' ')).collect::<String>().to_ascii_uppercase();
+    let value = |c: char| if c == 'X' { Some(10) } else { c.to_digit(10) };
+    let values: Vec<u32> = digits.chars().map(value).collect::<Option<_>>()?;
+    let is_right = match values.len() {
+        10 => is_named && !digits[..9].contains('X') && values.iter().zip((1..=10).rev()).map(|(value, by)| value * by).sum::<u32>() % 11 == 0,
+        13 => !digits.contains('X') && (digits.starts_with("978") || digits.starts_with("979")) && values.iter().zip([1, 3].into_iter().cycle()).map(|(value, by)| value * by).sum::<u32>() % 10 == 0,
+        _ => false,
+    };
+    is_right.then_some(digits)
+}
+
+fn epub_isbn(package: &roxmltree::Document) -> Option<String> {
+    let all = package.descendants().filter(|node| node.tag_name().name() == "identifier");
+    let is_named = |node: &roxmltree::Node| node.attributes().any(|about| about.name() == "scheme" && about.value().eq_ignore_ascii_case("isbn"));
+    all.filter_map(|node| isbn(node.text()?, is_named(&node))).max_by_key(String::len)
+}
+
 pub fn details(path: &Path) -> Result<Details> {
     let mut found = if is_mobi(path) {
         let header = Pdb::open(path)?.mobi_header()?;
@@ -158,6 +182,7 @@ pub fn details(path: &Path) -> Result<Details> {
             published: header.metadata(106),
             description: header.metadata(103),
             language: header.metadata(524),
+            isbn: header.metadata(104).and_then(|text| isbn(&text, true)),
             // They have no field for a series.
             ..Details::default()
         }
@@ -168,7 +193,7 @@ pub fn details(path: &Path) -> Result<Details> {
         let published = package.as_ref().and_then(|package| element(package, "date")).map(str::to_string);
         let (series, number) = package.as_ref().and_then(series).unzip();
         let number = number.flatten();
-        Details { title: book.title, author: book.creator, published, description: book.description, language: book.language, series, number }
+        Details { title: book.title, author: book.creator, published, description: book.description, language: book.language, series, number, isbn: package.as_ref().and_then(epub_isbn) }
     } else if fixed::is_comic(path) {
         fixed::comic_details(path)?
     } else if fixed::is_pdf(path) {
@@ -301,7 +326,20 @@ pub fn pictures(path: &Path, most: usize) -> Vec<Vec<u8>> {
 mod tests {
     use image::{GrayImage, Luma};
 
-    use super::{fill, names_languages, series, unmarked};
+    use super::{epub_isbn, fill, isbn, names_languages, series, unmarked};
+
+    #[test]
+    fn isbns_are_told_from_other_numbers() {
+        let is = |text: &str, named: bool, found: Option<&str>| assert_eq!(isbn(text, named).as_deref(), found, "{text}");
+        is("urn:isbn:978-0-14-143951-8", false, Some("9780141439518"));
+        is("9780141439519", true, None);
+        is("0-8044-2957-X", true, Some("080442957X"));
+        is("080442957X", false, None);
+        is("ISBN 0-8044-2957-x", false, Some("080442957X"));
+        is("B00ABCDEFG", true, None);
+        let text = r#"<package xmlns:opf="o"><identifier>urn:uuid:1234</identifier><identifier opf:scheme="ISBN">080442957X</identifier></package>"#;
+        assert_eq!(epub_isbn(&roxmltree::Document::parse(text).unwrap()).as_deref(), Some("080442957X"));
+    }
 
     #[test]
     fn a_dictionary_says_which_languages_it_is_for() {

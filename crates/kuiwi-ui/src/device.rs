@@ -457,6 +457,15 @@ pub enum Upload {
     Failed(String),
 }
 
+/// A book that someone has read or is reading, which may be gone by now.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Past {
+    pub title: String,
+    pub author: String,
+    /// In words.
+    pub when: String,
+}
+
 /// The newer kind of address, which is a way around rules that are only for the older kind.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Six {
@@ -600,6 +609,17 @@ pub trait Host {
     }
     fn delete(&mut self, book: &BookInfo) -> Result<()>;
     fn set_finished(&mut self, book: &BookInfo, finished: bool) -> Result<()>;
+
+    /// What was read, what is being read first and then the latest.
+    fn history(&mut self) -> Vec<Past> {
+        Vec::new()
+    }
+    /// Takes one of those off the list.
+    fn forget_past(&mut self, _n: usize) {}
+    /// Saves the list as a file for other services. Returns its name on the drive.
+    fn export_history(&mut self) -> Result<String> {
+        Ok(String::new())
+    }
 
     /// Saves someone's notes as a file they can take with them. Returns where it is, in words.
     fn export(&mut self, title: &str, text: &str) -> Result<String>;

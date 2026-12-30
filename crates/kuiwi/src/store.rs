@@ -132,6 +132,14 @@ impl Store {
         write_json(&self.folder.join("library.json"), index)
     }
 
+    pub fn history<T: DeserializeOwned + Default>(&self) -> T {
+        read(&self.folder.join("read.json"))
+    }
+
+    pub fn save_history(&self, history: &impl Serialize) -> Result<()> {
+        write_json(&self.folder.join("read.json"), history)
+    }
+
     /// Replaces the notes saved before for the same book.
     pub fn export(&self, title: &str, text: &str) -> Result<PathBuf> {
         let folder = self.folder.join("notes");

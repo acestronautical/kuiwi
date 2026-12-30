@@ -4,6 +4,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 ## 1.8.0
 
+- A list of what you have read, with when you began and finished each book: Settings, Extras, Reading list. It stays on your device, also after you delete a book. Save it as a file to take it to StoryGraph, BookWyrm, Hardcover and others.
 - The web browser's newer first bookmarks also come to those who have had Kuiwi since 1.0, unless they changed them
 
 ## 1.7.0

@@ -10,9 +10,9 @@ use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_dict::Dictionaries;
 use kuiwi_ui::state::{BookState, CloudDrive, Settings};
 use kuiwi_ui::web::{Ask, News};
-use kuiwi_ui::{Blocked, BookInfo, Calibre, Clock, Extra, Host, ExtraKind, Lights, Offer, Offered, Reader, Receiving, Status, Update, Upload, Wireless};
+use kuiwi_ui::{Blocked, BookInfo, Calibre, Clock, Extra, Host, ExtraKind, Lights, Offer, Offered, Past, Reader, Receiving, Status, Update, Upload, Wireless};
 
-use crate::{calibre::Link, catalog::{Catalog, cloud::Uploads}, extras::Extras, fetch::Fetcher, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, update::Updater, web::Web};
+use crate::{calibre::Link, catalog::{Catalog, cloud::Uploads}, extras::Extras, fetch::Fetcher, history::History, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, update::Updater, web::Web};
 
 pub trait Hardware {
     /// Without the storage.
@@ -67,6 +67,13 @@ pub trait Hardware {
     }
 }
 
+/// What the file with everything someone has read is called.
+const LIST: &str = "Reading list.csv";
+
+fn today(clock: &Clock) -> String {
+    format!("{:04}-{:02}-{:02}", clock.year, clock.month, clock.day)
+}
+
 /// Where things are.
 pub struct Places {
     pub books: Vec<PathBuf>,
@@ -99,6 +106,9 @@ pub struct Machine<D> {
     sorted: Option<std::sync::mpsc::Receiver<String>>,
     catalog: Catalog,
     pub uploads: Uploads,
+    history: History,
+    /// The top of the drive, for files that people take from there.
+    drive: PathBuf,
     /// Files could come or go over Wi-Fi the last time anyone asked.
     open: bool,
 }
@@ -110,6 +120,7 @@ impl<D> Machine<D> {
         }
         let extras = Extras::new(places.fonts.clone(), places.dictionary.clone(), &places.extras, &places.data)?;
         let mut shelf = Shelf::new(places.books.clone(), Store::open(&places.data)?);
+        let history = History::open(&shelf.store);
         let calibre = Link::new(shelf.folder(), &places.data);
         let web = places.fonts.first().and_then(|fonts| Web::find(&places.web, &places.data.join("web"), &shelf.folder().join("Downloads"), fonts));
         let folders = extras.folders(shelf.folder());
@@ -117,7 +128,7 @@ impl<D> Machine<D> {
         shelf.leave_out = folders.fonts.iter().chain([&folders.dictionaries]).cloned().collect();
         let fetcher = Fetcher::new(folders.fonts, folders.dictionaries, extras.indexes().into());
         let catalog = Catalog::new(shelf.folder().join("Downloads"));
-        Ok(Self { catalog, uploads: Uploads::default(), fetcher, sorted: None, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
+        Ok(Self { catalog, uploads: Uploads::default(), history, drive: places.extras.clone(), fetcher, sorted: None, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
     }
 }
 
@@ -186,7 +197,8 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn receive(&mut self, on: bool) {
         if on {
-            self.receiver.start(self.extras.folders(self.shelf.folder()));
+            let past = self.history.file(&self.shelf.known());
+            self.receiver.start(self.extras.folders(self.shelf.folder()), past);
         } else {
             self.receiver.stop();
         }
@@ -442,6 +454,9 @@ impl<D: Hardware> Host for Machine<D> {
     }
 
     fn delete(&mut self, book: &BookInfo) -> Result<()> {
+        if self.history.keep(book) {
+            self.history.save(&self.shelf.store);
+        }
         self.shelf.delete(&book.path)
     }
 
@@ -451,7 +466,24 @@ impl<D: Hardware> Host for Machine<D> {
         if !finished {
             (state.percent, state.place, state.opened) = (0, None, 0);
         }
+        self.history.mark(book, finished, &today(&self.device.status().clock));
+        self.history.save(&self.shelf.store);
         self.shelf.save(&book.path, &state)
+    }
+
+    fn history(&mut self) -> Vec<Past> {
+        self.history.shown(&self.shelf.known())
+    }
+
+    fn forget_past(&mut self, n: usize) {
+        self.history.forget(&self.shelf.known(), n);
+        self.history.save(&self.shelf.store);
+    }
+
+    fn export_history(&mut self) -> Result<String> {
+        let text = self.history.file(&self.shelf.known()).context("there is nothing on the list yet")?;
+        std::fs::write(self.drive.join(LIST), text)?;
+        Ok(LIST.into())
     }
 
     fn save_settings(&mut self, settings: &Settings) -> Result<()> {
@@ -460,6 +492,10 @@ impl<D: Hardware> Host for Machine<D> {
     }
 
     fn save_book(&mut self, book: &BookInfo, state: &BookState) -> Result<()> {
+        let device = &self.device;
+        if self.history.follow(book, state.percent, state.finished, || today(&device.status().clock)) {
+            self.history.save(&self.shelf.store);
+        }
         self.shelf.save(&book.path, state)
     }
 }

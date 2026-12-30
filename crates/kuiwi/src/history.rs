@@ -1,0 +1,242 @@
+//! What someone has read and when, as a list that stays when the books themselves are deleted.
+
+use chrono::NaiveDate;
+use kuiwi_ui::{BookInfo, Past};
+use serde::{Deserialize, Serialize};
+
+use crate::store::Store;
+
+/// In percent. Whoever has read less has only had a look.
+const BEGUN: usize = 2;
+/// The columns of Goodreads, as every other service takes those.
+const COLUMNS: &str = "Book Id,Title,Author,Author l-f,Additional Authors,ISBN,ISBN13,My Rating,Average Rating,Publisher,Binding,Number of Pages,Year Published,Original Publication Year,Date Read,Date Added,Bookshelves,Bookshelves with positions,Exclusive Shelf,My Review,Spoiler,Private Notes,Read Count,Owned Copies";
+
+/// Dates are as in "2026-12-30", or empty where nobody knows.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+struct Entry {
+    title: String,
+    author: String,
+    isbn: String,
+    started: String,
+    finished: Option<String>,
+    /// Someone took it off the list. It is kept so that it does not come back.
+    hidden: bool,
+}
+
+pub struct History {
+    list: Vec<Entry>,
+}
+
+fn words(text: &str) -> Vec<String> {
+    let mut words: Vec<String> = text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_string).collect();
+    words.sort();
+    words
+}
+
+fn date(text: &str) -> Option<String> {
+    Some(NaiveDate::parse_from_str(text, "%Y-%m-%d").ok()?.format("%b %-d, %Y").to_string())
+}
+
+impl Entry {
+    fn new(book: &BookInfo, started: String, finished: Option<String>) -> Self {
+        let isbn = kuiwi_book::details(&book.path).ok().and_then(|details| details.isbn).unwrap_or_default();
+        Self { title: book.title.clone(), author: book.author.clone(), isbn, started, finished, hidden: false }
+    }
+
+    /// In another format it is still the same book.
+    fn is(&self, book: &BookInfo) -> bool {
+        let (ours, theirs) = (words(&self.author), words(&book.author));
+        words(&self.title) == words(&book.title) && (ours.is_empty() || theirs.is_empty() || ours.iter().any(|word| word.len() > 2 && theirs.contains(word)))
+    }
+
+    fn when(&self) -> String {
+        match (date(&self.started), self.finished.as_deref().map(date)) {
+            (Some(started), None) => format!("Reading since {started}"),
+            (None, None) => "Reading".into(),
+            (Some(started), Some(Some(finished))) if started != finished => format!("{started} to {finished}"),
+            (_, Some(Some(finished))) => format!("Finished {finished}"),
+            (_, Some(None)) => "Finished".into(),
+        }
+    }
+
+    /// As a line for `COLUMNS`.
+    fn line(&self) -> String {
+        let quoted = |text: &str| format!("\"{}\"", text.replace('"', "\"\""));
+        // So that spreadsheets leave the zeros in front.
+        let number = |text: &str| quoted(&format!("=\"{text}\""));
+        let day = |text: &str| text.replace('-', "/");
+        let (ten, thirteen) = if self.isbn.len() == 10 { (self.isbn.as_str(), "") } else { ("", self.isbn.as_str()) };
+        let finished = self.finished.as_deref().unwrap_or_default();
+        let added = if self.started.is_empty() { finished } else { &self.started };
+        let (shelf, count) = if self.finished.is_some() { ("read", "1") } else { ("currently-reading", "0") };
+        let fields = [
+            String::new(), quoted(&self.title), quoted(&self.author), String::new(), String::new(), number(ten), number(thirteen), "0".into(),
+            String::new(), String::new(), String::new(), String::new(), String::new(), String::new(), day(finished), day(added),
+            String::new(), String::new(), shelf.into(), String::new(), String::new(), String::new(), count.into(), "0".into(),
+        ];
+        fields.join(",")
+    }
+}
+
+impl History {
+    pub fn open(store: &Store) -> Self {
+        Self { list: store.history() }
+    }
+
+    pub fn save(&self, store: &Store) {
+        if let Err(e) = store.save_history(&self.list) {
+            eprintln!("history: {e:#}");
+        }
+    }
+
+    /// Takes in how far someone is in a book, which was at `book` when it was opened. Returns whether anything is new.
+    pub fn follow(&mut self, book: &BookInfo, percent: usize, finished: bool, today: impl Fn() -> String) -> bool {
+        if book.document || percent < BEGUN && !finished {
+            return false;
+        }
+        if let Some(open) = self.list.iter_mut().find(|entry| entry.finished.is_none() && entry.is(book)) {
+            if finished {
+                open.finished = Some(today());
+            }
+            return finished;
+        }
+        // Looking something up in a book is not reading it again. Marking it as unread before is.
+        if (book.finished || finished) && self.list.iter().any(|entry| entry.is(book)) {
+            return false;
+        }
+        let is_new = book.percent < BEGUN && !book.finished;
+        let started = if is_new { today() } else { String::new() };
+        let finished = if book.finished { Some(String::new()) } else { finished.then(&today) };
+        self.list.push(Entry::new(book, started, finished));
+        true
+    }
+
+    /// Someone marked a book as read, or as unread.
+    pub fn mark(&mut self, book: &BookInfo, read: bool, today: &str) {
+        if book.document {
+            return;
+        }
+        if !read {
+            // What was finished on another day was read all the same.
+            if let Some(last) = self.list.iter().rposition(|entry| entry.is(book)).filter(|last| self.list[*last].finished.as_deref().is_none_or(|day| day.is_empty() || day == today)) {
+                self.list.remove(last);
+            }
+        } else if let Some(open) = self.list.iter_mut().find(|entry| entry.finished.is_none() && entry.is(book)) {
+            open.finished = Some(today.into());
+        } else if !self.list.iter().any(|entry| entry.is(book)) {
+            // One that was never opened here was read elsewhere, at some other time.
+            let day = if book.is_new() { "" } else { today };
+            self.list.push(Entry::new(book, String::new(), Some(day.into())));
+        }
+    }
+
+    /// A book is about to be deleted. Returns whether it was not on the list yet.
+    pub fn keep(&mut self, book: &BookInfo) -> bool {
+        let missing = self.missing(book);
+        if missing {
+            self.list.push(Entry::new(book, String::new(), book.finished.then(String::new)));
+        }
+        missing
+    }
+
+    fn missing(&self, book: &BookInfo) -> bool {
+        !book.document && !book.dictionary && (book.finished || book.percent >= BEGUN) && !self.list.iter().any(|entry| entry.is(book))
+    }
+
+    /// Everything that was read, what is being read first and then the latest, with what was read before there was a list.
+    fn all(&self, books: &[BookInfo], with_isbn: bool) -> Vec<Entry> {
+        let mut all: Vec<Entry> = self.list.iter().filter(|entry| !entry.hidden).cloned().collect();
+        for book in books.iter().filter(|book| self.missing(book)) {
+            if !all.iter().any(|entry| entry.is(book)) {
+                let finished = book.finished.then(String::new);
+                let plain = || Entry { title: book.title.clone(), author: book.author.clone(), finished: finished.clone(), ..Entry::default() };
+                all.push(if with_isbn { Entry::new(book, String::new(), finished) } else { plain() });
+            }
+        }
+        all.sort_by(|a, b| {
+            let key = |entry: &Entry| (entry.finished.is_none(), entry.finished.clone().unwrap_or_default(), entry.started.clone());
+            key(b).cmp(&key(a))
+        });
+        all
+    }
+
+    pub fn shown(&self, books: &[BookInfo]) -> Vec<Past> {
+        self.all(books, false).into_iter().map(|entry| Past { when: entry.when(), title: entry.title, author: entry.author }).collect()
+    }
+
+    /// Takes one of `shown` off the list.
+    pub fn forget(&mut self, books: &[BookInfo], n: usize) {
+        let Some(entry) = self.all(books, false).into_iter().nth(n) else { return };
+        match self.list.iter_mut().find(|known| **known == entry) {
+            Some(known) => known.hidden = true,
+            None => self.list.push(Entry { hidden: true, ..entry }),
+        }
+    }
+
+    /// As a file for other services, unless there is nothing.
+    pub fn file(&self, books: &[BookInfo]) -> Option<String> {
+        let lines: Vec<String> = self.all(books, true).iter().map(Entry::line).collect();
+        (!lines.is_empty()).then(|| format!("{COLUMNS}\n{}\n", lines.join("\n")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn book(title: &str, percent: usize, finished: bool) -> BookInfo {
+        BookInfo { title: title.into(), author: "Jane Austen".into(), percent, finished, opened: u64::from(percent > 0), ..BookInfo::default() }
+    }
+
+    fn shown(history: &History, books: &[BookInfo]) -> Vec<(String, String)> {
+        history.shown(books).into_iter().map(|past| (past.title, past.when)).collect()
+    }
+
+    fn is(title: &str, when: &str) -> (String, String) {
+        (title.into(), when.into())
+    }
+
+    #[test]
+    fn a_book_goes_from_begun_to_finished_and_can_be_read_again() {
+        let day = |day: &str| { let day = day.to_string(); move || day.clone() };
+        let mut history = History { list: Vec::new() };
+        let new = book("Emma", 0, false);
+        assert!(!history.follow(&new, 1, false, day("2026-12-01")), "only a look");
+        assert!(history.follow(&new, 2, false, day("2026-12-03")));
+        assert!(!history.follow(&new, 50, false, day("2026-12-10")));
+        assert_eq!(shown(&history, &[]), [is("Emma", "Reading since Dec 3, 2026")]);
+        assert!(history.follow(&book("Emma", 50, false), 100, true, day("2026-12-30")));
+        assert!(!history.follow(&book("Emma", 50, false), 100, true, day("2026-12-31")), "the last page again");
+        assert!(!history.follow(&book("Emma", 100, true), 40, true, day("2027-01-05")), "looking something up");
+        assert_eq!(shown(&history, &[]), [is("Emma", "Dec 3, 2026 to Dec 30, 2026")]);
+
+        history.mark(&book("Emma", 100, true), false, "2027-02-01");
+        assert!(history.follow(&new, 5, false, day("2027-02-02")));
+        assert_eq!(shown(&history, &[]).len(), 2);
+        history.mark(&new, true, "2027-02-03");
+        history.mark(&new, false, "2027-02-03");
+        assert_eq!(shown(&history, &[]).len(), 1, "a mistake that was put right at once");
+    }
+
+    #[test]
+    fn what_was_read_before_shows_without_dates_and_can_be_taken_off() {
+        let books = [book("Old", 100, true), book("Half", 40, false), book("New", 0, false), BookInfo { document: true, ..book("Page", 100, true) }];
+        let mut history = History { list: Vec::new() };
+        assert_eq!(shown(&history, &books), [is("Half", "Reading"), is("Old", "Finished")]);
+        history.forget(&books, 1);
+        assert_eq!(shown(&history, &books), [is("Half", "Reading")]);
+        assert!(history.keep(&books[1]) && !history.keep(&books[0]));
+        assert_eq!(shown(&history, &[]), [is("Half", "Reading")], "also without the book");
+    }
+
+    #[test]
+    fn the_file_is_like_that_of_goodreads() {
+        let entry = Entry { title: "Say \"Hi\", All".into(), author: "Ann".into(), isbn: "9780141439518".into(), started: "2026-12-03".into(), finished: Some("2026-12-30".into()), hidden: false };
+        let file = History { list: vec![entry] }.file(&[]).unwrap();
+        let lines: Vec<&str> = file.lines().collect();
+        let line = r#","Say ""Hi"", All","Ann",,,"=""""","=""9780141439518""",0,,,,,,,2026/12/30,2026/12/03,,,read,,,,1,0"#;
+        assert_eq!((lines[1], lines[0].split(',').count()), (line, 24));
+        assert_eq!(History { list: Vec::new() }.file(&[]), None);
+    }
+}

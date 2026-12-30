@@ -2,7 +2,7 @@
 
 mod wireless;
 
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
 use crate::state::{Settings, ZONES};
@@ -10,7 +10,7 @@ use crate::widgets::{self, List, Scroll};
 use crate::device::{Extra, ExtraKind, Fetch, Offered, Part};
 use crate::help::{self, TOPICS};
 use crate::keyboard::{Key, Keyboard};
-use crate::{Arrival, Calibre, Clock, Input, PowerChoice, Receiving, Status, Update, Way, Wireless, developer, icons};
+use crate::{Arrival, Calibre, Clock, Input, Past, PowerChoice, Receiving, Status, Update, Way, Wireless, developer, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
 const AIRPLANE: [Option<u32>; 6] = [Some(5), Some(10), Some(20), Some(30), Some(60), None];
@@ -50,6 +50,8 @@ enum Page {
     Calibre,
     FromCalibre,
     Cloud,
+    /// What was read.
+    Past,
     /// Sending files from a phone.
     Receive,
     Help,
@@ -91,6 +93,7 @@ impl Page {
             Page::Calibre => "Calibre",
             Page::FromCalibre => "Connect as device",
             Page::Cloud => "Cloud drive",
+            Page::Past => "Reading list",
             Page::Receive => "Send from phone",
             Page::Help => "Help",
             Page::Topic(topic) => TOPICS[topic].0,
@@ -153,6 +156,9 @@ enum Action {
     Fetch(usize),
     /// Asks before deleting an extra.
     Ask(usize),
+    /// Asks before taking a book off the list of what was read.
+    AskPast(usize),
+    ExportPast,
     /// Asks before forgetting the network or device on show.
     AskForget,
     Yes,
@@ -164,6 +170,7 @@ enum Action {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Ask {
     Extra(usize),
+    Past(usize),
     Network(String),
     Device(String),
 }
@@ -196,6 +203,9 @@ pub enum Wish {
     SetClock(Clock),
     /// One of the extras.
     Delete(usize),
+    /// One of the books that were read.
+    ForgetPast(usize),
+    ExportPast,
     /// One of those on offer.
     Fetch(usize),
     AutoBrightness,
@@ -231,14 +241,14 @@ struct Row {
     name: String,
     /// The name as an outline, when it has a look of its own.
     look: Arc<str>,
-    detail: &'static str,
+    detail: Cow<'static, str>,
     value: Value,
     action: Action,
 }
 
 impl Row {
     fn more(name: &str, detail: &'static str, value: &str, action: Action) -> Self {
-        Self { icon: None, name: name.into(), look: "".into(), detail, value: Value::More(value.into()), action }
+        Self { icon: None, name: name.into(), look: "".into(), detail: detail.into(), value: Value::More(value.into()), action }
     }
 
     fn page(icon: icons::Icon, page: Page) -> Self {
@@ -246,11 +256,11 @@ impl Row {
     }
 
     fn switch(name: &str, detail: &'static str, on: bool, action: Action) -> Self {
-        Self { icon: None, name: name.into(), look: "".into(), detail, value: Value::Switch(on), action }
+        Self { icon: None, name: name.into(), look: "".into(), detail: detail.into(), value: Value::Switch(on), action }
     }
 
     fn choice(name: &str, on: bool, action: Action) -> Self {
-        Self { icon: None, name: name.into(), look: "".into(), detail: "", value: Value::Choice(on), action }
+        Self { icon: None, name: name.into(), look: "".into(), detail: "".into(), value: Value::Choice(on), action }
     }
 }
 
@@ -297,6 +307,7 @@ pub struct SettingsScreen {
     pub update: Option<Update>,
     pub calibre: Calibre,
     pub receiving: Receiving,
+    pub past: Vec<Past>,
     /// The network or device on show.
     network: String,
     device: String,
@@ -318,6 +329,7 @@ impl SettingsScreen {
             update: None,
             calibre: Calibre::Off,
             receiving: Receiving::Off,
+            past: Vec::new(),
             network: String::new(),
             device: String::new(),
             typed: String::new(),
@@ -371,6 +383,10 @@ impl SettingsScreen {
             }
         }
         groups
+    }
+
+    pub fn is_past(&self) -> bool {
+        self.page() == Page::Past
     }
 
     pub fn is_receiving(&self) -> bool {
@@ -465,14 +481,17 @@ impl SettingsScreen {
             }
             Action::Fetch(index) => return Wish::Fetch(index),
             Action::Ask(index) => self.asking = Some(Ask::Extra(index)),
+            Action::AskPast(n) => self.asking = Some(Ask::Past(n)),
+            Action::ExportPast => return Wish::ExportPast,
             Action::Keep => self.asking = None,
             Action::Yes => {
                 let Some(asking) = self.asking.take() else { return Wish::Nothing };
-                if !matches!(asking, Ask::Extra(_)) {
+                if !matches!(asking, Ask::Extra(_) | Ask::Past(_)) {
                     self.pages.pop();
                 }
                 return match asking {
                     Ask::Extra(index) => Wish::Delete(index),
+                    Ask::Past(n) => Wish::ForgetPast(n),
                     Ask::Network(name) => Wish::ForgetNetwork(name),
                     Ask::Device(id) => Wish::ForgetDevice(id),
                 };
@@ -502,7 +521,7 @@ impl SettingsScreen {
             }
             Page::More => {
                 let row = |icon: icons::Icon, name, detail, action| Row { icon: Some(icon), ..Row::more(name, detail, "", action) };
-                let missing = |row: Row| Row { value: Value::Missing, detail: "Not in this demo", ..row };
+                let missing = |row: Row| Row { value: Value::Missing, detail: "Not in this demo".into(), ..row };
                 let cloud = row(icons::cloud, "Cloud drive", "", Action::Open(Page::Cloud));
                 let books = row(icons::library, "Project Gutenberg", "", Action::Gutenberg);
                 let mut rows = vec![
@@ -510,6 +529,7 @@ impl SettingsScreen {
                     row(icons::shelf, "Calibre", "", Action::Open(Page::Calibre)),
                     if status.demo { missing(cloud) } else { cloud },
                     row(icons::send, "Send from phone", "", Action::Open(Page::Receive)),
+                    row(icons::open_book, "Reading list", "", Action::Open(Page::Past)),
                 ];
                 let web = row(icons::globe, "Web browser", "", Action::Web);
                 if status.has_web {
@@ -523,7 +543,7 @@ impl SettingsScreen {
                 let device = Row::more("Connect as device", "", "", Action::Open(Page::FromCalibre));
                 let library = Row::more("Browse your library", "", "", Action::Library);
                 if status.demo {
-                    return vec![device, Row { value: Value::Missing, detail: "Not in this demo", ..library }];
+                    return vec![device, Row { value: Value::Missing, detail: "Not in this demo".into(), ..library }];
                 }
                 let typed = &settings.own_calibre.address;
                 let address = Row::more("Address of your library", "", if typed.is_empty() { "Automatic" } else { typed }, Action::LibraryAddress);
@@ -539,6 +559,19 @@ impl SettingsScreen {
                     Row::more("Address", "", &drive.address, Action::CloudAddress),
                     Row::more("Disconnect", "Your books stay where they are", "", Action::LeaveCloud),
                 ]
+            }
+            Page::Past if self.past.is_empty() => Vec::new(),
+            Page::Past => {
+                let past = |(n, past): (usize, &Past)| Row {
+                    icon: None,
+                    name: past.title.clone(),
+                    look: "".into(),
+                    detail: if past.author.is_empty() { past.when.clone() } else { format!("{}  |  {}", past.when, past.author) }.into(),
+                    value: Value::Bin(Action::AskPast(n)),
+                    action: Action::Nothing,
+                };
+                let export = Row::more("Take it with you", "As a file for StoryGraph, BookWyrm, Hardcover and others", "", Action::ExportPast);
+                std::iter::once(export).chain(self.past.iter().enumerate().map(past)).collect()
             }
             Page::FromCalibre | Page::Receive => Vec::new(),
             Page::Device => vec![
@@ -573,7 +606,7 @@ impl SettingsScreen {
                 developer(status).into_iter().map(row).collect()
             }
             Page::Storage => {
-                let fact = |name: &str, value: String| Row { icon: None, name: name.into(), look: "".into(), detail: "", value: Value::Fact(value), action: Action::Nothing };
+                let fact = |name: &str, value: String| Row { icon: None, name: name.into(), look: "".into(), detail: "".into(), value: Value::Fact(value), action: Action::Nothing };
                 match status.storage {
                     Some((free, all)) => vec![fact("Free", gigabytes(free)), fact("Used", gigabytes(all.saturating_sub(free))), fact("Total", gigabytes(all))],
                     None => vec![fact("Free", "Unknown".into())],
@@ -585,7 +618,7 @@ impl SettingsScreen {
                     icon: None,
                     name: name.into(),
                     look: "".into(),
-                    detail: "",
+                    detail: "".into(),
                     value: Value::Steps(time(at), action(false), action(true)),
                     action: action(true),
                 };
@@ -659,7 +692,7 @@ impl SettingsScreen {
                 some.sort_by_key(|(_, extra)| !extra.added);
                 let row = |(index, extra): (usize, &Extra)| {
                     let value = if extra.kept { Value::Fact("Always here".into()) } else { Value::Bin(Action::Ask(index)) };
-                    Row { icon: None, name: extra.name.clone(), look: "".into(), detail: "", value, action: Action::Keep }
+                    Row { icon: None, name: extra.name.clone(), look: "".into(), detail: "".into(), value, action: Action::Keep }
                 };
                 let mut rows: Vec<Row> = some.into_iter().map(row).collect();
                 let more = Row::more("Download more", "", "", Action::Open(Page::Offered(kind)));
@@ -685,7 +718,7 @@ impl SettingsScreen {
                         Fetch::Here => (Value::Fact("Added".into()), Action::Nothing),
                         Fetch::Failed => (Value::Get("Try again".into()), Action::Fetch(index)),
                     };
-                    Row { icon: None, name: offered.title.clone(), look: offered.look.clone(), detail: "", value, action }
+                    Row { icon: None, name: offered.title.clone(), look: offered.look.clone(), detail: "".into(), value, action }
                 };
                 let here = self.offered.iter().enumerate().filter(|(_, offered)| offered.kind == kind && offered.group == group);
                 let mut rows: Vec<Row> = here.map(row).collect();
@@ -793,8 +826,11 @@ impl SettingsScreen {
                     c.written(&row.look, left, middle + 14.0, 44.0, ink);
                 }
             } else {
-                c.text(left, middle - 9.0, &row.name, name, Align::Left);
-                c.text(left, middle + 30.0, row.detail, Type { gray: ink, ..plain(29.0) }, Align::Left);
+                let text = c.fit(&row.name, name, right - left - 140.0);
+                c.text(left, middle - 9.0, &text, name, Align::Left);
+                let kind = Type { gray: ink, ..plain(29.0) };
+                let text = c.fit(&row.detail, kind, right - left - 140.0);
+                c.text(left, middle + 30.0, &text, kind, Align::Left);
             }
             match &row.value {
                 Value::Fact(value) => {
@@ -823,6 +859,10 @@ impl SettingsScreen {
             Page::Buttons => Self::draw_buttons(c, y + 90.0, settings.upper_goes_back),
             Page::FromCalibre => self.draw_calibre(c),
             Page::Receive => self.draw_receive(c),
+            Page::Past if self.past.is_empty() => {
+                let text = "Books come here once you have read a little of them, with when you began and finished them. The list stays on this device.";
+                c.paragraph(65.0, 320.0, w - 130.0, 50.0, 4, text, plain(33.0), None);
+            }
             Page::About => self.draw_about(c),
             Page::Topic(topic) => help::draw(c, topic, 216.0),
             Page::OfferedIn(ExtraKind::Dictionary, _) => {
@@ -855,6 +895,10 @@ impl SettingsScreen {
                     ExtraKind::Dictionary => "This deletes its files. You can download it again, under English.",
                 };
                 (format!("Delete {}?", extra.name), text, "DELETE")
+            }
+            Some(Ask::Past(n)) => {
+                let Some(past) = self.past.get(*n) else { return };
+                (format!("Take off {}?", past.title), "The book itself stays, and so does your place in it.", "TAKE OFF")
             }
             Some(Ask::Network(name)) => (format!("Forget {name}?"), "You need its password to connect again.", "FORGET"),
             Some(Ask::Device(_)) => {
