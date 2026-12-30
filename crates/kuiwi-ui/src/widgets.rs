@@ -128,13 +128,13 @@ pub fn heading(c: &mut Canvas, y: f32, text: &str) {
     c.fill(Rect::new(36.0, y + 36.0, c.width() - 72.0, 4.0), BLACK);
 }
 
-/// The bar above books, with what they are filtered by. Returns where to press for filters, and for sorting.
-pub fn tools(c: &mut Canvas, only: &str) -> (Rect, Rect) {
+/// The bar above books, with what they are filtered by, and which way they are sorted. Returns where to press for filters, and for sorting.
+pub fn tools(c: &mut Canvas, only: &str, descending: bool) -> (Rect, Rect) {
     let w = c.width();
     icons::filters(c, 58.0, 266.0, !only.is_empty());
     let only = c.fit(only, bold(29.0), w - 360.0);
     let wide = if only.is_empty() { 0.0 } else { c.text(100.0, 277.0, &only, bold(29.0), Align::Left) };
-    icons::sort(c, w - 58.0, 266.0);
+    icons::sort(c, w - 58.0, 266.0, descending);
     c.fill(Rect::new(0.0, 317.0, w, 3.0), LIGHT);
     (Rect::new(0.0, 213.0, 130.0 + wide, 105.0), Rect::new(w - 130.0, 213.0, 130.0, 105.0))
 }

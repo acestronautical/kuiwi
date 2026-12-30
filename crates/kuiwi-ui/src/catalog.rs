@@ -667,7 +667,9 @@ impl Catalog {
             self.touch.push((Rect::new(w - 155.0, 97.0, 155.0, 115.0), Action::LeaveSearch));
         }
         let on: Vec<String> = self.filters(settings).into_iter().flat_map(|(_, filters)| filters).filter(|(_, on)| *on).map(|(name, _)| name).collect();
-        let (filters, sort) = widgets::tools(c, &on.join(", "));
+        // Project Gutenberg has only one way for each.
+        let descending = if self.own { settings.own_calibre.descending } else { settings.gutenberg.sort != FreeSort::Title };
+        let (filters, sort) = widgets::tools(c, &on.join(", "), descending);
         self.touch.push((filters, Action::Show(Panel::Filters)));
         self.touch.push((sort, Action::Show(Panel::Sort)));
         if !self.own {
