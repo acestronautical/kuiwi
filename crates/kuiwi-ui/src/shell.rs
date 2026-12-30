@@ -18,7 +18,7 @@ use crate::web::{self, Browser};
 use crate::{BookInfo, Host, Input, Lights, Outcome, Reader, Receiving, Status, Update, Way, widgets};
 use dialogs::{Message, Question};
 
-pub use dialogs::{PowerChoice, developer};
+pub use dialogs::{OWN_PASSWORD, PowerChoice, developer};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
@@ -64,6 +64,9 @@ pub struct Shell<H: Host> {
     settings_screen: Option<SettingsScreen>,
     quick: Option<Vec<(Rect, quick::Action)>>,
     message: Option<Message>,
+    /// When it last thought about updates, and whether it has looked for one by itself.
+    pub updates_looked: Option<Instant>,
+    looks_itself: bool,
     /// The time on the screen, whether it says there is a network, and the lights.
     time: String,
     online: bool,
@@ -105,10 +108,14 @@ struct Drawn {
 const LOOK_EVERY: Duration = Duration::from_secs(3);
 const WIFI_EVERY: Duration = Duration::from_secs(30);
 
+fn seconds() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs())
+}
+
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, catalog: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), wifi_unused: Duration::ZERO, wifi_looked: Instant::now(), drawn: None, early: None, early_place: None, hot: None }
+        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, catalog: None, settings_screen: None, quick: None, message: None, updates_looked: None, looks_itself: false, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), wifi_unused: Duration::ZERO, wifi_looked: Instant::now(), drawn: None, early: None, early_place: None, hot: None }
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -544,6 +551,66 @@ impl<H: Host> Shell<H> {
         }
     }
 
+    /// Whether someone is only looking at the library.
+    fn is_calm(&self) -> bool {
+        self.place() == Place::Library && self.settings_screen.is_none() && self.catalog.is_none() && self.quick.is_none() && self.library.is_calm()
+    }
+
+    /// Looks for a newer Kuiwi once a day, and says so while nobody is reading. Never turns Wi-Fi on for it.
+    fn follow_updates(&mut self) -> bool {
+        const DAY: u64 = 24 * 60 * 60;
+        if self.updates_looked.is_some_and(|looked| looked.elapsed() < Duration::from_secs(20)) {
+            return false;
+        }
+        self.updates_looked = Some(Instant::now());
+        let plan = self.settings().updates.clone();
+        if !plan.check {
+            return false;
+        }
+        let now = seconds();
+        // A clock that was wrong may have left something far ahead.
+        let is_past = |time: u64, most: u64| now >= time || time - now > most;
+        match self.host.update() {
+            // One that went wrong before is for people to try again.
+            Some(Update::Failed(_)) if !self.looks_itself => {}
+            Some(Update::Unknown | Update::Latest | Update::Failed(_)) => {
+                if is_past(plan.looked + DAY, DAY) && self.host.status().online {
+                    self.updates_mut().looked = now;
+                    self.looks_itself = true;
+                    self.host.look_for_update();
+                }
+            }
+            Some(Update::Newer { version, size, .. }) if version != plan.skip && is_past(plan.quiet_until, 7 * DAY) && self.is_calm() => {
+                // Closing it in any way is enough for today.
+                self.updates_mut().quiet_until = now + DAY;
+                self.offer_newer(&version, size);
+                return true;
+            }
+            _ => {}
+        }
+        false
+    }
+
+    fn updates_mut(&mut self) -> &mut crate::state::Updates {
+        self.unsaved = true;
+        match &mut self.reader {
+            Some((_, reader)) => &mut reader.settings.updates,
+            None => &mut self.settings.updates,
+        }
+    }
+
+    fn answer_newer(&mut self, answer: dialogs::Newer, version: String) {
+        match answer {
+            dialogs::Newer::Get => {
+                self.host.get_update();
+                self.settings_screen = Some(SettingsScreen::about());
+            }
+            dialogs::Newer::Show => self.settings_screen = Some(SettingsScreen::about()),
+            dialogs::Newer::InAWeek => self.updates_mut().quiet_until = seconds() + 7 * 24 * 60 * 60,
+            dialogs::Newer::Never => self.updates_mut().skip = version,
+        }
+    }
+
     /// Work for quiet moments. Returns whether the screen should be drawn again.
     pub fn idle(&mut self) -> Result<bool> {
         if let Some(index) = self.library.opening {
@@ -572,6 +639,9 @@ impl<H: Host> Shell<H> {
         {
             self.look_again();
             self.say("Your new files", text);
+            return Ok(true);
+        }
+        if self.message.is_none() && self.follow_updates() {
             return Ok(true);
         }
         self.rest_wifi();

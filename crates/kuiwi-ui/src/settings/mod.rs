@@ -111,6 +111,7 @@ enum Action {
     LibraryAddress,
     LookForUpdate,
     GetUpdate,
+    CheckUpdates,
     Power(PowerChoice),
     Calibre(bool),
     Receive,
@@ -319,6 +320,11 @@ impl SettingsScreen {
         Self { pages: vec![Page::Help], ..Self::new() }
     }
 
+    /// Opens where updates are. Going back leaves settings.
+    pub fn about() -> Self {
+        Self { pages: vec![Page::About], ..Self::new() }
+    }
+
     /// Opens at the times the screen turns warm. Going back leaves settings.
     pub fn night() -> Self {
         Self { pages: vec![Page::Night], ..Self::new() }
@@ -430,6 +436,7 @@ impl SettingsScreen {
             Action::ReadingSpeed => settings.set_times(!settings.times()),
             Action::Marks => settings.marks = Some(!settings.marks()),
             Action::Flashes(pages) => settings.flash_every = pages,
+            Action::CheckUpdates => settings.updates.check = !settings.updates.check,
             Action::WholeDay => settings.whole_day_clock = !settings.whole_day_clock,
             Action::AutoTime => settings.auto_time = !settings.auto_time,
             Action::Zone(index) => settings.zone = index.map(|index| ZONES[index].1.into()),
@@ -518,6 +525,7 @@ impl SettingsScreen {
                 &minutes(settings.sleep_after),
                 Action::Open(Page::Sleep),
             ),
+                Row::switch("Look for updates", "Once a day, while Wi-Fi is on", settings.updates.check, Action::CheckUpdates),
                 Row::more("Restart", "", "", Action::Power(PowerChoice::Restart)),
             ],
             Page::Time => {

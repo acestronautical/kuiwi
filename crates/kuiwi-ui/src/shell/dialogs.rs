@@ -33,6 +33,7 @@ enum Answer {
     Close,
     Agree,
     Choose(PowerChoice),
+    Newer(Newer),
 }
 
 #[derive(Clone)]
@@ -63,6 +64,9 @@ impl Question {
     }
 }
 
+/// What stands for the password of a Kobo's own SSH server, which Kuiwi does not know.
+pub const OWN_PASSWORD: &str = "the one you chose for it";
+
 enum Menu {
     /// What holding the power button brings up.
     Power,
@@ -71,6 +75,17 @@ enum Menu {
     Ssh,
     /// What was found about the firewall.
     Blocked(Blocked),
+    /// There is a newer Kuiwi: which, and how large it is.
+    Newer(String, u64),
+}
+
+/// What to do about a newer Kuiwi.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Newer {
+    Get,
+    Show,
+    InAWeek,
+    Never,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -149,11 +164,24 @@ fn advanced_rows(status: &Status) -> Vec<Row> {
 }
 
 fn ssh_rows((address, password): (String, String)) -> Vec<Row> {
+    // A Kobo's own server is always there, so Wi-Fi may turn off with it.
+    let until = if password == OWN_PASSWORD { "" } else { "Until then, Wi-Fi stays on." };
     vec![
         (format!("ssh root@{address}"), String::new(), None),
         (format!("Password: {password}"), String::new(), None),
-        ("Turn Off".into(), "Until then, Wi-Fi stays on.".into(), Some(Answer::Choose(PowerChoice::SshOff))),
+        ("Turn Off".into(), until.into(), Some(Answer::Choose(PowerChoice::SshOff))),
         close("Close"),
+    ]
+}
+
+fn newer_rows(size: u64) -> Vec<Row> {
+    let row = |name: &str, about: String, answer| (name.to_string(), about, Some(Answer::Newer(answer)));
+    vec![
+        row("Update Now", format!("{} MB, and then Kuiwi starts again.", size.div_ceil(1_000_000)), Newer::Get),
+        row("What’s New", String::new(), Newer::Show),
+        close("Remind Me Tomorrow"),
+        row("Remind Me in a Week", String::new(), Newer::InAWeek),
+        row("Skip This Version", String::new(), Newer::Never),
     ]
 }
 
@@ -208,6 +236,11 @@ impl<H: Host> Shell<H> {
         self.show(title, text, Kind::Kiwi(kiwi::DIZZY));
     }
 
+    /// Offers a newer Kuiwi.
+    pub(super) fn offer_newer(&mut self, version: &str, size: u64) {
+        self.show_menu(&format!("Kuiwi {version} is here"), Menu::Newer(version.into(), size));
+    }
+
     pub(super) fn say(&mut self, title: &str, text: String) {
         self.show(title, text, Kind::Note);
     }
@@ -255,6 +288,7 @@ impl<H: Host> Shell<H> {
         match (answer, message.map(|message| message.kind)) {
             (Answer::Agree, Some(Kind::Question(question))) => self.agree(question)?,
             (Answer::Choose(choice), _) => self.choose(choice),
+            (Answer::Newer(answer), Some(Kind::Menu(Menu::Newer(version, _)))) => self.answer_newer(answer, version),
             _ => {}
         }
         Ok(true)
@@ -359,6 +393,7 @@ impl<H: Host> Shell<H> {
             Menu::Power => power_rows(status),
             Menu::Advanced => advanced_rows(status),
             Menu::Ssh => ssh_rows(self.host.ssh_login().unwrap_or_default()),
+            Menu::Newer(_, size) => newer_rows(*size),
             Menu::Blocked(found) => blocked_rows(found, status.brand.maker(), status.ssh == Some(true)),
         };
         let words: Vec<(&str, &str)> = rows.iter().map(|(name, about, _)| (name.as_str(), about.as_str())).collect();

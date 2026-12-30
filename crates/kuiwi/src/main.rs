@@ -286,6 +286,13 @@ impl App {
         }
         let (what, rest) = step.split_once(':').unwrap_or((step, ""));
         match (what, &steps::numbers(rest)[..]) {
+            // "newer:1.7.0" is as if that version had been found.
+            ("newer", _) => {
+                let updater = self.shell.host.updater.as_ref().context("there is no kuiwi-start in the data folder")?;
+                updater.pretend(kuiwi_ui::Update::Newer { version: rest.into(), size: 48_000_000, notes: vec!["Something new".into()] });
+                self.shell.updates_looked = None;
+                self.shell.idle()
+            }
             ("power", _) if rest == "hold" => {
                 self.shell.show_power_menu();
                 Ok(true)

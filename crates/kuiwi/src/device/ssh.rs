@@ -92,7 +92,7 @@ pub fn program(home: &Path) -> PathBuf {
 /// Where it can be reached, and the password.
 pub fn login() -> Option<(String, String)> {
     if !is_ours_on() && stock_server().is_some() {
-        return Some((own_address().ok()?.to_string(), "the one you chose for it".into()));
+        return Some((own_address().ok()?.to_string(), kuiwi_ui::OWN_PASSWORD.into()));
     }
     let password = is_ours_on().then(|| fs::read_to_string(place("password")).ok()).flatten()?;
     let address = if super::has_cable_network() { CABLE } else { own_address().unwrap_or(CABLE) };

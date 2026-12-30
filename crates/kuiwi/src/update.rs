@@ -240,6 +240,11 @@ impl Updater {
         self.state.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
+    /// For trying out what someone sees.
+    pub fn pretend(&self, update: Update) {
+        Self::set(&self.state, update);
+    }
+
     fn set(state: &Mutex<Update>, to: Update) {
         *state.lock().unwrap_or_else(PoisonError::into_inner) = to;
     }

@@ -162,6 +162,7 @@ pub struct Settings {
     pub night: Night,
     /// The dictionary to ask first for books in each language, by name.
     pub dictionaries: BTreeMap<String, String>,
+    pub updates: Updates,
     pub web: Web,
     pub gutenberg: Gutenberg,
     pub own_calibre: OwnCalibre,
@@ -286,6 +287,24 @@ pub struct OwnCalibre {
 impl Default for OwnCalibre {
     fn default() -> Self {
         Self { address: String::new(), name: String::new(), password: String::new(), sort: CalibreSort::Recent, descending: true, missing: false, library: None }
+    }
+}
+
+/// Looking for a newer Kuiwi now and then. Times are in seconds since 1970.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Updates {
+    pub check: bool,
+    pub looked: u64,
+    /// Nothing is said before then.
+    pub quiet_until: u64,
+    /// A version nobody wants to hear about.
+    pub skip: String,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Self { check: true, looked: 0, quiet_until: 0, skip: String::new() }
     }
 }
 
@@ -471,6 +490,7 @@ impl Default for Settings {
             night: Night::default(),
             dictionaries: BTreeMap::new(),
             web: Web::default(),
+            updates: Updates::default(),
             gutenberg: Gutenberg::default(),
             own_calibre: OwnCalibre::default(),
         }

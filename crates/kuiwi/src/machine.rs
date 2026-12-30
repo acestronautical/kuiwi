@@ -460,7 +460,10 @@ mod tests {
     use std::{cell::Cell, fs, rc::Rc, time::Duration};
 
     use kuiwi_book::PageStyle;
-    use kuiwi_ui::{Clock, Host, Lights, Shell, Status, Wireless, state::Settings};
+    use kuiwi_ui::{
+        Clock, Host, Lights, Shell, Status, Update, Wireless,
+        state::{Settings, Updates},
+    };
 
     use super::{Hardware, Machine, Places};
 
@@ -533,6 +536,32 @@ mod tests {
         assert!(!turns_on(Some(30), false, &[20]));
         assert!(!turns_on(Some(30), true, &[20, 10]), "a phone may be sending books");
         assert!(!turns_on(None, false, &[600]));
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_newer_version_is_offered_once_a_day_and_not_after_no() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-newer-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("kuiwi-start"), "").unwrap();
+        let none = folder.join("none");
+        let places = Places { books: vec![folder.join("documents")], data: folder.join("data"), extras: folder.clone(), home: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
+        // Returns the settings after a quiet moment with version 9 around.
+        let after = |updates: Updates| {
+            let machine = Machine::new(Alone::default(), &places, PageStyle::new(600, 800, 150), None).unwrap();
+            machine.updater.as_ref().unwrap().pretend(Update::Newer { version: "9".into(), size: 1, notes: vec![] });
+            let mut shell = Shell::new(machine, Settings { updates, ..Settings::default() });
+            shell.idle().unwrap();
+            shell.settings().updates.clone()
+        };
+        let told = after(Updates::default());
+        assert!(told.quiet_until > 0, "it said so");
+        assert_eq!(after(told.clone()), told, "that is enough for today");
+        for quiet in [Updates { skip: "9".into(), ..Updates::default() }, Updates { check: false, ..Updates::default() }] {
+            assert_eq!(after(quiet.clone()), quiet);
+        }
+        assert!(after(Updates { skip: "8".into(), ..Updates::default() }).quiet_until > 0, "only that one was not wanted");
+        assert!(after(Updates { quiet_until: u64::MAX / 2, ..Updates::default() }).quiet_until < u64::MAX / 2, "the clock was wrong then");
         fs::remove_dir_all(&folder).unwrap();
     }
 }

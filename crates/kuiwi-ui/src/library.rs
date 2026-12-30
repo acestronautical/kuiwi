@@ -477,6 +477,11 @@ impl Library {
         books.iter().filter_map(|index| self.books.get(*index)).all(|book| self.covers.contains_key(&book.path))
     }
 
+    /// Whether nobody is in the middle of something.
+    pub fn is_calm(&self) -> bool {
+        self.panel == Panel::None && self.opening.is_none()
+    }
+
     /// Whether everything on the screen has its cover, and what is close to it too.
     pub fn settled(&self) -> bool {
         self.books.iter().all(|book| book.known) && self.have_covers(&self.visible) && self.have_covers(&self.nearby)
