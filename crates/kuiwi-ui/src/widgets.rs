@@ -23,6 +23,8 @@ pub fn status_bar(c: &mut Canvas, status: &Status) -> Rect {
         icons::airplane(c, w - 129.0 - wide, 50.0, 18.0, BLACK);
     } else if status.online {
         icons::wireless(c, w - 128.0 - wide, 49.0, BLACK);
+    } else {
+        icons::wireless_alone(c, w - 128.0 - wide, 49.0, BLACK);
     }
     Rect::new(0.0, 0.0, w, 95.0)
 }

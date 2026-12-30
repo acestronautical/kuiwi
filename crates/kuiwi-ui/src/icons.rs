@@ -122,7 +122,12 @@ pub fn wifi(c: &mut Canvas, x: f32, y: f32, strength: u8, ink: u8) {
     if strength < 3 {
         line_icon(c, lucide::WIFI, x, y, 48.0, LIGHT);
     }
-    line_icon(c, [lucide::WIFI_LOW, lucide::WIFI_LOW, lucide::WIFI_HIGH, lucide::WIFI][usize::from(strength.min(3))], x, y, 48.0, ink);
+    line_icon(c, [lucide::WIFI_ZERO, lucide::WIFI_LOW, lucide::WIFI_HIGH, lucide::WIFI][usize::from(strength.min(3))], x, y, 48.0, ink);
+}
+
+/// Wi-Fi is on, but there is no network so far.
+pub fn wireless_alone(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    wifi(c, x, y, 0, ink);
 }
 
 pub fn wireless(c: &mut Canvas, x: f32, y: f32, ink: u8) {
