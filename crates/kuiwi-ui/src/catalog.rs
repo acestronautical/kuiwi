@@ -1002,7 +1002,7 @@ impl Catalog {
         let texts: &[&str] = match (self.from, self.panel) {
             (Origin::Cloud, Panel::Address) => &[
                 "Any drive with WebDAV works. For Nextcloud, type the address you open it at. For Koofr, koofr.net is enough. Others show an address for WebDAV in their settings.",
-                "Dropbox, Google Drive and OneDrive do not have this themselves. Koofr is free and can link them. They are then at app.koofr.net/dav/Dropbox, for example.",
+                "Dropbox, Google Drive and OneDrive do not have this. Koofr has 10 GB for free, and can link those three if you pay for it.",
                 "Books come from the folder Books, or from the folder at the end of the address.",
             ],
             (Origin::Cloud, Panel::Name) => &["The name or the email address you sign in to the drive with."],
