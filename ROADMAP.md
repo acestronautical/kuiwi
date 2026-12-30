@@ -9,7 +9,7 @@ once. Calibre still works. Nothing needs an Amazon account or talks to Amazon, a
 The library and the page stay calm. Most of what is below belongs in the settings menus, off or out of the way until someone
 wants it.
 
-## Now, for 1.3
+## Next
 
 - [ ] What's new in About, which scrolls and can be read after updating too
 - [ ] On a Kobo, checking that Wi-Fi still works after going to Kobo's own interface and back

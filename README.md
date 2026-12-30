@@ -2,7 +2,8 @@
 
 # Kuiwi
 
-An open-source reading app for Kindles and Kobos, with no store and no account. It works with Calibre.
+Free, open-source software made only for reading. It replaces everything you see on a Kindle or Kobo: the home screen, library, store
+and settings. No account needed, and it works with Calibre.
 
 [Unkindle](https://github.com/acestronautical/unkindle) shuts down the software that comes with the device, and starts Kuiwi in
 its place.
@@ -18,7 +19,7 @@ its place.
 | Works on | |
 |---|---|
 | Kindle Oasis 3 (2019) | Tested with firmware 5.18.2. Needs a jailbreak. |
-| Kobo Libra 2 | Tested with software 4.38. From version 1.3, which is not out yet. |
+| Kobo Libra 2 | Tested with software 4.38. Needs no jailbreak. |
 | Kindle Oasis 2 (2017) | Has the same kind of screen and may work. Not tried yet. |
 
 Others are not supported yet, as Kuiwi does not know their hardware.
