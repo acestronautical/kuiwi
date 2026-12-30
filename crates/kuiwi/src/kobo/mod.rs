@@ -36,6 +36,10 @@ impl Power {
         self.says.as_raw_fd()
     }
 
+    pub fn is_asleep(&self) -> bool {
+        self.asleep
+    }
+
     pub fn read(&mut self) -> Result<Option<bool>> {
         let mut bytes = [0; 16];
         let before = self.asleep;

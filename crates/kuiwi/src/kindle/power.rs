@@ -9,6 +9,8 @@ use std::{
 
 use anyhow::{Context, Result};
 
+use super::hardware;
+
 /// Hears when the Kindle goes to sleep and wakes.
 pub struct Power {
     child: Child,
@@ -32,6 +34,11 @@ impl Power {
 
     pub fn file(&self) -> RawFd {
         self.child.stdout.as_ref().map_or(-1, AsRawFd::as_raw_fd)
+    }
+
+    /// Whether it sleeps now, as nobody says so again to those who come later.
+    pub fn is_asleep(&self) -> bool {
+        hardware::get("com.lab126.powerd", "state").is_some_and(|state| matches!(state.trim(), "screenSaver" | "readyToSuspend" | "suspended"))
     }
 
     /// Whether it has gone to sleep since, or woken. The last one counts.

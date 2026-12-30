@@ -1060,6 +1060,10 @@ impl Catalog {
         self.touch.push((sheet.frame, Action::ScrollAbout(Scroll::Page(true))));
         self.touch.push((Rect { h: 100.0, ..sheet.frame }, Action::CloseBook));
         self.touch.extend(sheet.scroll.into_iter().map(|(place, scroll)| (place, Action::ScrollAbout(scroll))));
+        // Downloading is only for those who ask for it.
+        if is_here {
+            self.touch.extend(sheet.book.map(|place| (place, Action::Get)));
+        }
         self.touch.extend(sheet.author.map(|place| (place, Action::By)));
         self.touch.extend(sheet.actions.into_iter().zip(actions));
     }

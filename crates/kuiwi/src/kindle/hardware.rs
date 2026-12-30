@@ -26,7 +26,7 @@ const BUTTONS: &str = "com.lab126.deviced";
 const WIFI: &str = "com.lab126.wifid";
 const RADIOS: &str = "com.lab126.cmd";
 
-fn get(service: &str, name: &str) -> Option<String> {
+pub fn get(service: &str, name: &str) -> Option<String> {
     run("lipc-get-prop", &[service, name], None)
 }
 

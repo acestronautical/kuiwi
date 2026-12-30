@@ -87,10 +87,7 @@ fn path(url: &Url) -> String {
 /// Whether this is all of a drive, and not a folder that someone chose.
 fn is_whole(url: &Url) -> bool {
     let parts: Vec<&str> = url.path_segments().into_iter().flatten().filter(|part| !part.is_empty()).collect();
-    match parts[..] {
-        [] | ["dav" | "webdav"] | [.., "remote.php", "webdav"] | [.., "remote.php", "dav", "files", _] => true,
-        _ => false,
-    }
+    matches!(parts[..], [] | ["dav" | "webdav"] | [.., "remote.php", "webdav"] | [.., "remote.php", "dav", "files", _])
 }
 
 fn status(error: &anyhow::Error) -> Option<u16> {

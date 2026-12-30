@@ -1108,6 +1108,7 @@ impl Library {
         self.touch.push((about.frame, Action::ScrollAbout(Scroll::Page(true))));
         self.touch.push((Rect { h: 100.0, ..about.frame }, Action::Show(Panel::None)));
         self.touch.extend(about.scroll.into_iter().map(|(place, scroll)| (place, Action::ScrollAbout(scroll))));
+        self.touch.extend(about.book.map(|place| (place, Action::Read(index))));
         self.touch.extend(about.author.map(|place| (place, Action::By(index))));
         self.touch.extend(about.actions.into_iter().zip(actions.into_iter().map(|(_, action)| action)));
     }

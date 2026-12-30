@@ -5,12 +5,14 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 ## 1.7.0
 
 - Browse the books on your own cloud drive, download them, upload yours, and delete them there: Settings, Extras, Cloud drive. It works with Nextcloud, a NAS and others that have WebDAV.
+- Tap the cover or the title in a book's details to open it
 - New kiwis: while Kuiwi updates, while it sleeps without a cover, while a computer has the drive, after a crash, and in a library without books
 - Looks for updates once a day while Wi-Fi is on, and asks what to do: now, later, or never for that version. Settings, Device options turns this off.
 - Updates after this one unpack much faster, as only what has changed is written, and they show how far they are
 - A tap beside a message or the power menu closes it
 - Tap from Sort straight to Filters and back
 - Says that SSH keeps Wi-Fi on
+- No longer shows the library instead of the sleep screen when it starts again while the Kindle sleeps
 - Back to top no longer shows in an empty library
 - Help says how to have Calibre send EPUBs over a cable without converting them
 

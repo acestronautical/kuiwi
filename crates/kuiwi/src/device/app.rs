@@ -266,11 +266,18 @@ pub fn start() -> Result<()> {
         println!("Kuiwi ended by accident");
         app.shell.tell_of_accident(accident.book.as_deref());
     }
-    app.draw(false)?;
+    // It may have been started again in its sleep, by an update or after an accident.
+    let mut asleep = power.is_asleep();
+    if asleep {
+        println!("started while asleep");
+        app.sleep()?;
+    } else {
+        app.draw(false)?;
+    }
 
     let mut gestures = Gestures::default();
-    let (mut asleep, mut cable) = (false, app.shell.host.device.has_cable());
-    let mut slept_from = Duration::ZERO;
+    let mut cable = app.shell.host.device.has_cable();
+    let mut slept_from = since_start();
     let (mut touched, mut ticked, mut kept_awake) = (Instant::now(), Instant::now(), Instant::now());
     // Which way it is now held, since then.
     let mut turning: Option<(bool, Instant)> = None;
