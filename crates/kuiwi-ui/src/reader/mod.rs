@@ -554,8 +554,14 @@ impl Reader {
 
     fn turn(&mut self, forward: bool) -> Result<Outcome> {
         let to = if forward { self.page + 1 } else { self.page.saturating_sub(1) };
-        if to < 1 || to > self.book.pages() {
+        if to < 1 {
             return Ok(Outcome::Nothing);
+        }
+        // Even while pages are being counted, as the part on the screen always is already.
+        if to > self.book.pages() {
+            self.state.finished = true;
+            self.changed = true;
+            return Ok(Outcome::Library);
         }
         let took = self.turned.elapsed().as_secs_f32();
         // Shorter is skimming, and longer is a break.
@@ -698,8 +704,8 @@ impl Reader {
             _ => {
                 self.panel = Panel::None;
                 self.selected = None;
-                self.turn(forward)?;
-                return Ok(Outcome::Redraw);
+                let turned = self.turn(forward)?;
+                return Ok(if turned == Outcome::Library { turned } else { Outcome::Redraw });
             }
         };
         let moved = panel != self.panel;
@@ -1301,6 +1307,20 @@ mod tests {
         let (sooner, later) = (text.find("Sooner").unwrap(), text.find("Later").unwrap());
         assert!(sooner < later, "{text}");
         assert!(text.starts_with("# ") && text.contains("\n> ") && text.contains("Page 2"), "{text}");
+    }
+
+    #[test]
+    fn turning_the_last_page_finishes_the_book_and_keeps_its_marks() {
+        let mut reader = reader(BookState::default());
+        let canvas = Canvas::new(1264, 1680, 300);
+        reader.go_to(3).unwrap();
+        reader.act(Action::Bookmark, 0.0, 0.0).unwrap();
+        reader.go_to(reader.book.pages() - 1).unwrap();
+        assert_eq!(reader.input(&canvas, Input::Forward).unwrap(), crate::Outcome::Redraw);
+        let place = reader.place();
+        assert_eq!(reader.input(&canvas, Input::Forward).unwrap(), crate::Outcome::Library);
+        assert!(reader.state.finished);
+        assert_eq!((reader.state.bookmarks.len(), reader.place()), (1, place));
     }
 
     #[test]
