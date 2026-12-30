@@ -199,6 +199,7 @@ impl Updater {
                 let archive = folder.join("kuiwi.zip");
                 let size = release.size.max(1);
                 fetch(&release.url, release.size, &release.sha256, &archive, |here| Self::set(&state, Update::Getting((here * 100 / size).min(99) as u8)))?;
+                Self::set(&state, Update::Getting(100));
                 unpack(&archive, &folder.join("new"))?;
                 fs::remove_file(&archive)?;
                 // Last, as it says that all the rest is there.

@@ -944,6 +944,7 @@ impl SettingsScreen {
             Some(Update::Newer { version, size, .. }) => {
                 (Some(("Update Kuiwi", Action::GetUpdate)), format!("Version {version} is here ({} MB).", size.div_ceil(1_000_000)))
             }
+            Some(Update::Getting(100)) => (None, line("Unpacking…")),
             Some(Update::Getting(percent)) => (None, format!("Downloading… {percent}%")),
             Some(Update::Restart) => (None, line("Starting again…")),
             Some(Update::Failed(_)) => (Some(("Try Again", Action::LookForUpdate)), line("The update did not work.")),

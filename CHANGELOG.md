@@ -2,6 +2,10 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.3.0
+
+- Updating says when it is unpacking, where it seemed to stop before
+
 ## 1.2.0
 
 - Books you have read before open at once, on the page you left
