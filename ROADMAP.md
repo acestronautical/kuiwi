@@ -29,7 +29,6 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 
 - [ ] Calibre: sending EPUB over a cable without changing its settings first, and showing correctly what was deleted in Kuiwi
 - [ ] Saving a changed cover and details into the EPUB itself, for those who want that
-- [ ] Combining several books into one, in an order to choose
 - [ ] Cloud storage, such as Dropbox and Google Drive, both ways. Deleting a book from the e-reader leaves it in the cloud.
 - [ ] Other book servers, such as Calibre-Web and Kavita, if people ask for them
 - [ ] Sending a book to another Kuiwi nearby, or from a phone where there is no Wi-Fi
@@ -72,5 +71,5 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 
 - Collections, tags and reading statistics
 - To-do lists, habit trackers, calculators, chatbots and an app store
-- Converting books, as Calibre does it better
+- Converting books or combining several into one, as Calibre does it better
 - Goodreads, or any account with Amazon
