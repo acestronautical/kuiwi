@@ -88,6 +88,9 @@ pub struct Kobo {
     wifi: Wifi,
     lamps: Lamps,
     lights: Lights,
+    /// Where they are kept, as they are off after a restart, and what is there.
+    lights_file: PathBuf,
+    lights_kept: Lights,
     buttons: bool,
     battery: Option<PathBuf>,
     cable: Option<PathBuf>,
@@ -102,16 +105,30 @@ pub struct Kobo {
 impl Kobo {
     pub fn new(buttons: bool, data: &Path, say: PipeWriter) -> Self {
         let lamps = Lamps::find();
-        let lights = lamps.now();
+        let lights_file = data.join("lights");
+        let mut lights = lamps.now();
+        let kept = fs::read_to_string(&lights_file).unwrap_or_default();
+        let step = |at: usize| kept.split_whitespace().nth(at)?.parse::<u8>().ok().map(|step| step.min(BRIGHTEST));
+        lights.brightness = lights.brightness.map(|now| step(0).unwrap_or(now));
+        lights.warmth = lights.warmth.map(|now| step(1).unwrap_or(now));
+        lamps.set(lights);
         println!("lights: {lights:?}, {:?}, {:?}", lamps.white, lamps.warmth);
         let (battery, cable) = (supply(&["Battery"], "capacity"), supply(&["Mains", "USB", "USB_DCP", "USB_CDP"], "online"));
         println!("battery: {battery:?}, cable: {cable:?}");
         let wifi = Wifi::new(data);
-        Self { rest: Rest::Awake, wifi, lamps, lights, buttons, battery, cable, level: (100, false), online: false, time: Time::default(), say, started: Instant::now() }
+        Self { rest: Rest::Awake, wifi, lamps, lights, lights_file, lights_kept: lights, buttons, battery, cable, level: (100, false), online: false, time: Time::default(), say, started: Instant::now() }
     }
 
     /// Reads what changes by itself.
     pub fn refresh(&mut self) {
+        // Not for every step along a slider.
+        if self.lights != self.lights_kept {
+            self.lights_kept = self.lights;
+            let step = |light: Option<u8>| light.map_or("-".into(), |step| step.to_string());
+            if let Err(e) = fs::write(&self.lights_file, format!("{} {}\n", step(self.lights.brightness), step(self.lights.warmth))) {
+                println!("the light will be forgotten: {e}");
+            }
+        }
         self.online = address().is_some();
         self.time.refresh(self.online);
         if let Some(battery) = &self.battery {

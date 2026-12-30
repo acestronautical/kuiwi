@@ -65,8 +65,9 @@ int kuiwi_screen_init(int fd, struct about *about) {
     about->mirrored_x = state.touch_mirror_x;
     about->mirrored_y = state.touch_mirror_y;
     cannot_wait = state.unreliable_wait_for;
-    // Kobo's software turns the screen when it is held another way. Kuiwi turns its pictures itself.
-    failed = fbink_set_fb_info(fd, fbink_rota_canonical_to_native(FB_ROTATE_UR), KEEP_CURRENT_BITDEPTH, KEEP_CURRENT_GRAYSCALE, &config);
+    // Kobo's software turns the screen when it is held another way. Kuiwi turns its pictures itself. That software also changes
+    // the 16 bits for each dot that a Kobo starts with to 32, and may not have run.
+    failed = fbink_set_fb_info(fd, fbink_rota_canonical_to_native(FB_ROTATE_UR), 32U, KEEP_CURRENT_GRAYSCALE, &config);
     // Above zero, it says what changed.
     return failed < 0 ? failed : 0;
 #else
