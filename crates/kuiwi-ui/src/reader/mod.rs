@@ -1438,11 +1438,11 @@ mod tests {
         let mut reader = reader(BookState::default());
         let canvas = Canvas::new(1264, 1680, 300);
         reader.go_to(3).unwrap();
-        reader.input(&canvas, Input::Tap { x: 1240.0, y: 20.0 }).unwrap();
-        assert_eq!(reader.state.bookmarks.len(), 1);
+        reader.act(Action::Bookmark, 0.0, 0.0).unwrap();
         assert_eq!(reader.trail().len(), 1);
         reader.settings.marks = Some(false);
         reader.input(&canvas, Input::Tap { x: 1240.0, y: 20.0 }).unwrap();
+        assert_ne!(reader.panel, Panel::Bookmarks);
         assert_eq!(reader.state.bookmarks.len(), 1);
         assert!(reader.trail().is_empty());
     }

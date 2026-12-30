@@ -332,6 +332,67 @@ pub fn insert_anchors(data: &[u8], targets: &[AnchorTarget]) -> Vec<u8> {
     out
 }
 
+/// The words of some HTML that begin with a letter or apostrophe, each with where it starts.
+fn words(html: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut inside = false;
+    let mut start = None;
+    html.char_indices().chain([(html.len(), '<')]).filter_map(move |(at, letter)| {
+        let is_word = !inside && letter.is_alphabetic();
+        match letter {
+            '<' => inside = true,
+            '>' => inside = false,
+            _ => {}
+        }
+        if is_word {
+            start.get_or_insert(at);
+            return None;
+        }
+        start.take().map(|from| (from, &html[from..at]))
+    })
+}
+
+/// Puts back the space after a large first letter that is a word, as in `<font size="7">I</font>was`. Whoever made the book left
+/// it to the look of the letter, which is gone. Whether it is a word goes by the rest of the book: "was" is in there, and "Iwas"
+/// is not. "It" is.
+pub fn part_first_letters(html: &str) -> String {
+    let mut found = Vec::new();
+    for letter in ["I", "A"] {
+        for (at, _) in html.match_indices(&format!(">{letter}</")) {
+            let mut end = at + 1 + letter.len();
+            while html[end..].starts_with("</")
+                && let Some(close) = html[end..].find('>')
+            {
+                end += close + 1;
+            }
+            let rest: String = html[end..].chars().take_while(|letter| letter.is_alphabetic()).collect();
+            if rest.chars().next().is_some_and(char::is_lowercase) {
+                found.push((end, format!("{letter}{rest}").to_lowercase(), rest));
+            }
+        }
+    }
+    if found.is_empty() {
+        return html.into();
+    }
+    let mut counts: std::collections::HashMap<&str, usize> = found.iter().flat_map(|(_, both, rest)| [(both.as_str(), 0), (rest.as_str(), 0)]).collect();
+    for (_, word) in words(html) {
+        if let Some(count) = counts.get_mut(word.to_lowercase().as_str()) {
+            *count += 1;
+        }
+    }
+    // Itself, it counts as one.
+    let mut at: Vec<usize> = found.iter().filter(|(_, both, rest)| counts[both.as_str()] == 0 && counts[rest.as_str()] > 1).map(|(at, ..)| *at).collect();
+    at.sort_unstable();
+    let mut out = String::with_capacity(html.len() + at.len());
+    let mut copied = 0;
+    for at in at {
+        out.push_str(&html[copied..at]);
+        out.push(' ');
+        copied = at;
+    }
+    out.push_str(&html[copied..]);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -356,6 +417,14 @@ mod tests {
         let data = b"text<div>more</div>";
         let found = start_tag_at(data, 4).unwrap();
         assert_eq!(&data[found.start..=found.gt], b"<div>");
+    }
+
+    #[test]
+    fn a_large_first_letter_that_is_a_word_gets_its_space_back() {
+        let book = "<p><b><font size=\"7\">I</font></b>was here.</p><p><font>I</font>t was. <i>It</i> is not.</p><p><font>I</font>thaca</p><p><font>A</font> cat</p>";
+        let fixed = book.replace("</b>was", "</b> was");
+        assert_eq!(part_first_letters(book), fixed);
+        assert_eq!(part_first_letters(&fixed), fixed);
     }
 
     #[test]

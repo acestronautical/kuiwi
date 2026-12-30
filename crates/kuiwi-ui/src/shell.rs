@@ -316,6 +316,11 @@ impl<H: Host> Shell<H> {
             }
     }
 
+    /// Whether there are covers on the screen, which leave more behind than text.
+    pub fn shows_covers(&self) -> bool {
+        self.place() == Place::Library && self.settings_screen.is_none() && self.settings().shelf.view != crate::state::View::Compact
+    }
+
     /// Which chapter of a book is on the screen.
     pub fn chapter(&self) -> Option<usize> {
         self.reader.as_ref().and_then(|(_, reader)| reader.chapter_here())

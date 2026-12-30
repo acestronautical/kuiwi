@@ -21,6 +21,8 @@ use crate::kobo as ours;
 
 /// How often to look at the clock, the battery and the cable.
 const TICK: Duration = Duration::from_secs(1);
+/// After dragging, how long until it is over.
+const CALM: Duration = Duration::from_millis(300);
 /// How long it must be held another way before the page turns.
 const DWELL: Duration = Duration::from_millis(500);
 /// People tap again when nothing happens for this long, and that would do something on the next screen.
@@ -51,6 +53,8 @@ struct App {
     foot: Area,
     /// Drawn quickly, and still to be tidied.
     rough: Option<Area>,
+    /// How many of those there were, and when the last was.
+    quick: (u32, Instant),
     /// How many since the last flash.
     pages: u32,
     /// The next picture flashes, whatever the count.
@@ -123,6 +127,7 @@ impl App {
         if let Some(area) = area {
             if moving {
                 self.rough = Some(self.rough.map_or(area, |rough| rough.both(area)));
+                self.quick = (self.quick.0 + 1, Instant::now());
             }
             println!("drew {}x{} in {} + {} ms", area.w, area.h, drawn.as_millis(), (began.elapsed() - drawn).as_millis());
         }
@@ -240,6 +245,7 @@ pub fn start() -> Result<()> {
         turned_over: false,
         foot: Area { x: 0, y: h - 1, w, h: 1 },
         rough: None,
+        quick: (0, Instant::now()),
         // Whatever was there before goes with a flash.
         pages: 0,
         due: true,
@@ -481,11 +487,18 @@ pub fn start() -> Result<()> {
         pause = Some(if news || took > Duration::from_millis(3) {
             Duration::ZERO
         } else {
-            if let Some(rough) = app.rough.take() {
-                app.screen.redraw(rough, How::Quiet)?;
+            // Several covers on top of each other only go away with a flash, which waits until nobody is dragging any more.
+            let mixed = app.quick.0 > 2 && app.shell.shows_covers();
+            let wait = if mixed && app.rough.is_some() { CALM.saturating_sub(app.quick.1.elapsed()) } else { Duration::ZERO };
+            if wait.is_zero()
+                && !(mixed && gestures.is_down())
+                && let Some(rough) = app.rough.take()
+            {
+                app.quick.0 = 0;
+                app.screen.redraw(rough, if mixed { How::Flash } else { How::Quiet })?;
             }
             app.shell.save()?;
-            let calm = if app.shell.settled() { TICK } else { Duration::from_millis(50) };
+            let calm = if app.shell.settled() && app.rough.is_none() { TICK } else { Duration::from_millis(50) };
             let turn = turning.map_or(calm, |(_, since)| DWELL.saturating_sub(since.elapsed()));
             calm.min(turn).min(gestures.due(Instant::now()).unwrap_or(calm))
         });

@@ -44,6 +44,10 @@ pub struct Gestures {
 }
 
 impl Gestures {
+    pub fn is_down(&self) -> bool {
+        self.finger.is_some() || self.two.is_some()
+    }
+
     pub fn down(&mut self, at: (f32, f32), now: Instant) {
         self.finger = Some(Finger { from: at, now: at, since: now, moved: false, held: false, news: false });
     }

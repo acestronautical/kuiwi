@@ -140,6 +140,7 @@ impl MobiBook {
         // 4. Chapter sections, one per page break, so page breaks and XPointer
         //    `DocFragment` indices work like they do for EPUB spine items.
         let (body, section_count) = wrap_sections(&body);
+        let body = html::part_first_letters(&body);
 
         // 5. Images and other resources: ranges into the PalmDB, not copies.
         let (resource_ranges, cover_image) = build_resources(&pdb, &header);

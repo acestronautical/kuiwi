@@ -237,6 +237,7 @@ impl Kf8Book {
         if section_count == 0 {
             bail!("KF8 produced no text");
         }
+        let body = html::part_first_letters(&body);
 
         // 6. Resources and cover: ranges into the PalmDB, not copies.
         let (resource_ranges, cover_image) = build_resources(&pdb, &header);

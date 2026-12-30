@@ -50,6 +50,8 @@ enum Panel {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Action {
     Nothing,
+    /// Back to the first books.
+    Top,
     Show(Panel),
     Read(usize),
     Finish(usize, bool),
@@ -506,6 +508,10 @@ impl Library {
             }
             Input::Hold { x, y } if self.panel == Panel::None => match widgets::hit(&self.touch, x / s, y / s) {
                 Some(Action::Read(index)) => self.act(settings, Action::Show(Panel::Book(index)), 0.0),
+                Some(Action::Scroll(Scroll::Page(on))) => {
+                    self.list.top = if on { usize::MAX } else { 0 };
+                    Wish::Redraw
+                }
                 _ => Wish::Nothing,
             },
             Input::Move { from, to } if self.panel == Panel::None => match widgets::hit(&self.touch, from.0 / s, from.1 / s) {
@@ -586,6 +592,7 @@ impl Library {
                 self.panel = Panel::None;
                 return Wish::DeleteFormat(index);
             }
+            Action::Top => self.start_over(),
             Action::Scroll(scroll) => return if self.list.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
             Action::ScrollAbout(scroll) => return if self.about.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
             Action::Sort(sort) => {
@@ -759,13 +766,22 @@ impl Library {
         let stages = STAGES.iter().filter(|(stage, _)| shelf.stages.contains(stage)).map(|(_, name)| *name);
         let only: Vec<&str> = stages.chain(shelf.types.iter().map(String::as_str)).collect();
         let by = SORTS.iter().find(|(sort, _)| *sort == shelf.sort).map_or("", |(_, name)| name);
+        let (up, middle) = (self.list.top >= self.list.rows, w / 2.0);
+        let bold = bold(29.0);
+        let only = if up { c.fit(&only.join(", "), bold, middle - 260.0) } else { only.join(", ") };
         let (filters, sort) = match self.related {
             // The whole library, whatever the filters are.
             Some(_) => widgets::tools(c, "", "Related", true),
-            None => widgets::tools(c, &only.join(", "), by, shelf.descending),
+            None => widgets::tools(c, &only, by, shelf.descending),
         };
         self.touch.push((filters, Action::Show(Panel::Filters)));
         self.touch.push((sort, Action::Show(Panel::Sort)));
+        if up {
+            let wide = c.text(middle + 22.0, 277.0, "Back to top", bold, Align::Center);
+            let x = middle - wide / 2.0 - 18.0;
+            c.shape(&[(x - 16.0, 276.0), (x, 257.0), (x + 16.0, 276.0)], BLACK);
+            self.touch.push((Rect::new(middle - wide / 2.0 - 60.0, 213.0, wide + 110.0, 105.0), Action::Top));
+        }
     }
 
     fn draw_empty(&self, c: &mut Canvas, area: Rect) {

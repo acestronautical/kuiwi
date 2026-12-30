@@ -8,6 +8,9 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - A folder on the drive called Add to Kuiwi, for books, comics, fonts and dictionaries. Kuiwi puts each where it belongs, books by author and series. Archives with those in them work too.
 - The library stays where you were in it while you read, also in a search
 - Your fonts and dictionaries are in folders of those names at the top of the drive, no longer inside Kuiwi's own. Those you have move there by themselves. Fonts you added for the original software show up too.
+- Back to top in the library, once you have scrolled down. Holding an arrow of the scroll bar goes all the way too.
+- Dragging through many covers no longer leaves them on top of each other
+- Puts back the space that some books lose after a large first letter, as in "Iwas"
 - More books from Amazon open: those that are not locked, but packed more tightly than most (HUFF/CDIC)
 - Every chapter in the contents of Kindle books has its page, and links in them go to the right place. In some books, none of the contents worked.
 - No more specks of the next line at the bottom of a page in some books
