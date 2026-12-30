@@ -6,7 +6,7 @@ mod menus;
 mod search;
 mod trail;
 
-use std::{collections::BTreeMap, rc::Rc, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
+use std::{collections::BTreeMap, rc::Rc, time::{Duration, Instant}};
 
 use anyhow::Result;
 use kuiwi_dict::Dictionaries;
@@ -292,9 +292,15 @@ impl Reader {
     pub(crate) fn reopen(&mut self, info: BookInfo, settings: Settings) {
         self.panel = if settings.about && info.opened == 0 { Panel::About } else { Panel::None };
         (self.info, self.settings, self.changed) = (info, settings, true);
-        self.state.opened = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
+        self.state.opened = trail::now();
         self.turned = Instant::now();
         (self.card, self.selected, self.came_from) = (None, None, None);
+    }
+
+    /// The library puts the book that was read last first, even if another was opened since this one was.
+    pub(crate) fn close(&mut self) {
+        self.state.opened = trail::now();
+        self.changed = true;
     }
 
     /// Takes in fonts and dictionaries that were added or deleted.

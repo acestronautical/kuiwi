@@ -6,6 +6,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 - Books that bring their own font show it as Publisher Font, and any other font you choose takes its place. Before, choosing one did nothing in those.
 - Turning the last page marks the book as read and goes back to the library. Its highlights, notes and timeline stay.
+- Recent goes by when you last read a book, or when it came to the reader. Books copied over a cable could end up far down, as their files keep an older date.
 - Airplane mode turns on by itself when nothing has used Wi-Fi for half an hour, to save the battery. Change that in Settings, Wi-Fi and Bluetooth.
 - Searching a book is many times faster, shows results as it finds them, and stops when you leave. Pages do not have to be counted first.
 - Changing the font or size of the text takes about half as long, and even less in books with fonts of their own. Opening books, going into the next chapter and counting pages are faster too.

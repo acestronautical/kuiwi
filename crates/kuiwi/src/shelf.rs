@@ -22,6 +22,9 @@ use crate::store::{Store, fingerprint};
 struct Entry {
     size: u64,
     modified: u64,
+    /// When Kuiwi first saw it, as files keep their old date when they are copied. 0 if that was before Kuiwi noted it.
+    #[serde(default)]
+    arrived: u64,
     id: String,
     title: String,
     author: String,
@@ -34,6 +37,12 @@ struct Entry {
     /// Nothing, for the same reason.
     #[serde(default)]
     dictionary: Option<bool>,
+}
+
+impl Entry {
+    fn added(&self) -> u64 {
+        if self.arrived == 0 { self.modified } else { self.arrived }
+    }
 }
 
 /// A book in the list that Calibre leaves on the drive.
@@ -79,6 +88,8 @@ pub struct Shelf {
     chosen: HashMap<String, Chosen>,
     /// Every book there was last time.
     seen: Vec<PathBuf>,
+    /// When those came that are not in the index yet.
+    arrived: HashMap<PathBuf, u64>,
     /// The series that Calibre knows, for books that do not say.
     listed: HashMap<PathBuf, (String, Number)>,
     /// Those lists as they were when they were read.
@@ -121,12 +132,12 @@ fn find(folder: &Path, books: &mut Vec<PathBuf>) {
 
 impl Shelf {
     pub fn new(roots: Vec<PathBuf>, store: Store) -> Self {
-        Self { roots, index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new(), listed: HashMap::new(), lists: Vec::new() }
+        Self { roots, index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new(), arrived: HashMap::new(), listed: HashMap::new(), lists: Vec::new() }
     }
 
-    fn info(&mut self, path: &Path, modified: u64, entry: Option<&Entry>) -> BookInfo {
+    fn info(&mut self, path: &Path, added: u64, entry: Option<&Entry>) -> BookInfo {
         let name = path.file_stem().unwrap_or_default().to_string_lossy().replace('_', " ");
-        let mut info = BookInfo { path: path.into(), title: name, added: modified, document: is_document(path), ..BookInfo::default() };
+        let mut info = BookInfo { path: path.into(), title: name, added, document: is_document(path), ..BookInfo::default() };
         if let Some(entry) = entry {
             let progress = *self.progress.entry(entry.id.clone()).or_insert_with(|| Progress::from(&self.store.book(&entry.id)));
             info.known = entry.series.is_some() && entry.dictionary.is_some();
@@ -215,12 +226,24 @@ impl Shelf {
     pub fn books(&mut self) -> Vec<BookInfo> {
         self.read_lists();
         let paths = self.look();
+        // Those that were there before Kuiwi go by the dates of their files.
+        let first = self.seen.is_empty() && self.index.is_empty();
         self.seen.clone_from(&paths);
+        let now = now();
         let mut books = Vec::new();
         for path in paths {
             let Some((size, modified)) = stamp(&path) else { continue };
             let entry = self.index.get(&path).filter(|entry| (entry.size, entry.modified) == (size, modified)).cloned();
-            books.push(self.info(&path, modified, entry.as_ref()));
+            let added = match &entry {
+                Some(entry) => entry.added(),
+                None => *self.arrived.entry(path.clone()).or_insert_with(|| match self.index.get(&path) {
+                    // Only its date is another, as when the time zone changes.
+                    Some(entry) if entry.size == size => entry.added(),
+                    _ if first => modified,
+                    _ => now,
+                }),
+            };
+            books.push(self.info(&path, added, entry.as_ref()));
         }
         books
     }
@@ -232,10 +255,17 @@ impl Shelf {
             eprintln!("{}: {e:#}", path.display());
             kuiwi_book::Details::default()
         });
+        let id = fingerprint(path).unwrap_or_default();
+        let known = self.index.get(path).filter(|entry| (entry.size, entry.modified) == (size, modified)).map(Entry::added);
+        // One that was only moved to another folder is not new.
+        let moved = || self.index.iter().find(|(old, entry)| entry.id == id && !id.is_empty() && !old.exists()).map(|(_, entry)| entry.added());
+        let arrived = known.or_else(moved).or_else(|| self.arrived.get(path).copied()).unwrap_or(modified);
+        self.arrived.remove(path);
         let entry = Entry {
             size,
             modified,
-            id: fingerprint(path).unwrap_or_default(),
+            arrived,
+            id,
             title: found.title.unwrap_or_default(),
             author: found.author.unwrap_or_default(),
             published: found.published.unwrap_or_default(),
@@ -248,7 +278,7 @@ impl Shelf {
         if let Err(e) = self.store.save_index(&self.index) {
             eprintln!("{e:#}");
         }
-        self.info(path, modified, Some(&entry))
+        self.info(path, arrived, Some(&entry))
     }
 
     fn id(&mut self, path: &Path) -> Result<String> {
@@ -376,6 +406,36 @@ mod tests {
         shelf.index.get_mut(&path).unwrap().series = None;
         let found = shelf.books();
         assert_eq!((found[0].known, found[0].percent), (false, 30));
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_book_is_as_new_as_its_arrival() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-arrival-{}", std::process::id()));
+        let books = folder.join("documents");
+        fs::create_dir_all(books.join("Later")).unwrap();
+        let old = UNIX_EPOCH + std::time::Duration::from_secs(1000);
+        let write = |name: &str| {
+            fs::write(books.join(name), name).unwrap();
+            File::options().write(true).open(books.join(name)).unwrap().set_modified(old).unwrap();
+        };
+        let added = |shelf: &mut Shelf, name: &str| shelf.books().into_iter().find(|book| book.path == books.join(name)).unwrap().added;
+        write("one.md");
+        let mut shelf = Shelf::new(vec![books.clone()], Store::open(&folder.join("data")).unwrap());
+        assert_eq!(added(&mut shelf, "one.md"), 1000, "it was there before Kuiwi");
+        shelf.look_into(&books.join("one.md"));
+
+        write("two.md");
+        let came = added(&mut shelf, "two.md");
+        assert!(came > 1000, "the date of its file is older than its arrival");
+        shelf.look_into(&books.join("two.md"));
+        let mut shelf = Shelf::new(vec![books.clone()], Store::open(&folder.join("data")).unwrap());
+        assert_eq!((added(&mut shelf, "one.md"), added(&mut shelf, "two.md")), (1000, came));
+
+        fs::rename(books.join("one.md"), books.join("Later/one.md")).unwrap();
+        shelf.books();
+        shelf.look_into(&books.join("Later/one.md"));
+        assert_eq!(added(&mut shelf, "Later/one.md"), 1000, "it has only moved");
         fs::remove_dir_all(&folder).unwrap();
     }
 }

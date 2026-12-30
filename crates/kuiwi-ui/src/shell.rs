@@ -210,6 +210,7 @@ impl<H: Host> Shell<H> {
         // The page is kept in a quiet moment.
         if let Some((_, reader)) = &mut self.reader {
             reader.stop_here(false);
+            reader.close();
         }
         self.save()?;
         let closed = self.reader.take();
