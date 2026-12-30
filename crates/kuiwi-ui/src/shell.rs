@@ -262,7 +262,7 @@ impl<H: Host> Shell<H> {
         }
         self.look_again();
         self.ready = closed;
-        self.library.reset();
+        self.library.come_back();
         Ok(())
     }
 

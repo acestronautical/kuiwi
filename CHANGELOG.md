@@ -6,6 +6,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 - Zoom into PDFs and comics with two fingers, and swipe to move around. Going forward follows the page down. In other books, two fingers change the size of the text.
 - A folder on the drive called Add to Kuiwi, for books, comics, fonts and dictionaries. Kuiwi puts each where it belongs, books by author and series. Archives with those in them work too.
+- The library stays where you were in it while you read, also in a search
 - Says when the battery is too warm, as in a sauna, and shows a thermometer until it has cooled down
 
 ## 1.5.0

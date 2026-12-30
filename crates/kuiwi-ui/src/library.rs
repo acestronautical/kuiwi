@@ -425,12 +425,20 @@ impl Library {
         self.covers.remove(&self.books[index].path);
     }
 
-    /// Goes back to how the library looks when it is opened.
-    pub fn reset(&mut self) {
-        self.panel = Panel::None;
+    /// Goes back to all of the books, from the top.
+    fn reset(&mut self) {
+        self.come_back();
         self.found = false;
         self.query.clear();
         self.list.top = 0;
+    }
+
+    /// After a book is closed. What was looked for and how far down that was stays, as finding it again takes long among many books.
+    pub fn come_back(&mut self) {
+        self.panel = Panel::None;
+        if !self.found {
+            self.query.clear();
+        }
     }
 
     /// Lends a cover to the reader.
@@ -1152,6 +1160,19 @@ mod tests {
         library.books.remove(1);
         library.arrange(&shelf);
         assert!(library.related.is_none() && titles(&library, &shelf).is_empty(), "it is gone, and so is the order");
+    }
+
+    #[test]
+    fn reading_a_book_does_not_lose_the_place_among_many() {
+        let mut library = Library::new((0..200).map(|n| book(&format!("Book {n}"), "", 0)).collect());
+        (library.query, library.found, library.list.top) = ("book".into(), true, 90);
+        library.come_back();
+        assert_eq!((library.query.as_str(), library.found, library.list.top), ("book", true, 90));
+        library.reset();
+        assert_eq!((library.query.as_str(), library.found, library.list.top), ("", false, 0));
+        library.query = "half a wo".into();
+        library.come_back();
+        assert!(library.query.is_empty(), "nobody has looked for that yet");
     }
 
     #[test]
