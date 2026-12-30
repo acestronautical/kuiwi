@@ -766,7 +766,7 @@ impl Library {
         let stages = STAGES.iter().filter(|(stage, _)| shelf.stages.contains(stage)).map(|(_, name)| *name);
         let only: Vec<&str> = stages.chain(shelf.types.iter().map(String::as_str)).collect();
         let by = SORTS.iter().find(|(sort, _)| *sort == shelf.sort).map_or("", |(_, name)| name);
-        let (up, middle) = (self.list.top >= self.list.rows, w / 2.0);
+        let (up, middle) = (self.list.top > 0 && self.list.top >= self.list.rows, w / 2.0);
         let bold = bold(29.0);
         let only = if up { c.fit(&only.join(", "), bold, middle - 260.0) } else { only.join(", ") };
         let (filters, sort) = match self.related {
@@ -792,7 +792,11 @@ impl Library {
         } else {
             ("No books match these filters.".into(), "")
         };
-        let y = area.y + area.h * 0.35;
+        let mut y = area.y + area.h * 0.35;
+        if self.books.is_empty() && !self.found {
+            y += 180.0;
+            crate::kiwi::LOOKING.draw(c, area.w / 2.0, y - 110.0, 500.0);
+        }
         c.text(area.w / 2.0, y, &first, plain(38.0), Align::Center);
         c.text(area.w / 2.0, y + 60.0, second, plain(29.0), Align::Center);
     }

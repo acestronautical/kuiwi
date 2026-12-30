@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 430" role="img" aria-label="Kuiwi's kiwi, dizzy">
+  <rect width="460" height="430" fill="#fff"/>
+  <g transform="translate(-62 -52)">
+    <!-- The kiwi of icon.svg, swaying -->
+    <g transform="rotate(-9 344 450)">
+      <g fill="none" stroke="#111" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M322 350l-12 44 10 48M320 442l-40 8M320 442l-22 20M320 442l14 14"/>
+      <path d="M396 346l8 46-2 50M402 442l-40 8M402 442l-22 20M402 442l14 14"/>
+    </g>
+      <path d="M194 172c-28 36-46 84-50 140 0 7 8 8 10 1 16-46 38-78 66-100z" fill="#111"/>
+      <path d="M462 268c0 66-52 108-118 108-58 0-98-34-106-80-4-22-12-36-26-48-16-14-26-32-24-54 3-34 32-58 66-56 28 2 44 18 62 26 16 7 32 4 52 8 54 10 94 44 94 96z" fill="#111"/>
+      <path d="M233 187c4-3 8 2 5 6-5 7-16 3-17-6-1-12 12-20 23-15 12 5 15 20 8 30" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+      <path d="M352 238c34 2 58 22 62 52M344 268c22 2 36 14 40 32" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+    </g>
+    <!-- What it sees -->
+    <path d="M112 152c-6-24 40-52 104-60 58-8 100 4 104 24" fill="none" stroke="#111" stroke-width="7" stroke-linecap="round" stroke-dasharray="2 20"/>
+    <g fill="#fff" stroke="#111" stroke-width="8" stroke-linejoin="round">
+      <path d="M107.2 147.5L116.2 160.5L131.9 158.5L122.3 171.1L129.1 185.4L114.2 180.1L102.6 191.0L103.0 175.2L89.1 167.6L104.3 163.1z"/>
+      <path d="M199.6 66.3L204.1 83.6L221.6 87.5L206.5 97.1L208.2 115.0L194.4 103.6L177.9 110.7L184.5 94.0L172.6 80.6L190.5 81.7z"/>
+      <path d="M328.8 87.2L329.5 101.0L342.0 106.7L329.1 111.5L327.5 125.2L318.9 114.5L305.4 117.2L313.0 105.7L306.2 93.7L319.5 97.3z"/>
+    </g>
+  </g>
+</svg>

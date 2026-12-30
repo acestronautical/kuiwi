@@ -2,8 +2,6 @@
 
 /// A kiwi tapping an e-reader, as an SVG file.
 pub const ICON: &[u8] = include_bytes!("../../../assets/icon.svg");
-/// For when the battery is too warm.
-const HOT: &[u8] = include_bytes!("../../../assets/hot.svg");
 
 pub mod canvas;
 pub mod catalog;
@@ -11,6 +9,7 @@ mod device;
 mod help;
 mod icons;
 mod keyboard;
+mod kiwi;
 mod library;
 mod quick;
 mod reader;

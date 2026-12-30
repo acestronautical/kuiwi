@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 330" role="img" aria-label="Kuiwi's kiwi asleep under the moon">
+  <rect width="480" height="330" fill="#fff"/>
+  <g transform="translate(-74 -68)">
+    <!-- The kiwi of icon.svg, lying down -->
+    <g transform="rotate(-15 344 268)">
+      <path d="M194 172c-28 36-46 84-50 140 0 7 8 8 10 1 16-46 38-78 66-100z" fill="#111"/>
+      <path d="M462 268c0 66-52 108-118 108-58 0-98-34-106-80-4-22-12-36-26-48-16-14-26-32-24-54 3-34 32-58 66-56 28 2 44 18 62 26 16 7 32 4 52 8 54 10 94 44 94 96z" fill="#111"/>
+      <path d="M220 184c5 9 20 10 26 1" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+      <path d="M352 238c34 2 58 22 62 52M344 268c22 2 36 14 40 32" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+    </g>
+    <path d="M112 384h404" stroke="#111" stroke-width="10" stroke-linecap="round"/>
+    <!-- The moon and a star -->
+    <path d="M462 92a40 40 0 1 0 36 58a34 34 0 0 1-36-58z" fill="none" stroke="#111" stroke-width="9" stroke-linejoin="round"/>
+    <path d="M396.0 91.0L399.4 99.3L408.4 100.0L401.6 105.8L403.6 114.5L396.0 109.8L388.4 114.5L390.4 105.8L383.6 100.0L392.6 99.3z" fill="#111"/>
+    <!-- Snoring -->
+    <g fill="none" stroke="#111" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M126 200h20l-20 24h20" stroke-width="8"/>
+      <path d="M96 134h32l-32 38h32" stroke-width="9"/>
+    </g>
+  </g>
+</svg>

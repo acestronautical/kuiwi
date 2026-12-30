@@ -309,11 +309,20 @@ impl App {
                 let reader = self.shell.reader().context("no book is open")?;
                 reader.go_to(*n as usize).map(|()| true)
             }
-            // "shot:connecting=FILE" and "shot:connected=FILE" are what is on the screen while Kuiwi is closed for a computer.
+            // "shot:connecting=FILE" and "shot:connected=FILE" are what is on the screen while Kuiwi is closed for a computer, and
+            // "shot:updating=FILE" while a new version takes over, and "shot:asleep=FILE" while the device sleeps.
             ("shot", _) => {
                 let rest = match rest.split_once('=') {
                     Some((when @ ("connecting" | "connected"), file)) => {
                         self.shell.draw_sharing(&mut self.canvas, when == "connected");
+                        file
+                    }
+                    Some(("asleep", file)) => {
+                        self.shell.draw_asleep(&mut self.canvas);
+                        file
+                    }
+                    Some(("updating", file)) => {
+                        self.shell.draw_reloading(&mut self.canvas, true);
                         file
                     }
                     _ => rest,

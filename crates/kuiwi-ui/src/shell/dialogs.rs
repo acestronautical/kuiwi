@@ -6,6 +6,7 @@ use anyhow::Result;
 
 use super::Shell;
 use crate::canvas::{Canvas, Rect};
+use crate::kiwi::{self, Kiwi};
 use crate::{Blocked, Brand, Host, Input, Key, Six, Status, widgets};
 
 pub(super) struct Message {
@@ -20,7 +21,7 @@ enum Kind {
     /// Only to be read.
     Note,
     /// The same, with a kiwi that feels it too.
-    Heat,
+    Kiwi(Kiwi),
     Question(Question),
     Menu(Menu),
 }
@@ -198,7 +199,11 @@ impl<H: Host> Shell<H> {
     }
 
     pub(super) fn say_heat(&mut self, text: String) {
-        self.show("The battery is very warm", text, Kind::Heat);
+        self.show("The battery is very warm", text, Kind::Kiwi(kiwi::HOT));
+    }
+
+    pub(super) fn say_dizzy(&mut self, title: &str, text: String) {
+        self.show(title, text, Kind::Kiwi(kiwi::DIZZY));
     }
 
     pub(super) fn say(&mut self, title: &str, text: String) {
@@ -335,13 +340,10 @@ impl<H: Host> Shell<H> {
             Kind::Menu(menu) => menu,
             kind => {
                 let buttons = if let Kind::Question(question) = kind { &question.buttons()[..] } else { &["OK"] };
-                let room = if matches!(kind, Kind::Heat) { 430.0 } else { 0.0 };
+                let room = if matches!(kind, Kind::Kiwi(_)) { 430.0 } else { 0.0 };
                 let (r, places) = widgets::dialog_below(c, room, &message.title, &message.text, buttons);
-                let size = |length: f32| (length * c.scale()) as u32;
-                if room > 0.0
-                    && let Some(kiwi) = kuiwi_book::fit_cover(crate::HOT, size(540.0), size(420.0))
-                {
-                    c.place(&kiwi, r.x + (r.w - 540.0) / 2.0, r.y + 30.0);
+                if let Kind::Kiwi(kiwi) = kind {
+                    kiwi.draw(c, r.x + r.w / 2.0, r.y + 440.0, kiwi.wide(405.0));
                 }
                 message.touch = places.into_iter().zip([Answer::Close, Answer::Agree]).collect();
                 return;

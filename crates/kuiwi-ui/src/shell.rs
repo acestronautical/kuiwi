@@ -335,7 +335,7 @@ impl<H: Host> Shell<H> {
         });
         let when = title.map_or(String::new(), |title| format!(" while “{title}” was open"));
         let text = format!("Something went wrong{when}. Your place is kept. If this happens again, open Settings, Developer and save a problem report.");
-        self.say("Kuiwi had to start again", text);
+        self.say_dizzy("Kuiwi had to start again", text);
     }
 
     /// Which chapter of a book is on the screen.

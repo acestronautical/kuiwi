@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 610 380" role="img" aria-label="Kuiwi's kiwi watching a chick hatch from a large egg">
+  <rect width="610" height="380" fill="#fff"/>
+  <g transform="translate(4 -102)">
+    <!-- The same kiwi as in icon.svg, a little further right -->
+    <g transform="translate(122 0)">
+      <g fill="none" stroke="#111" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M322 350l-12 44 10 48M320 442l-40 8M320 442l-22 20M320 442l14 14"/>
+        <path d="M396 346l8 46-2 50M402 442l-40 8M402 442l-22 20M402 442l14 14"/>
+      </g>
+      <path d="M194 172c-28 36-46 84-50 140 0 7 8 8 10 1 16-46 38-78 66-100z" fill="#111"/>
+      <path d="M462 268c0 66-52 108-118 108-58 0-98-34-106-80-4-22-12-36-26-48-16-14-26-32-24-54 3-34 32-58 66-56 28 2 44 18 62 26 16 7 32 4 52 8 54 10 94 44 94 96z" fill="#111"/>
+      <circle cx="232" cy="186" r="9" fill="#fff"/>
+      <path d="M352 238c34 2 58 22 62 52M344 268c22 2 36 14 40 32" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+    </g>
+    <!-- The chick, down to where the shell hides it -->
+    <path d="M183 384C182 352 177 330 173 314C170 302 180 288 180 262C178 236 156 222 128 222C100 224 82 244 82 270C82 292 74 314 72 384Z" fill="#111"/>
+    <path d="M158 226c34 16 56 48 62 86 1 7-7 9-11 2-10-18-22-28-36-34z" fill="#111"/>
+    <circle cx="146" cy="262" r="8" fill="#fff"/>
+    <!-- Its hat -->
+    <path d="M78 236c4-30 26-48 54-44 26 4 42 26 40 52l-18-10-14 14-18-16-16 12-14-14z" fill="#fff" stroke="#111" stroke-width="10" stroke-linejoin="round" transform="rotate(-14 124 220) translate(-2 -2)"/>
+    <!-- The egg -->
+    <path d="M34 344l26 20 24-24 26 26 26-26 26 26 24-22c4 10 6 20 6 32 0 50-34 86-79 86s-85-36-85-86c0-12 2-22 6-32z" fill="#fff" stroke="#111" stroke-width="11" stroke-linejoin="round"/>
+    <path d="M60 366l10 18-10 12 12 18" fill="none" stroke="#111" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Out it comes -->
+    <path d="M44 214l-15-9M66 180l-9-16M106 164l-1-18" fill="none" stroke="#111" stroke-width="8" stroke-linecap="round"/>
+  </g>
+</svg>

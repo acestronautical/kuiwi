@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 430" role="img" aria-label="Kuiwi's kiwi looking into an empty nest">
+  <rect width="560" height="430" fill="#fff"/>
+  <g transform="translate(6 -62)">
+    <!-- The kiwi of icon.svg -->
+    <g transform="translate(70 0)">
+      <g fill="none" stroke="#111" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M322 350l-12 44 10 48M320 442l-40 8M320 442l-22 20M320 442l14 14"/>
+      <path d="M396 346l8 46-2 50M402 442l-40 8M402 442l-22 20M402 442l14 14"/>
+    </g>
+      <path d="M462 268c0 66-52 108-118 108-58 0-98-34-106-80-4-22-12-36-26-48-16-14-26-32-24-54 3-34 32-58 66-56 28 2 44 18 62 26 16 7 32 4 52 8 54 10 94 44 94 96z" fill="#111"/>
+      <circle cx="232" cy="186" r="9" fill="#fff"/>
+      <path d="M352 238c34 2 58 22 62 52M344 268c22 2 36 14 40 32" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+    </g>
+    <!-- The nest, with nothing in it -->
+    <ellipse cx="128" cy="374" rx="110" ry="26" fill="#fff" stroke="#111" stroke-width="10"/>
+    <path d="M18 374c4 60 46 92 110 92s106-32 110-92c-12 18-56 28-110 28s-98-10-110-28z" fill="#111" stroke="#111" stroke-width="10" stroke-linejoin="round"/>
+    <g fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round">
+      <path d="M44 414l48 16M70 440l62-14M112 450l52-18M156 446l46-22M150 418l34-4M92 414l28 2"/>
+    </g>
+    <g fill="none" stroke="#111" stroke-width="9" stroke-linecap="round">
+      <path d="M22 392l-20-14M34 420l-24-2M230 398l22-12M218 424l24 0M60 448l-14 12M196 450l16 10"/>
+    </g>
+    <g transform="translate(70 0)">
+      <path d="M194 172c-28 36-46 84-50 140 0 7 8 8 10 1 16-46 38-78 66-100z" fill="#111"/>
+    </g>
+  </g>
+</svg>

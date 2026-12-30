@@ -412,7 +412,8 @@ pub fn start() -> Result<()> {
         if app.shell.restarting {
             app.shell.save_all()?;
             println!("starting again");
-            app.shell.draw_reloading(&mut app.canvas);
+            let updating = app.shell.host.update() == Some(kuiwi_ui::Update::Restart);
+            app.shell.draw_reloading(&mut app.canvas, updating);
             app.turn_picture(false);
             app.screen.show(&app.panel, app.foot, |_| How::Flash)?;
             app.screen.wait();

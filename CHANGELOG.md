@@ -4,6 +4,8 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 ## 1.7.0
 
+- New kiwis: while Kuiwi updates, while it sleeps without a cover, while a computer has the drive, after a crash, and in a library without books
+- Back to top no longer shows in an empty library
 - Help says how to have Calibre send EPUBs over a cable without converting them
 
 ## 1.6.0
