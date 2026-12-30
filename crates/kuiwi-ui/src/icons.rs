@@ -77,14 +77,24 @@ const FUNNEL_FULL: &str = "M227.8 66.8L227.7 66.9L160 139.2L160 194.7C160 200 15
 const LINES_AND_DOWN: &str = "M128 128C128 134.6 122.6 140 116 140L48 140C41.4 140 36 134.6 36 128C36 121.4 41.4 116 48 116L116 116C122.6 116 128 121.4 128 128ZM48 76L180 76C186.6 76 192 70.6 192 64C192 57.4 186.6 52 180 52L48 52C41.4 52 36 57.4 36 64C36 70.6 41.4 76 48 76ZM100 180L48 180C41.4 180 36 185.4 36 192C36 198.6 41.4 204 48 204L100 204C106.6 204 112 198.6 112 192C112 185.4 106.6 180 100 180ZM232.5 159.5C230.2 157.3 227.2 156 224 156C220.8 156 217.7 157.3 215.5 159.5L196 179L196 112C196 105.4 190.6 100 184 100C177.4 100 172 105.4 172 112L172 179L152.5 159.5C147.8 154.8 140.2 154.8 135.5 159.5C130.8 164.2 130.8 171.8 135.5 176.5L175.5 216.5C177.7 218.7 180.8 220 184 220C187.2 220 190.2 218.7 192.5 216.5L232.5 176.5C237.2 171.8 237.2 164.2 232.5 159.5Z";
 const LINES_AND_UP: &str = "M36 128C36 121.4 41.4 116 48 116L116 116C122.6 116 128 121.4 128 128C128 134.6 122.6 140 116 140L48 140C41.4 140 36 134.6 36 128ZM48 76L100 76C106.6 76 112 70.6 112 64C112 57.4 106.6 52 100 52L48 52C41.4 52 36 57.4 36 64C36 70.6 41.4 76 48 76ZM180 180L48 180C41.4 180 36 185.4 36 192C36 198.6 41.4 204 48 204L180 204C186.6 204 192 198.6 192 192C192 185.4 186.6 180 180 180ZM232.5 79.5L192.5 39.5C190.2 37.3 187.2 36 184 36C180.8 36 177.7 37.3 175.5 39.5L135.5 79.5C130.8 84.2 130.8 91.8 135.5 96.5C140.2 101.2 147.8 101.2 152.5 96.5L172 77L172 144C172 150.6 177.4 156 184 156C190.6 156 196 150.6 196 144L196 77L215.5 96.5C220.2 101.2 227.8 101.2 232.5 96.5C237.2 91.8 237.2 84.2 232.5 79.5L232.5 79.5Z";
 
-/// A funnel, filled when something is filtered out.
+/// A funnel with a list beside it, filled when something is filtered out. The lines are ours.
 pub fn filters(c: &mut Canvas, x: f32, y: f32, on: bool) {
-    c.outline(if on { FUNNEL_FULL } else { FUNNEL }, 256.0, x, y, 54.0, BLACK);
+    const SIZE: f32 = 56.0;
+    c.outline(if on { FUNNEL_FULL } else { FUNNEL }, 256.0, x, y, SIZE, BLACK);
+    let at = |place: f32| (place - 128.0) * SIZE / 256.0;
+    // As thick as the funnel's own, with the same round ends.
+    let thick = 24.0 * SIZE / 256.0;
+    for (from, row) in [(218.0, 126.0), (196.0, 168.0), (196.0, 210.0)] {
+        let (left, right, middle) = (x + at(from), x + at(246.0), y + at(row));
+        c.fill(Rect::new(left, middle - thick / 2.0, right - left, thick), BLACK);
+        c.dot(left, middle, thick / 2.0, BLACK);
+        c.dot(right, middle, thick / 2.0, BLACK);
+    }
 }
 
 /// A list beside an arrow, which goes the way it is sorted.
 pub fn sort(c: &mut Canvas, x: f32, y: f32, descending: bool) {
-    c.outline(if descending { LINES_AND_DOWN } else { LINES_AND_UP }, 256.0, x, y, 54.0, BLACK);
+    c.outline(if descending { LINES_AND_DOWN } else { LINES_AND_UP }, 256.0, x, y, 60.0, BLACK);
 }
 
 pub fn grid(c: &mut Canvas, x: f32, y: f32, ink: u8) {
