@@ -8,8 +8,6 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 ## Next
 
 - [ ] Opening a book for the first time without a wait, above all a very long one
-- [ ] The fonts of the original software, such as Bookerly, used from where they are on a Kindle. Nothing is copied. Those on a Kobo are
-      scrambled, so only its own software can read them.
 - [ ] Unkindle checks that the original software really came back, and restarts the Kindle if it did not
 - [ ] Titles in Chinese, Japanese and other scripts, which show as boxes in the library and menus. Kindles have fonts for
       these.

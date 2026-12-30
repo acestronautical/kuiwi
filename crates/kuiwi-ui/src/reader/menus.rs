@@ -710,7 +710,7 @@ impl Reader {
                 continue;
             };
             let family = &self.families[index];
-            c.add_font(&family.files[0]);
+            c.add_font(&family.name, &family.files[0]);
             icons::radio(c, x, y, !own && family.name == current);
             let t = Type { family: Some(&family.name), ..plain(36.0) };
             let name = c.fit(&family.name, t, wide - 100.0);

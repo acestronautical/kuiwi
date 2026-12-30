@@ -237,6 +237,9 @@ pub fn start() -> Result<()> {
     let (device, mut power) = ours::open(hands.has_buttons(), &places.data)?;
     let mut host = Machine::new(device, &places, PageStyle::new(w as u32, h as u32, dpi), None)?;
     host.shelf.take_over(ours::before());
+    if let Some(fonts) = ours::STOCK_FONTS {
+        host.extras.use_stock(std::path::Path::new(fonts));
+    }
     host.sort(std::path::Path::new(ours::DRIVE), &places.data);
     let settings = host.shelf.store.settings();
     host.device.follow(&settings);

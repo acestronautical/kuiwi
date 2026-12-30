@@ -10,7 +10,7 @@ use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_dict::Dictionaries;
 use kuiwi_ui::state::{BookState, CloudDrive, Settings};
 use kuiwi_ui::web::{Ask, News};
-use kuiwi_ui::{Blocked, BookInfo, Calibre, Clock, Extra, Host, ExtraKind, Lights, Offer, Offered, Past, Reader, Receiving, Status, Update, Upload, Wireless};
+use kuiwi_ui::{Blocked, BookInfo, Calibre, Clock, Extra, Fetch, Host, ExtraKind, Lights, Offer, Offered, Past, Reader, Receiving, Status, Update, Upload, Wireless};
 
 use crate::{calibre::Link, catalog::{Catalog, cloud::Uploads}, extras::Extras, fetch::Fetcher, history::History, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, update::Updater, web::Web};
 
@@ -107,6 +107,8 @@ pub struct Machine<D> {
     catalog: Catalog,
     pub uploads: Uploads,
     history: History,
+    /// A font that was hidden is back.
+    shown: bool,
     /// The top of the drive, for files that people take from there.
     drive: PathBuf,
     /// Files could come or go over Wi-Fi the last time anyone asked.
@@ -128,7 +130,7 @@ impl<D> Machine<D> {
         shelf.leave_out = folders.fonts.iter().chain([&folders.dictionaries]).cloned().collect();
         let fetcher = Fetcher::new(folders.fonts, folders.dictionaries, extras.indexes().into());
         let catalog = Catalog::new(shelf.folder().join("Downloads"));
-        Ok(Self { catalog, uploads: Uploads::default(), history, drive: places.extras.clone(), fetcher, sorted: None, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
+        Ok(Self { catalog, uploads: Uploads::default(), history, shown: false, drive: places.extras.clone(), fetcher, sorted: None, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
     }
 }
 
@@ -328,11 +330,26 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn offered(&self) -> Vec<Offered> {
         let known: Vec<String> = self.extras.families.iter().map(|family| family.name.clone()).chain(self.extras.dictionaries.names()).collect();
-        self.fetcher.offered(&known)
+        // What is on the device already comes first.
+        let hidden = self.extras.hidden().into_iter().map(|name| Offered {
+            kind: ExtraKind::Font,
+            title: name.clone(),
+            name,
+            group: String::new(),
+            about: "On this Kindle".into(),
+            look: "".into(),
+            size: 0,
+            state: Fetch::Ready,
+        });
+        hidden.chain(self.fetcher.offered(&known)).collect()
     }
 
     fn fetch(&mut self, kind: ExtraKind, name: &str) {
-        self.fetcher.get(kind, name);
+        if kind == ExtraKind::Font && self.extras.show(name) {
+            self.shown = true;
+        } else {
+            self.fetcher.get(kind, name);
+        }
     }
 
     fn sorted(&mut self) -> Option<String> {
@@ -340,7 +357,7 @@ impl<D: Hardware> Host for Machine<D> {
     }
 
     fn has_fetched(&mut self) -> bool {
-        self.fetcher.has_come()
+        std::mem::take(&mut self.shown) | self.fetcher.has_come()
     }
 
     fn delete_extra(&mut self, extra: &Extra) -> Result<()> {

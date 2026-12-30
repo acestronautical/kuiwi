@@ -354,6 +354,8 @@ pub struct Extra {
     pub added: bool,
     /// Whether it cannot be deleted.
     pub kept: bool,
+    /// It belongs to the maker's software, so it can only be hidden.
+    pub stock: bool,
 }
 
 /// A font or a dictionary that can be downloaded.
@@ -369,7 +371,7 @@ pub struct Offered {
     pub about: String,
     /// For a font, its name as an outline in that font. See `Canvas::written`.
     pub look: Arc<str>,
-    /// In bytes.
+    /// In bytes. Nothing for what is on the device, and only hidden.
     pub size: u64,
     pub state: Fetch,
 }

@@ -237,6 +237,9 @@ impl App {
             web: concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/target/release/kuiwi-web").into(),
         };
         let mut host = Machine::new(device, &places, style, options.font.clone())?;
+        if let Some(fonts) = std::env::var_os("KUIWI_STOCK_FONTS") {
+            host.extras.use_stock(std::path::Path::new(&fonts));
+        }
         if let Some((drive, library)) = &options.before {
             let marks = drive.join("system/fmcache/fmcache.db");
             host.shelf.take_over(before::kindle(library.clone(), marks, options.data.join("before"), drive.clone()));

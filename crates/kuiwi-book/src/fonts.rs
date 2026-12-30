@@ -107,13 +107,13 @@ mod tests {
 
         let folder = std::env::temp_dir().join(format!("kuiwi-fonts-{}", std::process::id()));
         fs::create_dir_all(folder.join("inside")).unwrap();
-        fs::copy(assets.join("Charis/Bold.ttf"), folder.join("a.TTF")).unwrap();
-        fs::copy(assets.join("Charis/Regular.ttf"), folder.join("inside/z.ttf")).unwrap();
+        fs::copy(assets.join("Literata/Bold.ttf"), folder.join("a.TTF")).unwrap();
+        fs::copy(assets.join("Literata/Regular.ttf"), folder.join("inside/z.ttf")).unwrap();
         fs::write(folder.join("broken.ttf"), "not a font").unwrap();
         fs::write(folder.join("._a.ttf"), "left by a Mac").unwrap();
         let found = families(std::slice::from_ref(&folder));
         assert_eq!(found.len(), 1);
-        assert_eq!((found[0].name.as_str(), found[0].files.len()), ("Charis", 2));
+        assert_eq!((found[0].name.as_str(), found[0].files.len()), ("Literata", 2));
         assert!(found[0].files[0].ends_with("z.ttf"), "plain text comes first");
 
         let both = families(&[assets, folder.clone()]);

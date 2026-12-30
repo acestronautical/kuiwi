@@ -801,8 +801,8 @@ impl<H: Host> Shell<H> {
                 settings::Wish::Calibre(on) if !on || self.has_network() => self.host.connect_calibre(on),
                 settings::Wish::Receive if self.has_network() => self.host.receive(true),
                 settings::Wish::Fetch(index) => {
-                    if self.has_network()
-                        && let Some(wanted) = self.host.offered().get(index)
+                    if let Some(wanted) = self.host.offered().get(index)
+                        && (wanted.size == 0 || self.has_network())
                     {
                         self.host.fetch(wanted.kind, &wanted.name);
                     }

@@ -19,6 +19,8 @@ pub use hardware::Kobo as Device;
 
 pub const DRIVE: &str = "/mnt/onboard";
 pub const BOOKS: &str = DRIVE;
+/// Those are scrambled here, so only Kobo's own software can read them.
+pub const STOCK_FONTS: Option<&str> = None;
 /// What nobody has to see on a computer. Here all of it is in a folder that others use too.
 pub const INNER: &[&str] = &[];
 /// Where Unkindle is, and where it keeps notes while it runs.

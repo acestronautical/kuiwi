@@ -30,6 +30,7 @@ mod here {
 
     pub const BOOKS: &str = "/mnt/us/documents";
     pub const DRIVE: &str = "/mnt/us";
+    pub const STOCK_FONTS: Option<&str> = Some("/usr/java/lib/fonts");
     /// What nobody has to see on a computer.
     pub const INNER: &[&str] = &["/mnt/us/kuiwi", "/mnt/us/unkindle"];
     /// Where Unkindle keeps notes while it runs.

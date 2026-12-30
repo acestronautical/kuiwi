@@ -1105,7 +1105,7 @@ impl Reader {
     pub fn draw(&mut self, c: &mut Canvas, status: &Status) -> Result<()> {
         self.touch.clear();
         if let Some(family) = self.families.iter().find(|family| family.name == self.settings.look.family) {
-            c.add_font(&family.files[0]);
+            c.add_font(&family.name, &family.files[0]);
         }
         c.page(&self.shown);
         self.draw_marks(c)?;

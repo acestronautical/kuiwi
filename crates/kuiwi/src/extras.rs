@@ -15,6 +15,19 @@ use kuiwi_ui::{Arrival, Extra, ExtraKind};
 /// The font that stays, so that there always is one.
 const KEPT: &str = "Libron";
 
+/// The fonts for reading that are on Kindles, with their files: plain, italic, bold, and both. The other fonts there are for menus and symbols.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
+const STOCK: [(&str, [&str; 4]); 8] = [
+    ("Amazon Ember", ["Amazon-Ember-Regular.ttf", "Amazon-Ember-RegularItalic.ttf", "Amazon-Ember-Bold.ttf", "Amazon-Ember-BoldItalic.ttf"]),
+    ("Baskerville", ["Baskerville-Regular.ttf", "Baskerville-Italic.ttf", "Baskerville-Bold.ttf", "Baskerville-BoldItalic.ttf"]),
+    ("Bookerly", ["Bookerly-Regular.ttf", "Bookerly-Italic.ttf", "Bookerly-Bold.ttf", "Bookerly-BoldItalic.ttf"]),
+    ("Caecilia", ["Caecilia_LT_65_Medium.ttf", "Caecilia_LT_66_Medium_Italic.ttf", "Caecilia_LT_75_Bold.ttf", "Caecilia_LT_76_Bold_Italic.ttf"]),
+    ("Futura", ["Futura-Medium.ttf", "Futura-MediumOblique.ttf", "Futura-Bold.ttf", "Futura-BoldOblique.ttf"]),
+    ("Helvetica", ["Helvetica_LT_65_Medium.ttf", "Helvetica_LT_66_Medium_Italic.ttf", "Helvetica_LT_75_Bold.ttf", "Helvetica_LT_76_Bold_Italic.ttf"]),
+    ("OpenDyslexic", ["OpenDyslexic-Regular.otf", "OpenDyslexic-Italic.otf", "OpenDyslexic-Bold.otf", "OpenDyslexic-BoldItalic.otf"]),
+    ("Palatino", ["Palatino-Regular.ttf", "Palatino-Italic.ttf", "Palatino-Bold.ttf", "Palatino-BoldItalic.ttf"]),
+];
+
 pub struct Extras {
     /// The last of these is where people add theirs.
     font_folders: Vec<PathBuf>,
@@ -24,6 +37,8 @@ pub struct Extras {
     unwanted: PathBuf,
     dictionary_folder: PathBuf,
     cache: PathBuf,
+    /// Fonts of the maker's software. They are read where they are, and never copied, changed or deleted.
+    stock: Vec<Family>,
     /// What was there last time.
     seen: Vec<(PathBuf, u64, Option<SystemTime>)>,
     pub families: Vec<Family>,
@@ -75,6 +90,7 @@ impl Extras {
             dictionary_folder,
             cache,
             unwanted: data.join("unwanted"),
+            stock: Vec::new(),
             seen: Vec::new(),
             families: Vec::new(),
             dictionaries: Rc::default(),
@@ -86,7 +102,42 @@ impl Extras {
         Ok(extras)
     }
 
-    /// The names of those, each on a line.
+    /// Has the fonts in the folder of a Kindle's own software show up too.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub fn use_stock(&mut self, folder: &Path) {
+        let there = |(name, files): (&str, [&str; 4])| {
+            let files: Vec<PathBuf> = files.iter().map(|file| folder.join(file)).filter(|file| file.is_file()).collect();
+            // Without the plain one, which comes first, it is of no use.
+            files.first().is_some_and(|file| file.to_string_lossy().contains("Medium") || file.to_string_lossy().contains("Regular")).then(|| Family { name: name.into(), files })
+        };
+        self.stock = STOCK.into_iter().filter_map(there).collect();
+        self.read();
+    }
+
+    fn is_stock(&self, family: &Family) -> bool {
+        self.stock.contains(family)
+    }
+
+    /// Fonts of the maker's software that someone has hidden.
+    pub fn hidden(&self) -> Vec<String> {
+        let unwanted = self.unwanted();
+        self.stock.iter().map(|family| family.name.clone()).filter(|name| unwanted.contains(name) && !self.families.iter().any(|family| family.name == *name)).collect()
+    }
+
+    /// Shows one of those again. Returns whether it was one.
+    pub fn show(&mut self, name: &str) -> bool {
+        if !self.hidden().iter().any(|hidden| hidden == name) {
+            return false;
+        }
+        let names: Vec<String> = self.unwanted().into_iter().filter(|other| other != name).collect();
+        if let Err(e) = fs::write(&self.unwanted, names.join("\n")) {
+            eprintln!("{name} stays hidden: {e}");
+        }
+        self.read();
+        true
+    }
+
+    /// The names of what is not wanted, each on a line.
     fn unwanted(&self) -> Vec<String> {
         fs::read_to_string(&self.unwanted).unwrap_or_default().lines().map(String::from).collect()
     }
@@ -102,6 +153,14 @@ impl Extras {
 
     fn read(&mut self) {
         self.families = families(&self.font_folders);
+        let unwanted = self.unwanted();
+        for family in &self.stock {
+            // One that someone added, or that comes with Kuiwi, counts instead.
+            if !unwanted.contains(&family.name) && !self.families.iter().any(|other| other.name == family.name) {
+                self.families.push(family.clone());
+            }
+        }
+        self.families.sort_by_key(|family| family.name.to_lowercase());
         let again = self.dictionary_folder.join(kuiwi_dict::AGAIN);
         let dictionary = if self.dictionary.exists() { &self.dictionary } else { &again };
         self.dictionaries = Rc::new(Dictionaries::open(dictionary, &self.dictionary_folder, &self.cache));
@@ -136,11 +195,13 @@ impl Extras {
             name: family.name.clone(),
             added: own.is_some_and(|folder| family.files[0].starts_with(folder)),
             kept: family.name == KEPT,
+            stock: self.is_stock(family),
         });
         let dictionaries = self.dictionaries.names().into_iter().map(|name| Extra {
             kind: ExtraKind::Dictionary,
             added: self.dictionaries.is_added(&name),
             kept: false,
+            stock: false,
             name,
         });
         fonts.chain(dictionaries).collect()
@@ -156,7 +217,7 @@ impl Extras {
             ExtraKind::Dictionary => self.dictionaries.files(&extra.name),
         };
         let built_in = self.built_in_files(&extra.name);
-        if !built_in.is_empty() {
+        if !built_in.is_empty() || extra.stock {
             let mut names = self.unwanted();
             names.push(extra.name.clone());
             // First, so that what is deleted does not come back.
@@ -258,17 +319,43 @@ mod tests {
         let books = folder.join("books");
         let to = extras.folders(&books).place("Some Font.TTF").unwrap();
         assert_eq!(to, folder.join("fonts/Some Font.TTF"));
-        fs::copy(assets.join("fonts/Charis/Regular.ttf"), to).unwrap();
+        fs::copy(assets.join("fonts/Literata/Regular.ttf"), to).unwrap();
         extras.refresh();
-        assert_eq!(extras.families[0].name, "Charis");
-        let charis = extras.list().into_iter().find(|extra| extra.name == "Charis").unwrap();
-        assert!(charis.added && extras.list().iter().any(|extra| !extra.added));
-        extras.delete(&charis).unwrap();
+        assert_eq!(extras.families[0].name, "Literata");
+        let literata = extras.list().into_iter().find(|extra| extra.name == "Literata").unwrap();
+        assert!(literata.added && extras.list().iter().any(|extra| !extra.added));
+        extras.delete(&literata).unwrap();
         assert!(extras.families.is_empty() && !extras.has_news());
         assert_eq!(extras.folders(&books).place("de.dict.dz").unwrap(), folder.join("dictionaries/de.dict.dz"));
         assert_eq!(extras.folders(&books).place("../../sneaky.epub").unwrap(), books.join("sneaky.epub"));
         assert!(extras.folders(&books).place("de.tar.xz").unwrap_err().to_string().contains("unpack"));
         assert!(extras.folders(&books).place("COPYING").is_err() && extras.folders(&books).place(".hidden.ttf").is_err());
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn fonts_of_the_makers_software_are_only_ever_hidden() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-stock-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        let fonts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts");
+        let stock = folder.join("stock");
+        fs::create_dir_all(&stock).unwrap();
+        for file in ["Bookerly-Regular.ttf", "Bookerly-Bold.ttf", "Caecilia_LT_76_Bold_Italic.ttf", "KindleBlackboxRegular.ttf"] {
+            fs::copy(fonts.join("Literata/Regular.ttf"), stock.join(file)).unwrap();
+        }
+        let open = || {
+            let mut extras = Extras::new(vec![fonts.clone()], folder.join("none"), &folder, &folder).unwrap();
+            extras.use_stock(&stock);
+            extras
+        };
+        let mut extras = open();
+        let bookerly = |extras: &Extras| extras.list().into_iter().find(|extra| extra.name == "Bookerly");
+        assert!(bookerly(&extras).unwrap().stock && !extras.families.iter().any(|family| family.name == "Caecilia"));
+        extras.delete(&bookerly(&extras).unwrap()).unwrap();
+        assert!(bookerly(&open()).is_none(), "also the next time");
+        assert_eq!((fs::read_dir(&stock).unwrap().count(), extras.hidden()), (4, vec!["Bookerly".to_string()]));
+        assert!(!extras.show("Caecilia") && extras.show("Bookerly"));
+        assert!(bookerly(&open()).is_some() && extras.hidden().is_empty());
         fs::remove_dir_all(&folder).unwrap();
     }
 
@@ -279,7 +366,7 @@ mod tests {
         let (built, dictionary) = (folder.join("assets/fonts"), folder.join("assets/english.dict"));
         // An update puts all of it there again.
         let update = || {
-            for font in ["Charis", "Libron"] {
+            for font in ["Literata", "Libron"] {
                 fs::create_dir_all(built.join(font)).unwrap();
                 fs::copy(assets.join("fonts").join(font).join("Regular.ttf"), built.join(font).join("Regular.ttf")).unwrap();
             }

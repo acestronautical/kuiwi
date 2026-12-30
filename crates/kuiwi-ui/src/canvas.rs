@@ -167,13 +167,22 @@ impl Canvas {
         (self.width as u32, self.height as u32)
     }
 
-    /// Makes a reading font available to `Type::family`. Does nothing the second time.
-    pub fn add_font(&mut self, file: &FilePath) {
+    /// Makes a reading font available to `Type::family` by its name. Does nothing the second time.
+    pub fn add_font(&mut self, name: &str, file: &FilePath) {
         if !self.added.insert(file.into()) {
             return;
         }
+        let db = self.fonts.db_mut();
         // A font that cannot be read is drawn in the menu font instead.
-        let _ = self.fonts.db_mut().load_font_file(file);
+        for id in db.load_font_source(fontdb::Source::File(file.into())) {
+            // Some files go by another name than the family they are part of.
+            if let Some(face) = db.face(id).filter(|face| face.families.iter().all(|(family, _)| family != name)) {
+                let mut face = face.clone();
+                face.families = vec![(name.into(), fontdb::Language::English_UnitedStates)];
+                db.remove_face(id);
+                db.push_face_info(face);
+            }
+        }
     }
 
     /// The same with a font that comes with a book, which goes by `name` here. Returns what to ask for it by, if it can be read. Only the last

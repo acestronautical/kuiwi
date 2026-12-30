@@ -315,6 +315,32 @@ impl LayoutEngine for BlitzEngine {
 }
 
 /// Geometry of a CSS page box: height, its CSS height and the CSS margin.
+/// The right family of a font, where its file has one for each of its styles, as on Kindles, and whether it
+/// is italic, where only its name says so.
+fn mislabelled(data: &[u8]) -> (Option<&'static str>, bool) {
+    use skrifa::{MetadataProvider, string::StringId};
+    let Ok(font) = skrifa::FontRef::from_index(data, 0) else { return (None, false) };
+    let name = |id| font.localized_strings(id).english_or_first().map(|name| name.to_string()).unwrap_or_default();
+    let styles = [StringId::SUBFAMILY_NAME, StringId::TYPOGRAPHIC_SUBFAMILY_NAME].map(name);
+    mislabelled_name(&name(StringId::FAMILY_NAME), &styles.join(" "))
+}
+
+fn mislabelled_name(family: &str, style: &str) -> (Option<&'static str>, bool) {
+    let known = [("Caecilia LT", "Caecilia"), ("Helvetica Neue LT", "Helvetica"), ("Futura", "Futura")];
+    let name = known.into_iter().find(|(start, _)| family.starts_with(start)).map(|(_, name)| name);
+    (name, [family, style].iter().any(|text| text.contains("Italic") || text.contains("Oblique")))
+}
+
+#[cfg(test)]
+#[test]
+fn fonts_with_the_wrong_labels_are_put_together() {
+    assert_eq!(mislabelled_name("Caecilia LT Medium", "Regular"), (Some("Caecilia"), false));
+    assert_eq!(mislabelled_name("Helvetica Neue LT 66 Kindle Medium Italic", "Regular"), (Some("Helvetica"), true));
+    assert_eq!(mislabelled_name("Futura", "Bold Italic"), (Some("Futura"), true));
+    assert_eq!(mislabelled_name("OpenDyslexic Italic", "Regular Italic"), (None, true));
+    assert_eq!(mislabelled_name("Bookerly", "Bold"), (None, false));
+}
+
 #[inline]
 fn build_font_ctx_with_fallbacks(
     font_datas: &[FontBytes],
@@ -333,7 +359,13 @@ fn build_font_ctx_with_fallbacks(
     let family_ids: Vec<FamilyId> = font_datas
         .iter()
         .flat_map(|data| {
-            let registered = ctx.collection.register_fonts(Blob::new(data.clone()), None);
+            let (family_name, is_italic) = mislabelled((**data).as_ref());
+            let labels = parley::fontique::FontInfoOverride {
+                family_name,
+                style: is_italic.then_some(parley::FontStyle::Italic),
+                ..Default::default()
+            };
+            let registered = ctx.collection.register_fonts(Blob::new(data.clone()), Some(labels));
             registered
                 .iter()
                 .map(|(id, _)| *id)

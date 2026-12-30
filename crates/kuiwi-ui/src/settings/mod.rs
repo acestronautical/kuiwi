@@ -708,6 +708,7 @@ impl SettingsScreen {
                 let group = if let Page::OfferedIn(_, n) = page { groups.get(n).copied().unwrap_or_default() } else { "" };
                 let row = |(index, offered): (usize, &Offered)| {
                     let (value, action) = match offered.state {
+                        Fetch::Ready if offered.size == 0 => (Value::Get(offered.about.clone()), Action::Fetch(index)),
                         Fetch::Ready => {
                             let size = format!("{:.1} MB", offered.size as f64 / 1e6);
                             let about = if offered.about.is_empty() { size } else { format!("{}, {size}", offered.about) };
@@ -890,11 +891,13 @@ impl SettingsScreen {
             Some(Ask::Extra(index)) => {
                 let Some(extra) = self.extras.get(*index) else { return };
                 let text = match extra.kind {
+                    ExtraKind::Font if extra.stock => "Books that use it change to Libron. The font stays on your Kindle, and you can add it back under Download more.",
                     ExtraKind::Font => "Books that use it change to Libron. You can download it again.",
                     ExtraKind::Dictionary if extra.added => "This deletes its files.",
                     ExtraKind::Dictionary => "This deletes its files. You can download it again, under English.",
                 };
-                (format!("Delete {}?", extra.name), text, "DELETE")
+                let (what, yes) = if extra.stock { ("Hide", "HIDE") } else { ("Delete", "DELETE") };
+                (format!("{what} {}?", extra.name), text, yes)
             }
             Some(Ask::Past(n)) => {
                 let Some(past) = self.past.get(*n) else { return };
