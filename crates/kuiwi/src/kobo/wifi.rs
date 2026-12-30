@@ -30,8 +30,16 @@ has() { grep -q "^$1 " /proc/modules; }
 has sdio_wifi_pwr || { insmod "$folder/sdio_wifi_pwr.ko"; usleep 250000; }
 has "$module" || { insmod "$folder/$module.ko"; sleep 1; }
 ifconfig wlan0 up
+# Kobo's software forgets every network when it runs without the chip, as it does under Unkindle. So Kuiwi has its own list, which
+# begins with what Kobo's has. Both hold passwords, so it is not on the drive.
+kobos=/etc/wpa_supplicant/wpa_supplicant.conf
+list=/usr/local/unkindle/wifi.conf
+if [ -d /usr/local/unkindle ]; then
+    grep -q '^network=' $list 2>/dev/null || { cp $kobos $list && chmod 600 $list; }
+fi
+[ -s $list ] || list=$kobos
 if ! pidof wpa_supplicant; then
-    wpa_supplicant -D nl80211 -s -i wlan0 -c /etc/wpa_supplicant/wpa_supplicant.conf -C /var/run/wpa_supplicant -B
+    wpa_supplicant -D nl80211 -s -i wlan0 -c $list -C /var/run/wpa_supplicant -B
     usleep 500000
     # Kobo's software saves all of them as turned off.
     wpa_cli -i wlan0 enable_network all
