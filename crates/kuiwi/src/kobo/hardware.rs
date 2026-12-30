@@ -12,7 +12,7 @@ use kuiwi_ui::{BRIGHTEST, Blocked, Brand, Clock, Lights, Status, Wireless, state
 
 use super::{checks, shares_drive, wifi::Wifi};
 use crate::{
-    device::{Time, address, ssh, supply},
+    device::{Heat, Time, address, ssh, supply},
     machine::Hardware,
 };
 
@@ -118,6 +118,7 @@ pub struct Kobo {
     lights_kept: Lights,
     buttons: bool,
     battery: Option<PathBuf>,
+    heat: Heat,
     cable: Option<PathBuf>,
     signal: Signal,
     level: (u8, bool),
@@ -145,7 +146,7 @@ impl Kobo {
         println!("battery: {battery:?}, cable: {cable:?}");
         let wifi = Wifi::new(data);
         let ssh_home = data.parent().filter(|home| ssh::program(home).is_file()).map(Path::to_path_buf);
-        Self { rest: Rest::Awake, wifi, lamps, lights, lights_file, lights_kept: lights, buttons, battery, cable, signal: Signal::find(), level: (100, false), online: false, time: Time::default(), ssh_home, say, started: Instant::now() }
+        Self { rest: Rest::Awake, wifi, lamps, lights, lights_file, lights_kept: lights, buttons, battery, cable, signal: Signal::find(), level: (100, false), heat: Heat::default(), online: false, time: Time::default(), ssh_home, say, started: Instant::now() }
     }
 
     /// Reads what changes by itself.
@@ -163,6 +164,7 @@ impl Kobo {
         if let Some(battery) = &self.battery {
             let status = fs::read_to_string(battery.join("status")).unwrap_or_default();
             self.level = (number(&battery.join("capacity")).unwrap_or(100).min(100), status.trim() == "Charging");
+            self.heat.read(battery);
         }
         self.signal.set(self.level.1);
     }
@@ -243,6 +245,7 @@ impl Hardware for Kobo {
             clock: self.time.now(),
             battery: self.level.0,
             charging: self.level.1,
+            warmth_of_battery: self.heat.degrees,
             plugged: shares_drive() && self.has_cable(),
             airplane: self.wifi.is_airplane(),
             ssh: self.ssh_home.as_ref().map(|_| ssh::is_on()),

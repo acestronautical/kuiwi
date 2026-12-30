@@ -2,6 +2,10 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.6.0
+
+- Says when the battery is too warm, as in a sauna, and shows a thermometer until it has cooled down
+
 ## 1.5.0
 
 - Kuiwi's dictionary says where words come from, for 60,000 of them

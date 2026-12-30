@@ -26,6 +26,9 @@ pub fn status_bar(c: &mut Canvas, status: &Status) -> Rect {
     } else {
         icons::wireless_alone(c, w - 128.0 - wide, 49.0, BLACK);
     }
+    if status.hot {
+        icons::thermometer(c, w - 180.0 - wide, 50.0);
+    }
     Rect::new(0.0, 0.0, w, 95.0)
 }
 
@@ -268,15 +271,20 @@ pub fn menu_with_gray(c: &mut Canvas, right: f32, top: f32, items: &[&str], gray
 
 /// A question or a message in the middle of the screen. Returns where it is, and where each button is.
 pub fn dialog(c: &mut Canvas, title: &str, text: &str, buttons: &[&str]) -> (Rect, Vec<Rect>) {
+    dialog_below(c, 0.0, title, text, buttons)
+}
+
+/// The same with room for something above the title.
+pub fn dialog_below(c: &mut Canvas, room: f32, title: &str, text: &str, buttons: &[&str]) -> (Rect, Vec<Rect>) {
     let (w, h) = (c.width(), c.height());
     let wide = (w - 200.0).min(1050.0);
     let lines = (h / 52.0 / 2.0) as usize;
     let used = c.count_lines(wide - 120.0, lines, text, plain(36.0));
-    let r = Rect::new((w - wide) / 2.0, h * 0.3, wide, 320.0 + used as f32 * 54.0);
+    let r = Rect::new((w - wide) / 2.0, h * 0.3 - room / 2.0, wide, 320.0 + room + used as f32 * 54.0);
     c.panel(r, 8.0, 6.0, BLACK, WHITE);
     let name = c.fit(title, bold(42.0), wide - 120.0);
-    c.text(r.x + 60.0, r.y + 98.0, &name, bold(42.0), Align::Left);
-    c.paragraph(r.x + 60.0, r.y + 180.0, wide - 120.0, 54.0, lines, text, plain(36.0), None);
+    c.text(r.x + 60.0, r.y + room + 98.0, &name, bold(42.0), Align::Left);
+    c.paragraph(r.x + 60.0, r.y + room + 180.0, wide - 120.0, 54.0, lines, text, plain(36.0), None);
     let mut right = r.x + r.w - 65.0;
     let mut places: Vec<Rect> = buttons
         .iter()

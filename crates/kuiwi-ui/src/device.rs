@@ -183,6 +183,10 @@ pub struct Status {
     pub time: String,
     pub battery: u8,
     pub charging: bool,
+    /// How warm the battery is, in degrees Celsius, where it says so.
+    pub warmth_of_battery: Option<i16>,
+    /// Whether that is too warm. Only what draws the screen is told.
+    pub hot: bool,
     /// Whether a cable is in, which may lead to a computer. It is there even when the battery is full.
     pub plugged: bool,
     /// Whether SSH is on, where there is something to turn it on with.
@@ -389,6 +393,13 @@ pub enum Brand {
 }
 
 impl Brand {
+    pub fn name(self) -> &'static str {
+        match self {
+            Brand::Kindle => "Kindle",
+            Brand::Kobo => "Kobo",
+        }
+    }
+
     pub fn maker(self) -> &'static str {
         match self {
             Brand::Kindle => "Amazon",

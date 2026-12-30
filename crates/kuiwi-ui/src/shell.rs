@@ -27,6 +27,26 @@ pub enum Place {
     Web,
 }
 
+/// How the battery is, when it is too warm.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Heat {
+    Resting,
+    Charging,
+}
+
+impl Heat {
+    /// What batteries like these take: up to about 60 degrees in use, and 45 while they charge. This says so a little earlier, and
+    /// stops once it is well below, so that it does not come and go.
+    fn next(before: Option<Self>, degrees: i16, charging: bool) -> Option<Self> {
+        match degrees {
+            45.. if charging => Some(Self::Charging),
+            52.. => before.or(Some(Self::Resting)),
+            42.. => before,
+            _ => None,
+        }
+    }
+}
+
 pub struct Shell<H: Host> {
     pub host: H,
     settings: Settings,
@@ -72,6 +92,8 @@ pub struct Shell<H: Host> {
     /// The place it was for, once the book is open. Its foot stays until the pages are counted, as the numbers there would
     /// go and come back otherwise.
     early_place: Option<String>,
+    /// Whether the battery is too warm, and what someone was told about it.
+    hot: Option<Heat>,
 }
 
 struct Drawn {
@@ -86,7 +108,7 @@ const WIFI_EVERY: Duration = Duration::from_secs(30);
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, catalog: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), wifi_unused: Duration::ZERO, wifi_looked: Instant::now(), drawn: None, early: None, early_place: None }
+        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, catalog: None, settings_screen: None, quick: None, message: None, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), wifi_unused: Duration::ZERO, wifi_looked: Instant::now(), drawn: None, early: None, early_place: None, hot: None }
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -121,7 +143,27 @@ impl<H: Host> Shell<H> {
 
     fn status(&self) -> Status {
         let status = self.host.status();
-        Status { has_web: self.host.has_web(), time: status.clock.time(self.settings().whole_day_clock), ..status }
+        Status { hot: self.hot.is_some(), has_web: self.host.has_web(), time: status.clock.time(self.settings().whole_day_clock), ..status }
+    }
+
+    /// Says once that the battery gets too warm, and once more when it is being charged like that. Returns whether that is new.
+    fn follow_heat(&mut self) -> bool {
+        let status = self.host.status();
+        let Some(degrees) = status.warmth_of_battery else { return false };
+        let before = self.hot;
+        self.hot = Heat::next(before, degrees, status.charging);
+        if self.hot > before {
+            let name = status.brand.name();
+            let text = if self.hot == Some(Heat::Charging) {
+                format!("Unplug it and let your {name} cool down first. Charging while it is this warm wears the battery out.")
+            } else {
+                // Amazon's software for power does that. A Kobo's is not running.
+                let sleep = if status.brand == crate::Brand::Kindle { " It may go to sleep by itself to protect the battery." } else { "" };
+                format!("Let your {name} cool down, and do not charge it before that.{sleep}")
+            };
+            self.say_heat(text);
+        }
+        self.hot.is_some() != before.is_some() || self.hot > before
     }
 
     /// Turns the screen warm in the evening and back in the morning. Between those, the slider decides.
@@ -500,6 +542,9 @@ impl<H: Host> Shell<H> {
             self.keep_page();
         }
         self.follow_the_night();
+        if self.message.is_none() && self.follow_heat() {
+            return Ok(true);
+        }
         self.rest_wifi();
         self.follow_count(false);
         if self.host.has_fetched() {
@@ -880,5 +925,23 @@ impl<H: Host> Shell<H> {
             self.drawn = Some(Drawn { book: book.clone(), place: reader.place(), page: Page { width, height, gray, cover: false } });
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod heat_tests {
+    use super::Heat;
+
+    #[test]
+    fn heat_is_told_once_and_until_it_has_cooled_down() {
+        let mut heat = None;
+        let mut at = |degrees, charging| {
+            heat = Heat::next(heat, degrees, charging);
+            heat
+        };
+        assert_eq!([at(21, true), at(47, false)], [None, None]);
+        assert_eq!([at(53, false), at(49, false)], [Some(Heat::Resting); 2]);
+        assert_eq!([at(49, true), at(43, false)], [Some(Heat::Charging); 2]);
+        assert_eq!([at(41, false), at(44, true), at(-5, false)], [None; 3]);
     }
 }

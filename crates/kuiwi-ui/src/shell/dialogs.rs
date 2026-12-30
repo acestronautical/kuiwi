@@ -19,6 +19,8 @@ pub(super) struct Message {
 enum Kind {
     /// Only to be read.
     Note,
+    /// The same, with a kiwi that feels it too.
+    Heat,
     Question(Question),
     Menu(Menu),
 }
@@ -195,6 +197,10 @@ impl<H: Host> Shell<H> {
         self.message = Some(Message { title: title.into(), text, kind, touch: Vec::new() });
     }
 
+    pub(super) fn say_heat(&mut self, text: String) {
+        self.show("The battery is very warm", text, Kind::Heat);
+    }
+
     pub(super) fn say(&mut self, title: &str, text: String) {
         self.show(title, text, Kind::Note);
     }
@@ -329,7 +335,14 @@ impl<H: Host> Shell<H> {
             Kind::Menu(menu) => menu,
             kind => {
                 let buttons = if let Kind::Question(question) = kind { &question.buttons()[..] } else { &["OK"] };
-                let (_, places) = widgets::dialog(c, &message.title, &message.text, buttons);
+                let room = if matches!(kind, Kind::Heat) { 430.0 } else { 0.0 };
+                let (r, places) = widgets::dialog_below(c, room, &message.title, &message.text, buttons);
+                let size = |length: f32| (length * c.scale()) as u32;
+                if room > 0.0
+                    && let Some(kiwi) = kuiwi_book::fit_cover(crate::HOT, size(462.0), size(420.0))
+                {
+                    c.place(&kiwi, r.x + (r.w - 462.0) / 2.0, r.y + 30.0);
+                }
                 message.touch = places.into_iter().zip([Answer::Close, Answer::Agree]).collect();
                 return;
             }

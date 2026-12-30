@@ -3,7 +3,7 @@
 use std::{
     fs,
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{Mutex, MutexGuard},
 };
@@ -48,6 +48,31 @@ pub fn address() -> Option<String> {
 
 pub fn lock<T>(notes: &Mutex<T>) -> MutexGuard<'_, T> {
     notes.lock().unwrap_or_else(|broken| broken.into_inner())
+}
+
+/// How warm the battery is, in degrees Celsius.
+#[derive(Default)]
+pub struct Heat {
+    pub degrees: Option<i16>,
+    noted: i16,
+}
+
+impl Heat {
+    pub fn read(&mut self, battery: &Path) {
+        // The chip in a Voyage and older Kindles counts in Fahrenheit, and nobody has checked how.
+        if battery.to_string_lossy().contains("max77696") {
+            return;
+        }
+        let read = |name: &str| fs::read_to_string(battery.join(name)).ok()?.trim().parse::<i32>().ok();
+        // A Kobo has whole degrees, and Kindles tenths. More than this is a mistake.
+        let degrees = read("temperature").or_else(|| Some(read("temp")? / 10)).filter(|degrees| (-30..=90).contains(degrees));
+        self.degrees = degrees.map(|degrees| degrees as i16);
+        // For finding out what is too much.
+        if let Some(degrees) = self.degrees.filter(|degrees| degrees.abs_diff(self.noted) >= 5) {
+            println!("the battery is at {degrees} degrees");
+            self.noted = degrees;
+        }
+    }
 }
 
 /// The folder of a battery or a cable.

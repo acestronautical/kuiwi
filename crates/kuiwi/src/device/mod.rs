@@ -26,5 +26,5 @@ pub use {
     app::{has_cable_network, start},
     clock::Time,
     joining::{Joining, key, settle},
-    system::{address, lock, run, supply},
+    system::{Heat, address, lock, run, supply},
 };

@@ -125,6 +125,11 @@ pub fn wifi(c: &mut Canvas, x: f32, y: f32, strength: u8, ink: u8) {
     line_icon(c, [lucide::WIFI_ZERO, lucide::WIFI_LOW, lucide::WIFI_HIGH, lucide::WIFI][usize::from(strength.min(3))], x, y, 48.0, ink);
 }
 
+/// The battery is very warm.
+pub fn thermometer(c: &mut Canvas, x: f32, y: f32) {
+    line_icon(c, lucide::THERMOMETER, x, y, 40.0, BLACK);
+}
+
 /// Wi-Fi is on, but there is no network so far.
 pub fn wireless_alone(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     wifi(c, x, y, 0, ink);

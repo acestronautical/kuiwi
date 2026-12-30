@@ -122,6 +122,8 @@ impl Hardware for Desktop {
         Status {
             clock: clock(Local::now() + self.ahead),
             battery: 80,
+            // For seeing what that looks like.
+            warmth_of_battery: std::env::var("KUIWI_HEAT").ok().and_then(|degrees| degrees.parse().ok()),
             airplane: self.airplane,
             online: self.wireless.is_online(),
             lights: self.lights,

@@ -17,7 +17,7 @@ use kuiwi_ui::{Blocked, Clock, Lights, Link, Status, Wireless, state::Settings};
 
 use super::{cable, checks, hash};
 use crate::{
-    device::{Joining, Time, address, key, lock, run, settle, ssh, supply},
+    device::{Heat, Joining, Time, address, key, lock, run, settle, ssh, supply},
     machine::Hardware,
 };
 
@@ -235,6 +235,7 @@ pub struct Kindle {
     jobs: Sender<Job>,
     buttons: bool,
     battery: Option<PathBuf>,
+    heat: Heat,
     cable: Option<PathBuf>,
     /// Remembers auto brightness, which Unkindle turns off when it starts.
     auto_file: PathBuf,
@@ -268,6 +269,7 @@ impl Kindle {
             jobs,
             buttons,
             battery: supply(&["Battery"], "capacity"),
+            heat: Heat::default(),
             cable: supply(&["Mains", "USB", "USB_DCP", "USB_CDP"], "online"),
             auto_file,
             looked: Instant::now(),
@@ -303,6 +305,7 @@ impl Kindle {
             let read = |name: &str| fs::read_to_string(battery.join(name)).unwrap_or_default();
             // A full one may say 103.
             self.level = (read("capacity").trim().parse::<u8>().unwrap_or(100).min(100), is_charging(&read("status"), &read("charging")));
+            self.heat.read(battery);
         }
     }
 
@@ -349,6 +352,7 @@ impl Hardware for Kindle {
             clock: self.time.now(),
             battery: self.level.0,
             charging: self.level.1,
+            warmth_of_battery: self.heat.degrees,
             plugged: self.has_cable(),
             ssh: self.has_ssh.then(ssh::is_on),
             ssh_cable: cable::has_cable_network(),
