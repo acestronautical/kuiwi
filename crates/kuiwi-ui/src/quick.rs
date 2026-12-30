@@ -63,7 +63,7 @@ pub fn draw(c: &mut Canvas, settings: &Settings, status: &Status) -> Vec<(Rect, 
     type Icon = fn(&mut Canvas, f32, f32, u8);
     let circles: [(&str, bool, Icon, Action); 3] = [
         (if status.airplane { "Airplane Mode On" } else { "Airplane Mode Off" }, status.airplane, |c, x, y, ink| icons::airplane(c, x, y, 28.0, ink), Action::Airplane),
-        ("Dark Mode", settings.dark, icons::half_moon, Action::Dark),
+        ("Dark Mode", settings.dark, icons::moon, Action::Dark),
         ("All Settings", false, icons::gear, Action::Settings),
     ];
     for (n, (name, on, icon, action)) in circles.into_iter().enumerate() {

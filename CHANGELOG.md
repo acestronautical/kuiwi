@@ -7,7 +7,8 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Very long books and web serials have their page numbers at once, as pages are only counted once for each text size. When there are new chapters, only those are counted.
 - Find your way back in a book: a third page view lists where you stopped reading or jumped from, with your bookmarks and highlights, and marks them on the slider
 - Looking through pages is calmer, and shows the page you came from with a way back to it
-- What books are sorted by is beside the sort icon
+- New icons throughout, all from one set
+- What books are sorted by is beside the sort icon, which has an arrow for which way
 - While pages are counted, the menu says how far that is
 - Updating says when it is unpacking, where it seemed to stop before
 

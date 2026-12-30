@@ -252,6 +252,18 @@ impl Canvas {
         }
     }
 
+    /// The same for lines with round ends, this thick on that square.
+    #[allow(clippy::too_many_arguments)]
+    pub fn drawn(&mut self, d: &str, side: f32, thick: f32, x: f32, y: f32, size: f32, gray: u8) {
+        let stroke = Stroke { width: thick, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() };
+        let k = size / side;
+        let place = Transform::from_row(k, 0.0, 0.0, k, x - size / 2.0, y - size / 2.0);
+        let lines = read_outline(d).and_then(|path| path.stroke(&stroke, self.scale * k)?.transform(place));
+        if let Some(path) = lines {
+            self.fill_path(&path, gray);
+        }
+    }
+
     /// Draws words that are an outline, 1000 units to the em, with their baseline at `y`.
     pub fn written(&mut self, d: &str, x: f32, y: f32, size: f32, gray: u8) {
         let k = size / 1000.0;

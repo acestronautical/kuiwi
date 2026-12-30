@@ -128,8 +128,8 @@ pub fn heading(c: &mut Canvas, y: f32, text: &str) {
     c.fill(Rect::new(36.0, y + 36.0, c.width() - 72.0, 4.0), BLACK);
 }
 
-/// The bar above books, with what they are filtered and sorted by. Returns where to press for filters, and for sorting.
-pub fn tools(c: &mut Canvas, only: &str, sort: &str) -> (Rect, Rect) {
+/// The bar above books, with what they are filtered and sorted by, and which way. Returns where to press for filters, and for sorting.
+pub fn tools(c: &mut Canvas, only: &str, sort: &str, descending: bool) -> (Rect, Rect) {
     const LINE: f32 = 277.0;
     let w = c.width();
     let sort = match sort {
@@ -137,7 +137,7 @@ pub fn tools(c: &mut Canvas, only: &str, sort: &str) -> (Rect, Rect) {
         "Publication date" => "Date",
         short => short,
     };
-    icons::sort(c, w - 58.0, 266.0);
+    icons::sort(c, w - 58.0, 266.0, descending);
     let sorted = c.text(w - 100.0, LINE, sort, bold(29.0), Align::Right);
     icons::filters(c, 58.0, 266.0);
     // With room for an icon between both.
