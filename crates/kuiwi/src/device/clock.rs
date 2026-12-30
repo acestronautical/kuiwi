@@ -10,14 +10,14 @@ use chrono::{DateTime, FixedOffset, Offset, TimeDelta, TimeZone, Utc};
 use chrono_tz::Tz;
 use kuiwi_ui::{Clock, state::Settings};
 
-use super::hardware::run;
+use super::run;
 use crate::time;
 
 /// When a time server last answered, or was last asked in vain.
 type Asked = Option<(DateTime<Utc>, bool)>;
 
 pub struct Time {
-    /// How far the Kindle's own time is from UTC, and when that was asked. It changes twice a year in many places.
+    /// How far the device's own time is from UTC, and when that was asked. It changes twice a year in many places.
     zone: FixedOffset,
     zone_asked: Instant,
     /// The zone someone chose instead.
@@ -26,7 +26,7 @@ pub struct Time {
     asked: Arc<Mutex<Asked>>,
 }
 
-/// From the Kindle's own clock, as its time zone file is not one Kuiwi can read.
+/// From the device's own clock, as its time zone file is not one Kuiwi can read.
 fn zone() -> FixedOffset {
     let offset = run("date", &["+%z"], None).and_then(|text| text.trim().parse().ok());
     offset.unwrap_or_else(|| {
@@ -41,9 +41,9 @@ fn set_time(to: DateTime<Utc>) -> Result<()> {
     (time.tv_sec, time.tv_nsec) = (to.timestamp() as _, to.timestamp_subsec_nanos() as _);
     // SAFETY: reads from `time`.
     if unsafe { libc::clock_settime(libc::CLOCK_REALTIME, &raw const time) } != 0 {
-        bail!("the Kindle did not take the new time");
+        bail!("the clock did not take the new time");
     }
-    // The clock that runs while the Kindle is off.
+    // The clock that runs while the device is off.
     run("hwclock", &["-w", "-u"], None);
     Ok(())
 }
@@ -86,7 +86,7 @@ impl Time {
     fn keep_right(&self) {
         let now = Utc::now();
         let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
-        // By the clock itself, as others stand still while the Kindle sleeps.
+        // By the clock itself, as others stand still while it sleeps.
         let due = asked.is_none_or(|(when, good)| {
             let since = now - when;
             since < TimeDelta::zero() || since > if good { TimeDelta::days(1) } else { TimeDelta::minutes(15) }

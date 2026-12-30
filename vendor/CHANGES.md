@@ -46,4 +46,4 @@ Copied from version 0.2.0, without its tests.
 # FBInk
 
 Copied from commit `c5235d1` without any changes, and only the files that Kuiwi's build needs. It is built by
-`crates/kuiwi/build.rs`, and `crates/kuiwi/src/kindle/fbink.c` is all that calls it.
+`crates/kuiwi/build.rs`, and `crates/kuiwi/src/device/fbink.c` is all that calls it.

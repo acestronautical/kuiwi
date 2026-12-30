@@ -12,20 +12,26 @@ use std::{
 
 use anyhow::{Context, Result};
 
+use super::screen::About;
+
 const EV_SYN: u16 = 0;
 const EV_KEY: u16 = 1;
 const EV_ABS: u16 = 3;
+const EV_MSC: u16 = 4;
 const SLOT: u16 = 0x2F;
 const X: u16 = 0x35;
 const Y: u16 = 0x36;
 const TRACKING_ID: u16 = 0x39;
-/// Where the motion sensor's chip puts which way is up.
+/// Where the motion sensor's chip puts which way is up, on Kindles.
 const WAY_UP: u16 = 0x18;
-const PAGE_UP: u16 = 104;
-const PAGE_DOWN: u16 = 109;
+/// The same on Kobos, where it comes with the page buttons.
+const RAW: u16 = 3;
+/// The upper and the lower page button.
+const PAGE_UP: u16 = if cfg!(feature = "kobo") { 193 } else { 104 };
+const PAGE_DOWN: u16 = if cfg!(feature = "kobo") { 194 } else { 109 };
 const POWER: u16 = 116;
 
-/// `struct input_event` on a 32-bit Kindle.
+/// `struct input_event` on a 32-bit device.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct Event {
@@ -164,9 +170,9 @@ pub enum Hand {
     Down(f32, f32),
     Moved(f32, f32),
     Up,
-    /// The upper page button, when the Kindle is held upright, or the lower one.
+    /// The upper page button, when it is held upright, or the lower one.
     Button { upper: bool },
-    /// The power button, going down or up. The Kindle hears it too, and sleeps or wakes.
+    /// The power button, going down or up. A Kindle hears it too, and sleeps or wakes.
     Power { down: bool },
     /// The power button has been down for a while.
     PowerHeld,
@@ -237,10 +243,11 @@ pub struct Hands {
     /// The least and most of each axis.
     range: ((i32, i32), (i32, i32)),
     size: (usize, usize),
+    about: About,
 }
 
 impl Hands {
-    pub fn open(size: (usize, usize)) -> Result<Self> {
+    pub fn open(size: (usize, usize), about: About) -> Result<Self> {
         let (mut screen, mut buttons, mut motion) = (None, None, None);
         let (mut power, mut names) = (Vec::new(), Vec::new());
         for entry in read_dir("/dev/input").context("cannot look for the touchscreen")?.flatten() {
@@ -257,7 +264,7 @@ impl Hands {
             } else if device.has(EV_ABS, WAY_UP) && device.name() == "bma_interrupt" {
                 motion = Some(device);
             } else if device.has(EV_KEY, POWER) {
-                // Never grabbed: the Kindle and Unkindle need it as well.
+                // Never grabbed: a Kindle and Unkindle need it as well.
                 power.push(device);
                 let behind = canonicalize(Path::new("/sys/class/input").join(entry.file_name()).join("device/device"));
                 names.extend(behind.ok().and_then(|path| Some(path.to_str()?.strip_prefix("/sys")?.to_string())));
@@ -276,7 +283,7 @@ impl Hands {
         if news.is_none() {
             println!("cannot hear when the power button is held");
         }
-        Ok(Self { screen, buttons, motion, power, news, touch: Touch::default(), range: ((left, right), (top, bottom)), size })
+        Ok(Self { screen, buttons, motion, power, news, touch: Touch::default(), range: ((left, right), (top, bottom)), size, about })
     }
 
     pub fn has_buttons(&self) -> bool {
@@ -292,22 +299,30 @@ impl Hands {
     /// Whether it is upside down now.
     pub fn flipped(&self) -> bool {
         let now = self.motion.as_ref().and_then(|motion| held(motion.axis(WAY_UP).0));
-        now == Some(Hand::Held { sideways: false, flipped: true })
+        // Those that only tell when that changes may already have, before Kuiwi.
+        now.map_or(self.about.turned == 2, |now| now == Hand::Held { sideways: false, flipped: true })
     }
 
     pub fn read(&mut self) -> Result<Vec<Hand>> {
         let mut hands = Vec::new();
         let (((left, right), (top, bottom)), (w, h)) = (self.range, self.size);
-        let along = |now: i32, from: i32, to: i32, size: usize| (now - from) as f32 / (to - from).max(1) as f32 * (size - 1) as f32;
+        let About { swapped, mirrored, .. } = self.about;
+        let part = |now: i32, from: i32, to: i32| (now - from) as f32 / (to - from).max(1) as f32;
+        let place = |x: i32, y: i32| {
+            let (x, y) = (part(x, left, right), part(y, top, bottom));
+            let (x, y) = if swapped { (y, x) } else { (x, y) };
+            let (x, y) = (if mirrored[0] { 1.0 - x } else { x }, if mirrored[1] { 1.0 - y } else { y });
+            (x * (w - 1) as f32, y * (h - 1) as f32)
+        };
         for event in self.screen.read()? {
-            self.touch.take(event, |x, y| (along(x, left, right, w), along(y, top, bottom, h)), &mut hands);
+            self.touch.take(event, place, &mut hands);
         }
         if let Some(buttons) = &mut self.buttons {
             // 1 is down, 0 is up, and 2 is still down.
-            let down = buttons.read()?.into_iter().filter(|event| event.kind == EV_KEY && event.value == 1);
-            hands.extend(down.filter_map(|event| match event.code {
-                PAGE_UP => Some(Hand::Button { upper: true }),
-                PAGE_DOWN => Some(Hand::Button { upper: false }),
+            hands.extend(buttons.read()?.into_iter().filter_map(|event| match (event.kind, event.code, event.value) {
+                (EV_KEY, PAGE_UP, 1) => Some(Hand::Button { upper: true }),
+                (EV_KEY, PAGE_DOWN, 1) => Some(Hand::Button { upper: false }),
+                (EV_MSC, RAW, way) => held_raw(way),
                 _ => None,
             }));
         }
@@ -331,6 +346,11 @@ impl Hands {
         }
         Ok(hands)
     }
+}
+
+/// The chip in a Kobo: upside down, upright, then each side. Others are lying flat.
+fn held_raw(code: i32) -> Option<Hand> {
+    (0x17..=0x1a).contains(&code).then(|| Hand::Held { sideways: code > 0x18, flipped: code == 0x17 || code == 0x19 })
 }
 
 /// The chip counts from 15: upright, upside down, then each side. Others are face down.

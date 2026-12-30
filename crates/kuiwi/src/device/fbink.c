@@ -6,6 +6,8 @@
 #include <stdarg.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <time.h>
+#include <unistd.h>
 
 #ifdef __GLIBC__
 typedef unsigned long request_t;
@@ -35,8 +37,20 @@ int kuiwi_ioctl(int fd, request_t request, ...) {
     return ioctl(fd, request, data);
 }
 
-// Returns 0, or a negative number if FBInk does not know this screen. `name` has room for 32 letters.
-int kuiwi_screen_init(int fd, char *name) {
+// `About` in screen.rs is the same.
+struct about {
+    char name[32];
+    // Which way it was turned before, in quarters.
+    uint8_t turned;
+    // How the touchscreen lies on the screen. The axes are swapped first.
+    bool swapped, mirrored_x, mirrored_y;
+};
+
+static bool cannot_wait;
+static struct timespec last_refresh;
+
+// Returns 0, or a negative number if FBInk does not know this screen.
+int kuiwi_screen_init(int fd, struct about *about) {
     FBInkConfig config = { .is_quiet = true };
     int failed = fbink_init(fd, &config);
     if (failed) {
@@ -44,21 +58,49 @@ int kuiwi_screen_init(int fd, char *name) {
     }
     FBInkState state = { 0 };
     fbink_get_state(&config, &state);
-    memcpy(name, state.device_name, sizeof(state.device_name));
+    memcpy(about->name, state.device_name, sizeof(state.device_name));
+#ifdef FBINK_FOR_KOBO
+    about->turned = fbink_rota_native_to_canonical(state.current_rota);
+    about->swapped = state.touch_swap_axes;
+    about->mirrored_x = state.touch_mirror_x;
+    about->mirrored_y = state.touch_mirror_y;
+    cannot_wait = state.unreliable_wait_for;
+    // Kobo's software turns the screen when it is held another way. Kuiwi turns its pictures itself.
+    failed = fbink_set_fb_info(fd, fbink_rota_canonical_to_native(FB_ROTATE_UR), KEEP_CURRENT_BITDEPTH, KEEP_CURRENT_GRAYSCALE, &config);
+    // Above zero, it says what changed.
+    return failed < 0 ? failed : 0;
+#else
     return 0;
+#endif
 }
 
 // `how` is the number of a `How` in screen.rs.
 int kuiwi_screen_refresh(int fd, uint32_t top, uint32_t left, uint32_t width, uint32_t height, int how) {
-    // Page turns do not flash, but on Kindles the mode that removes traces only works when it is asked for like this.
+#ifdef FBINK_FOR_KOBO
+#    define PAGE_FLASHES false
+#else
+// Page turns do not flash, but on Kindles the mode that removes traces only works when it is asked for like this.
+#    define PAGE_FLASHES true
+#endif
     static const struct { WFM_MODE_INDEX_T waveform; bool flashing; } WAYS[] = {
-        { WFM_DU, false }, { WFM_GC16, false }, { WFM_REAGL, true }, { WFM_GC16, true },
+        { WFM_DU, false }, { WFM_GC16, false }, { WFM_REAGL, PAGE_FLASHES }, { WFM_GC16, true },
     };
     FBInkConfig config = { .is_quiet = true, .wfm_mode = WAYS[how].waveform, .is_flashing = WAYS[how].flashing };
+    clock_gettime(CLOCK_MONOTONIC, &last_refresh);
     return fbink_refresh(fd, top, left, width, height, &config);
 }
 
 void kuiwi_screen_wait(int fd) {
+    // Some Kobos only answer after five seconds. A flash takes less than half of one.
+    if (cannot_wait) {
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        long since = (now.tv_sec - last_refresh.tv_sec) * 1000 + (now.tv_nsec - last_refresh.tv_nsec) / 1000000;
+        if (since >= 0 && since < 600) {
+            usleep((useconds_t) (600 - since) * 1000);
+        }
+        return;
+    }
     fbink_wait_for_complete(fd, LAST_MARKER);
 }
 

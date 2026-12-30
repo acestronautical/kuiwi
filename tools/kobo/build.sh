@@ -1,0 +1,26 @@
+#!/bin/bash
+# Builds Kuiwi for Kobos and puts together the folder that goes on one.
+#
+#   tools/kobo/build.sh     makes target/kobo/kuiwi
+#
+# Needs the same as tools/kindle/build.sh.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+target=armv7-unknown-linux-musleabihf
+if [ -n "${KUIWI_TOOLCHAIN:-}" ]; then
+    export CARGO_HOME="$KUIWI_TOOLCHAIN/cargo" RUSTUP_HOME="$KUIWI_TOOLCHAIN/rustup"
+    export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"
+    export PATH="$KUIWI_TOOLCHAIN/cargo/bin:$KUIWI_TOOLCHAIN/zig-0.13.0:$PATH"
+fi
+export RUSTFLAGS="-C target-cpu=cortex-a9"
+# In a folder of its own, as it would otherwise build everything again after each build for a Kindle.
+cargo zigbuild --locked --release --target "$target" -p kuiwi --features kobo --target-dir target/kobo/build
+(cd web && cargo zigbuild --locked --release --target "$target")
+
+out=target/kobo/kuiwi
+rm -rf "$out"
+mkdir -p "$out/assets/dictionary" "$out/fonts" "$out/dictionaries"
+cp "web/target/$target/release/kuiwi-web" "target/kobo/build/$target/release/kuiwi" tools/kobo/kuiwi-start LICENSE "$out/"
+cp -R assets/fonts assets/symbols "$out/assets/"
+cp assets/dictionary/english.dict assets/dictionary/LICENSE.md "$out/assets/dictionary/"
+du -sh "$out" "$out/kuiwi" "$out/kuiwi-web"

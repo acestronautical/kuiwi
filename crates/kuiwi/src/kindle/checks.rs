@@ -9,8 +9,8 @@ use anyhow::Result;
 use chrono::Utc;
 use kuiwi_ui::{Blocked, Six};
 
-use super::{hardware::run, ssh};
-use crate::report;
+use super::ssh;
+use crate::{device::run, report};
 
 /// Writes what may help with a problem to a file on the drive. Returns its name.
 pub fn save_report(home: &Path, buttons: bool) -> Result<String> {

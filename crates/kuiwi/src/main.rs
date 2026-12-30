@@ -16,9 +16,14 @@ mod extras;
 mod fetch;
 mod find;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod device;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod gestures;
+#[cfg(not(feature = "kobo"))]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod kindle;
+#[cfg(all(feature = "kobo", target_os = "linux"))]
+mod kobo;
 mod lookup;
 mod machine;
 mod receive;
@@ -321,8 +326,8 @@ impl App {
 
 fn main() -> Result<()> {
     #[cfg(target_os = "linux")]
-    if std::env::args().nth(1).as_deref() == Some("--kindle") {
-        return kindle::run();
+    if std::env::args().nth(1).as_deref() == Some(if cfg!(feature = "kobo") { "--kobo" } else { "--kindle" }) {
+        return device::start();
     }
     let options = options()?;
     let mut app = App::new(&options)?;

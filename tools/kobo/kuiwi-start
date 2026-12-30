@@ -1,0 +1,20 @@
+#!/bin/sh
+# Starts Kuiwi on a Kobo, after closing Kobo's software, which would draw and read touches too. That comes back with a restart.
+# What to close, and how, is as in KOReader's koreader.sh.
+
+cd "$(dirname "$0")" || exit 1
+[ "$(wc -c <kuiwi.log 2>/dev/null || echo 0)" -gt 500000 ] && : >kuiwi.log
+
+if pidof nickel >/dev/null; then
+    sync
+    # Without its DHCP client the address stays until it runs out, which is long enough to begin with.
+    killall -q -TERM nickel hindenburg sickel fickel strickel fontickel adobehost foxitpdf iink dhcpcd-dbus dhcpcd bluealsa bluetoothd fmon
+    tries=0
+    while pidof nickel >/dev/null && [ $tries -lt 16 ]; do
+        usleep 250000
+        tries=$((tries + 1))
+    done
+    # udev and others would wait for someone to read these.
+    rm -f /tmp/nickel-hardware-status /run/kobo/udev/fifo
+fi
+exec ./kuiwi --kobo >>kuiwi.log 2>&1

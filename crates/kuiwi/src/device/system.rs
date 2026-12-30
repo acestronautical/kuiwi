@@ -1,0 +1,61 @@
+//! What Kuiwi asks of the system, on any device.
+
+use std::{
+    fs,
+    io::Write,
+    path::PathBuf,
+    process::{Command, Stdio},
+    sync::{Mutex, MutexGuard},
+};
+
+const SUPPLIES: &str = "/sys/class/power_supply";
+
+/// What a program prints, if it does what it should.
+pub fn run(program: &str, args: &[&str], input: Option<&str>) -> Option<String> {
+    let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
+    let mut child = Command::new(program).args(args).stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+        let _ = stdin.write_all(input.as_bytes());
+    }
+    let output = child.wait_with_output().ok()?;
+    output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim_end().to_string())
+}
+
+/// The address on Wi-Fi.
+pub fn address() -> Option<String> {
+    let mut first = std::ptr::null_mut();
+    // SAFETY: fills in a list, which is freed below.
+    if unsafe { libc::getifaddrs(&raw mut first) } != 0 {
+        return None;
+    }
+    let (mut next, mut found) = (first, None);
+    while !next.is_null() {
+        // SAFETY: from the list, until it is freed. The address is checked for its kind before it is read as one.
+        unsafe {
+            let about = &*next;
+            let name = std::ffi::CStr::from_ptr(about.ifa_name);
+            if (name == c"wlan0" || name == c"eth0") && !about.ifa_addr.is_null() && i32::from((*about.ifa_addr).sa_family) == libc::AF_INET {
+                let address = (*about.ifa_addr.cast::<libc::sockaddr_in>()).sin_addr.s_addr;
+                found = Some(std::net::Ipv4Addr::from(u32::from_be(address)).to_string());
+            }
+            next = about.ifa_next;
+        }
+    }
+    // SAFETY: from getifaddrs, and nothing points into it any more.
+    unsafe { libc::freeifaddrs(first) };
+    found
+}
+
+pub fn lock<T>(notes: &Mutex<T>) -> MutexGuard<'_, T> {
+    notes.lock().unwrap_or_else(|broken| broken.into_inner())
+}
+
+/// The folder of a battery or a cable.
+pub fn supply(kinds: &[&str], needs: &str) -> Option<PathBuf> {
+    let supplies = fs::read_dir(SUPPLIES).ok()?.flatten().map(|entry| entry.path());
+    let mut fitting: Vec<PathBuf> = supplies
+        .filter(|supply| fs::read_to_string(supply.join("type")).is_ok_and(|kind| kinds.contains(&kind.trim())) && supply.join(needs).exists())
+        .collect();
+    fitting.sort();
+    fitting.into_iter().next()
+}

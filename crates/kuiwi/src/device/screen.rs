@@ -24,9 +24,21 @@ pub enum How {
     Flash,
 }
 
+/// What FBInk knows of the device. `fbink.c` has the same.
+#[derive(Clone, Copy, Default)]
+#[repr(C)]
+pub struct About {
+    name: [u8; 32],
+    /// Which way the screen was turned before Kuiwi, in quarters.
+    pub turned: u8,
+    /// How the touchscreen lies on the screen. The axes are swapped first.
+    pub swapped: bool,
+    pub mirrored: [bool; 2],
+}
+
 // SAFETY: as in `fbink.c`. FBInk is not made for several threads, and only `Screen` calls it.
 unsafe extern "C" {
-    fn kuiwi_screen_init(screen: c_int, name: *mut u8) -> c_int;
+    fn kuiwi_screen_init(screen: c_int, about: *mut About) -> c_int;
     fn kuiwi_screen_refresh(screen: c_int, top: u32, left: u32, width: u32, height: u32, how: c_int) -> c_int;
     fn kuiwi_screen_wait(screen: c_int);
     fn kuiwi_screen_plan(screen: c_int, width: u32, height: u32, how: c_int, request: *mut u32, data: *mut u8) -> u32;
@@ -40,12 +52,14 @@ pub struct Screen {
     file: File,
     memory: *mut u8,
     length: usize,
-    /// Bytes from one row to the next, and before the first.
+    /// Bytes for each dot, from one row to the next, and before the first.
+    depth: usize,
     stride: usize,
     start: usize,
     /// Whether 0 is white.
     inverted: bool,
     pub size: (usize, usize),
+    pub about: About,
     /// The last update flashes, and may still be doing so.
     flashing: bool,
     /// What is on the screen.
@@ -70,18 +84,19 @@ fn ask(file: &File) -> Result<[u32; 40]> {
 impl Screen {
     pub fn open() -> Result<Self> {
         let file = OpenOptions::new().read(true).write(true).open("/dev/fb0").context("cannot open the screen")?;
-        let mut name = [0u8; 32];
-        // SAFETY: the name is at most 32 letters.
-        if unsafe { kuiwi_screen_init(file.as_raw_fd(), name.as_mut_ptr()) } != 0 {
+        let mut known = About::default();
+        // SAFETY: only fills it in.
+        if unsafe { kuiwi_screen_init(file.as_raw_fd(), &raw mut known) } != 0 {
             bail!("FBInk does not know this screen");
         }
         let about = ask(&file)?;
         let [w, h, _, all_rows, _, first_row, bits, gray, ..] = about.map(|n| n as usize);
-        if bits != 8 {
-            bail!("this Kindle's screen has {bits} bits for each dot, which Kuiwi does not know yet");
+        if bits != 8 && bits != 32 {
+            bail!("this screen has {bits} bits for each dot, which Kuiwi does not know yet");
         }
         let stride: usize = sysfs("stride")?.parse()?;
-        if stride < w || all_rows < first_row + h {
+        let depth = bits / 8;
+        if stride < w * depth || all_rows < first_row + h {
             bail!("the screen says it is {w}x{h}, with {stride} bytes a row and {all_rows} rows");
         }
         let length = stride * all_rows;
@@ -93,9 +108,9 @@ impl Screen {
             bail!("cannot reach the screen's memory: {}", std::io::Error::last_os_error());
         }
         let start = stride * first_row;
-        let model = String::from_utf8_lossy(&name);
-        println!("screen: {}, {w}x{h}, {stride} bytes a row, gray {gray}, turned {}", model.trim_end_matches('\0'), about[34]);
-        Ok(Self { file, memory: memory.cast(), length, stride, start, inverted: gray == 2, size: (w, h), flashing: false, shown: vec![128; w * h] })
+        let model = String::from_utf8_lossy(&known.name);
+        println!("screen: {}, {w}x{h}, {bits} bits, {stride} bytes a row, gray {gray}, turned {}", model.trim_end_matches('\0'), about[34]);
+        Ok(Self { file, memory: memory.cast(), length, depth, stride, start, inverted: depth == 1 && gray == 2, size: (w, h), about: known, flashing: false, shown: vec![128; w * h] })
     }
 
     /// Shows a picture the size of the panel. Returns the part that was redrawn. `foot` is where the page number is.
@@ -115,10 +130,16 @@ impl Screen {
         };
         for y in area.y..area.y + area.h {
             let row = &picture[y * w + area.x..][..area.w];
-            let at = self.start + y * self.stride + area.x;
-            assert!(at + area.w <= self.length);
+            let (at, wide) = (self.start + y * self.stride + area.x * self.depth, area.w * self.depth);
+            assert!(at + wide <= self.length);
             // SAFETY: inside the mapping, as just checked. Nobody holds a reference into it.
-            let to = unsafe { std::slice::from_raw_parts_mut(self.memory.add(at), area.w) };
+            let to = unsafe { std::slice::from_raw_parts_mut(self.memory.add(at), wide) };
+            if self.depth == 4 {
+                for (dot, gray) in to.chunks_exact_mut(4).zip(row) {
+                    dot.copy_from_slice(&[*gray, *gray, *gray, 255]);
+                }
+                continue;
+            }
             to.copy_from_slice(row);
             if self.inverted {
                 to.iter_mut().for_each(|gray| *gray = !*gray);
@@ -172,7 +193,7 @@ impl Screen {
     /// Whether whatever is drawn comes out upside down. Amazon's window manager turns the screen by itself when the Kindle
     /// is held the other way up.
     pub fn is_turned_over(&self) -> bool {
-        ask(&self.file).is_ok_and(|about| about[34] == 2)
+        cfg!(not(feature = "kobo")) && ask(&self.file).is_ok_and(|about| about[34] == 2)
     }
 
     /// Something else has drawn on the screen.
