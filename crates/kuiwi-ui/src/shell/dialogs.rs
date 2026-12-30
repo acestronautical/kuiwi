@@ -6,7 +6,7 @@ use anyhow::Result;
 
 use super::Shell;
 use crate::canvas::{Canvas, Rect};
-use crate::{Blocked, Host, Input, Key, Six, Status, widgets};
+use crate::{Blocked, Brand, Host, Input, Key, Six, Status, widgets};
 
 pub(super) struct Message {
     title: String,
@@ -116,7 +116,9 @@ pub fn developer(status: &Status) -> Vec<(&'static str, Option<bool>, PowerChoic
     let mut list = Vec::new();
     if let Some(on) = status.ssh {
         list.push(("SSH over Wi-Fi", Some(on), PowerChoice::Ssh));
-        list.push(("SSH over the cable", Some(status.ssh_cable), PowerChoice::SshCable));
+        if status.brand == Brand::Kindle {
+            list.push(("SSH over the cable", Some(status.ssh_cable), PowerChoice::SshCable));
+        }
     }
     if status.unkindle {
         list.push(("Reload Kuiwi", None, PowerChoice::Reload));

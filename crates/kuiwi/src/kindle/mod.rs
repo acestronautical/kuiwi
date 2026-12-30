@@ -1,14 +1,14 @@
 //! What only a Kindle has. Unkindle starts Kuiwi there.
 
 #[cfg(target_os = "linux")]
+mod cable;
+#[cfg(target_os = "linux")]
 mod checks;
 #[cfg(target_os = "linux")]
 mod hardware;
 mod hash;
 #[cfg(target_os = "linux")]
 mod power;
-#[cfg(target_os = "linux")]
-mod ssh;
 
 #[cfg(target_os = "linux")]
 pub use here::*;
@@ -20,9 +20,11 @@ mod here {
     use anyhow::Result;
     use kuiwi_ui::PowerChoice;
 
-    use super::{hardware, power::Power, ssh};
+    use super::{cable, hardware, power::Power};
+    use crate::device::ssh;
 
     pub use hardware::Kindle as Device;
+    pub use cable::has_cable_network;
     pub use ssh::is_used as is_in_use;
 
     pub const BOOKS: &str = "/mnt/us/documents";
@@ -36,7 +38,7 @@ mod here {
 
     /// Whether a computer gets the drive when there is a cable.
     pub fn shares_drive() -> bool {
-        !ssh::has_cable_network()
+        !cable::has_cable_network()
     }
 
     /// What restarts it, or leaves it to Amazon's interface.

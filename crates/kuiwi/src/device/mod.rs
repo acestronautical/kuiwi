@@ -17,11 +17,13 @@ pub mod scan;
 #[cfg(target_os = "linux")]
 mod screen;
 #[cfg(target_os = "linux")]
+pub mod ssh;
+#[cfg(target_os = "linux")]
 mod system;
 
 #[cfg(target_os = "linux")]
 pub use {
-    app::start,
+    app::{has_cable_network, start},
     clock::Time,
     joining::{Joining, key, settle},
     system::{address, lock, run, supply},

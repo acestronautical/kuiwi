@@ -5,11 +5,11 @@ use std::{fs, path::Path};
 use anyhow::Result;
 use kuiwi_ui::{Blocked, Six};
 
-use super::ssh;
+use super::cable;
 use crate::{
     device::{
         problem::{self, Problem},
-        run,
+        run, ssh,
     },
     report,
 };
@@ -29,7 +29,7 @@ pub fn save_report(home: &Path, buttons: bool) -> Result<String> {
             ("page buttons", buttons.to_string()),
             ("failed starts", read("/mnt/us/unkindle/failed-starts")),
             ("blocked", format!("{:?}", blocked())),
-            ("SSH", format!("{}, over the cable: {}", ssh::is_on(), ssh::has_cable_network())),
+            ("SSH", format!("{}, over the cable: {}", ssh::is_on(), cable::has_cable_network())),
         ],
         logs: vec![
             ("Kuiwi", &home.join("kuiwi.log"), 300),

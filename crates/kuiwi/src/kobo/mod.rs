@@ -60,6 +60,11 @@ pub fn shares_drive() -> bool {
     Path::new(RUN).join("pid").exists()
 }
 
+/// Not so far.
+pub fn has_cable_network() -> bool {
+    false
+}
+
 /// Whether someone is connected over SSH, and would be cut off by sleep.
 pub fn is_in_use() -> bool {
     let terminals = std::fs::read_dir("/dev/pts").into_iter().flatten().flatten();

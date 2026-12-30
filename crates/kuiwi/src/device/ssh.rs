@@ -1,4 +1,4 @@
-//! SSH, for people who work on Kuiwi or the Kindle. The server is Dropbear, built by `tools/kindle/ssh/build.sh`.
+//! SSH, for people who work on Kuiwi or their device. The server is Dropbear, built by `tools/kindle/ssh/build.sh`.
 //!
 //! It runs from a folder in memory, so it is gone after a restart, does not keep a computer from having the drive, and stays
 //! while Kuiwi is replaced by another version.
@@ -20,10 +20,10 @@ use anyhow::{Context, Result, ensure};
 
 use crate::receive::{own_address, words};
 
-const PLACE: &str = "/var/tmp/kuiwi-ssh";
+const PLACE: &str = if cfg!(feature = "kobo") { "/tmp/kuiwi-ssh" } else { "/var/tmp/kuiwi-ssh" };
 /// Where a cable that makes a network leads. The same as with USBNetLite.
-const CABLE: Ipv4Addr = Ipv4Addr::new(192, 168, 15, 244);
-/// Only from networks at home, whatever else the Kindle may be on.
+pub const CABLE: Ipv4Addr = Ipv4Addr::new(192, 168, 15, 244);
+/// Only from networks at home, whatever else the device may be on. Where there is no firewall, from anywhere that can reach it.
 const NEAR: &str = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16";
 
 fn place(name: &str) -> PathBuf {
@@ -52,7 +52,24 @@ fn firewall(what: &str) -> bool {
     Command::new("iptables").args(args).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success())
 }
 
+/// A Kobo has a server too, which a file on its drive turns on. This is its first process, and not one for a connection.
+fn stock_server() -> Option<libc::pid_t> {
+    if cfg!(not(feature = "kobo")) {
+        return None;
+    }
+    fs::read_dir("/proc").ok()?.flatten().find_map(|entry| {
+        let id = entry.file_name().to_str()?.parse().ok()?;
+        let about = fs::read_to_string(entry.path().join("stat")).ok()?;
+        let mut parts = about.split(' ');
+        (parts.nth(1) == Some("(sshd)") && parts.nth(1) == Some("1")).then_some(id)
+    })
+}
+
 pub fn is_on() -> bool {
+    is_ours_on() || stock_server().is_some()
+}
+
+fn is_ours_on() -> bool {
     let id = fs::read_to_string(place("pid")).unwrap_or_default();
     let id = id.trim();
     !id.is_empty() && fs::read_link(format!("/proc/{id}/exe")).is_ok_and(|exe| exe == place("kuiwi-ssh"))
@@ -69,8 +86,11 @@ pub fn program(home: &Path) -> PathBuf {
 
 /// Where it can be reached, and the password.
 pub fn login() -> Option<(String, String)> {
-    let password = is_on().then(|| fs::read_to_string(place("password")).ok()).flatten()?;
-    let address = if has_cable_network() { CABLE } else { own_address().unwrap_or(CABLE) };
+    if !is_ours_on() && stock_server().is_some() {
+        return Some((own_address().ok()?.to_string(), "the one you chose for it".into()));
+    }
+    let password = is_ours_on().then(|| fs::read_to_string(place("password")).ok()).flatten()?;
+    let address = if super::has_cable_network() { CABLE } else { own_address().unwrap_or(CABLE) };
     Some((address.to_string(), password.trim().into()))
 }
 
@@ -79,6 +99,11 @@ pub fn start(home: &Path) -> Result<()> {
         return Ok(());
     }
     stop();
+    // Terminals, which a Kobo only has with its own server.
+    if !Path::new("/dev/pts/ptmx").exists() {
+        let _ = fs::create_dir("/dev/pts");
+        let _ = Command::new("mount").args(["-t", "devpts", "none", "/dev/pts", "-o", "mode=0622"]).status();
+    }
     fs::DirBuilder::new().mode(0o700).create(PLACE).context("there is no room in memory")?;
     fs::DirBuilder::new().mode(0o700).create(place("keys"))?;
     let program = self::program(home);
@@ -87,15 +112,16 @@ pub fn start(home: &Path) -> Result<()> {
     // Easy to type, and still a billion or more. Dropbear only lets someone try a few at a time.
     write(&place("password"), words(3)?.as_bytes())?;
 
-    // Keys someone put here, or gave to USBNetLite earlier. The drive has no permissions, and Dropbear wants them right.
+    // Keys someone put here, or gave to USBNetLite or a Kobo's own server earlier. The drive has no permissions, and Dropbear wants them right.
     let mut keys = String::new();
-    for file in [home.join("ssh/authorized_keys"), "/mnt/us/usbnetlite/etc/dropbear/authorized_keys".into()] {
+    let before = if cfg!(feature = "kobo") { "/.ssh/authorized_keys" } else { "/mnt/us/usbnetlite/etc/dropbear/authorized_keys" };
+    for file in [home.join("ssh/authorized_keys"), before.into()] {
         keys += &fs::read_to_string(file).unwrap_or_default();
         keys.push('\n');
     }
     write(&place("keys/authorized_keys"), keys.as_bytes())?;
 
-    // The Kindle stays the same one to computers that have seen it before.
+    // It stays the same one to computers that have seen it before.
     let kept = home.join("data/ssh-host-key");
     match fs::read(&kept) {
         Ok(key) => write(&place("host"), &key)?,
@@ -123,7 +149,7 @@ pub fn start(home: &Path) -> Result<()> {
         .spawn()?;
     std::thread::spawn(move || server.wait());
     for _ in 0..30 {
-        if is_on() {
+        if is_ours_on() {
             firewall("-I");
             println!("SSH is on");
             return Ok(());
@@ -137,34 +163,9 @@ pub fn start(home: &Path) -> Result<()> {
 
 pub fn stop() {
     while firewall("-D") {}
-    for id in processes() {
+    for id in processes().into_iter().chain(stock_server()) {
         // SAFETY: only sends a signal.
         unsafe { libc::kill(id, libc::SIGTERM) };
     }
     let _ = fs::remove_dir_all(PLACE);
-}
-
-/// Whether a cable makes a network instead of a drive.
-pub fn has_cable_network() -> bool {
-    Path::new("/sys/module/g_ether").exists()
-}
-
-/// Has the next cable make a network instead of a drive. This must not be done while one is in. Turning it off can crash an
-/// Oasis, so that is left to a restart.
-pub fn start_cable() {
-    // volumd does it when asked, and Unkindle has paused it. After that, it has nothing to do with cables any more. It takes
-    // the two events for the cable having gone. The address it picks may be another.
-    let script = format!(
-        "killall -CONT volumd
-        for n in 1 2 3 4 5; do lipc-set-prop -i -- com.lab126.volumd useUsbForNetwork 1 && break; sleep 1; done
-        lipc-send-event -r 3 -d 2 com.lab126.hal usbUnconfigured
-        lipc-send-event -r 3 -d 2 com.lab126.hal usbPlugOut
-        for n in 1 2 3 4 5 6 7 8 9 10 11 12; do [ -e /sys/class/net/usb0 ] && break; sleep 1; done
-        ifconfig usb0 {CABLE} && echo ready
-        killall -STOP volumd"
-    );
-    std::thread::spawn(move || {
-        let done = Command::new("/bin/sh").args(["-c", &script]).output();
-        println!("SSH over the cable: {done:?}, on: {}", has_cable_network());
-    });
 }

@@ -183,6 +183,11 @@ impl App {
     }
 }
 
+/// Whether a cable makes a network instead of a drive.
+pub fn has_cable_network() -> bool {
+    ours::has_cable_network()
+}
+
 pub fn start() -> Result<()> {
     let home = std::env::current_exe()?.parent().context("Kuiwi has no folder")?.to_path_buf();
     let screen = Screen::open()?;

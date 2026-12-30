@@ -15,9 +15,9 @@ use std::{
 use anyhow::{Context, Result};
 use kuiwi_ui::{Blocked, Clock, Lights, Link, Status, Wireless, state::Settings};
 
-use super::{checks, hash, ssh};
+use super::{cable, checks, hash};
 use crate::{
-    device::{Joining, Time, address, key, lock, run, settle, supply},
+    device::{Joining, Time, address, key, lock, run, settle, ssh, supply},
     machine::Hardware,
 };
 
@@ -336,7 +336,7 @@ impl Hardware for Kindle {
             charging: self.level.1,
             plugged: self.has_cable(),
             ssh: self.has_ssh.then(ssh::is_on),
-            ssh_cable: ssh::has_cable_network(),
+            ssh_cable: cable::has_cable_network(),
             unkindle: self.has_unkindle,
             airplane: notes.wireless.airplane,
             online: self.online,
@@ -394,7 +394,7 @@ impl Hardware for Kindle {
 
     fn shares_files(&self) -> bool {
         // Unkindle closes Kuiwi before a computer gets the drive, but SSH leaves it open.
-        ssh::has_cable_network() || ssh::is_on()
+        cable::has_cable_network() || ssh::is_on()
     }
 
     fn save_report(&mut self) -> Result<String> {
@@ -414,7 +414,7 @@ impl Hardware for Kindle {
     }
 
     fn start_ssh_cable(&mut self) -> Result<()> {
-        ssh::start_cable();
+        cable::start_cable();
         Ok(())
     }
 

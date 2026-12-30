@@ -8,7 +8,7 @@ use kuiwi_ui::{Blocked, Six};
 use super::{DRIVE, RUN, UNKINDLE, is_in_use};
 use crate::device::{
     problem::{self, Problem},
-    run,
+    run, ssh,
 };
 
 /// Everything of Kobo's that can go online, or starts what can.
@@ -35,7 +35,7 @@ pub fn save_report(home: &Path, buttons: bool) -> Result<String> {
             ("page buttons", buttons.to_string()),
             ("failed starts", read(&Path::new(UNKINDLE).join("failed-starts"))),
             ("blocked", format!("{:?}", blocked())),
-            ("SSH", format!("{}, someone is connected: {}", is_running("sshd"), is_in_use())),
+            ("SSH", format!("{}, someone is connected: {}", ssh::is_on(), is_in_use())),
         ],
         logs: vec![
             ("Kuiwi", &home.join("kuiwi.log"), 300),
@@ -54,7 +54,7 @@ pub fn blocked() -> Blocked {
     Blocked {
         running: Some(PROGRAMS.into_iter().filter(|program| is_running(program)).map(str::to_string).collect()),
         sent,
-        closed: !is_running("sshd"),
+        closed: !ssh::is_on(),
         six: if has_six { Six::Open } else { Six::Off },
         ..Blocked::default()
     }
