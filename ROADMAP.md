@@ -11,7 +11,6 @@ someone wants it.
 
 ## Now, for 1.3
 
-- [ ] FBInk in place of our own screen code, first on the Oasis 3, where it has to look the same and be as fast
 - [ ] A Kobo Libra 2 (N418, software 4.38), which needs no jailbreak. A first test drew on its screen and read touches.
       Touches and page buttons have to follow the way it is held.
 - [ ] What's new in About, which scrolls and can be read after updating too

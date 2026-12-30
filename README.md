@@ -124,7 +124,8 @@ to the library. Dictionaries from Amazon do not work.
 ## Licence and credits
 
 Kuiwi is [AGPL-3.0-or-later](LICENSE). It uses [cre-rust](https://github.com/frankyifei/cre-rust), which is copied into
-[vendor/](vendor/cre-rust) with [a few changes](vendor/CHANGES.md). The fonts in
+[vendor/](vendor/cre-rust) with [a few changes](vendor/CHANGES.md), and [FBInk](https://github.com/NiLuJe/FBInk)
+(GPL-3.0-or-later) to tell e-readers apart and refresh their screens. The fonts in
 [assets/fonts](assets/fonts) are under the SIL Open Font License, each with its licence beside it. The dictionary is made from
 Open English WordNet and Simple English Wiktionary, and has [its own licences](assets/dictionary/LICENSE.md). The Wi-Fi
 icon is from Google's Material Icons, under the [Apache License 2.0](assets/icons/LICENSE).

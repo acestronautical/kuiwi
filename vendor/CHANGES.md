@@ -39,3 +39,8 @@ tests need those fixtures and fail here.
 Copied from version 0.2.0, without its tests.
 
 - **Hyphenation**, with the patterns in [hypher](https://github.com/typst/hypher). (`src/hyphenate.rs`, `src/builder.rs`)
+
+# FBInk
+
+Copied from commit `c5235d1` without any changes, and only the files that Kuiwi's build needs. It is built by
+`crates/kuiwi/build.rs`, and `crates/kuiwi/src/kindle/fbink.c` is all that calls it.

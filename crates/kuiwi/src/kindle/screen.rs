@@ -1,6 +1,7 @@
-//! The e-ink screen of Kindles from the Oasis 2 and 3, through its framebuffer.
+//! The e-ink screen. Kuiwi draws into its memory, and FBInk tells it what to refresh, as that differs from model to model.
 
 use std::{
+    ffi::c_int,
     fs::{File, OpenOptions, read_to_string},
     os::fd::AsRawFd,
 };
@@ -9,8 +10,9 @@ use anyhow::{Context, Result, bail};
 
 use super::frame::{Area, changed};
 
-/// How to redraw.
+/// How to redraw. `fbink.c` has the same order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(i32)]
 pub enum How {
     /// Black and white only, for things that move. Needs tidying afterwards.
     Quick,
@@ -22,48 +24,17 @@ pub enum How {
     Flash,
 }
 
-#[repr(C)]
-#[derive(Default)]
-struct Rect {
-    top: u32,
-    left: u32,
-    width: u32,
-    height: u32,
+// SAFETY: as in `fbink.c`. FBInk is not made for several threads, and only `Screen` calls it.
+unsafe extern "C" {
+    fn kuiwi_screen_init(screen: c_int, name: *mut u8) -> c_int;
+    fn kuiwi_screen_refresh(screen: c_int, top: u32, left: u32, width: u32, height: u32, how: c_int) -> c_int;
+    fn kuiwi_screen_wait(screen: c_int);
+    fn kuiwi_screen_plan(screen: c_int, width: u32, height: u32, how: c_int, request: *mut u32, data: *mut u8) -> u32;
 }
 
-/// `mxcfb_update_data`, as the Oasis 2 and 3 have it.
-#[repr(C)]
-#[derive(Default)]
-struct Update {
-    region: Rect,
-    waveform: u32,
-    mode: u32,
-    marker: u32,
-    temperature: i32,
-    flags: u32,
-    dither: i32,
-    quant_bit: i32,
-    other_buffer: [u32; 7],
-    black_white_waveform: u32,
-    gray_waveform: u32,
-    times: [u32; 2],
-}
-
-const fn request(way: u32, number: u32, size: usize) -> u32 {
-    way << 30 | (size as u32) << 16 | (b'F' as u32) << 8 | number
-}
-
-const SEND_UPDATE: u32 = request(1, 0x2E, size_of::<Update>());
-const WAIT_FOR_UPDATE: u32 = request(3, 0x2F, 8);
+/// The most that an update takes on any model.
+const LARGEST_UPDATE: usize = 256;
 const GET_VARIABLE_INFO: u32 = 0x4600;
-
-const DU: u32 = 1;
-const GC16: u32 = 2;
-/// Known elsewhere as REAGL.
-const GLR16: u32 = 4;
-const PARTIAL: u32 = 0;
-const FULL: u32 = 1;
-const ROOM_TEMPERATURE: i32 = 0x1000;
 
 pub struct Screen {
     file: File,
@@ -75,7 +46,6 @@ pub struct Screen {
     /// Whether 0 is white.
     inverted: bool,
     pub size: (usize, usize),
-    marker: u32,
     /// The last update flashes, and may still be doing so.
     flashing: bool,
     /// What is on the screen.
@@ -100,6 +70,11 @@ fn ask(file: &File) -> Result<[u32; 40]> {
 impl Screen {
     pub fn open() -> Result<Self> {
         let file = OpenOptions::new().read(true).write(true).open("/dev/fb0").context("cannot open the screen")?;
+        let mut name = [0u8; 32];
+        // SAFETY: the name is at most 32 letters.
+        if unsafe { kuiwi_screen_init(file.as_raw_fd(), name.as_mut_ptr()) } != 0 {
+            bail!("FBInk does not know this screen");
+        }
         let about = ask(&file)?;
         let [w, h, _, all_rows, _, first_row, bits, gray, ..] = about.map(|n| n as usize);
         if bits != 8 {
@@ -118,8 +93,9 @@ impl Screen {
             bail!("cannot reach the screen's memory: {}", std::io::Error::last_os_error());
         }
         let start = stride * first_row;
-        println!("screen: {w}x{h}, {stride} bytes a row, gray {gray}, turned {}", about[34]);
-        Ok(Self { file, memory: memory.cast(), length, stride, start, inverted: gray == 2, size: (w, h), marker: 0, flashing: false, shown: vec![128; w * h] })
+        let model = String::from_utf8_lossy(&name);
+        println!("screen: {}, {w}x{h}, {stride} bytes a row, gray {gray}, turned {}", model.trim_end_matches('\0'), about[34]);
+        Ok(Self { file, memory: memory.cast(), length, stride, start, inverted: gray == 2, size: (w, h), flashing: false, shown: vec![128; w * h] })
     }
 
     /// Shows a picture the size of the panel. Returns the part that was redrawn. `foot` is where the page number is.
@@ -160,37 +136,17 @@ impl Screen {
     /// A picture for Unkindle to show once Kuiwi has closed, with all that it takes. Its `show-picture.c` says how.
     pub fn leave(&self, picture: &[u8]) -> Vec<u8> {
         let (w, h) = self.size;
-        let update = self.update(Area { x: 0, y: 0, w, h }, How::Flash, self.marker + 1);
-        let head = [SEND_UPDATE, size_of::<Update>() as u32, self.start as u32, (self.stride * h) as u32];
+        let (mut request, mut update) = (0, [0; LARGEST_UPDATE]);
+        // SAFETY: an update takes no more than there is room for.
+        let size = unsafe { kuiwi_screen_plan(self.file.as_raw_fd(), w as u32, h as u32, How::Flash as c_int, &raw mut request, update.as_mut_ptr()) };
+        let head = [request, size, self.start as u32, (self.stride * h) as u32];
         let mut file: Vec<u8> = head.iter().flat_map(|number| number.to_ne_bytes()).collect();
-        // SAFETY: made of nothing but 32-bit numbers, so all of its bytes are set.
-        file.extend_from_slice(unsafe { std::slice::from_raw_parts((&raw const update).cast(), size_of::<Update>()) });
+        file.extend_from_slice(&update[..size as usize]);
         for row in picture.chunks_exact(w) {
             file.extend(row.iter().map(|gray| if self.inverted { !*gray } else { *gray }));
             file.resize(file.len() + self.stride - w, if self.inverted { 0 } else { 255 });
         }
         file
-    }
-
-    fn update(&self, area: Area, how: How, marker: u32) -> Update {
-        let (waveform, mode) = match how {
-            How::Quick => (DU, PARTIAL),
-            How::Quiet => (GC16, PARTIAL),
-            // This one does not flash, and works only like this.
-            How::Page => (GLR16, FULL),
-            How::Flash => (GC16, FULL),
-        };
-        let page = how == How::Page;
-        Update {
-            region: Rect { top: area.y as u32, left: area.x as u32, width: area.w as u32, height: area.h as u32 },
-            waveform,
-            mode,
-            marker,
-            temperature: ROOM_TEMPERATURE,
-            black_white_waveform: if page { GLR16 } else { DU },
-            gray_waveform: if page { GLR16 } else { GC16 },
-            ..Update::default()
-        }
     }
 
     /// Redraws what is there.
@@ -199,10 +155,9 @@ impl Screen {
         if std::mem::replace(&mut self.flashing, how == How::Flash) {
             self.wait();
         }
-        self.marker = self.marker % 1_000_000 + 1;
-        let update = self.update(area, how, self.marker);
-        // SAFETY: the request's size is that of the structure, which outlives the call.
-        if unsafe { libc::ioctl(self.file.as_raw_fd(), SEND_UPDATE as _, &raw const update) } < 0 {
+        let Area { x, y, w, h } = area;
+        // SAFETY: only passes numbers on.
+        if unsafe { kuiwi_screen_refresh(self.file.as_raw_fd(), y as u32, x as u32, w as u32, h as u32, how as c_int) } != 0 {
             bail!("the screen did not take an update of {area:?}: {}", std::io::Error::last_os_error());
         }
         Ok(())
@@ -210,9 +165,8 @@ impl Screen {
 
     /// Waits until the last update can be seen.
     pub fn wait(&self) {
-        let mut data = [self.marker, 0];
-        // SAFETY: the kernel reads and writes 8 bytes. If it fails there is nothing to wait for.
-        unsafe { libc::ioctl(self.file.as_raw_fd(), WAIT_FOR_UPDATE as _, data.as_mut_ptr()) };
+        // SAFETY: if it fails there is nothing to wait for.
+        unsafe { kuiwi_screen_wait(self.file.as_raw_fd()) };
     }
 
     /// Whether whatever is drawn comes out upside down. Amazon's window manager turns the screen by itself when the Kindle
