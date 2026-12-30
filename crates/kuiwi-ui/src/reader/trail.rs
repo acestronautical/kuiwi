@@ -91,9 +91,9 @@ fn drop_old(stops: &mut Vec<Stop>, now: u64) {
 }
 
 impl Reader {
-    /// How many pages apart is still about the same place.
+    /// How many pages apart is still about the same place. Less in something short.
     pub(super) fn nearby(&self) -> usize {
-        (self.book.pages() / 100).clamp(2, 10)
+        (self.book.pages() / 10).clamp(2, 10)
     }
 
     /// Called before leaving a page. If it was read, it is the one to come back to.
@@ -103,7 +103,7 @@ impl Reader {
         }
     }
 
-    /// Remembers the page that was read last, which may be long before this one. Called before jumping somewhere else, and when
+    /// Remembers the page that was read last, which may be long before this one. A stop nearby moves there. Called before jumping somewhere else, and when
     /// reading stops.
     pub(crate) fn stop_here(&mut self, jumped: bool) {
         self.note_read();

@@ -1067,6 +1067,22 @@ mod tests {
     }
 
     #[test]
+    fn a_stop_travels_along_with_a_few_pages_a_night() {
+        let mut reader = reader(BookState::default());
+        assert_eq!(reader.nearby(), 2);
+        for night in 1..=3 {
+            for _ in 0..2 {
+                reader.turned = Instant::now().checked_sub(Duration::from_secs(10)).unwrap();
+                reader.turn(true).unwrap();
+            }
+            reader.turned = Instant::now().checked_sub(Duration::from_secs(10)).unwrap();
+            reader.stop_here(false);
+            let stops: Vec<_> = reader.state.stops.iter().map(|stop| reader.book.page_now(&stop.place).unwrap()).collect();
+            assert_eq!(stops, [1 + night * 2]);
+        }
+    }
+
+    #[test]
     fn trying_sizes_comes_back_to_the_same_page() {
         let mut reader = reader(BookState::default());
         reader.go_to(4).unwrap();
