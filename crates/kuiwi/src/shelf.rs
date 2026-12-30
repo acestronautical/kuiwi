@@ -264,6 +264,7 @@ impl Shelf {
         if let Ok(id) = self.id(path) {
             self.store.forget_page(&id);
         }
+        self.store.forget_counts(path);
         fs::remove_file(path)?;
         self.index.remove(path);
         self.store.save_index(&self.index)

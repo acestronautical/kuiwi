@@ -22,20 +22,25 @@ impl Document {
 
     /// Lays out the part of the book that holds an XPointer, or the beginning, and leaves the rest to the background.
     pub fn start_at(&mut self, xpointer: Option<&str>) -> Result<()> {
+        self.start_at_with(xpointer, None)
+    }
+
+    /// [`Self::start_at`], with what [`Self::layouts`] gave before. Only chunks that are not in there are laid out.
+    pub fn start_at_with(&mut self, xpointer: Option<&str>, kept: Option<&[u8]>) -> Result<()> {
         // The map from sections to chunks comes from the markup, so it is there before any layout.
         self.page_table.reset(self.sources.len());
         self.rebuild_view();
         let chunk = xpointer
             .and_then(|xpointer| parse_text_position(xpointer).ok())
             .and_then(|position| self.spine_to_chunk.get(&position.spine_index).copied());
-        self.begin_lazy_open_at(chunk.unwrap_or(0))
+        self.begin_lazy_open_at(chunk.unwrap_or(0), kept)
     }
 
     fn begin_lazy_open_body(&mut self) -> Result<()> {
-        self.begin_lazy_open_at(0)
+        self.begin_lazy_open_at(0, None)
     }
 
-    fn begin_lazy_open_at(&mut self, opening: usize) -> Result<()> {
+    fn begin_lazy_open_at(&mut self, opening: usize, kept: Option<&[u8]>) -> Result<()> {
         self.phase = LayoutPhase::Complete;
         let count = self.sources.len();
         self.page_table.reset(count);
@@ -47,6 +52,9 @@ impl Document {
         let opening_pages = layout.pages.len();
         self.page_table.install(opening, layout);
         self.estimate_provisional_pages(opening, opening_pages);
+        if let Some(kept) = kept {
+            self.install_kept(kept);
+        }
         self.rebuild_view();
         trim_memory();
         self.install_active(opening, doc, lines, page_starts);
@@ -198,7 +206,7 @@ impl Document {
     /// settings and the memory safeguards), so the document can keep rendering
     /// pages; `Document` itself is not `Send` and is never touched by the
     /// worker.
-    fn start_background_layout(&mut self) {
+    pub(super) fn start_background_layout(&mut self) {
         // Testing knob: keep the old behaviour (only the chunk under the reader
         // is laid out) so the two can be compared on a device.
         if std::env::var_os("CRE_NO_BACKGROUND_LAYOUT").is_some() {

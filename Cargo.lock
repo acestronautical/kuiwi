@@ -1517,6 +1517,7 @@ dependencies = [
  "resvg",
  "roxmltree",
  "serde",
+ "zip",
 ]
 
 [[package]]

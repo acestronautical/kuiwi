@@ -394,6 +394,7 @@ impl<H: Host> Shell<H> {
     pub fn save_all(&mut self) -> Result<()> {
         self.save()?;
         self.keep_page();
+        self.follow_count(true);
         Ok(())
     }
 
@@ -422,6 +423,20 @@ impl<H: Host> Shell<H> {
         Ok(())
     }
 
+    /// Keeps how far the pages of a book are counted, and finds what was counted before.
+    fn follow_count(&mut self, at_once: bool) {
+        let Some((book, reader)) = self.reader.as_mut().or(self.ready.as_mut()) else { return };
+        if let Some(count) = reader.wants_count().and_then(|style| self.host.count(book, &style)) {
+            reader.use_count(&count);
+        }
+        if let Some((style, count)) = reader.take_count(at_once)
+            && let Err(e) = self.host.keep_count(book, &style, &count)
+        {
+            // It is only counted again.
+            eprintln!("cannot keep a count: {e:#}");
+        }
+    }
+
     /// Work for quiet moments. Returns whether the screen should be drawn again.
     pub fn idle(&mut self) -> Result<bool> {
         if let Some(index) = self.library.opening {
@@ -442,6 +457,7 @@ impl<H: Host> Shell<H> {
             self.keep_page();
         }
         self.follow_the_night();
+        self.follow_count(false);
         if self.host.has_fetched() {
             self.look_again();
             return Ok(true);

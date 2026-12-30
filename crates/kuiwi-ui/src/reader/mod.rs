@@ -5,11 +5,11 @@ mod marks;
 mod menus;
 mod search;
 
-use std::{collections::BTreeMap, rc::Rc, time::{Instant, SystemTime, UNIX_EPOCH}};
+use std::{collections::BTreeMap, rc::Rc, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 
 use anyhow::Result;
 use kuiwi_dict::Dictionaries;
-use kuiwi_book::{Area, BOLD_STEPS, Book, Chapter, FONT_SIZES, Family, Hit, Margins, Page, Spacing};
+use kuiwi_book::{Area, BOLD_STEPS, Book, Chapter, FONT_SIZES, Family, Hit, Margins, Page, PageStyle, Spacing};
 
 use crate::canvas::{Canvas, Rect};
 use crate::keyboard::{Key, Keyboard};
@@ -167,6 +167,12 @@ pub struct Reader {
     behind: Option<(usize, Page)>,
     /// Whether the page numbers on the screen are final.
     counted: bool,
+    /// How many parts of the book were counted when that was last kept, and when.
+    kept: (usize, Instant),
+    /// Pages look different now, and may have been counted like this before.
+    recount: bool,
+    /// The tenths of the book that the menu says are counted.
+    told: usize,
     /// What is on the screen is in an old style.
     restyled: bool,
     preview: Option<(usize, Page)>,
@@ -211,6 +217,7 @@ impl Reader {
     pub fn new(mut book: Book, info: BookInfo, families: Vec<Family>, settings: Settings, state: BookState) -> Result<Self> {
         let page = state.place.as_ref().and_then(|place| book.page_of(place).ok()).unwrap_or(1);
         let shown = book.draw(page)?;
+        let (parts, is_counted) = (book.laid_out().0, book.is_laid_out());
         let mut state = state;
         // Opening a book starts it.
         state.percent = state.percent.max(1);
@@ -226,6 +233,10 @@ impl Reader {
             ahead: None,
             behind: None,
             counted: false,
+            // One that comes back counted has nothing to keep.
+            kept: (if is_counted { parts } else { 0 }, Instant::now()),
+            recount: false,
+            told: 0,
             restyled: false,
             preview: None,
             sliding: false,
@@ -409,6 +420,12 @@ impl Reader {
             self.counted = true;
             return Ok(true);
         }
+        if !self.counted && matches!(self.panel, Panel::Menu | Panel::More) {
+            let told = self.tenths();
+            if std::mem::replace(&mut self.told, told) != told {
+                return Ok(true);
+            }
+        }
         if let Panel::Grid { top } = self.panel {
             let last = (top + 8).min(self.book.pages());
             if let Some(page) = (top..=last).find(|page| !self.small.contains_key(page)) {
@@ -428,6 +445,44 @@ impl Reader {
             self.book.prepare_after(self.page)?;
         }
         Ok(false)
+    }
+
+    /// How much of the book is counted.
+    fn tenths(&self) -> usize {
+        (self.book.laid_out().1 * 10.0) as usize
+    }
+
+    /// The count so far, when it is worth keeping: at the end, now and then before, or at once if it is about to be lost.
+    pub(crate) fn take_count(&mut self, at_once: bool) -> Option<(PageStyle, Vec<u8>)> {
+        const EVERY: Duration = Duration::from_secs(60);
+        let (parts, since) = self.kept;
+        if !(at_once || self.book.is_laid_out() || since.elapsed() >= EVERY) {
+            return None;
+        }
+        let now = self.book.laid_out().0;
+        // Not for a page or two, which come quickly.
+        if now == parts || !self.book.is_laid_out() && now < parts + 8 {
+            return None;
+        }
+        self.kept = (now, Instant::now());
+        Some((self.book.style().clone(), self.book.layouts()))
+    }
+
+    /// The style whose count may be there from before, once after it was changed.
+    pub(crate) fn wants_count(&mut self) -> Option<PageStyle> {
+        std::mem::take(&mut self.recount).then(|| self.book.style().clone())
+    }
+
+    pub(crate) fn use_count(&mut self, count: &[u8]) {
+        let place = self.book.place(self.page);
+        if self.book.use_layouts(count) {
+            self.kept.0 = if self.book.is_laid_out() { self.book.laid_out().0 } else { 0 };
+            if let Some(page) = place.ok().and_then(|place| self.book.page_of(&place).ok()) {
+                self.page = page;
+            }
+            self.chapters = self.book.chapters();
+            self.forget_drawn();
+        }
     }
 
     /// Whether page numbers are final and nothing on the screen is still to be drawn.
@@ -481,6 +536,7 @@ impl Reader {
             None => self.book.place(self.page)?,
         };
         let page = self.book.restyle(style, &files, self.page, &place)?;
+        (self.recount, self.kept) = (true, (0, Instant::now()));
         self.settings.look = look;
         self.changed = true;
         self.forget_drawn();

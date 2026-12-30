@@ -9,6 +9,7 @@ use crate::layout::{ChunkLayoutContext, LayoutParams, ViewGeometry};
 use crate::*;
 use cre_book::images::fit_cover_images;
 
+mod kept;
 mod layout_pass;
 mod lifecycle;
 mod open;

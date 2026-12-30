@@ -99,7 +99,10 @@ impl Reader {
         let (page, percent) = if self.counted {
             (format!("Page {} of {}", self.page, self.book.pages()), Some(format!("{}%", self.percent(self.page))))
         } else {
-            ("Counting pages…".into(), None)
+            (match self.tenths() {
+                0 => "Counting pages…".into(),
+                tenths => format!("Counting pages… {}%", tenths * 10),
+            }, None)
         };
         let where_at: Vec<String> = [Some(page), time, percent].into_iter().flatten().collect();
         c.text(w / 2.0, h - 167.0, &where_at.join("  |  "), plain(33.0), Align::Center);

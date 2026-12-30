@@ -16,9 +16,6 @@ someone wants it.
 - [ ] Text that fits a Kobo too: the device's own name in the app, no Amazon rows where there is no Amazon, a README about
       e-readers, and Unkindle's setup page asking for the brand first. Unkindle keeps its name. On a Kobo it only installs Kuiwi
       beside Kobo's software to begin with; starting straight into Kuiwi may come later.
-- [ ] Page numbers at once in very long books. Kuiwi counts the pages again each time a book is opened, which takes minutes for
-      ten novels in one file. It should keep the count for as long as the font, size and margins stay the same, and say how far
-      it is the first time.
 - [ ] What's new in About, which scrolls and can be read after updating too
 
 ## Sharp and fast
@@ -37,6 +34,8 @@ Kuiwi opens EPUB, MOBI, AZW, AZW3, PRC, FB2, HTML, TXT and MD.
 - [ ] Comics: CBZ and CBR, panel by panel for those who like it, and right to left for manga
 - [ ] DOCX and RTF, which the engine cannot read yet
 - [ ] KFX without DRM, if there is a good way to read it
+- [ ] The place where you stopped, in plain text and Markdown files of more than about 100 KB. It can come back wrong, as their parts
+      are not told apart.
 - [ ] Books with messy formatting, as many downloaded ones have
 
 ## Calibre

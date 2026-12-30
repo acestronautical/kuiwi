@@ -15,6 +15,9 @@ use crate::shelf::Chosen;
 
 /// Pages that are kept for opening books at once, one for each book. Each takes a few hundred KB.
 const PAGES: usize = 60;
+/// Counts of pages kept for each book, in different styles, and for all of them together, in bytes.
+const COUNTS: usize = 3;
+const ALL_COUNTS: u64 = 64_000_000;
 
 pub struct Store {
     folder: PathBuf,
@@ -69,7 +72,7 @@ fn hashed<'a>(bytes: impl Iterator<Item = &'a u8>) -> u64 {
 
 impl Store {
     pub fn open(folder: &Path) -> Result<Self> {
-        for name in ["books", "covers", "details", "pages"] {
+        for name in ["books", "counts", "covers", "details", "pages"] {
             let folder = folder.join(name);
             fs::create_dir_all(&folder).with_context(|| format!("cannot create {}", folder.display()))?;
         }
@@ -216,6 +219,53 @@ impl Store {
         Ok(())
     }
 
+    fn count_file(&self, book: &Path, looks: &str) -> PathBuf {
+        let hash = |text: &[u8]| hashed(text.iter());
+        self.folder.join("counts").join(format!("{:016x}-{:016x}", hash(book.as_os_str().as_encoded_bytes()), hash(looks.as_bytes())))
+    }
+
+    /// Where the pages of a book begin and end, as `keep_count` got it.
+    pub fn count(&self, book: &Path, looks: &str) -> Option<Vec<u8>> {
+        let path = self.count_file(book, looks);
+        let bytes = fs::read(&path).ok()?;
+        // Those that are used stay the longest.
+        let _ = fs::File::options().append(true).open(&path).and_then(|file| file.set_modified(std::time::SystemTime::now()));
+        Some(bytes)
+    }
+
+    /// Goes by the path, as a web serial is still the same book when there is more of it.
+    pub fn keep_count(&self, book: &Path, looks: &str, count: &[u8]) -> Result<()> {
+        let path = self.count_file(book, looks);
+        write(&path, count)?;
+        let name = |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let ours = name(&path)[..17].to_string();
+        let mut kept: Vec<_> = fs::read_dir(self.folder.join("counts"))?
+            .flatten()
+            .filter_map(|file| Some((file.metadata().ok()?.modified().ok()?, file.metadata().ok()?.len(), file.path())))
+            .filter(|(.., other)| *other != path)
+            .collect();
+        kept.sort_by(|a, b| b.cmp(a));
+        let (mut same, mut all) = (1, count.len() as u64);
+        for (_, size, other) in kept {
+            same += usize::from(name(&other).starts_with(&ours));
+            all += size;
+            if all > ALL_COUNTS || same > COUNTS && name(&other).starts_with(&ours) {
+                fs::remove_file(other)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn forget_counts(&self, book: &Path) {
+        let path = self.count_file(book, "");
+        let ours = path.file_name().unwrap_or_default().to_string_lossy()[..17].to_string();
+        for file in fs::read_dir(self.folder.join("counts")).into_iter().flatten().flatten() {
+            if file.file_name().to_string_lossy().starts_with(&ours) {
+                let _ = fs::remove_file(file.path());
+            }
+        }
+    }
+
     pub fn forget_page(&self, id: &str) {
         let _ = fs::remove_file(self.folder.join("pages").join(id));
     }
@@ -277,6 +327,16 @@ mod tests {
         let half = fs::read(&file).unwrap();
         fs::write(&file, &half[..half.len() / 2]).unwrap();
         assert!(store.page("b1", "large").is_none());
+        let (serial, other) = (Path::new("a/serial.epub"), Path::new("a/other.epub"));
+        for looks in ["1", "2", "3", "4"] {
+            store.keep_count(other, looks, b"other").unwrap();
+            store.keep_count(serial, looks, looks.as_bytes()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(["1", "2", "3", "4"].map(|looks| store.count(serial, looks).is_some()), [false, true, true, true]);
+        assert_eq!(store.count(serial, "4").unwrap(), b"4");
+        store.forget_counts(serial);
+        assert!(store.count(serial, "4").is_none() && store.count(other, "4").is_some());
         store.save_cover("b1-10x10", None).unwrap();
         store.pick_cover("b1", Some(b"picture")).unwrap();
         assert!(store.cover("b1-10x10").is_none() && store.has_picked_cover("b1"));

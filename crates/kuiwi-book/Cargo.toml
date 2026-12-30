@@ -19,3 +19,4 @@ parley_web.workspace = true
 resvg = { version = "0.51", default-features = false, features = ["raster-images"] }
 roxmltree = "0.21"
 serde.workspace = true
+zip.workspace = true

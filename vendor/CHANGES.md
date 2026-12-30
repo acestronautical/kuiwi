@@ -39,6 +39,8 @@ tests need those fixtures and fail here.
 Copied from version 0.2.0, without its tests.
 
 - **Hyphenation**, with the patterns in [hypher](https://github.com/typst/hypher). (`src/hyphenate.rs`, `src/builder.rs`)
+- **Layouts can be kept:** `Document::layouts` gives where all pages begin and end, and `start_at_with` and `use_layouts` take that in
+  again. Each chunk is known by its text, so a book with more chapters only has those laid out. (`cre-lib/src/document/kept.rs`)
 - **Version 9 of `zip`**, whose names can be unreadable. (`cre-epub/src/resources.rs`, `cre-epub/src/lib.rs`, `cre-fb2/src/fb3.rs`)
 
 # FBInk

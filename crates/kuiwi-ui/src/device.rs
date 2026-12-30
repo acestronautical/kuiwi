@@ -3,7 +3,7 @@
 use std::{path::PathBuf, rc::Rc};
 
 use anyhow::Result;
-use kuiwi_book::{Family, Page};
+use kuiwi_book::{Family, Page, PageStyle};
 use kuiwi_dict::Dictionaries;
 
 use crate::{Reader, catalog, web};
@@ -487,6 +487,14 @@ pub trait Host {
     fn change_details(&mut self, book: &BookInfo, new: Option<&Offer>) -> Result<()>;
 
     fn open(&mut self, book: &BookInfo, settings: &Settings) -> Result<Reader>;
+    /// Keeps where the pages of a book begin and end in this style, as counting them can take minutes.
+    fn keep_count(&mut self, _book: &BookInfo, _style: &PageStyle, _count: &[u8]) -> Result<()> {
+        Ok(())
+    }
+    /// What `keep_count` got for this style.
+    fn count(&mut self, _book: &BookInfo, _style: &PageStyle) -> Option<Vec<u8>> {
+        None
+    }
     fn delete(&mut self, book: &BookInfo) -> Result<()>;
     fn set_finished(&mut self, book: &BookInfo, finished: bool) -> Result<()>;
 

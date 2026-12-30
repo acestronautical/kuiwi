@@ -1,6 +1,9 @@
 //! Everything about books that is the same on every device. A device only has to bring its hardware.
 
-use std::{path::PathBuf, rc::Rc};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 use anyhow::{Context, Result};
 use kuiwi_book::{Book, Family, Page, PageStyle};
@@ -102,6 +105,18 @@ impl<D> Machine<D> {
         let catalog = Catalog::new(shelf.folder().join("Downloads"));
         Ok(Self { catalog, fetcher, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras), calibre, receiver: Receiver::default(), open: false })
     }
+}
+
+/// Everything that decides where the pages of a book begin and end, besides its text.
+fn measures(book: &Path, style: &PageStyle, fonts: &[PathBuf]) -> String {
+    let stamp = |path: &Path| std::fs::metadata(path).map(|file| (file.len(), file.modified().ok())).ok();
+    // Another version may lay pages out another way.
+    let kuiwi = std::env::current_exe().ok().and_then(|path| stamp(&path));
+    let fonts: Vec<_> = fonts.iter().map(|font| (font, std::fs::metadata(font).map_or(0, |file| file.len()))).collect();
+    // The text says for itself what has changed. What its styles are is in other files, and for some kinds of book hard to tell.
+    let styles = kuiwi_book::styles(book).map_or_else(|| format!("{:?}", stamp(book)), |styles| styles.to_string());
+    // Bold letters take no more room.
+    format!("{kuiwi:?} {fonts:?} {styles} {:?}", PageStyle { bold: 0, ..style.clone() })
 }
 
 /// Everything that decides what a page of a book looks like on the screen.
@@ -352,11 +367,25 @@ impl<D: Hardware> Host for Machine<D> {
             .with_context(|| format!("there is no font called {}", style.family))?;
         let mut state = self.shelf.state(&book.path)?;
         state.opened = shelf::now();
-        let pages = Book::open(&book.path, style, &font.files, state.place.as_deref())?;
+        let count = self.shelf.store.count(&book.path, &measures(&book.path, &style, &font.files));
+        let pages = Book::open_with(&book.path, style, &font.files, state.place.as_deref(), count.as_deref())?;
         let laid_out = began.elapsed();
         let reader = Reader::new(pages, book.clone(), self.families(), settings, state)?;
         println!("opened a book in {} + {} ms", laid_out.as_millis(), (began.elapsed() - laid_out).as_millis());
         Ok(reader)
+    }
+
+    fn keep_count(&mut self, book: &BookInfo, style: &PageStyle, count: &[u8]) -> Result<()> {
+        let began = std::time::Instant::now();
+        let Some(font) = self.extras.families.iter().find(|family| family.name == style.family) else { return Ok(()) };
+        self.shelf.store.keep_count(&book.path, &measures(&book.path, style, &font.files), count)?;
+        println!("kept a count of {} KB in {} ms", count.len() / 1000, began.elapsed().as_millis());
+        Ok(())
+    }
+
+    fn count(&mut self, book: &BookInfo, style: &PageStyle) -> Option<Vec<u8>> {
+        let font = self.extras.families.iter().find(|family| family.name == style.family)?;
+        self.shelf.store.count(&book.path, &measures(&book.path, style, &font.files))
     }
 
     fn kept_page(&mut self, book: &BookInfo, settings: &Settings) -> Option<Page> {

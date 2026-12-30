@@ -68,6 +68,20 @@ fn options(style: &PageStyle, fonts: &[PathBuf]) -> DocumentOptions {
     }
 }
 
+/// A number that changes with the style sheets and fonts in an EPUB. Nothing for other kinds of book.
+pub fn styles(path: &Path) -> Option<u64> {
+    let mut zip = zip::ZipArchive::new(std::io::BufReader::new(std::fs::File::open(path).ok()?)).ok()?;
+    let mut sum = 0u64;
+    for index in 0..zip.len() {
+        let file = zip.by_index_raw(index).ok()?;
+        let name = String::from_utf8_lossy(file.name_raw()).to_lowercase();
+        if [".css", ".ttf", ".otf", ".woff", ".woff2"].iter().any(|end| name.ends_with(end)) {
+            sum = sum.rotate_left(7).wrapping_mul(31) ^ (u64::from(file.crc32()) << 32 | file.size() & 0xFFFF_FFFF);
+        }
+    }
+    Some(sum)
+}
+
 fn margins(style: &PageStyle) -> PageMargins {
     let side = style.side_px();
     PageMargins::new(side, style.top_px(), side, style.bottom_px())
@@ -76,6 +90,11 @@ fn margins(style: &PageStyle) -> PageMargins {
 impl Book {
     /// Opens a book at a place, or at the beginning. `fonts` holds the files of the reading font, regular first.
     pub fn open(path: &Path, style: PageStyle, fonts: &[PathBuf], place: Option<&str>) -> Result<Self> {
+        Self::open_with(path, style, fonts, place, None)
+    }
+
+    /// The same, with what `layouts` gave for this style before, so that not all pages have to be counted again.
+    pub fn open_with(path: &Path, style: PageStyle, fonts: &[PathBuf], place: Option<&str>, kept: Option<&[u8]>) -> Result<Self> {
         let options = options(&style, fonts);
         let mut doc = Document::with_options_unstarted(path, &options)?;
         // Nothing has been laid out yet, so this is in time for its text.
@@ -83,7 +102,7 @@ impl Book {
         parley_web::set_hyphenation(language.as_deref().filter(|_| style.hyphenate));
         doc.set_page_margins(margins(&style));
         doc.set_text_weight(style.weight());
-        doc.start_at(place)?;
+        doc.start_at_with(place, kept)?;
         Ok(Self { path: path.into(), language, doc, style })
     }
 
@@ -124,6 +143,21 @@ impl Book {
 
     pub fn finish_layout(&mut self) -> Result<()> {
         self.doc.ensure_layout_complete()
+    }
+
+    /// Where every page counted so far begins and ends.
+    pub fn layouts(&self) -> Vec<u8> {
+        self.doc.layouts()
+    }
+
+    /// Takes in what `layouts` gave for this style before. Returns whether that was of any use.
+    pub fn use_layouts(&mut self, kept: &[u8]) -> bool {
+        self.doc.use_layouts(kept)
+    }
+
+    /// How many parts of the book are counted, and how much of its text that is, from 0 to 1.
+    pub fn laid_out(&self) -> (usize, f32) {
+        self.doc.laid_out()
     }
 
     pub fn is_laid_out(&self) -> bool {
@@ -187,9 +221,16 @@ impl Book {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::{
+        io::Write,
+        path::Path,
+        sync::{Mutex, PoisonError},
+    };
 
     use super::{Book, PageStyle, families};
+
+    /// How words are broken is the same for every open book, so tests with different languages take turns.
+    static LANGUAGE: Mutex<()> = Mutex::new(());
 
     #[test]
     fn a_page_is_found_in_another_copy_of_the_book() {
@@ -211,7 +252,80 @@ mod tests {
     }
 
     #[test]
+    fn pages_are_counted_once() {
+        let _turn = LANGUAGE.lock().unwrap_or_else(PoisonError::into_inner);
+        let path = std::env::temp_dir().join(format!("kuiwi-count-{}.epub", std::process::id()));
+        // As a web serial that is downloaded again when there is more of it.
+        let write = |chapters: usize| {
+            let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+            let mut add = |name: &str, text: &str| {
+                zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+                zip.write_all(text.as_bytes()).unwrap();
+            };
+            let list = |line: &dyn Fn(usize) -> String| (1..=chapters).map(line).collect::<String>();
+            add("META-INF/container.xml", r#"<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="b.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#);
+            add("b.opf", &format!(
+                r#"<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>S</dc:title><dc:language>en</dc:language></metadata><manifest><item id="ncx" href="t.ncx" media-type="application/x-dtbncx+xml"/>{}</manifest><spine toc="ncx">{}</spine></package>"#,
+                list(&|n| format!(r#"<item id="c{n}" href="c{n}.xhtml" media-type="application/xhtml+xml"/>"#)),
+                list(&|n| format!(r#"<itemref idref="c{n}"/>"#)),
+            ));
+            add("t.ncx", &format!(r#"<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>{}</navMap></ncx>"#, list(&|n| format!(r#"<navPoint id="p{n}"><navLabel><text>Chapter {n}</text></navLabel><content src="c{n}.xhtml"/></navPoint>"#))));
+            for n in 1..=chapters {
+                let days = (0..150 + n * 7).map(|day| format!("<p>On day {day} of week {n} the crew saw <i>whales</i> and nothing else.</p>")).collect::<String>();
+                add(&format!("c{n}.xhtml"), &format!(r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{n}</title></head><body><h1>Chapter {n}</h1>{days}</body></html>"#));
+            }
+            zip.finish().unwrap();
+        };
+        let fonts = families(&[Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts")]);
+        let open = |style: PageStyle, place: Option<&str>, kept: Option<&[u8]>| Book::open_with(&path, style, &fonts[0].files, place, kept).unwrap();
+        let style = PageStyle::new(600, 800, 300);
+        let all = |book: &mut Book| {
+            book.finish_layout().unwrap();
+            let chapters: Vec<_> = book.chapters().into_iter().map(|chapter| (chapter.title, chapter.page)).collect();
+            (book.pages(), chapters, (1..=book.pages()).step_by(17).map(|page| book.text(page).unwrap()).collect::<Vec<_>>())
+        };
+
+        write(20);
+        let mut first = open(style.clone(), None, None);
+        let counted = all(&mut first);
+        let (parts, kept) = (first.laid_out().0, first.layouts());
+        assert!(parts > 4, "{parts}");
+        let place = first.place(counted.0 / 2).unwrap();
+
+        let mut again = open(style.clone(), Some(&place), Some(&kept));
+        assert_eq!((again.is_laid_out(), again.laid_out()), (true, (parts, 1.0)));
+        assert_eq!(again.page_of(&place).unwrap(), counted.0 / 2);
+        assert_eq!(all(&mut again), counted);
+        assert_eq!(again.search("On day 5 of").unwrap().len(), first.search("On day 5 of").unwrap().len());
+
+        // Another size, damage, and half a file are of no use, and do no harm.
+        let large = PageStyle { size: 9, ..style.clone() };
+        let other = all(&mut open(large.clone(), None, None));
+        for (style, kept, right) in [(&large, &kept[..], &other), (&style, b"layouts1nonsense", &counted), (&style, &kept[..kept.len() / 2], &counted)] {
+            let mut book = open(style.clone(), None, Some(kept));
+            assert_eq!(book.laid_out().0, 1);
+            assert_eq!(&all(&mut book), right);
+        }
+
+        // More chapters, of which only those are counted.
+        write(24);
+        let mut longer = open(style.clone(), None, Some(&kept));
+        assert!((parts - 1..=parts).contains(&longer.laid_out().0) && !longer.is_laid_out(), "{:?} of {parts}", longer.laid_out());
+        assert_eq!(all(&mut longer), all(&mut open(style.clone(), None, None)));
+
+        // Back to a size from before, while the book is open.
+        let page = longer.pages() / 3;
+        let (place, kept, before) = (longer.place(page).unwrap(), longer.layouts(), all(&mut longer));
+        longer.restyle(large, &fonts[0].files, page, &place).unwrap();
+        longer.restyle(style, &fonts[0].files, 1, &place).unwrap();
+        assert!(longer.use_layouts(&kept) && longer.is_laid_out());
+        assert_eq!((longer.page_of(&place).unwrap(), all(&mut longer)), (page, before));
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
     fn a_word_broken_across_lines_is_still_one_word() {
+        let _turn = LANGUAGE.lock().unwrap_or_else(PoisonError::into_inner);
         let path = std::env::temp_dir().join(format!("kuiwi-hyphens-{}.md", std::process::id()));
         let words = 77;
         // Different amounts between, so that lines end in every part of the long word.
