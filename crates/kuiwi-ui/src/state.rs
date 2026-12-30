@@ -422,6 +422,9 @@ pub struct Bookmark {
 pub struct Stop {
     pub place: String,
     pub at: u64,
+    /// Someone went somewhere else in the book from here.
+    #[serde(default)]
+    pub jumped: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

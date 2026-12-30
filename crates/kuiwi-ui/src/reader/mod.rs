@@ -203,8 +203,8 @@ pub struct Reader {
     found: Option<(String, String)>,
     /// Where a jump came from.
     came_from: Option<String>,
-    /// The page was turned to, and not only looked up.
-    reading: bool,
+    /// The page that was read last. Others may have been turned or looked at since.
+    read: Option<String>,
     /// Pages that a view shows as small pictures, in order.
     wanted: Vec<usize>,
     edit: Option<Edit>,
@@ -251,6 +251,7 @@ impl Reader {
             small_size: (1, 1),
             touch: Vec::new(),
             settings,
+            read: state.place.clone(),
             state,
             // When it was opened is new.
             changed: true,
@@ -263,7 +264,6 @@ impl Reader {
             holding: false,
             found: None,
             came_from: None,
-            reading: true,
             wanted: Vec::new(),
             edit: None,
             keyboard: Keyboard::default(),
@@ -339,6 +339,7 @@ impl Reader {
     }
 
     pub fn go_to(&mut self, page: usize) -> Result<()> {
+        self.note_read();
         self.show(page)?;
         self.state.place = Some(self.book.place(self.page)?);
         self.state.percent = self.percent(self.page);
@@ -386,15 +387,14 @@ impl Reader {
 
     /// Goes somewhere far, leaving a way back.
     fn jump(&mut self, page: usize) -> Result<()> {
+        if page.abs_diff(self.page) > self.nearby() {
+            self.stop_here(true);
+        }
         if page != self.page {
-            self.stop_here();
             self.came_from.clone_from(&self.state.place);
         }
         self.panel = Panel::None;
-        self.go_to(page)?;
-        // Not before staying for a while, or turning on from there.
-        self.reading = false;
-        Ok(())
+        self.go_to(page)
     }
 
     /// Keeps counting pages while the book is not open yet.
@@ -531,7 +531,6 @@ impl Reader {
             self.state.turns_seen += 1;
         }
         self.go_to(to)?;
-        self.reading = true;
         Ok(Outcome::Redraw)
     }
 
@@ -766,10 +765,9 @@ impl Reader {
             Action::GoBack => {
                 if let Some(place) = self.came_from.take() {
                     let page = self.book.page_of(&place)?;
-                    self.stop_here();
+                    self.stop_here(true);
                     self.panel = Panel::None;
                     self.go_to(page)?;
-                    self.reading = true;
                 }
             }
             Action::FlipTo(page) => self.look_at(page),
@@ -980,7 +978,7 @@ mod tests {
 
     use kuiwi_book::{Book, PageStyle, families};
 
-    use super::{Action, BookState, Panel, Purpose, Reader, Settings};
+    use super::{Action, BookState, Duration, Instant, Panel, Purpose, Reader, Settings};
     use crate::canvas::Canvas;
     use crate::keyboard::Key;
     use crate::{BookInfo, Input, Status};
@@ -1021,24 +1019,35 @@ mod tests {
     #[test]
     fn the_way_through_a_book_can_be_followed_back() {
         let mut reader = reader(BookState::default());
-        let pages = |reader: &Reader| reader.trail().iter().map(|entry| entry.page).collect::<Vec<_>>();
-        reader.turn(true).unwrap();
-        reader.turn(true).unwrap();
-        // To an appendix, and from there to somewhere else, which was only looked at.
         assert!(reader.book.pages() >= 9, "{}", reader.book.pages());
-        reader.jump(6).unwrap();
+        let pages = |reader: &Reader| reader.trail().iter().map(|entry| entry.page).collect::<Vec<_>>();
+        let stay = |reader: &mut Reader| reader.turned = Instant::now().checked_sub(Duration::from_secs(10)).unwrap();
+        // Reading to page 3, and from there to a map.
+        for _ in 0..2 {
+            stay(&mut reader);
+            reader.turn(true).unwrap();
+        }
+        stay(&mut reader);
+        reader.jump(9).unwrap();
         assert_eq!(pages(&reader), [3]);
-        reader.jump(8).unwrap();
-        assert_eq!(pages(&reader), [3], "nobody was reading on page 6");
-        reader.turn(true).unwrap();
-        reader.jump(4).unwrap();
-        assert_eq!(pages(&reader), [9, 3]);
-        // Near an earlier stop, which this takes the place of.
-        reader.turn(true).unwrap();
-        reader.stop_here();
-        assert_eq!(pages(&reader), [9], "it is the page on the screen");
-        reader.go_to(7).unwrap();
-        assert_eq!(pages(&reader), [5, 9]);
+        // Search results that nobody stays at.
+        reader.jump(6).unwrap();
+        reader.jump(1).unwrap();
+        assert_eq!(reader.state.stops.len(), 1);
+        // Back to page 3, and to the map again, for longer.
+        reader.jump(3).unwrap();
+        reader.jump(9).unwrap();
+        stay(&mut reader);
+        reader.jump(3).unwrap();
+        assert_eq!((pages(&reader), reader.state.stops.len()), (vec![9], 2), "page 3 is on the screen");
+        // The pages turn by themselves in a bag, and then it goes to sleep.
+        stay(&mut reader);
+        for _ in 0..3 {
+            reader.turn(true).unwrap();
+        }
+        reader.stop_here(false);
+        assert_eq!((reader.page(), pages(&reader)), (6, vec![3, 9]), "the page that was read is the latest");
+        assert!(!reader.state.stops.last().unwrap().jumped);
 
         let canvas = &mut Canvas::new(1264, 1680, 300);
         reader.act(Action::Open(Panel::Trail { top: 0 }), 0.0, 0.0).unwrap();
@@ -1046,16 +1055,15 @@ mod tests {
         while !reader.settled() {
             reader.idle().unwrap();
         }
-        assert!(reader.small.contains_key(&5) && reader.small.contains_key(&9));
+        assert!(reader.small.contains_key(&3) && reader.small.contains_key(&9));
         // A finger beside a mark on the slider means that mark.
         let (start, length) = (130.0, 1004.0);
         let at = |page: usize| start + (page - 1) as f32 / (reader.book.pages() - 1) as f32 * length;
-        assert_eq!([at(9) + 30.0, at(5) - 30.0, at(9) + 50.0].map(|x| reader.mark_near(x, start, length)), [Some(9), Some(5), None]);
+        assert_eq!([at(9) + 30.0, at(3) - 30.0, at(9) + 50.0].map(|x| reader.mark_near(x, start, length)), [Some(9), Some(3), None]);
         reader.input(canvas, Input::Tap { x: 500.0, y: 150.0 }).unwrap();
-        assert_eq!((reader.page(), reader.panel), (5, Panel::None));
-        assert_eq!(pages(&reader), [7], "which is near both of the others");
+        assert_eq!((reader.page(), reader.panel), (3, Panel::None));
         let again = self::reader(reader.changes().unwrap().1.clone());
-        assert_eq!(pages(&again), [7], "and kept with the book");
+        assert_eq!(pages(&again), [9], "it is kept with the book");
     }
 
     #[test]

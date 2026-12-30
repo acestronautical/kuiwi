@@ -205,7 +205,7 @@ impl<H: Host> Shell<H> {
     fn close_book(&mut self) -> Result<()> {
         // The page is kept in a quiet moment.
         if let Some((_, reader)) = &mut self.reader {
-            reader.stop_here();
+            reader.stop_here(false);
         }
         self.save()?;
         let closed = self.reader.take();
@@ -396,7 +396,7 @@ impl<H: Host> Shell<H> {
     /// Saves everything, before Kuiwi stops or the Kindle sleeps.
     pub fn save_all(&mut self) -> Result<()> {
         if let Some((_, reader)) = &mut self.reader {
-            reader.stop_here();
+            reader.stop_here(false);
         }
         self.save()?;
         self.keep_page();
