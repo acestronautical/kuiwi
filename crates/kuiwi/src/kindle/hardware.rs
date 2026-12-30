@@ -225,6 +225,11 @@ impl Clerk {
     }
 }
 
+/// What the battery says in its files. A Paperwhite 4 has no `status`, but a number in `charging`.
+fn is_charging(status: &str, charging: &str) -> bool {
+    if status.trim().is_empty() { charging.trim() == "1" } else { status.trim() == "Charging" }
+}
+
 pub struct Kindle {
     notes: Arc<Mutex<Notes>>,
     jobs: Sender<Job>,
@@ -297,7 +302,7 @@ impl Kindle {
         if let Some(battery) = &self.battery {
             let read = |name: &str| fs::read_to_string(battery.join(name)).unwrap_or_default();
             // A full one may say 103.
-            self.level = (read("capacity").trim().parse::<u8>().unwrap_or(100).min(100), read("status").trim() == "Charging");
+            self.level = (read("capacity").trim().parse::<u8>().unwrap_or(100).min(100), is_charging(&read("status"), &read("charging")));
         }
     }
 
