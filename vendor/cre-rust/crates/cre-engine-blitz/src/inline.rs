@@ -35,6 +35,28 @@ impl InlineRead for super::BlitzDocument {
         walk_lines(BlitzNode::new(self.root_element()), visit);
     }
 
+    fn text_by_font(&self) -> Vec<(String, usize)> {
+        let mut by_parent: HashMap<NodeId, usize> = HashMap::new();
+        self.visit(|_, node| {
+            if let (blitz_dom::NodeData::Text(text), Some(parent)) = (&node.data, node.parent) {
+                *by_parent.entry(parent).or_default() += text.content.trim().len();
+            }
+        });
+        let mut by_font: HashMap<String, usize> = HashMap::new();
+        // Rules and titles are text too, but nobody reads them.
+        let unseen = |parent: NodeId| {
+            self.get_node(parent).and_then(|node| node.element_data()).is_none_or(|element| {
+                matches!(&*element.name.local, "style" | "script" | "title")
+            })
+        };
+        for (parent, bytes) in by_parent.into_iter().filter(|(parent, bytes)| *bytes > 0 && !unseen(*parent)) {
+            let families = self.resolved_style_value(parent, "font-family");
+            let first = families.split(',').next().unwrap_or_default();
+            *by_font.entry(first.trim().trim_matches(['"', '\'']).to_string()).or_default() += bytes;
+        }
+        by_font.into_iter().collect()
+    }
+
     #[inline]
     fn text_pieces(&self, block: NodeKey) -> Option<Vec<TextPiece>> {
         let node = self.root_element().with(block.into_engine());

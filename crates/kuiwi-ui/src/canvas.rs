@@ -68,6 +68,14 @@ pub const fn bold(size: f32) -> Type<'static> {
     Type { bold: true, ..plain(size) }
 }
 
+/// A font that comes with a book.
+struct OwnFont {
+    name: String,
+    ids: Vec<fontdb::ID>,
+    /// What the file calls itself. Nothing if it cannot be read.
+    family: Option<String>,
+}
+
 pub struct Canvas {
     width: usize,
     height: usize,
@@ -78,6 +86,7 @@ pub struct Canvas {
     fonts: FontSystem,
     /// Reading fonts that are loaded.
     added: HashSet<PathBuf>,
+    own_font: Option<OwnFont>,
     glyphs: SwashCache,
 }
 
@@ -141,6 +150,7 @@ impl Canvas {
             dark: false,
             fonts: FontSystem::new_with_locale_and_db("en-US".into(), db),
             added: HashSet::new(),
+            own_font: None,
             glyphs: SwashCache::new(),
         }
     }
@@ -164,6 +174,21 @@ impl Canvas {
         }
         // A font that cannot be read is drawn in the menu font instead.
         let _ = self.fonts.db_mut().load_font_file(file);
+    }
+
+    /// The same with a font that comes with a book, which goes by `name` here. Returns what to ask for it by, if it can be read. Only the last
+    /// one is kept.
+    pub fn add_own_font(&mut self, name: &str, file: impl FnOnce() -> Option<Vec<u8>>) -> Option<String> {
+        if self.own_font.as_ref().is_none_or(|own| own.name != name) {
+            let db = self.fonts.db_mut();
+            if let Some(before) = self.own_font.take() {
+                before.ids.into_iter().for_each(|id| db.remove_face(id));
+            }
+            let ids: Vec<_> = file().map(|file| db.load_font_source(fontdb::Source::Binary(std::sync::Arc::new(file))).into_iter().collect()).unwrap_or_default();
+            let family = ids.first().and_then(|id| Some(db.face(*id)?.families.first()?.0.clone()));
+            self.own_font = Some(OwnFont { name: name.into(), ids, family });
+        }
+        self.own_font.as_ref()?.family.clone()
     }
 
     pub fn width(&self) -> f32 {

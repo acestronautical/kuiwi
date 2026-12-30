@@ -32,6 +32,8 @@ pub fn font_faces_in(html: &str) -> Vec<String> {
 pub struct FontFaceDeclaration {
     pub family: String,
     pub urls: Vec<String>,
+    /// It is neither bold nor italic.
+    pub regular: bool,
 }
 
 /// Every `@font-face` rule in `html` (or a stylesheet), in document order.
@@ -57,6 +59,7 @@ pub fn font_face_declarations(html: &str) -> Vec<FontFaceDeclaration> {
             out.push(FontFaceDeclaration {
                 family,
                 urls: font_urls_of(block),
+                regular: !["bold", "italic", "oblique", ": 7", ":7", ": 6", ":6"].iter().any(|word| lower[body_start..body_start + close].contains(word)),
             });
         }
         from = body_start + close + 1;
@@ -115,6 +118,53 @@ pub fn font_urls_of(block: &str) -> Vec<String> {
 /// that resolves to nothing falls back to the next family in the list, which is
 /// what "do not use the book's fonts" means.
 pub fn strip_font_faces(html: &str) -> std::borrow::Cow<'_, str> {
+    strip_font_faces_of(html, |_| true)
+}
+
+/// Which of a book's own fonts may be used.
+#[derive(Debug)]
+pub struct FontRules {
+    enabled: std::sync::atomic::AtomicBool,
+    /// Families the reader's font takes the place of.
+    replaced: std::sync::RwLock<Vec<String>>,
+}
+
+impl FontRules {
+    pub fn new(enabled: bool) -> Self {
+        Self { enabled: enabled.into(), replaced: Default::default() }
+    }
+
+    pub fn load(&self, order: std::sync::atomic::Ordering) -> bool {
+        self.enabled.load(order)
+    }
+
+    pub fn store(&self, enabled: bool, order: std::sync::atomic::Ordering) {
+        self.enabled.store(enabled, order);
+    }
+
+    /// Returns whether that changes anything.
+    pub fn replace(&self, families: Vec<String>) -> bool {
+        let mut replaced = self.replaced.write().unwrap_or_else(|broken| broken.into_inner());
+        let changed = *replaced != families;
+        *replaced = families;
+        changed
+    }
+
+    /// Markup or a stylesheet, without the fonts that may not be used.
+    pub fn apply<'a>(&self, html: &'a str) -> std::borrow::Cow<'a, str> {
+        if !self.load(std::sync::atomic::Ordering::SeqCst) {
+            return strip_font_faces(html);
+        }
+        let replaced = self.replaced.read().unwrap_or_else(|broken| broken.into_inner());
+        if replaced.is_empty() {
+            return std::borrow::Cow::Borrowed(html);
+        }
+        strip_font_faces_of(html, |family| replaced.iter().any(|name| name.eq_ignore_ascii_case(family)))
+    }
+}
+
+/// The same, for the families that pass a test only.
+pub fn strip_font_faces_of(html: &str, test: impl Fn(&str) -> bool) -> std::borrow::Cow<'_, str> {
     let lower = html.to_ascii_lowercase();
     if crate::html::find(&lower, "@font-face").is_none() {
         return std::borrow::Cow::Borrowed(html);
@@ -130,8 +180,11 @@ pub fn strip_font_faces(html: &str) -> std::borrow::Cow<'_, str> {
         let Some(close) = lower[body_start..].find('}') else {
             break;
         };
-        out.push_str(&html[from..start]);
-        from = body_start + close + 1;
+        let end = body_start + close + 1;
+        let family = font_family_of(&html[body_start..body_start + close]);
+        let kept = if test(family.as_deref().unwrap_or_default()) { start } else { end };
+        out.push_str(&html[from..kept]);
+        from = end;
     }
     out.push_str(&html[from..]);
     std::borrow::Cow::Owned(out)

@@ -122,6 +122,8 @@ enum Action {
     Size(usize),
     Bold(usize),
     Family(usize),
+    /// The font that the book brings.
+    OwnFont,
     Theme(usize),
     ShowTheme(usize),
     DeleteTheme(usize),
@@ -456,6 +458,12 @@ impl Reader {
                 return Ok(false);
             }
         }
+        // Several books in one can each bring another font.
+        if self.state.font_chosen && self.book.own_font(self.page).is_some_and(|font| !self.state.replaced_fonts.contains(&font)) {
+            self.choose_font(true);
+            self.restyle(self.settings.look.clone())?;
+            return Ok(true);
+        }
         let next = self.page + 1;
         let ready = self.ahead.as_ref().is_some_and(|(page, _)| *page == next);
         if self.panel == Panel::None && next <= self.book.pages() && !ready {
@@ -561,6 +569,27 @@ impl Reader {
         Ok(Outcome::Redraw)
     }
 
+    /// Has the reader's font take the place of the one that most of the book is in, or not.
+    fn choose_font(&mut self, chosen: bool) {
+        self.state.font_chosen = chosen;
+        self.changed = true;
+        if !chosen {
+            self.state.replaced_fonts.clear();
+            return;
+        }
+        let font = self.book.own_font(self.page).or_else(|| self.book.main_font());
+        self.state.replaced_fonts.extend(font.filter(|font| !self.state.replaced_fonts.contains(font)));
+    }
+
+    /// Whether the text here is in the book's own font.
+    pub(super) fn shows_own_font(&self) -> bool {
+        !self.state.font_chosen && self.has_own_font()
+    }
+
+    pub(super) fn has_own_font(&self) -> bool {
+        self.book.own_font(self.page).is_some() || self.book.main_font().is_some()
+    }
+
     fn restyle(&mut self, look: Look) -> Result<()> {
         let Some(family) = self.families.iter().find(|family| family.name == look.family) else {
             return Ok(());
@@ -568,6 +597,7 @@ impl Reader {
         let files = family.files.clone();
         let mut style = self.book.style().clone();
         look.apply(&mut style);
+        style.replaced.clone_from(&self.state.replaced_fonts);
         if self.settings.landscape != (style.width > style.height) {
             (style.width, style.height) = (style.height, style.width);
         }
@@ -810,11 +840,16 @@ impl Reader {
             Action::Family(index) => {
                 if let Some(family) = self.families.get(index) {
                     look.family.clone_from(&family.name);
+                    self.choose_font(true);
                 }
             }
+            Action::OwnFont => self.choose_font(false),
             Action::Theme(index) => {
                 if let Some(theme) = self.settings.themes.get(index) {
                     theme.apply(&mut look);
+                }
+                if look.family != self.settings.look.family {
+                    self.choose_font(true);
                 }
             }
             Action::ShowTheme(index) => {
@@ -877,7 +912,7 @@ impl Reader {
             }
             Action::Key(key) => self.press(key)?,
         }
-        if look != self.settings.look {
+        if look != self.settings.look || self.state.replaced_fonts != self.book.style().replaced {
             self.restyle(look)?;
         }
         Ok(Outcome::Redraw)

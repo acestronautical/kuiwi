@@ -212,6 +212,7 @@ impl Host for Demo {
         let font = self.extras.families.iter().find(|family| family.name == style.family).context("the font is missing")?;
         let mut state = self.shelf.state(&book.path)?;
         state.opened = shelf::now();
+        style.replaced.clone_from(&state.replaced_fonts);
         let pages = Book::open(&book.path, style, &font.files, state.place.as_deref())?;
         Reader::new(pages, book.clone(), self.families(), settings, state)
     }

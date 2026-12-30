@@ -306,6 +306,29 @@ impl EpubBook {
     }
 
     /// Family names declared by the book stylesheet resources.
+    /// Where the first font is that a stylesheet declares for each family, the
+    /// upright and regular one if it says which that is.
+    pub fn font_files(&self) -> Vec<(String, String)> {
+        let mut found: Vec<(String, String, bool)> = Vec::new();
+        for item in &self.manifest {
+            if !item.media_type.eq_ignore_ascii_case("text/css") && !item.href.to_ascii_lowercase().ends_with(".css") {
+                continue;
+            }
+            let Some(bytes) = self.resource_provider.get(&item.href) else { continue };
+            let folder = item.href.rsplit_once('/').map_or("", |(folder, _)| folder);
+            for face in cre_book::fonts::font_face_declarations(&String::from_utf8_lossy(&bytes)) {
+                let Some(url) = face.urls.first() else { continue };
+                let file = normalize_path(&if url.starts_with('/') { url.clone() } else { format!("{folder}/{url}") });
+                match found.iter_mut().find(|(family, ..)| family.eq_ignore_ascii_case(&face.family)) {
+                    None => found.push((face.family, file, face.regular)),
+                    Some((_, first, regular)) if face.regular && !*regular => (*first, *regular) = (file, true),
+                    Some(_) => {}
+                }
+            }
+        }
+        found.into_iter().map(|(family, file, _)| (family, file)).collect()
+    }
+
     pub fn font_faces_in_stylesheets(&self) -> Vec<String> {
         self.font_faces_in_stylesheets_impl()
     }

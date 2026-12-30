@@ -502,6 +502,10 @@ pub struct BookState {
     pub turns_seen: u32,
     /// It took long to open the last time.
     pub slow: bool,
+    /// Someone chose a font for this book, although it brings its own.
+    pub font_chosen: bool,
+    /// The book's own fonts that it takes the place of.
+    pub replaced_fonts: Vec<String>,
 }
 
 impl Default for BookState {
@@ -517,6 +521,8 @@ impl Default for BookState {
             seconds_per_page: 60.0,
             turns_seen: 0,
             slow: false,
+            font_chosen: false,
+            replaced_fonts: Vec::new(),
         }
     }
 }

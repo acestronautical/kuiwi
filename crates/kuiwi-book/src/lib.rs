@@ -53,6 +53,8 @@ pub struct Book {
     doc: Document,
     style: PageStyle,
     places: std::cell::RefCell<marks::Places>,
+    /// The book's own main font, in each part that was looked at.
+    own_fonts: std::cell::RefCell<std::collections::HashMap<usize, Option<String>>>,
 }
 
 fn options(style: &PageStyle, fonts: &[PathBuf]) -> DocumentOptions {
@@ -103,8 +105,9 @@ impl Book {
         parley_web::set_hyphenation(language.as_deref().filter(|_| style.hyphenate));
         doc.set_page_margins(margins(&style));
         doc.set_text_weight(style.weight());
+        doc.replace_fonts(&style.replaced);
         doc.start_at_with(place, kept)?;
-        Ok(Self { path: path.into(), language, doc, style, places: Default::default() })
+        Ok(Self { path: path.into(), language, doc, style, places: Default::default(), own_fonts: Default::default() })
     }
 
     /// Changes how pages look. Returns the page that now holds `place`, which is on `page`.
@@ -120,6 +123,7 @@ impl Book {
             self.doc
                 .set_fonts(&cre_lib::load_font_datas(&cre_lib::resolve_font_paths(&options)?));
         }
+        self.doc.replace_fonts(&style.replaced);
         self.places = Default::default();
         self.doc.set_page_margins(margins(&style));
         if self.doc.relayout(&options)? {
@@ -129,6 +133,30 @@ impl Book {
             *self = Self::open(&self.path, style, fonts, Some(place))?;
         }
         self.page_of(place)
+    }
+
+    /// The book's own font that the text around a page is in, whether or not it is replaced now. Nothing if most of that is in the
+    /// reader's font anyway.
+    pub fn own_font(&self, page: usize) -> Option<String> {
+        if self.doc.embedded_font_list().is_empty() {
+            return None;
+        }
+        let part = self.doc.chunk_of_page(page)?;
+        self.own_fonts.borrow_mut().entry(part).or_insert_with(|| self.doc.main_font(part)).clone()
+    }
+
+    /// The same for the book as a whole, going by its middle, as it may begin with a cover and a few titles.
+    pub fn main_font(&self) -> Option<String> {
+        self.own_font(self.pages() / 2)
+    }
+
+    /// The file of one of the book's own fonts, for showing what it looks like with some words. Nothing if it cannot write those, as
+    /// books often leave out letters they do not use.
+    pub fn font_file(&self, family: &str, words: &str) -> Option<Vec<u8>> {
+        // It is copied, and some for Chinese or Japanese are huge.
+        const MOST: usize = 4 << 20;
+        let file = self.doc.font_file(family)?;
+        (file.len() <= MOST && cre_lib::fonts::has_letters(&file, words)).then(|| file.to_vec())
     }
 
     pub fn style(&self) -> &PageStyle {
@@ -250,6 +278,53 @@ mod tests {
         let day = text.split("day ").nth(1).unwrap().split(' ').next().unwrap();
         assert!(second.text(page).unwrap().contains(&format!("day {day} ")), "{day} on {page}");
         assert_eq!(second.page_like("Something that this book does not say anywhere at all, on any of its many pages.").unwrap(), None);
+    }
+
+    #[test]
+    fn a_chosen_font_takes_the_place_of_the_main_one_of_a_book() {
+        let _turn = LANGUAGE.lock().unwrap_or_else(PoisonError::into_inner);
+        let fonts = families(&[Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts")]);
+        let file = |name: &str| fonts.iter().find(|family| family.name == name).unwrap().files.clone();
+        let path = std::env::temp_dir().join(format!("kuiwi-own-font-{}.epub", std::process::id()));
+        // `main` and `letter` are what the text and a letter in it are in, both with a font of the book's.
+        let write = |faces: &[(&str, &str)]| {
+            let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+            let mut add = |name: &str, bytes: &[u8]| {
+                zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+                zip.write_all(bytes).unwrap();
+            };
+            add("META-INF/container.xml", br#"<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="b.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#);
+            add("b.opf", br#"<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>S</dc:title><dc:language>en</dc:language></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/><item id="s" href="s.css" media-type="text/css"/><item id="m" href="main.ttf" media-type="font/ttf"/><item id="l" href="letter.ttf" media-type="font/ttf"/></manifest><spine><itemref idref="c"/></spine></package>"#);
+            let rules: String = faces.iter().map(|(name, file)| format!("@font-face {{ font-family: \"{name}\"; src: url({file}); }}\n")).collect();
+            add("s.css", format!("{rules}p {{ font-family: \"Main One\", serif; }} p.letter {{ font-family: Letter, serif; }}").as_bytes());
+            add("main.ttf", &std::fs::read(&file("OpenDyslexic")[0]).unwrap());
+            add("letter.ttf", &std::fs::read(&file("Lexend")[0]).unwrap());
+            let text = "<p>The crew saw whales and nothing else.</p>".repeat(9);
+            add("c.xhtml", format!(r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>S</title><link rel="stylesheet" type="text/css" href="s.css"/></head><body>{text}<p class="letter">Dear Anna</p></body></html>"#).as_bytes());
+            zip.finish().unwrap();
+        };
+        let own = PageStyle::new(600, 800, 300);
+        let chosen = PageStyle { replaced: vec!["Main One".into()], ..own.clone() };
+        let open = |style: &PageStyle| Book::open(&path, style.clone(), &file("Libron"), None).unwrap();
+
+        write(&[("Letter", "letter.ttf")]);
+        let mut without = open(&own);
+        assert_eq!(without.own_font(1), None, "a font for something special is not the book's own");
+        let without = without.draw(1).unwrap().gray;
+
+        write(&[("Main One", "main.ttf"), ("Letter", "letter.ttf")]);
+        let mut book = open(&own);
+        let original = book.draw(1).unwrap().gray;
+        assert_eq!(book.own_font(1).as_deref(), Some("Main One"));
+        assert!(original != without);
+        let place = book.place(1).unwrap();
+        book.restyle(chosen.clone(), &file("Libron"), 1, &place).unwrap();
+        assert!(book.draw(1).unwrap().gray == without, "the letter keeps its font");
+        assert_eq!(book.own_font(1).as_deref(), Some("Main One"), "it is still known, to go back to");
+        assert!(open(&chosen).draw(1).unwrap().gray == without, "and after opening it again");
+        book.restyle(own, &file("Libron"), 1, &place).unwrap();
+        assert!(book.draw(1).unwrap().gray == original);
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]

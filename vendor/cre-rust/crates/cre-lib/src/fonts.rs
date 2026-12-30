@@ -247,6 +247,14 @@ fn font_matches(face: &FontFace, normalized: &str) -> bool {
     .any(|value| normalize_face_name(value) == normalized)
 }
 
+/// Whether a font file has a glyph for each letter of a text.
+pub fn has_letters(font: &[u8], text: &str) -> bool {
+    use read_fonts::TableProvider as _;
+    read_fonts::FontRef::new(font)
+        .and_then(|font| font.cmap())
+        .is_ok_and(|cmap| text.chars().filter(|c| !c.is_whitespace()).all(|c| cmap.map_codepoint(c).is_some_and(|glyph| glyph.to_u32() > 0)))
+}
+
 /// Stable order for a face list: family, weight, style, file.
 pub fn sort_font_faces(faces: &mut [FontFace]) {
     faces.sort_by(|left, right| {

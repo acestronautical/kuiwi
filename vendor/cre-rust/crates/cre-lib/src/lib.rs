@@ -562,6 +562,8 @@ pub struct Document {
     /// `cre_book::font_faces_in` / `font_faces_in_stylesheets`); this is the
     /// list the reader shows.
     embedded_fonts: Vec<String>,
+    /// The file of each of those, where that is known.
+    font_files: Vec<(String, String)>,
     /// Whether the book's own fonts may be used
     /// (`crengine.doc.embedded.fonts` in cre.cpp).
     ///
@@ -570,7 +572,7 @@ pub struct Document {
     /// `<link rel="stylesheet">` is fetched through them, so the rules are not
     /// in the chunk HTML at all). An atomic because the network provider holds
     /// the same flag and a relayout copies it into the background worker.
-    embedded_fonts_flag: Arc<std::sync::atomic::AtomicBool>,
+    embedded_fonts_flag: Arc<cre_book::FontRules>,
     /// The reader's font size, as `f32::to_bits`, shared with the net
     /// providers: a served stylesheet's absolute `font-size` keywords are
     /// turned into pixels against it, and a relayout updates it in place.

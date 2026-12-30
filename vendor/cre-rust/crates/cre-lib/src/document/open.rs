@@ -259,7 +259,8 @@ impl Document {
                     &mut embedded_fonts,
                     book.font_faces_in_stylesheets(),
                 );
-                let embedded_fonts_flag = Arc::new(std::sync::atomic::AtomicBool::new(true));
+                let font_files = book.font_files();
+                let embedded_fonts_flag = Arc::new(cre_book::FontRules::new(true));
                 let resource_provider = Arc::new(book.resource_provider);
                 let provider: Arc<dyn cre_book::ResourceProvider> = resource_provider.clone();
                 let resources = ResourceSource::provider(provider);
@@ -292,6 +293,7 @@ impl Document {
                 )?;
                 document.embedded_fonts = embedded_fonts;
                 document.embedded_fonts_flag = embedded_fonts_flag;
+                document.font_files = font_files;
                 Ok(document)
             }
             DocumentFormat::Fb2 | DocumentFormat::Fb3 => {
@@ -734,7 +736,7 @@ impl Document {
                         &mut embedded_fonts,
                         cre_book::fonts::collect(font_sources.iter().map(String::as_str), None),
                     );
-                    let embedded_fonts_flag = Arc::new(std::sync::atomic::AtomicBool::new(true));
+                    let embedded_fonts_flag = Arc::new(cre_book::FontRules::new(true));
                     // A standalone document has no archive to index: its
                     // pictures and stylesheets are files next to it, and some
                     // are inlined as `data:` URIs. The resource source answers
@@ -794,7 +796,7 @@ impl Document {
                         &mut embedded_fonts,
                         cre_book::fonts::collect(font_sources.iter().map(String::as_str), None),
                     );
-                    let embedded_fonts_flag = Arc::new(std::sync::atomic::AtomicBool::new(true));
+                    let embedded_fonts_flag = Arc::new(cre_book::FontRules::new(true));
                     let provider: Arc<dyn cre_book::ResourceProvider> = main.archive.clone();
                     let resources = ResourceSource::provider(provider);
                     let images = html_image_raster(options, font_datas);
@@ -850,7 +852,7 @@ impl Document {
                     .map(|url| url.to_string())
                     .unwrap_or_else(|_| "file:///".to_string());
                 let metadata = simple_metadata(format, title);
-                let embedded_fonts_flag = Arc::new(std::sync::atomic::AtomicBool::new(true));
+                let embedded_fonts_flag = Arc::new(cre_book::FontRules::new(true));
                 let resources = ResourceSource::files(root.clone());
                 let images = html_image_raster(options, font_datas);
                 let net = Arc::new(FileNet::new(
@@ -896,7 +898,7 @@ impl Document {
         images: Arc<ImageRaster>,
         metadata: DocumentMetadata,
         embedded_fonts: Vec<String>,
-        embedded_fonts_flag: Arc<std::sync::atomic::AtomicBool>,
+        embedded_fonts_flag: Arc<cre_book::FontRules>,
         options: &DocumentOptions,
         font_datas: &[FontBlob],
         defer_layout: bool,
@@ -1113,6 +1115,7 @@ impl Document {
             raw_toc,
             raw_page_map_items: page_map_items,
             embedded_fonts: Vec::new(),
+            font_files: Vec::new(),
             embedded_fonts_flag,
             css_font_size,
             phase: LayoutPhase::Unstarted,
@@ -1239,8 +1242,7 @@ impl Document {
             self.font_context.clone(),
             self.font_blobs.clone(),
             self.resources.clone(),
-            self.embedded_fonts_flag
-                .load(std::sync::atomic::Ordering::SeqCst),
+            Arc::clone(&self.embedded_fonts_flag),
             (0..count)
                 .map(|index| params.options_for_chunk(fixed_layout(index)))
                 .collect(),

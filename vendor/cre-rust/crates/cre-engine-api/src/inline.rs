@@ -66,6 +66,11 @@ pub trait InlineRead: DomRead {
     /// The styled runs of one block's layout text, when it has an inline
     /// layout.
     fn text_pieces(&self, block: NodeKey) -> Option<Vec<TextPiece>>;
+    /// The first font family that each piece of text asks for, with how many
+    /// bytes ask for it.
+    fn text_by_font(&self) -> Vec<(String, usize)> {
+        Vec::new()
+    }
     /// The element whose style span owns the character at layout byte `byte`.
     fn source_element_at(&self, block: NodeKey, byte: usize) -> Option<NodeKey>;
 }

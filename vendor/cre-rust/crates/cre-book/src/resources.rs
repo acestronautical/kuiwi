@@ -102,7 +102,7 @@ pub struct ResourceSource {
     /// Whether the book's own `@font-face` fonts may be used. It lives here so
     /// the net providers - which hold the source, not the document - apply the
     /// setting when they serve a stylesheet.
-    fonts_enabled: Arc<std::sync::atomic::AtomicBool>,
+    fonts_enabled: Arc<crate::fonts::FontRules>,
     /// The reader's font size, in CSS pixels, as `f32::to_bits`.
     ///
     /// Like the font flag, this is a setting that changes what a served
@@ -129,7 +129,7 @@ impl ResourceSource {
         Self {
             base,
             generated: Arc::new(std::sync::Mutex::new(HashMap::new())),
-            fonts_enabled: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            fonts_enabled: Arc::new(crate::fonts::FontRules::new(true)),
             // 16px is the browser's medium; the document overwrites it with the
             // reader's size before the first layout fetches a stylesheet.
             css_font_size: Arc::new(std::sync::atomic::AtomicU32::new((16.0f32).to_bits())),
@@ -193,7 +193,7 @@ impl ResourceSource {
 
     /// The document's "use the book's fonts" flag, shared with the net
     /// providers and with the document itself.
-    pub fn fonts_enabled(&self) -> Arc<std::sync::atomic::AtomicBool> {
+    pub fn fonts_enabled(&self) -> Arc<crate::fonts::FontRules> {
         Arc::clone(&self.fonts_enabled)
     }
 

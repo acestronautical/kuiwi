@@ -48,12 +48,8 @@ fn served_font_size(font_size: &std::sync::atomic::AtomicU32) -> f32 {
 /// `fonts` is the reader's "use the book's fonts" setting: an `@font-face`
 /// rule is dropped when it is off, which is how the setting reaches a sheet
 /// that is linked rather than inlined.
-fn served_stylesheet(css: &str, font_size: f32, fonts_enabled: bool) -> String {
-    let css = if fonts_enabled {
-        std::borrow::Cow::Borrowed(css)
-    } else {
-        cre_book::fonts::strip_font_faces(css)
-    };
+fn served_stylesheet(css: &str, font_size: f32, fonts: &cre_book::FontRules) -> String {
+    let css = fonts.apply(css);
     normalise_served_stylesheet(css.as_ref(), font_size)
 }
 
@@ -62,7 +58,7 @@ pub(crate) struct EpubNet {
     svg: Arc<ImageRaster>,
     /// Shared with the `Document`: a relayout must see the reader's current
     /// "use the book's fonts" setting without rebuilding the provider.
-    embedded_fonts: Arc<std::sync::atomic::AtomicBool>,
+    embedded_fonts: Arc<cre_book::FontRules>,
     /// Shared with the `Document` too: a stylesheet's absolute `font-size`
     /// keywords resolve against the reader's size.
     css_font_size: Arc<std::sync::atomic::AtomicU32>,
@@ -103,8 +99,7 @@ impl NetProvider for EpubNet {
             let css = served_stylesheet(
                 &css,
                 served_font_size(&self.css_font_size),
-                self.embedded_fonts
-                    .load(std::sync::atomic::Ordering::Relaxed),
+                &self.embedded_fonts,
             );
             return Ok(std::sync::Arc::from(css.into_bytes()));
         }
@@ -253,7 +248,7 @@ pub(crate) struct MapNet {
     generated: GeneratedResources,
     /// A KF8 stylesheet is a served resource, so the "use the book's fonts"
     /// setting is applied when it is read.
-    fonts_enabled: Arc<std::sync::atomic::AtomicBool>,
+    fonts_enabled: Arc<cre_book::FontRules>,
     /// The reader's size, for the absolute `font-size` keywords in a served
     /// stylesheet (see [`normalise_served_stylesheet`]).
     css_font_size: Arc<std::sync::atomic::AtomicU32>,
@@ -290,8 +285,7 @@ impl NetProvider for MapNet {
             let css = served_stylesheet(
                 &String::from_utf8_lossy(&raw),
                 served_font_size(&self.css_font_size),
-                self.fonts_enabled
-                    .load(std::sync::atomic::Ordering::Relaxed),
+                &self.fonts_enabled,
             )
             .into_bytes();
             return Ok(std::sync::Arc::from(css));
@@ -326,7 +320,7 @@ impl NetProvider for MapNet {
 pub(crate) struct FileNet {
     root: PathBuf,
     svg: Arc<ImageRaster>,
-    embedded_fonts: Arc<std::sync::atomic::AtomicBool>,
+    embedded_fonts: Arc<cre_book::FontRules>,
     css_font_size: Arc<std::sync::atomic::AtomicU32>,
     /// One buffer per font face (see `EpubNet::font_blobs`).
     font_blobs: FontBlobCache,
@@ -393,8 +387,7 @@ impl NetProvider for FileNet {
             bytes = served_stylesheet(
                 &String::from_utf8_lossy(&bytes),
                 served_font_size(&self.css_font_size),
-                self.embedded_fonts
-                    .load(std::sync::atomic::Ordering::Relaxed),
+                &self.embedded_fonts,
             )
             .into_bytes();
         }
@@ -415,7 +408,7 @@ impl EpubNet {
     pub(crate) fn new(
         resource_provider: Arc<LazyResource>,
         svg: Arc<ImageRaster>,
-        embedded_fonts: Arc<std::sync::atomic::AtomicBool>,
+        embedded_fonts: Arc<cre_book::FontRules>,
         css_font_size: Arc<std::sync::atomic::AtomicU32>,
         generated: GeneratedResources,
     ) -> Self {
@@ -435,7 +428,7 @@ impl MapNet {
         resources: MapResources,
         svg: Arc<ImageRaster>,
         generated: GeneratedResources,
-        fonts_enabled: Arc<std::sync::atomic::AtomicBool>,
+        fonts_enabled: Arc<cre_book::FontRules>,
         css_font_size: Arc<std::sync::atomic::AtomicU32>,
     ) -> Self {
         Self {
@@ -453,7 +446,7 @@ impl FileNet {
     pub(crate) fn new(
         root: PathBuf,
         svg: Arc<ImageRaster>,
-        embedded_fonts: Arc<std::sync::atomic::AtomicBool>,
+        embedded_fonts: Arc<cre_book::FontRules>,
         css_font_size: Arc<std::sync::atomic::AtomicU32>,
         generated: GeneratedResources,
     ) -> Self {

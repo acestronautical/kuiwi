@@ -175,6 +175,31 @@ impl Document {
         self.rebuild_font_context();
     }
 
+    /// The book's own font that most of the text of a chunk is in, when there
+    /// is one. It says the same while that is replaced.
+    pub fn main_font(&self, chunk: usize) -> Option<String> {
+        let fonts = self.with_active_chunk(chunk, |active| Ok(active.doc.text_by_font())).ok()?;
+        let total: usize = fonts.iter().map(|(_, bytes)| bytes).sum();
+        let (family, bytes) = fonts.into_iter().max_by_key(|(_, bytes)| *bytes)?;
+        let own = self.embedded_fonts.iter().any(|name| name.eq_ignore_ascii_case(&family));
+        (own && bytes * 2 > total).then_some(family)
+    }
+
+    /// The file of one of the book's own fonts, as the book has it.
+    pub fn font_file(&self, family: &str) -> Option<Arc<Vec<u8>>> {
+        let (_, file) = self.font_files.iter().find(|(name, _)| name.eq_ignore_ascii_case(family))?;
+        self.resources.get(file)
+    }
+
+    /// Lets the reader's font take the place of some of the book's own, and
+    /// leaves the rest. Call [`Self::relayout`] afterwards.
+    pub fn replace_fonts(&mut self, families: &[String]) {
+        if self.embedded_fonts_flag.replace(families.to_vec()) {
+            // For the same reason as above.
+            self.rebuild_font_context();
+        }
+    }
+
     pub fn embedded_fonts_enabled(&self) -> bool {
         self.embedded_fonts_flag
             .load(std::sync::atomic::Ordering::SeqCst)

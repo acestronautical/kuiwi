@@ -149,8 +149,7 @@ impl Document {
             self.margins,
             fixed_height,
             &self.resources,
-            self.embedded_fonts_flag
-                .load(std::sync::atomic::Ordering::Relaxed),
+            &self.embedded_fonts_flag,
         )
     }
 
@@ -177,6 +176,7 @@ impl Document {
             .get(index)
             .context("document chunk is missing")?;
         let html = stored.text()?;
+        let html = self.embedded_fonts_flag.apply(&html);
         trim_memory();
         let params = self.layout_params();
         let geometry = params.geometry();

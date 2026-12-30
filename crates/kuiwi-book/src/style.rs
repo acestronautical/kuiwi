@@ -41,6 +41,8 @@ pub struct PageStyle {
     pub kerning: bool,
     /// Family name, as the font file declares it.
     pub family: String,
+    /// The book's own fonts that this takes the place of. It keeps the others.
+    pub replaced: Vec<String>,
 }
 
 impl PageStyle {
@@ -57,6 +59,7 @@ impl PageStyle {
             hyphenate: true,
             kerning: true,
             family: "Libron".into(),
+            replaced: Vec::new(),
         }
     }
 

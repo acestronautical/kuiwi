@@ -31,6 +31,9 @@ fn minutes(seconds: f32) -> String {
     }
 }
 
+/// What a font is called that comes with a book.
+const OWN_FONT: &str = "Publisher Font";
+
 impl Reader {
     fn time_left(&self, page: usize, end: usize, of: &str) -> String {
         match end.saturating_sub(page) {
@@ -524,17 +527,28 @@ impl Reader {
         self.scroll_bar(c, w - 50.0, top + 140.0, h - top - 170.0, from);
     }
 
+    /// The book's own font, for showing its name in it. Nothing if that cannot be done.
+    fn own_font_sample(&self, c: &mut Canvas) -> Option<String> {
+        let font = self.book.own_font(self.page).or_else(|| self.book.main_font())?;
+        c.add_own_font(&format!("{} {font}", self.info.path.display()), || self.book.font_file(&font, OWN_FONT))
+    }
+
     fn draw_font(&mut self, c: &mut Canvas, top: f32) {
         let w = c.width();
         let style = self.settings.look.clone();
         c.text(63.0, top + 217.0, "Font Family", plain(34.0), Align::Left);
-        let family = Some(style.family.as_str());
-        let name = format!("— {}", style.family);
+        let own = self.shows_own_font();
+        let family = if own { self.own_font_sample(c) } else { Some(style.family.clone()) };
+        let family = family.as_deref();
+        let name = format!("— {}", if own { OWN_FONT } else { &style.family });
         let width = c.text(w - 154.0, top + 219.0, &name, Type { family, ..plain(36.0) }, Align::Right);
-        c.text(w - 176.0 - width, top + 238.0, "Aa", Type { family, ..plain(88.0) }, Align::Right);
+        if family.is_some() {
+            c.text(w - 176.0 - width, top + 238.0, "Aa", Type { family, ..plain(88.0) }, Align::Right);
+        }
         icons::chevron(c, w - 90.0, top + 203.0, 20.0);
         // Opens with the font in use in sight.
-        let here = self.families.iter().position(|family| family.name == style.family).unwrap_or(0) / 2;
+        let first = usize::from(self.has_own_font());
+        let here = if own { 0 } else { self.families.iter().position(|family| family.name == style.family).map_or(0, |at| at + first) / 2 };
         self.touch.push((Rect::new(0.0, top + 120.0, w, 156.0), Action::Open(Panel::Fonts { top: here.saturating_sub(3) })));
         c.fill(Rect::new(63.0, top + 276.0, w - 126.0, 2.0), BLACK);
 
@@ -635,19 +649,31 @@ impl Reader {
         let top = self.sheet_title(c, "Font Family", Tab::Font);
         let (w, h) = (c.width(), c.height());
         let current = self.settings.look.family.clone();
+        // The book's own comes first, if it has one.
+        let own = self.shows_own_font();
+        let choices: Vec<Option<usize>> = self.has_own_font().then_some(None).into_iter().chain((0..self.families.len()).map(Some)).collect();
         let rows = ((h - top - 156.0 - 85.0) / ROW) as usize;
-        let from = self.begin_list(from, rows, self.families.len().div_ceil(2));
+        let from = self.begin_list(from, rows, choices.len().div_ceil(2));
         self.panel = Panel::Fonts { top: from };
         let wide = (w - 190.0) / 2.0;
-        for (n, family) in self.families.iter().skip(from * 2).take(rows * 2).enumerate() {
+        for (n, choice) in choices.iter().skip(from * 2).take(rows * 2).enumerate() {
             let x = 147.0 + (n % 2) as f32 * wide;
             let y = top + 211.0 + (n / 2) as f32 * ROW;
+            let place = Rect::new(x - 50.0, y - 54.0, wide - 20.0, ROW);
+            let Some(index) = *choice else {
+                icons::radio(c, x, y, own);
+                let family = self.own_font_sample(c);
+                c.text(x + 43.0, y + 12.0, OWN_FONT, Type { family: family.as_deref(), ..plain(36.0) }, Align::Left);
+                self.touch.push((place, Action::OwnFont));
+                continue;
+            };
+            let family = &self.families[index];
             c.add_font(&family.files[0]);
-            icons::radio(c, x, y, family.name == current);
+            icons::radio(c, x, y, !own && family.name == current);
             let t = Type { family: Some(&family.name), ..plain(36.0) };
             let name = c.fit(&family.name, t, wide - 100.0);
             c.text(x + 43.0, y + 12.0, &name, t, Align::Left);
-            self.touch.push((Rect::new(x - 50.0, y - 54.0, wide - 20.0, ROW), Action::Family(from * 2 + n)));
+            self.touch.push((place, Action::Family(index)));
         }
         let hint = "More fonts are in Settings, Reading options.";
         c.text(w / 2.0, h - 34.0, hint, Type { gray: 90, ..plain(27.0) }, Align::Center);
