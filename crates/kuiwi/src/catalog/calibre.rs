@@ -68,6 +68,7 @@ fn entry(book: Book, home: &Url) -> Entry {
         cover: book.thumbnail.as_ref().and_then(there),
         more: None,
         files: KINDS.iter().filter_map(file).collect(),
+        ..Entry::default()
     }
 }
 

@@ -149,6 +149,11 @@ pub fn send(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     line_icon(c, lucide::ARROW_RIGHT, x + 15.0, y, 36.0, ink);
 }
 
+/// A drive in the cloud.
+pub fn cloud(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    line_icon(c, lucide::CLOUD, x, y, 50.0, ink);
+}
+
 /// A public library.
 pub fn library(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     line_icon(c, lucide::LANDMARK, x, y, 48.0, ink);

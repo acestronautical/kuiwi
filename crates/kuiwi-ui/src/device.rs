@@ -7,7 +7,7 @@ use kuiwi_book::{Family, Page, PageStyle};
 use kuiwi_dict::Dictionaries;
 
 use crate::{Reader, catalog, web};
-use crate::state::{BookState, Settings};
+use crate::state::{BookState, CloudDrive, Settings};
 
 /// One book in the library.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -445,6 +445,18 @@ pub struct Blocked {
     pub programs: Vec<String>,
 }
 
+/// How a book on its way to a drive in the cloud is doing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Upload {
+    /// Others come first.
+    Waiting,
+    Percent(u8),
+    Done,
+    /// One of the same name was there already.
+    There,
+    Failed(String),
+}
+
 /// The newer kind of address, which is a way around rules that are only for the older kind.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Six {
@@ -503,6 +515,13 @@ pub trait Host {
         None
     }
     fn stop_catalog(&mut self) {}
+
+    /// Sends a copy of a book to someone's drive.
+    fn upload(&mut self, _book: &BookInfo, _drive: &CloudDrive) {}
+    /// What came of that, if it was asked for.
+    fn uploaded(&self, _book: &BookInfo, _drive: &CloudDrive) -> Option<Upload> {
+        None
+    }
 
     /// Fonts to read in, and dictionaries, as they were when `books` was last called.
     fn families(&self) -> Vec<Family>;

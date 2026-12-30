@@ -49,6 +49,7 @@ enum Page {
     More,
     Calibre,
     FromCalibre,
+    Cloud,
     /// Sending files from a phone.
     Receive,
     Help,
@@ -89,6 +90,7 @@ impl Page {
             Page::More => "Extras",
             Page::Calibre => "Calibre",
             Page::FromCalibre => "Connect as device",
+            Page::Cloud => "Cloud drive",
             Page::Receive => "Send from phone",
             Page::Help => "Help",
             Page::Topic(topic) => TOPICS[topic].0,
@@ -109,6 +111,9 @@ enum Action {
     Gutenberg,
     Library,
     LibraryAddress,
+    Cloud,
+    CloudAddress,
+    LeaveCloud,
     LookForUpdate,
     GetUpdate,
     CheckUpdates,
@@ -176,6 +181,10 @@ pub enum Wish {
     Library,
     /// Where that is.
     LibraryAddress,
+    /// Books on someone's drive in the cloud.
+    Cloud,
+    /// Where that is, and who signs in.
+    CloudAddress,
     LookForUpdate,
     GetUpdate,
     /// Something that the power menu has too, or used to.
@@ -422,6 +431,9 @@ impl SettingsScreen {
             Action::Gutenberg => return Wish::Gutenberg,
             Action::Library => return Wish::Library,
             Action::LibraryAddress => return Wish::LibraryAddress,
+            Action::Cloud => return Wish::Cloud,
+            Action::CloudAddress => return Wish::CloudAddress,
+            Action::LeaveCloud => settings.cloud = Default::default(),
             Action::LookForUpdate => return Wish::LookForUpdate,
             Action::GetUpdate => return Wish::GetUpdate,
             Action::Power(choice) => return Wish::Power(choice),
@@ -491,10 +503,12 @@ impl SettingsScreen {
             Page::More => {
                 let row = |icon: icons::Icon, name, detail, action| Row { icon: Some(icon), ..Row::more(name, detail, "", action) };
                 let missing = |row: Row| Row { value: Value::Missing, detail: "Not in this demo", ..row };
+                let cloud = row(icons::cloud, "Cloud drive", "", Action::Open(Page::Cloud));
                 let books = row(icons::library, "Project Gutenberg", "", Action::Gutenberg);
                 let mut rows = vec![
                     if status.demo { missing(books) } else { books },
                     row(icons::shelf, "Calibre", "", Action::Open(Page::Calibre)),
+                    if status.demo { missing(cloud) } else { cloud },
                     row(icons::send, "Send from phone", "", Action::Open(Page::Receive)),
                 ];
                 let web = row(icons::globe, "Web browser", "", Action::Web);
@@ -514,6 +528,17 @@ impl SettingsScreen {
                 let typed = &settings.own_calibre.address;
                 let address = Row::more("Address of your library", "", if typed.is_empty() { "Automatic" } else { typed }, Action::LibraryAddress);
                 vec![device, library, address]
+            }
+            Page::Cloud => {
+                let drive = &settings.cloud.drive;
+                if !drive.is_known() {
+                    return vec![Row::more("Connect your drive", "Nextcloud, Koofr, a NAS and others that have WebDAV", "", Action::CloudAddress)];
+                }
+                vec![
+                    Row::more(&format!("Browse {}", drive.title()), "", "", Action::Cloud),
+                    Row::more("Address", "", &drive.address, Action::CloudAddress),
+                    Row::more("Disconnect", "Your books stay where they are", "", Action::LeaveCloud),
+                ]
             }
             Page::FromCalibre | Page::Receive => Vec::new(),
             Page::Device => vec![

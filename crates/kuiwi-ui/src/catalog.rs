@@ -1,13 +1,13 @@
-//! Books to download, from Project Gutenberg or someone's own Calibre. It looks and works like the library.
+//! Books to download, from Project Gutenberg or someone's own Calibre or drive. It looks and works like the library.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use kuiwi_book::Page;
 
 use crate::canvas::{Align, BLACK, Canvas, GRAY, Rect, WHITE, bold, plain};
 use crate::keyboard::{Key, Keyboard};
-use crate::state::{CalibreSort, FreeSort, Settings, View};
+use crate::state::{CalibreSort, CloudDrive, CloudSort, FreeSort, Settings, View};
 use crate::widgets::{self, List, Scroll, Sign};
 use crate::{BookInfo, Input, Status, Way, icons};
 
@@ -21,6 +21,8 @@ const CALIBRE_SORTS: [(CalibreSort, &str); 5] = [
     (CalibreSort::Series, "Series"),
     (CalibreSort::Published, "Published"),
 ];
+
+const CLOUD_SORTS: [(CloudSort, &str); 4] = [(CloudSort::Recent, "Recent"), (CloudSort::Title, "Title"), (CloudSort::Author, "Author"), (CloudSort::Size, "Size")];
 
 /// Those Project Gutenberg has a good number of books in.
 const LANGUAGES: [(&str, &str); 16] = [
@@ -65,6 +67,14 @@ const SUBJECTS: [(&str, &str); 16] = [
 /// Covers kept in memory. A Kindle has little to spare.
 const COVERS: usize = 40;
 
+/// Where the books are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    Gutenberg,
+    Calibre,
+    Cloud,
+}
+
 /// A file of a book.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Source {
@@ -84,6 +94,9 @@ pub struct Entry {
     pub more: Option<String>,
     /// The best first.
     pub files: Vec<Source>,
+    /// The name of its file, where there is nothing else to know it by.
+    pub file: Option<String>,
+    pub can_delete: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -101,6 +114,8 @@ pub enum Search {
     Gutenberg { text: String, sort: FreeSort, language: Option<String>, subject: Option<String> },
     /// `address` is only there if it was typed. `login` is a name and a password.
     Calibre { text: String, sort: CalibreSort, descending: bool, library: Option<String>, address: Option<String>, login: Option<(String, String)> },
+    /// What is there is only looked at once, unless this says to do it `again`.
+    Cloud { text: String, sort: CloudSort, descending: bool, drive: CloudDrive, again: bool },
 }
 
 /// Why a list did not come.
@@ -117,7 +132,9 @@ pub enum Ask {
     List { number: u32, search: Search, next: Option<String> },
     Book { url: String },
     Cover { url: String, width: u32, height: u32 },
-    Get { title: String, author: String, source: Source },
+    Get { title: String, author: String, file: Option<String>, source: Source },
+    /// Deletes a file from someone's drive.
+    Remove { url: String },
 }
 
 pub enum News {
@@ -127,6 +144,7 @@ pub enum News {
     /// In percent.
     Getting(u8),
     Got(Result<PathBuf, String>),
+    Removed { url: String, done: Result<(), String> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -138,7 +156,9 @@ enum Panel {
     About,
     /// Typing what to look for.
     Search,
-    /// Typing where Calibre is.
+    /// Asking whether to delete the book on show from the drive.
+    Remove,
+    /// Typing where Calibre or the drive is.
     Address,
     /// Typing who signs in, and then the password.
     Name,
@@ -158,6 +178,7 @@ enum Action {
     CloseBook,
     By,
     Get,
+    Remove,
     Scroll(Scroll),
     ScrollAbout(Scroll),
     /// One of the ways to sort.
@@ -188,18 +209,27 @@ enum Getting {
     Failed(String),
 }
 
+/// Whether the book on show is being deleted where it came from.
+enum Removing {
+    No,
+    Now,
+    Failed(String),
+}
+
 struct Open {
     entry: Entry,
     /// More about it is on its way.
     waiting: bool,
     getting: Getting,
+    removing: Removing,
 }
 
 pub struct Catalog {
     /// Where the ways to the filters and the order are, if they are on the screen.
     tools: Option<(Rect, Rect)>,
-    /// It shows someone's own Calibre.
-    own: bool,
+    from: Origin,
+    /// What the drive is called.
+    title: String,
     /// It closes once the address is typed.
     only_address: bool,
     entries: Vec<Entry>,
@@ -242,9 +272,11 @@ fn size(bytes: u64) -> String {
 }
 
 /// The address of a Calibre that someone meant. At home they seldom have `https`, and few people know of the port.
-fn address(typed: &str) -> Option<String> {
+fn address(typed: &str, from: Origin) -> Option<String> {
     let typed = typed.trim();
-    if typed.is_empty() || typed.contains(char::is_whitespace) {
+    // Folders on a drive may have spaces in their names.
+    let whole = if from == Origin::Cloud { typed.split('/').next().unwrap_or(typed) } else { typed };
+    if typed.is_empty() || whole.contains(char::is_whitespace) {
         return None;
     }
     if typed.to_ascii_lowercase().starts_with("http://") || typed.to_ascii_lowercase().starts_with("https://") {
@@ -253,12 +285,16 @@ fn address(typed: &str) -> Option<String> {
     let host = typed.split(['/', '?']).next().unwrap_or(typed);
     let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
     let (name, port) = host.split_once(':').map_or((host, None), |(name, port)| (name, Some(port)));
-    let is_near = port.is_some() || name.ends_with(".local") || !name.contains('.') || name.split('.').all(|part| part.parse::<u8>().is_ok());
+    if from == Origin::Cloud && matches!(typed.trim_end_matches('/'), "koofr.net" | "koofr.eu" | "app.koofr.net") {
+        return Some("https://app.koofr.net/dav/Koofr".into());
+    }
+    // Passwords for a drive only go without `https` where it says so, or at home.
+    let is_near = from != Origin::Cloud && port.is_some() || name.ends_with(".local") || !name.contains('.') || name.split('.').all(|part| part.parse::<u8>().is_ok());
     if !is_near {
         return Some(format!("https://{typed}"));
     }
     let end = typed.find(['/', '?']).unwrap_or(typed.len());
-    let port = if port.is_some() { "" } else { ":8080" };
+    let port = if port.is_some() || from == Origin::Cloud { "" } else { ":8080" };
     Some(format!("http://{}{port}{}", &typed[..end], &typed[end..]))
 }
 
@@ -274,7 +310,12 @@ fn compare(entries: &[Entry], books: &[BookInfo]) -> Vec<Option<PathBuf>> {
     for book in books {
         titles.entry(words(&book.title)).or_default().push(book);
     }
+    let stem = |path: &Path| words(&path.file_stem().unwrap_or_default().to_string_lossy());
+    let files: HashMap<Vec<String>, &BookInfo> = if entries.iter().any(|entry| entry.file.is_some()) { books.iter().map(|book| (stem(&book.path), book)).collect() } else { HashMap::new() };
     let same = |entry: &Entry| {
+        if let Some(book) = entry.file.as_ref().and_then(|file| files.get(&stem(Path::new(file)))) {
+            return Some(book.path.clone());
+        }
         let author = words(&entry.author);
         let by = |book: &&&BookInfo| author.is_empty() || words(&book.author).iter().any(|word| word.len() > 2 && author.contains(word));
         Some(titles.get(&words(&entry.title))?.iter().find(by)?.path.clone())
@@ -292,21 +333,27 @@ fn toggle(now: &mut Option<String>, to: &str) {
 }
 
 impl Catalog {
-    pub fn new(own: bool, settings: &Settings) -> Self {
-        let mut catalog = Self::empty(own);
+    pub fn new(from: Origin, settings: &Settings) -> Self {
+        let mut catalog = Self::empty(from);
         catalog.start(settings);
         catalog
     }
 
     /// Only for typing where Calibre is.
     pub fn address(settings: &Settings) -> Self {
-        Self { panel: Panel::Address, typed: settings.own_calibre.address.clone(), only_address: true, ..Self::empty(true) }
+        Self { panel: Panel::Address, typed: settings.own_calibre.address.clone(), only_address: true, ..Self::empty(Origin::Calibre) }
     }
 
-    fn empty(own: bool) -> Self {
+    /// For typing where someone's drive is and who signs in, and then for what is there.
+    pub fn drive(settings: &Settings) -> Self {
+        Self { panel: Panel::Address, typed: settings.cloud.drive.address.clone(), ..Self::empty(Origin::Cloud) }
+    }
+
+    fn empty(from: Origin) -> Self {
         Self {
             tools: None,
-            own,
+            from,
+            title: String::new(),
             only_address: false,
             entries: Vec::new(),
             owned: Vec::new(),
@@ -340,26 +387,36 @@ impl Catalog {
         std::mem::take(&mut self.asks)
     }
 
-    fn wanted(&self, settings: &Settings) -> Search {
+    fn wanted(&self, settings: &Settings, again: bool) -> Search {
         let text = self.query.trim().to_string();
-        if self.own {
-            let own = &settings.own_calibre;
-            let login = Some((own.name.clone(), own.password.clone())).filter(|(name, _)| !name.is_empty());
-            Search::Calibre { text, sort: own.sort, descending: own.descending, library: own.library.clone(), address: address(&own.address), login }
-        } else {
+        match self.from {
+            Origin::Cloud => {
+                let cloud = &settings.cloud;
+                Search::Cloud { text, sort: cloud.sort, descending: cloud.descending, drive: cloud.drive.clone(), again }
+            }
+            Origin::Calibre => {
+                let own = &settings.own_calibre;
+                let login = Some((own.name.clone(), own.password.clone())).filter(|(name, _)| !name.is_empty());
+                Search::Calibre { text, sort: own.sort, descending: own.descending, library: own.library.clone(), address: address(&own.address, self.from), login }
+            }
+            Origin::Gutenberg => {
             let free = &settings.gutenberg;
             Search::Gutenberg { text, sort: free.sort, language: free.language.clone(), subject: free.subject.clone() }
+            }
         }
     }
 
     /// Asks for the list from its beginning.
     fn start(&mut self, settings: &Settings) {
+        // The first time, and after something went wrong.
+        let again = self.number == 0 || self.failed.is_some();
+        self.title = settings.cloud.drive.title();
         self.number += 1;
         self.entries.clear();
         (self.loaded, self.failed, self.next) = (false, None, None);
         (self.more, self.stuck, self.changed) = (false, false, false);
         self.list = List::default();
-        let search = self.wanted(settings);
+        let search = self.wanted(settings, again);
         self.asks.push(Ask::List { number: self.number, search, next: None });
     }
 
@@ -411,26 +468,43 @@ impl Catalog {
                 }
                 return if here { Wish::Look } else { Wish::Redraw };
             }
+            News::Removed { url, done } => {
+                let is_it = |entry: &Entry| entry.files.iter().any(|file| file.url == url);
+                if done.is_ok() {
+                    self.entries.retain(|entry| !is_it(entry));
+                }
+                if let Some(open) = self.open.as_mut().filter(|open| is_it(&open.entry)) {
+                    match done {
+                        Ok(()) => self.open = None,
+                        Err(why) => open.removing = Removing::Failed(why),
+                    }
+                }
+            }
         }
         Wish::Redraw
     }
 
     /// Whether something that is on the screen is still to come.
     pub fn is_busy(&self) -> bool {
-        !self.loaded && self.failed.is_none() && !self.only_address
-            || self.open.as_ref().is_some_and(|open| open.waiting || matches!(open.getting, Getting::Percent(_)))
+        self.number > 0 && !self.loaded && self.failed.is_none()
+            || self.open.as_ref().is_some_and(|open| open.waiting || matches!(open.getting, Getting::Percent(_)) || matches!(open.removing, Removing::Now))
             || !self.asked.is_empty()
     }
 
     /// The filters in groups, with whether each is on.
     fn filters(&self, settings: &Settings) -> Vec<(&'static str, Vec<(String, bool)>)> {
         let of = |known: &[(&str, &str)], now: &Option<String>| known.iter().map(|(id, name)| (name.to_string(), now.as_deref() == Some(id))).collect();
-        if !self.own {
-            let free = &settings.gutenberg;
-            return vec![("Language", of(&LANGUAGES, &free.language)), ("Subject", of(&SUBJECTS, &free.subject))];
+        let missing = |on: bool| ("Status", vec![("Not downloaded".to_string(), on)]);
+        match self.from {
+            Origin::Gutenberg => {
+                let free = &settings.gutenberg;
+                return vec![("Language", of(&LANGUAGES, &free.language)), ("Subject", of(&SUBJECTS, &free.subject))];
+            }
+            Origin::Cloud => return vec![missing(settings.cloud.missing)],
+            Origin::Calibre => {}
         }
         let own = &settings.own_calibre;
-        let mut groups = vec![("Status", vec![("Not downloaded".to_string(), own.missing)])];
+        let mut groups = vec![missing(own.missing)];
         if self.libraries.len() > 1 {
             groups.push(("Library", self.libraries.iter().map(|(id, name)| (name.clone(), own.library.as_ref() == Some(id))).collect()));
         }
@@ -438,16 +512,17 @@ impl Catalog {
     }
 
     fn filter(&mut self, settings: &mut Settings, group: usize, n: usize) {
-        match (self.own, group) {
-            (false, 0) => toggle(&mut settings.gutenberg.language, LANGUAGES[n].0),
-            (false, _) => toggle(&mut settings.gutenberg.subject, SUBJECTS[n].0),
+        match (self.from, group) {
+            (Origin::Gutenberg, 0) => toggle(&mut settings.gutenberg.language, LANGUAGES[n].0),
+            (Origin::Gutenberg, _) => toggle(&mut settings.gutenberg.subject, SUBJECTS[n].0),
             // Those are only left out here, so there is nothing to ask.
-            (true, 0) => {
-                settings.own_calibre.missing = !settings.own_calibre.missing;
+            (Origin::Cloud, _) | (Origin::Calibre, 0) => {
+                let missing = if self.from == Origin::Cloud { &mut settings.cloud.missing } else { &mut settings.own_calibre.missing };
+                *missing = !*missing;
                 self.list = List::default();
                 return;
             }
-            (true, _) => {
+            (Origin::Calibre, _) => {
                 if let Some((id, _)) = self.libraries.get(n) {
                     toggle(&mut settings.own_calibre.library, id);
                 }
@@ -493,9 +568,13 @@ impl Catalog {
             Action::Nothing => return Wish::Nothing,
             Action::Close => return Wish::Close,
             Action::Quick => return Wish::Quick,
-            Action::Show(Panel::None) if self.only_address => return Wish::Close,
+            // Nothing has been asked for yet.
+            Action::Show(Panel::None) if self.number == 0 => return Wish::Close,
             Action::Show(panel) => {
+                let is_cloud = self.from == Origin::Cloud;
                 self.typed = match panel {
+                    Panel::Address if is_cloud => settings.cloud.drive.address.clone(),
+                    Panel::Name if is_cloud => settings.cloud.drive.name.clone(),
                     Panel::Address => settings.own_calibre.address.clone(),
                     Panel::Name => settings.own_calibre.name.clone(),
                     _ => self.query.clone(),
@@ -511,6 +590,18 @@ impl Catalog {
                 if self.keyboard.press(key, &mut self.typed) {
                     let typed = std::mem::take(&mut self.typed);
                     match self.panel {
+                        Panel::Address if self.from == Origin::Cloud => {
+                            let Some(address) = address(&typed, self.from) else { return Wish::Redraw };
+                            let drive = &mut settings.cloud.drive;
+                            if drive.address != address {
+                                // The password was for the other one.
+                                *drive = CloudDrive { address, ..CloudDrive::default() };
+                            }
+                            self.typed.clone_from(&drive.name);
+                            self.keyboard = Keyboard::default();
+                            self.panel = Panel::Name;
+                            return Wish::Redraw;
+                        }
                         Panel::Address => {
                             let own = &mut settings.own_calibre;
                             if own.address != typed.trim() {
@@ -528,6 +619,11 @@ impl Catalog {
                             self.panel = if self.name.is_empty() { Panel::Name } else { Panel::Password };
                             return Wish::Redraw;
                         }
+                        Panel::Password if self.from == Origin::Cloud => {
+                            (settings.cloud.drive.name, settings.cloud.drive.password) = (std::mem::take(&mut self.name), typed);
+                            // What is there has to be looked at anew.
+                            self.number = 0;
+                        }
                         Panel::Password => (settings.own_calibre.name, settings.own_calibre.password) = (std::mem::take(&mut self.name), typed),
                         _ => self.query = typed.trim().into(),
                     }
@@ -540,19 +636,32 @@ impl Catalog {
                 self.start(settings);
             }
             Action::Again => self.start(settings),
+            Action::Remove => {
+                self.panel = Panel::None;
+                let Some(open) = &mut self.open else { return Wish::Nothing };
+                let Some(file) = open.entry.files.first() else { return Wish::Nothing };
+                self.asks.push(Ask::Remove { url: file.url.clone() });
+                open.removing = Removing::Now;
+            }
             Action::Sort(n) => {
-                if self.own {
-                    let sort = CALIBRE_SORTS[n].0;
-                    // Names start from A, and dates from the latest.
-                    settings.own_calibre.descending = matches!(sort, CalibreSort::Recent | CalibreSort::Published);
-                    settings.own_calibre.sort = sort;
-                } else {
-                    settings.gutenberg.sort = FREE_SORTS[n].0;
+                // Names start from A, and dates from the latest.
+                match self.from {
+                    Origin::Calibre => {
+                        let sort = CALIBRE_SORTS[n].0;
+                        settings.own_calibre.descending = matches!(sort, CalibreSort::Recent | CalibreSort::Published);
+                        settings.own_calibre.sort = sort;
+                    }
+                    Origin::Cloud => {
+                        let sort = CLOUD_SORTS[n].0;
+                        settings.cloud.descending = matches!(sort, CloudSort::Recent | CloudSort::Size);
+                        settings.cloud.sort = sort;
+                    }
+                    Origin::Gutenberg => settings.gutenberg.sort = FREE_SORTS[n].0,
                 }
                 self.changed = true;
             }
             Action::Descending(descending) => {
-                settings.own_calibre.descending = descending;
+                *(if self.from == Origin::Cloud { &mut settings.cloud.descending } else { &mut settings.own_calibre.descending }) = descending;
                 self.changed = true;
             }
             Action::View(view) => {
@@ -561,8 +670,11 @@ impl Catalog {
             }
             Action::Filter(group, n) => self.filter(settings, group, n),
             Action::ClearFilters => {
-                (settings.gutenberg.language, settings.gutenberg.subject) = (None, None);
-                (settings.own_calibre.missing, settings.own_calibre.library) = (false, None);
+                match self.from {
+                    Origin::Gutenberg => (settings.gutenberg.language, settings.gutenberg.subject) = (None, None),
+                    Origin::Calibre => (settings.own_calibre.missing, settings.own_calibre.library) = (false, None),
+                    Origin::Cloud => settings.cloud.missing = false,
+                }
                 self.changed = true;
             }
             Action::Entry(index) => {
@@ -572,7 +684,7 @@ impl Catalog {
                     self.asks.push(Ask::Book { url: url.clone() });
                 }
                 self.about = List::default();
-                self.open = Some(Open { entry, waiting, getting: Getting::No });
+                self.open = Some(Open { entry, waiting, getting: Getting::No, removing: Removing::No });
             }
             Action::Scroll(scroll) => {
                 self.stuck = false;
@@ -596,7 +708,7 @@ impl Catalog {
                     return Wish::Read(path);
                 }
                 if let Some(source) = open.entry.files.first() {
-                    self.asks.push(Ask::Get { title: open.entry.title.clone(), author: open.entry.author.clone(), source: source.clone() });
+                    self.asks.push(Ask::Get { title: open.entry.title.clone(), author: open.entry.author.clone(), file: open.entry.file.clone(), source: source.clone() });
                     open.getting = Getting::Percent(0);
                 } else if let Some(url) = open.entry.more.clone().filter(|_| !open.waiting) {
                     (open.waiting, open.getting) = (true, Getting::No);
@@ -624,14 +736,19 @@ impl Catalog {
 
         // Books first, so that whatever overlaps them hides them.
         let area = Rect::new(0.0, 320.0, w, h - 320.0);
-        let missing = self.own && settings.own_calibre.missing;
+        let missing = match self.from {
+            Origin::Gutenberg => false,
+            Origin::Calibre => settings.own_calibre.missing,
+            Origin::Cloud => settings.cloud.missing,
+        };
         let shown: Vec<usize> = (0..self.entries.len()).filter(|index| !missing || self.owned[*index].is_none()).collect();
         if let Some(trouble) = self.failed.clone() {
             self.draw_failed(c, &trouble);
         } else if shown.is_empty() {
             let coming = !self.loaded || self.next.is_some() && !self.stuck;
-            let looking = self.own && self.libraries.is_empty();
-            let text = if !coming { "Nothing found." } else if looking { "Looking for Calibre…" } else { "Loading…" };
+            let looking = self.from == Origin::Calibre && self.libraries.is_empty();
+            let empty = self.from == Origin::Cloud && self.entries.is_empty() && self.query.is_empty();
+            let text = if !coming && empty { "No books here yet." } else if !coming { "Nothing found." } else if looking { "Looking for Calibre…" } else { "Loading…" };
             c.text(w / 2.0, area.y + area.h * 0.35, text, plain(38.0), Align::Center);
         }
         self.draw_books(c, settings, &shown, area);
@@ -651,6 +768,14 @@ impl Catalog {
             _ => {}
         }
         self.draw_open(c, books);
+        if self.panel == Panel::Remove
+            && let Some(open) = &self.open
+        {
+            let text = format!("“{}” will be gone from {}, for all your devices. A copy on this one stays.", open.entry.title, self.title);
+            let (r, places) = widgets::dialog(c, &format!("Delete from {}?", self.title), &text, &["CANCEL", "DELETE"]);
+            self.cover_all(c, r);
+            self.touch.extend(places.into_iter().zip([Action::Show(Panel::None), Action::Remove]));
+        }
     }
 
     /// Touches outside a window close it, and touches on its empty parts do nothing.
@@ -678,7 +803,12 @@ impl Catalog {
         self.touch.push((field, Action::Show(Panel::Search)));
         let left = field.x + 125.0;
         if self.query.is_empty() {
-            c.text(left, 171.0, if self.own { "Search Calibre" } else { "Search Project Gutenberg" }, bold(36.0), Align::Left);
+            let hint = match self.from {
+                Origin::Gutenberg => "Search Project Gutenberg".into(),
+                Origin::Calibre => "Search Calibre".into(),
+                Origin::Cloud => c.fit(&format!("Search {}", self.title), bold(36.0), field.w - 160.0),
+            };
+            c.text(left, 171.0, &hint, bold(36.0), Align::Left);
         } else {
             let query = c.fit(&self.query, plain(36.0), field.w - 250.0);
             c.text(left, 171.0, &query, plain(36.0), Align::Left);
@@ -686,19 +816,15 @@ impl Catalog {
             self.touch.push((Rect::new(w - 155.0, 97.0, 155.0, 115.0), Action::LeaveSearch));
         }
         let on: Vec<String> = self.filters(settings).into_iter().flat_map(|(_, filters)| filters).filter(|(_, on)| *on).map(|(name, _)| name).collect();
-        let (by, descending) = if self.own {
-            let own = &settings.own_calibre;
-            (CALIBRE_SORTS.iter().find(|(sort, _)| *sort == own.sort).map(|(_, name)| *name), own.descending)
-        } else {
-            // Project Gutenberg has only one way for each.
-            let by = settings.gutenberg.sort;
-            (FREE_SORTS.iter().find(|(sort, _)| *sort == by).map(|(_, name)| *name), by != FreeSort::Title)
-        };
-        let (filters, sort) = widgets::tools(c, &on.join(", "), by.unwrap_or_default(), descending);
+        let (sorts, descending) = self.sorts(settings);
+        let by = sorts.iter().find(|(_, on)| *on).map_or("", |(name, _)| *name);
+        // Project Gutenberg has only one way for each.
+        let descending = descending.unwrap_or(settings.gutenberg.sort != FreeSort::Title);
+        let (filters, sort) = widgets::tools(c, &on.join(", "), by, descending);
         self.tools = Some((filters, sort));
         self.touch.push((filters, Action::Show(Panel::Filters)));
         self.touch.push((sort, Action::Show(Panel::Sort)));
-        if !self.own {
+        if self.from == Origin::Gutenberg {
             icons::info(c, sort.x - 40.0, 266.0, BLACK);
             self.touch.push((Rect::new(sort.x - 95.0, 213.0, 95.0, 105.0), Action::Show(Panel::About)));
         }
@@ -709,8 +835,9 @@ impl Catalog {
         let (name, action) = if trouble.sign_in { ("Sign In", Action::Show(Panel::Name)) } else { ("Try Again", Action::Again) };
         let again = widgets::pill(c, 65.0, 430.0 + lines as f32 * 50.0, 44.0, name, None, true, true);
         self.touch.push((again, action));
-        if self.own {
-            let change = widgets::pill(c, again.x + again.w + 30.0, again.y, 44.0, "Type Its Address", None, false, true);
+        if self.from != Origin::Gutenberg {
+            let name = if self.from == Origin::Cloud { "Change Its Address" } else { "Type Its Address" };
+            let change = widgets::pill(c, again.x + again.w + 30.0, again.y, 44.0, name, None, false, true);
             self.touch.push((change, Action::Show(Panel::Address)));
         }
     }
@@ -777,16 +904,26 @@ impl Catalog {
             && last + 3 * places.len() >= shown.len()
             && let Some(next) = &self.next
         {
-            self.asks.push(Ask::List { number: self.number, search: self.wanted(settings), next: Some(next.clone()) });
+            self.asks.push(Ask::List { number: self.number, search: self.wanted(settings, false), next: Some(next.clone()) });
             self.more = true;
         }
         let bar = self.list.bar(c, c.width() - 58.0, area.y + 40.0, area.h - 80.0);
         self.touch.extend(bar.into_iter().map(|(place, scroll)| (place, Action::Scroll(scroll))));
     }
 
+    /// The ways to sort, with whether each is on, and whether the order goes down, where that can be chosen.
+    fn sorts(&self, settings: &Settings) -> (Vec<(&'static str, bool)>, Option<bool>) {
+        match self.from {
+            Origin::Gutenberg => (FREE_SORTS.iter().map(|(sort, name)| (*name, *sort == settings.gutenberg.sort)).collect(), None),
+            Origin::Calibre => (CALIBRE_SORTS.iter().map(|(sort, name)| (*name, *sort == settings.own_calibre.sort)).collect(), Some(settings.own_calibre.descending)),
+            Origin::Cloud => (CLOUD_SORTS.iter().map(|(sort, name)| (*name, *sort == settings.cloud.sort)).collect(), Some(settings.cloud.descending)),
+        }
+    }
+
     fn draw_sort(&mut self, c: &mut Canvas, settings: &Settings) {
         let w = c.width();
-        let below = if self.own { 547.0 } else { 416.0 };
+        let (sorts, descending) = self.sorts(settings);
+        let below = if descending.is_some() { 547.0 } else { 416.0 };
         let top = widgets::sheet(c, below + 215.0);
         self.cover_all(c, Rect::new(0.0, top, w, below + 215.0));
         self.keep_tool(top, Panel::Filters);
@@ -795,13 +932,11 @@ impl Catalog {
         let mut row = |c: &mut Canvas, y: f32, pills: &[(&str, Option<icons::Icon>, bool)], action: &dyn Fn(usize) -> Action| {
             self.touch.extend(widgets::pill_row(c, y, pills).into_iter().enumerate().map(|(n, place)| (place, action(n))));
         };
-        if self.own {
-            let own = &settings.own_calibre;
-            row(c, top + 216.0, &CALIBRE_SORTS.map(|(sort, name)| (name, None, sort == own.sort)), &Action::Sort);
+        let pills: Vec<(&str, Option<icons::Icon>, bool)> = sorts.into_iter().map(|(name, on)| (name, None, on)).collect();
+        row(c, top + 216.0, &pills, &Action::Sort);
+        if let Some(descending) = descending {
             c.fill(Rect::new(72.0, top + 315.0, w - 144.0, 2.0), GRAY + 20);
-            row(c, top + 346.0, &[("Ascending", None, !own.descending), ("Descending", None, own.descending)], &|n| Action::Descending(n == 1));
-        } else {
-            row(c, top + 216.0, &FREE_SORTS.map(|(sort, name)| (name, None, sort == settings.gutenberg.sort)), &Action::Sort);
+            row(c, top + 346.0, &[("Ascending", None, !descending), ("Descending", None, descending)], &|n| Action::Descending(n == 1));
         }
         widgets::heading(c, top + below, "View options");
         let views = widgets::VIEWS.map(|(view, name, icon)| (name, Some(icon), view == settings.shelf.view));
@@ -855,7 +990,6 @@ impl Catalog {
     fn draw_typing(&mut self, c: &mut Canvas, status: &Status) {
         let quick = widgets::status_bar(c, status);
         self.touch.push((quick, Action::Quick));
-        let is_address = self.panel == Panel::Address;
         let hint = match self.panel {
             Panel::Address => "Address",
             Panel::Name => "Name",
@@ -865,12 +999,24 @@ impl Catalog {
         let (_, go, close) = widgets::search_field(c, &self.typed, hint, true);
         self.touch.push((close, Action::Show(Panel::None)));
         self.touch.push((go, Action::Key(Key::Enter)));
-        if is_address {
-            let home = "At home: in Calibre, choose Connect/share, then Start Content server. That menu then shows an address, such as 192.168.0.5. Leave this empty to find it automatically.";
-            let away = "Away from home: set a username and password in Calibre first, under Sharing over the net. Then use a tunnel, such as Tailscale Funnel, on the computer and type the https address it gives you.";
-            let wide = c.width() - 130.0;
-            let (lines, _) = c.paragraph(65.0, 300.0, wide, 46.0, 5, home, plain(31.0), None);
-            c.paragraph(65.0, 330.0 + lines as f32 * 46.0, wide, 46.0, 5, away, plain(31.0), None);
+        let texts: &[&str] = match (self.from, self.panel) {
+            (Origin::Cloud, Panel::Address) => &[
+                "Any drive with WebDAV works. For Nextcloud, type the address you open it at. For Koofr, koofr.net is enough. Others show an address for WebDAV in their settings.",
+                "Dropbox, Google Drive and OneDrive do not have this themselves. Koofr is free and can link them. They are then at app.koofr.net/dav/Dropbox, for example.",
+                "Books come from the folder Books, or from the folder at the end of the address.",
+            ],
+            (Origin::Cloud, Panel::Name) => &["The name or the email address you sign in to the drive with."],
+            (Origin::Cloud, Panel::Password) => &["Better than your own password is one just for Kuiwi, which you can take back at any time. Nextcloud makes one under Security, and Koofr under Password in its preferences, where it is needed."],
+            (_, Panel::Address) => &[
+                "At home: in Calibre, choose Connect/share, then Start Content server. That menu then shows an address, such as 192.168.0.5. Leave this empty to find it automatically.",
+                "Away from home: set a username and password in Calibre first, under Sharing over the net. Then use a tunnel, such as Tailscale Funnel, on the computer and type the https address it gives you.",
+            ],
+            _ => &[],
+        };
+        let mut y = 300.0;
+        for text in texts {
+            let (lines, _) = c.paragraph(65.0, y, c.width() - 130.0, 46.0, 5, text, plain(31.0), None);
+            y += 30.0 + lines as f32 * 46.0;
         }
         let keys = self.keyboard.draw(c);
         self.touch.extend(keys.into_iter().map(|(place, key)| (place, Action::Key(key))));
@@ -895,7 +1041,18 @@ impl Catalog {
         };
         let action = c.fit(&action, plain(33.0), c.width() - 104.0);
         let cover = entry.cover.as_ref().and_then(|url| self.covers.get(url)?.as_ref());
-        let sheet = widgets::about(c, &info, cover, &[&action], &mut self.about);
+        let remove = match &open.removing {
+            Removing::No => format!("Delete from {}", self.title),
+            Removing::Now => "Deleting…".into(),
+            Removing::Failed(why) => format!("Not deleted. {why}"),
+        };
+        let remove = c.fit(&remove, plain(33.0), c.width() - 104.0);
+        let (mut names, mut actions) = (vec![action.as_str()], vec![Action::Get]);
+        if entry.can_delete {
+            names.push(&remove);
+            actions.push(if matches!(open.removing, Removing::Now) { Action::Nothing } else { Action::Show(Panel::Remove) });
+        }
+        let sheet = widgets::about(c, &info, cover, &names, &mut self.about);
         // The compact view has none yet.
         if let Some(url) = &entry.cover
             && !self.covers.contains_key(url)
@@ -908,7 +1065,7 @@ impl Catalog {
         self.touch.push((Rect { h: 100.0, ..sheet.frame }, Action::CloseBook));
         self.touch.extend(sheet.scroll.into_iter().map(|(place, scroll)| (place, Action::ScrollAbout(scroll))));
         self.touch.extend(sheet.author.map(|place| (place, Action::By)));
-        self.touch.extend(sheet.actions.into_iter().map(|place| (place, Action::Get)));
+        self.touch.extend(sheet.actions.into_iter().zip(actions));
     }
 }
 
@@ -931,14 +1088,21 @@ mod tests {
 
     #[test]
     fn addresses_are_completed_as_people_mean_them() {
-        let is = |typed: &str, url: &str| assert_eq!(address(typed).as_deref(), Some(url));
+        let is = |typed: &str, url: &str| assert_eq!(address(typed, Origin::Calibre).as_deref(), Some(url));
         is("192.168.0.5:8080", "http://192.168.0.5:8080");
         is(" books.example.org/calibre ", "https://books.example.org/calibre");
         is("nas.local", "http://nas.local:8080");
         is("192.168.0.5", "http://192.168.0.5:8080");
         is("me:pw@192.168.0.5/opds", "http://me:pw@192.168.0.5:8080/opds");
         is("HTTP://a.b", "HTTP://a.b");
-        assert_eq!((address(""), address("two words")), (None, None));
+        assert_eq!(["", "two words"].map(|typed| address(typed, Origin::Calibre)), [None, None]);
+        let drive = |typed: &str| CloudDrive { address: address(typed, Origin::Cloud).unwrap(), ..CloudDrive::default() };
+        let is = |typed: &str, url: &str, title: &str| assert_eq!((drive(typed).address.as_str(), drive(typed).title().as_str()), (url, title));
+        is("koofr.net", "https://app.koofr.net/dav/Koofr", "Koofr");
+        is("app.koofr.net/dav/Google%20Drive", "https://app.koofr.net/dav/Google%20Drive", "Google Drive");
+        is("app.koofr.net/dav/Dropbox/Apps/Rakuten Kobo", "https://app.koofr.net/dav/Dropbox/Apps/Rakuten Kobo", "Dropbox");
+        is("cloud.example.org:8443/remote.php/webdav", "https://cloud.example.org:8443/remote.php/webdav", "Nextcloud");
+        is("192.168.0.5:5005/books", "http://192.168.0.5:5005/books", "your drive");
     }
 
     #[test]
@@ -952,7 +1116,7 @@ mod tests {
     #[test]
     fn a_list_goes_on_until_the_screen_is_full() {
         let settings = Settings::default();
-        let mut catalog = Catalog::new(false, &settings);
+        let mut catalog = Catalog::new(Origin::Gutenberg, &settings);
         assert!(matches!(&catalog.asks()[..], [Ask::List { number: 1, next: None, .. }]));
         assert_eq!(catalog.hear(News::List { number: 0, found: Ok(feed(&["x"], None)) }), Wish::Nothing, "for a list that is gone");
         catalog.hear(News::List { number: 1, found: Ok(feed(&["1"], Some("b"))) });
@@ -969,7 +1133,7 @@ mod tests {
     #[test]
     fn filters_are_asked_for_once_their_sheet_closes() {
         let mut settings = Settings::default();
-        let mut catalog = Catalog::new(false, &settings);
+        let mut catalog = Catalog::new(Origin::Gutenberg, &settings);
         catalog.asks();
         catalog.hear(News::List { number: 1, found: Ok(feed(&["1"], None)) });
         catalog.panel = Panel::Filters;
@@ -987,7 +1151,7 @@ mod tests {
     #[test]
     fn books_that_are_here_can_be_left_out() {
         let mut settings = Settings::default();
-        let mut catalog = Catalog::new(true, &settings);
+        let mut catalog = Catalog::new(Origin::Calibre, &settings);
         catalog.hear(News::List { number: 1, found: Ok(feed(&["Emma", "Dracula"], None)) });
         let books = [BookInfo { title: "Emma".into(), known: true, ..BookInfo::default() }];
         let shown = |catalog: &Catalog| catalog.touch.iter().filter_map(|(_, action)| if let Action::Entry(n) = action { Some(*n) } else { None }).collect::<Vec<_>>();
@@ -1001,7 +1165,7 @@ mod tests {
     #[test]
     fn signing_in_is_remembered() {
         let mut settings = Settings::default();
-        let mut catalog = Catalog::new(true, &settings);
+        let mut catalog = Catalog::new(Origin::Calibre, &settings);
         catalog.hear(News::List { number: 1, found: Err(Trouble { why: "Who?".into(), sign_in: true }) });
         draw(&mut catalog, &settings, &[]);
         let sign_in = catalog.touch.iter().find(|(_, action)| *action == Action::Show(Panel::Name)).unwrap().0;
@@ -1015,13 +1179,13 @@ mod tests {
         }
         let wanted = Some(("reader".to_string(), "tea & Cake ".to_string()));
         assert!(matches!(&catalog.asks()[..], [Ask::List { search: Search::Calibre { login, .. }, .. }] if *login == wanted));
-        assert!(matches!(&Catalog::new(true, &settings).asks()[..], [Ask::List { search: Search::Calibre { login, .. }, .. }] if *login == wanted));
+        assert!(matches!(&Catalog::new(Origin::Calibre, &settings).asks()[..], [Ask::List { search: Search::Calibre { login, .. }, .. }] if *login == wanted));
     }
 
     #[test]
     fn calibre_is_looked_for_unless_its_address_was_typed() {
         let mut settings = Settings::default();
-        let mut catalog = Catalog::new(true, &settings);
+        let mut catalog = Catalog::new(Origin::Calibre, &settings);
         let typed = |asks: Vec<Ask>| match asks.into_iter().next_back() {
             Some(Ask::List { search: Search::Calibre { address, .. }, .. }) => address,
             other => panic!("{other:?}"),
@@ -1034,7 +1198,7 @@ mod tests {
         }
         catalog.input(&c, &mut settings, &[], Input::Key(Key::Enter));
         assert_eq!(typed(catalog.asks()).as_deref(), Some("http://192.168.0.5:8080"));
-        assert_eq!(typed(Catalog::new(true, &settings).asks()).as_deref(), Some("http://192.168.0.5:8080"));
+        assert_eq!(typed(Catalog::new(Origin::Calibre, &settings).asks()).as_deref(), Some("http://192.168.0.5:8080"));
 
         settings.own_calibre.password = "for the first".into();
         let mut only = Catalog::address(&settings);
@@ -1042,6 +1206,6 @@ mod tests {
             only.input(&c, &mut settings, &[], Input::Key(Key::Backspace));
         }
         assert_eq!(only.input(&c, &mut settings, &[], Input::Key(Key::Enter)), Wish::Close);
-        assert_eq!((typed(Catalog::new(true, &settings).asks()), settings.own_calibre.password.as_str()), (None, ""));
+        assert_eq!((typed(Catalog::new(Origin::Calibre, &settings).asks()), settings.own_calibre.password.as_str()), (None, ""));
     }
 }

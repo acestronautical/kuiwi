@@ -4,6 +4,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 ## 1.7.0
 
+- Browse the books on your own cloud drive, download them, upload yours, and delete them there: Settings, Extras, Cloud drive. It works with Nextcloud, Koofr, a NAS and others that have WebDAV. Koofr can link Dropbox, Google Drive and OneDrive.
 - New kiwis: while Kuiwi updates, while it sleeps without a cover, while a computer has the drive, after a crash, and in a library without books
 - Looks for updates once a day while Wi-Fi is on, and asks what to do: now, later, or never for that version. Settings, Device options turns this off.
 - Updates after this one unpack much faster, as only what has changed is written, and they show how far they are

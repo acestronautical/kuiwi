@@ -15,7 +15,7 @@ use crate::related::{self, Number, show_number};
 use crate::state::{Settings, Shelf, Sort, Stage, View};
 use crate::update::{self, Update};
 use crate::widgets::{self, List, Scroll, Sign};
-use crate::{BookInfo, Host, Input, Offer, Status, Way, icons};
+use crate::{BookInfo, Host, Input, Offer, Status, Upload, Way, icons};
 
 const SORTS: [(Sort, &str); 6] = [
     (Sort::Recent, "Recent"),
@@ -58,6 +58,7 @@ enum Action {
     Delete(usize),
     DeleteFormat(usize),
     Update(usize),
+    Upload(usize),
     /// Every book by the author of this one.
     By(usize),
     /// Every book, those that belong with this one first.
@@ -95,6 +96,8 @@ pub enum Wish {
     FindDetails(usize, bool),
     /// Use these, or the book's own.
     ChangeDetails(usize, Option<Offer>),
+    /// Send a copy to someone's drive.
+    Upload(usize),
     Quick,
     Settings,
     Web,
@@ -115,6 +118,8 @@ pub struct Library {
     nearby: Vec<usize>,
     /// The book that is about to open.
     pub opening: Option<usize>,
+    /// How the book on show is doing on its way to a drive.
+    pub upload: Option<Upload>,
     panel: Panel,
     touch: Vec<(Rect, Action)>,
     list: List,
@@ -214,6 +219,7 @@ impl Library {
             visible: Vec::new(),
             nearby: Vec::new(),
             opening: None,
+            upload: None,
             panel: Panel::None,
             touch: Vec::new(),
             list: List::default(),
@@ -573,6 +579,7 @@ impl Library {
                 self.panel = Panel::None;
                 return Wish::Finish(index, finished);
             }
+            Action::Upload(index) => return Wish::Upload(index),
             Action::Update(index) => {
                 self.panel = Panel::Update;
                 self.update = Some(Update::new(index, self.cover(&self.books[index]).is_some()));
@@ -726,7 +733,7 @@ impl Library {
             }
             Panel::Sort => self.draw_sort(c, &settings.shelf),
             Panel::Filters => self.draw_filters(c, &settings.shelf),
-            Panel::Book(index) => self.draw_book(c, index),
+            Panel::Book(index) => self.draw_book(c, settings, index),
             Panel::Formats(index) => self.draw_formats(c, index),
             Panel::DeleteFormat(index) => {
                 let format = self.books[index].format();
@@ -1053,7 +1060,12 @@ impl Library {
         }
     }
 
-    fn draw_book(&mut self, c: &mut Canvas, index: usize) {
+    /// The book whose details are on the screen.
+    pub fn shown(&self) -> Option<&BookInfo> {
+        if let Panel::Book(index) = self.panel { self.books.get(index) } else { None }
+    }
+
+    fn draw_book(&mut self, c: &mut Canvas, settings: &Settings, index: usize) {
         let book = self.books[index].clone();
         let mut actions = Vec::new();
         // One that is being read can go either way.
@@ -1065,6 +1077,20 @@ impl Library {
         }
         actions.push(("Find Related", Action::Related(index)));
         actions.push(("Update Covers and Metadata", Action::Update(index)));
+        let drive = &settings.cloud.drive;
+        let to = drive.title();
+        let (upload, action) = match &self.upload {
+            None => (format!("Upload to {to}"), Action::Upload(index)),
+            Some(Upload::Waiting) => (format!("Uploading to {to}…"), Action::Nothing),
+            Some(Upload::Percent(percent)) => (format!("Uploading to {to}… {percent}%"), Action::Nothing),
+            Some(Upload::Done) => (format!("Uploaded to {to}"), Action::Nothing),
+            Some(Upload::There) => (format!("Already in {to}"), Action::Nothing),
+            Some(Upload::Failed(why)) => (format!("Upload Again. {why}"), Action::Upload(index)),
+        };
+        let upload = c.fit(&upload, plain(33.0), c.width() - 104.0);
+        if drive.is_known() {
+            actions.push((&upload, action));
+        }
         let formats = self.formats(index);
         let mut names: Vec<String> = formats.iter().map(|index| self.books[*index].format()).collect();
         names.dedup();

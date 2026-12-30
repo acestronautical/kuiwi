@@ -1,6 +1,7 @@
-//! Gets lists of books from Project Gutenberg and from someone's own Calibre, and the books themselves.
+//! Gets lists of books from Project Gutenberg and from someone's own Calibre or drive, and the books themselves.
 
 mod calibre;
+pub mod cloud;
 mod gutenberg;
 mod sign_in;
 
@@ -17,7 +18,8 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, anyhow, bail, ensure};
+use cloud::Cloud;
 use kuiwi_ui::catalog::{Ask, Feed, News, Search, Source, Trouble};
 use sign_in::SignIn;
 use url::Url;
@@ -48,7 +50,10 @@ fn why(error: anyhow::Error) -> String {
         Some(ureq::Error::Status(404, _)) => "The server has nothing there.".into(),
         Some(ureq::Error::Status(..)) => "The server has a problem. Try again later.".into(),
         Some(ureq::Error::Transport(_)) => "The server does not answer. Check the Wi-Fi and the address.".into(),
-        None => format!("{error:#}."),
+        None => {
+            let text = format!("{error:#}.");
+            text.chars().take(1).flat_map(char::to_uppercase).chain(text.chars().skip(1)).collect()
+        }
     }
 }
 
@@ -71,12 +76,22 @@ fn bytes(client: &Client, url: &str, most: u64) -> Result<(Vec<u8>, Url)> {
 /// Why a list did not come, and whether signing in would help.
 fn trouble(error: anyhow::Error, signed_in: bool) -> Trouble {
     let sign_in = matches!(error.downcast_ref(), Some(ureq::Error::Status(401, _)));
-    let why = if sign_in && !signed_in { "This Calibre asks for a name and a password.".into() } else { why(error) };
+    let why = if sign_in && !signed_in { "The server asks for a name and a password.".into() } else { why(error) };
     Trouble { why, sign_in }
 }
 
-fn list(client: &Client, search: Search, next: Option<&str>, home: &mut Option<String>) -> Result<Feed, Trouble> {
+fn list(client: &Client, search: Search, next: Option<&str>, home: &mut Option<String>, cloud: &mut Option<Cloud>) -> Result<Feed, Trouble> {
     match search {
+        Search::Cloud { text, sort, descending, drive, again } => {
+            if again || !cloud.as_ref().is_some_and(|cloud| cloud.is(&drive)) {
+                let signed_in = !drive.name.is_empty();
+                let mut new = Cloud::new(client.clone(), drive);
+                *cloud = None;
+                new.load().map_err(|e| trouble(e, signed_in))?;
+                *cloud = Some(new);
+            }
+            Ok(Feed { entries: cloud.as_ref().map(|cloud| cloud.shown(&text, sort, descending)).unwrap_or_default(), ..Feed::default() })
+        }
         Search::Gutenberg { text, sort, language, subject } => {
             let url = next.map_or_else(|| gutenberg::address(&text, sort, language.as_deref(), subject.as_deref()), str::to_string);
             gutenberg::list(client, &url).map_err(|e| trouble(e, false))
@@ -214,12 +229,20 @@ impl Catalog {
         thread::spawn(move || {
             // Where Calibre was found.
             let mut home = None;
+            let mut cloud = None;
             while let Ok(ask) = asked.recv() {
                 let news = match ask {
-                    Ask::List { number, search, next } => News::List { number, found: list(&client, search, next.as_deref(), &mut home) },
+                    Ask::List { number, search, next } => News::List { number, found: list(&client, search, next.as_deref(), &mut home, &mut cloud) },
                     Ask::Book { url } => News::Book { found: gutenberg::book(&client, &url), url },
-                    Ask::Get { title, author, source } => {
-                        let name = file_name(&title, &author, &source.kind);
+                    Ask::Remove { url } => {
+                        let removed = cloud.as_mut().ok_or_else(|| anyhow!("it is not there any more")).and_then(|cloud: &mut Cloud| cloud.delete(&url));
+                        News::Removed { url, done: removed.map_err(why) }
+                    }
+                    Ask::Get { title, author, file, source } => {
+                        let name = match file.as_deref().and_then(|file| Path::new(file).file_stem()?.to_str()) {
+                            Some(stem) => file_name(stem, "", &source.kind),
+                            None => file_name(&title, &author, &source.kind),
+                        };
                         let mut said = None;
                         let got = download(&client, &source, &name, &folder, &halt, |percent| {
                             if said.replace(percent) != Some(percent) {

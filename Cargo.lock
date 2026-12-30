@@ -1737,6 +1737,7 @@ dependencies = [
  "lzma-rust2",
  "md5",
  "pbkdf2",
+ "percent-encoding",
  "ring",
  "roxmltree",
  "rusqlite",

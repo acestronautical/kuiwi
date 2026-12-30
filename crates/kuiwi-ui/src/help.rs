@@ -48,7 +48,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
             ("Which books work", "EPUB, MOBI, AZW3, PDF, FB2, HTML, plain text, and comics as CBZ, CBR or CBT. Books in Amazon’s KFX format or locked with DRM do not open."),
             ("From a phone", "Open Settings, Extras, Send from phone. This also works from a computer, and for fonts and dictionaries."),
             ("From Calibre over Wi-Fi", "Open Settings, Extras, Calibre. Connect as device to send books from the computer, or browse your library from here."),
-            ("Free classics", "Open Settings, Extras, Project Gutenberg."),
+            ("Online", "In Settings, Extras: free classics from Project Gutenberg, and your own cloud drive. Hold a book in the library to send it there."),
             ("With a cable", "Plug it in and tap Connect. The folder Add to Kuiwi takes books, fonts and dictionaries. For EPUBs from Calibre to a Kindle, choose the arrow beside Device there, Configure this device, and move EPUB to the top."),
         ],
     ),

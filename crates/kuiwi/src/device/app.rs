@@ -470,6 +470,7 @@ pub fn start() -> Result<()> {
             }
             // Sleep would cut off what is on its way.
             if app.shell.host.fetcher.is_busy()
+                || app.shell.host.uploads.is_busy()
                 || matches!(app.shell.host.calibre(), Calibre::Connected { now: Some(_), .. })
                 || matches!(app.shell.host.receiving(), Receiving::On { now: Some(_), .. })
             {

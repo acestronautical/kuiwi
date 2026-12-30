@@ -27,14 +27,13 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 - [ ] Highlights, notes and bookmarks from the original software, as is done for how far each book was read
 - [ ] Making sure that Calibre notices over a cable what was deleted in Kuiwi. It should already.
 - [ ] Saving a changed cover and details into the EPUB itself, for those who want that
-- [ ] Cloud storage, such as Dropbox and Google Drive, both ways. Deleting a book from the e-reader leaves it in the cloud.
+- [ ] More than one cloud drive, and drives without WebDAV, if there is a way that needs no account of ours with their makers
 - [ ] Other book servers, such as Calibre-Web and Kavita, if people ask for them
 - [ ] Sending a book to another Kuiwi nearby, or from a phone where there is no Wi-Fi
 
 ## Sync
 
 - [ ] Keeping your place the same on other devices, through KOReader's sync server or one of your own
-- [ ] One Sync button for places, cloud storage, Calibre and updates
 
 ## More Kindles and Kobos
 
@@ -63,6 +62,22 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 - [ ] Offering [our changes](vendor/CHANGES.md) to the projects they are for. First [parley](https://github.com/linebender/parley), where a small
       one makes laying out text about a fifth faster, then [cre-rust](https://github.com/frankyifei/cre-rust).
 - [ ] Replacing packages that nobody looks after any more. None has a known hole.
+
+## Telling people
+
+First it has to work for people we do not know, on models we do not have. Then, one place at a time, so that there is time to answer.
+
+- [ ] A short video: from the original software to reading in Kuiwi, on a real e-reader
+- [ ] Pictures of both side by side, and what is different, on the setup page
+- [ ] Answers to what everyone asks first: can I go back, what happens to my books and my place in them, is it allowed, what if something
+      goes wrong, does it run on mine
+- [ ] A few testers for each model, found where people already talk about these devices, before anything larger
+- [ ] A thread on [MobileRead](https://www.mobileread.com/forums/), where most of those who know these devices are
+- [ ] The lists and wikis that people find by themselves, such as the one for Kindle modding and the awesome lists on GitHub
+- [ ] Reddit, for Kindles, for Kobos and for e-readers in general, each by its own rules on showing your own work
+- [ ] Hacker News, once the setup page can take the visitors and the questions above have answers
+- [ ] A page on how to help: reporting a problem, trying another model, translating, and code
+- [ ] A short text and pictures that anyone who writes about it may use, without logos or names of fonts that belong to others
 
 ## Not planned
 

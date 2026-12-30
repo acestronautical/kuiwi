@@ -1,4 +1,7 @@
-//! Signing in to someone's own Calibre, in the two ways that web servers have for it.
+//! Signing in to someone's own Calibre or drive, in the two ways that web servers have for it.
+
+// The errors are ureq's own.
+#![allow(clippy::result_large_err)]
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -63,12 +66,12 @@ impl Way {
     }
 
     /// `ours` is something that nobody can guess.
-    fn header(&self, name: &str, password: &str, path: &str, count: u32, ours: &str) -> String {
+    fn header(&self, name: &str, password: &str, (method, path): (&str, &str), count: u32, ours: &str) -> String {
         let Self::Digest { realm, nonce, opaque, qop } = self else {
             return format!("Basic {}", base64(format!("{name}:{password}").as_bytes()));
         };
         let sum = |text: String| format!("{:x}", md5::compute(text));
-        let (who, what) = (sum(format!("{name}:{realm}:{password}")), sum(format!("GET:{path}")));
+        let (who, what) = (sum(format!("{name}:{realm}:{password}")), sum(format!("{method}:{path}")));
         let answer = if *qop { sum(format!("{who}:{nonce}:{count:08x}:{ours}:auth:{what}")) } else { sum(format!("{who}:{nonce}:{what}")) };
         let quoted = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
         let mut out = format!("Digest username=\"{}\", realm=\"{}\", nonce=\"{nonce}\", uri=\"{path}\", algorithm=MD5, response=\"{answer}\"", quoted(name), quoted(realm));
@@ -119,13 +122,13 @@ impl SignIn {
     }
 
     /// What to say at `url`, and the way that was used. Nothing if nobody has asked.
-    fn header(&self, url: &Url) -> Option<(String, Way)> {
+    fn header(&self, method: &str, url: &Url) -> Option<(String, Way)> {
         let mut login = self.login();
         let login = login.as_mut().filter(|login| login.to == url.origin())?;
         let way = login.way.clone()?;
         login.count += 1;
         let path = url.query().map_or_else(|| url.path().to_string(), |query| format!("{}?{query}", url.path()));
-        Some((way.header(&login.name, &login.password, &path, login.count, &random()), way))
+        Some((way.header(&login.name, &login.password, (method, &path), login.count, &random()), way))
     }
 
     /// Takes in how the server wants to be told. Returns whether it is worth another try.
@@ -142,17 +145,21 @@ impl SignIn {
     }
 
     pub fn call(&self, agent: &ureq::Agent, url: &str) -> Result<ureq::Response> {
-        let url = Url::parse(url)?;
+        self.send(agent, "GET", &Url::parse(url)?, |request| request.call())
+    }
+
+    /// The same for any method. `send` may be called again, once the server has said how it wants to be told.
+    pub fn send(&self, agent: &ureq::Agent, method: &str, url: &Url, mut send: impl FnMut(ureq::Request) -> Result<ureq::Response, ureq::Error>) -> Result<ureq::Response> {
         let mut tries = 0;
         loop {
-            let header = self.header(&url);
-            let mut request = agent.request_url("GET", &url);
+            let header = self.header(method, url);
+            let mut request = agent.request_url(method, url);
             if let Some((header, _)) = &header {
                 request = request.set("Authorization", header);
             }
             tries += 1;
-            match request.call() {
-                Err(ureq::Error::Status(401, answer)) if tries < 3 && self.learn(&url, &answer, header.as_ref().map(|(_, way)| way)) => {}
+            match send(request) {
+                Err(ureq::Error::Status(401, answer)) if tries < 3 && self.learn(url, &answer, header.as_ref().map(|(_, way)| way)) => {}
                 answer => return Ok(answer?),
             }
         }
@@ -171,10 +178,10 @@ mod tests {
     #[test]
     fn the_sum_is_the_one_in_the_standard() {
         let way = Way::read(r#"Digest realm="testrealm@host.com", qop="auth,auth-int", nonce="dcd98b7102dd2f0e8b11d0f600bfb0c093", opaque="5ccc069c403ebaf9f0171e9517f40e41""#).unwrap();
-        let header = way.header("Mufasa", "Circle Of Life", "/dir/index.html", 1, "0a4f113b");
+        let header = way.header("Mufasa", "Circle Of Life", ("GET", "/dir/index.html"), 1, "0a4f113b");
         assert!(header.contains("response=\"6629fae49393a05397450978507c4ef1\"") && header.contains("nc=00000001"), "{header}");
         assert!(header.ends_with("opaque=\"5ccc069c403ebaf9f0171e9517f40e41\""));
-        assert_eq!(Way::Basic.header("user", "pw", "/", 1, ""), "Basic dXNlcjpwdw==");
+        assert_eq!(Way::Basic.header("user", "pw", ("GET", "/"), 1, ""), "Basic dXNlcjpwdw==");
         assert_eq!([base64(b"a:b"), base64(b"ab")], ["YTpi", "YWI="]);
         assert_eq!(Way::read("Digest realm=\"x\", nonce=\"y\", algorithm=SHA-256"), None);
     }
@@ -192,7 +199,7 @@ mod tests {
                 let nonce = format!("n{}", right / 2);
                 let part = |name: &str| said.iter().flatten().find(|(known, _)| known == name).map(|(_, value)| value.clone()).unwrap_or_default();
                 let way = Way::Digest { realm: "calibre".into(), nonce: part("nonce"), opaque: None, qop: true };
-                let expected = way.header("reader", "tea & Cake", &path, u32::from_str_radix(&part("nc"), 16).unwrap_or(0), &part("cnonce"));
+                let expected = way.header("reader", "tea & Cake", ("GET", &path), u32::from_str_radix(&part("nc"), 16).unwrap_or(0), &part("cnonce"));
                 let ok = part("nonce") == nonce && expected.contains(&format!("response=\"{}\"", part("response")));
                 right += u32::from(ok);
                 let head = if ok { "200 OK".into() } else { format!("401 No\r\nWWW-Authenticate: Digest realm=\"calibre\", nonce=\"{nonce}\", algorithm=\"MD5\", qop=\"auth\"") };

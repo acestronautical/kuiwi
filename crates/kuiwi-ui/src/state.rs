@@ -166,6 +166,7 @@ pub struct Settings {
     pub web: Web,
     pub gutenberg: Gutenberg,
     pub own_calibre: OwnCalibre,
+    pub cloud: Cloud,
 }
 
 impl Settings {
@@ -287,6 +288,64 @@ pub struct OwnCalibre {
 impl Default for OwnCalibre {
     fn default() -> Self {
         Self { address: String::new(), name: String::new(), password: String::new(), sort: CalibreSort::Recent, descending: true, missing: false, library: None }
+    }
+}
+
+/// Someone's own place in the cloud, which has to speak WebDAV.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CloudDrive {
+    /// Whole, with `https`.
+    pub address: String,
+    pub name: String,
+    pub password: String,
+}
+
+impl CloudDrive {
+    pub fn is_known(&self) -> bool {
+        !self.address.is_empty()
+    }
+
+    /// What people call it.
+    pub fn title(&self) -> String {
+        let rest = self.address.split_once("://").map_or(self.address.as_str(), |(_, rest)| rest);
+        let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+        let host = host.split(':').next().unwrap_or_default().to_lowercase();
+        if host == "app.koofr.net" {
+            // Dropbox and others can be linked there, and have a folder each.
+            let folder = path.strip_prefix("dav/").and_then(|path| path.split('/').next()).unwrap_or_default().replace("%20", " ");
+            return if folder.is_empty() { "Koofr".into() } else { folder };
+        }
+        // Nobody thinks of it as a number.
+        if host.parse::<std::net::Ipv4Addr>().is_ok() {
+            return "your drive".into();
+        }
+        if path.contains("remote.php") || host.starts_with("nextcloud.") { "Nextcloud".into() } else { host }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CloudSort {
+    Recent,
+    Title,
+    Author,
+    Size,
+}
+
+/// Which books of that drive to show.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Cloud {
+    pub drive: CloudDrive,
+    pub sort: CloudSort,
+    pub descending: bool,
+    /// Leave out books that are here already.
+    pub missing: bool,
+}
+
+impl Default for Cloud {
+    fn default() -> Self {
+        Self { drive: CloudDrive::default(), sort: CloudSort::Recent, descending: true, missing: false }
     }
 }
 
@@ -493,6 +552,7 @@ impl Default for Settings {
             updates: Updates::default(),
             gutenberg: Gutenberg::default(),
             own_calibre: OwnCalibre::default(),
+            cloud: Cloud::default(),
         }
     }
 }

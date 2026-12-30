@@ -9,13 +9,13 @@ use anyhow::Result;
 use kuiwi_book::Page;
 
 use crate::canvas::{Canvas, Rect};
-use crate::catalog::{self, Catalog};
+use crate::catalog::{self, Catalog, Origin};
 use crate::library::{self, Library};
 use crate::quick;
 use crate::settings::{self, SettingsScreen};
 use crate::state::Settings;
 use crate::web::{self, Browser};
-use crate::{BookInfo, Host, Input, Lights, Outcome, Reader, Receiving, Status, Update, Way, widgets};
+use crate::{BookInfo, Host, Input, Lights, Outcome, Reader, Receiving, Status, Update, Upload, Way, widgets};
 use dialogs::{Message, Question};
 
 pub use dialogs::{OWN_PASSWORD, PowerChoice, developer};
@@ -551,6 +551,12 @@ impl<H: Host> Shell<H> {
         }
     }
 
+    /// How the book whose details are on the screen is doing on its way to someone's drive.
+    fn uploaded(&self) -> Option<Upload> {
+        let drive = &self.settings().cloud.drive;
+        self.library.shown().filter(|_| drive.is_known()).and_then(|book| self.host.uploaded(book, drive))
+    }
+
     /// Whether someone is only looking at the library.
     fn is_calm(&self) -> bool {
         self.place() == Place::Library && self.settings_screen.is_none() && self.catalog.is_none() && self.quick.is_none() && self.library.is_calm()
@@ -709,6 +715,7 @@ impl<H: Host> Shell<H> {
             Some(screen) if wireless && screen.is_offering() => screen.offered != self.host.offered(),
             Some(screen) if wireless && screen.is_calibre() => screen.calibre != self.host.calibre(),
             Some(screen) if wireless && screen.is_about() => screen.update != self.host.update(),
+            None if wireless && self.place() == Place::Library => self.library.upload != self.uploaded(),
             _ => false,
         };
         Ok(more || faded || news || !hides_time && (status.time != self.time || status.online != self.online))
@@ -805,10 +812,17 @@ impl<H: Host> Shell<H> {
                 settings::Wish::LookForUpdate => self.host.look_for_update(),
                 settings::Wish::GetUpdate => self.host.get_update(),
                 settings::Wish::LibraryAddress => self.catalog = Some(Catalog::address(self.settings())),
+                settings::Wish::Cloud | settings::Wish::CloudAddress => {
+                    if self.has_network() {
+                        let settings = self.settings();
+                        self.catalog = Some(if wish == settings::Wish::Cloud { Catalog::new(Origin::Cloud, settings) } else { Catalog::drive(settings) });
+                        self.ask_for_catalog();
+                    }
+                }
                 settings::Wish::Gutenberg | settings::Wish::Library => {
                     if self.has_network() {
                         let is_library = wish == settings::Wish::Library;
-                        self.catalog = Some(Catalog::new(is_library, self.settings()));
+                        self.catalog = Some(Catalog::new(if is_library { Origin::Calibre } else { Origin::Gutenberg }, self.settings()));
                         self.ask_for_catalog();
                     }
                 }
@@ -874,6 +888,12 @@ impl<H: Host> Shell<H> {
                 // One that is ready takes no time.
                 if self.ready.as_ref().is_some_and(|(ready, reader)| ready.path == self.library.books[index].path && reader.suits(&self.settings)) {
                     self.open(index)?;
+                }
+            }
+            library::Wish::Upload(index) => {
+                if self.has_network() {
+                    let drive = self.settings().cloud.drive.clone();
+                    self.host.upload(&self.library.books[index], &drive);
                 }
             }
             library::Wish::FindDetails(index, online) => {
@@ -998,6 +1018,7 @@ impl<H: Host> Shell<H> {
         } else if let Some((_, reader)) = &mut self.reader {
             reader.draw(c, &status)?;
         } else {
+            self.library.upload = self.uploaded();
             self.library.draw(c, &settings, &status);
         }
         if let Some(touch) = &mut self.quick {
