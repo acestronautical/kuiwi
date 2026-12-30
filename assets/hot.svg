@@ -6,8 +6,6 @@
       <circle cx="516" cy="112" r="30"/>
       <path d="M516 64V48M550 78l11-11M564 112h16M550 146l11 11M516 160v16M482 146l-11 11M468 112h-16M482 78l-11-11"/>
     </g>
-    <!-- A foot, out of what is left -->
-    <path d="M528 384l14-48M542 336l-32-16M542 336l-2-36M542 336l34-10" fill="none" stroke="#111" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
     <!-- The beak, as it is there, with what runs off it -->
     <path d="M194 172c-28 36-46 84-50 140 0 7 8 8 10 1 16-46 38-78 66-100z" fill="#111"/>
     <path d="M146 332c6 9 9 14 9 19a9 9 0 0 1-18 0c0-5 3-10 9-19z" fill="#111"/>
