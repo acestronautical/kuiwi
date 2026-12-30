@@ -1,35 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 400" role="img" aria-label="A kiwi that is far too warm">
-  <rect width="440" height="400" fill="#fff"/>
-  <g transform="translate(-66 -76)">
-    <!-- What it has sweated so far -->
-    <path d="M250 462c0-10 44-17 104-17s112 7 112 17-52 13-112 13-104-3-104-13z" fill="#fff" stroke="#111" stroke-width="6"/>
-    <g fill="none" stroke="#111" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M322 350l-14 44 12 48M320 442l-40 8M320 442l-22 20M320 442l14 14"/>
-      <path d="M396 346l10 46-4 50M402 442l-40 8M402 442l-22 20M402 442l14 14"/>
-    </g>
-    <!-- The beak, open, and the tongue -->
-    <path d="M222 214c-20 26-38 54-44 96 0 7 8 8 10 1 12-34 32-54 60-72z" fill="#111"/>
-    <path d="M184 246c-22 14-36 44-28 66 5 13 23 11 25-4 2-18 8-34 20-48z" fill="#fff" stroke="#111" stroke-width="6" stroke-linejoin="round"/>
-    <path d="M182 266c-7 12-11 22-12 34" fill="none" stroke="#111" stroke-width="4" stroke-linecap="round"/>
-    <path d="M194 172c-36 28-62 66-76 116-1 7 7 10 10 3 22-40 50-66 84-78z" fill="#111"/>
-    <path d="M462 268c0 66-52 108-118 108-58 0-98-34-106-80-4-22-12-36-26-48-16-14-26-32-24-54 3-34 32-58 66-56 28 2 44 18 62 26 16 7 32 4 52 8 54 10 94 44 94 96z" fill="#111"/>
-    <!-- 0.0 -->
-    <g fill="#fff"><ellipse cx="217" cy="180" rx="17" ry="21"/><ellipse cx="259" cy="178" rx="17" ry="21"/></g>
-    <circle cx="214" cy="183" r="6" fill="#111"/><circle cx="256" cy="181" r="6" fill="#111"/>
-    <path d="M352 238c34 2 58 22 62 52M344 268c22 2 36 14 40 32" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
-    <!-- Sweat, on it and off it -->
-    <g fill="#fff">
-      <path d="M300 214c9 13 13 20 13 27a13 13 0 0 1-26 0c0-7 4-14 13-27z"/>
-      <path d="M290 296c8 12 12 18 12 24a12 12 0 0 1-24 0c0-6 4-12 12-24z"/>
-      <path d="M428 300c7 11 10 16 10 21a10 10 0 0 1-20 0c0-5 3-10 10-21z"/>
-    </g>
-    <g fill="#fff" stroke="#111" stroke-width="6" stroke-linejoin="round">
-      <path d="M168 102c10 15 15 23 15 31a15 15 0 0 1-30 0c0-8 5-16 15-31z" transform="rotate(-35 168 124)"/>
-      <path d="M128 176c8 12 12 18 12 25a12 12 0 0 1-24 0c0-7 4-13 12-25z" transform="rotate(-65 128 194)"/>
-      <path d="M306 94c10 15 15 23 15 31a15 15 0 0 1-30 0c0-8 5-16 15-31z" transform="rotate(30 306 116)"/>
-      <path d="M486 330c9 14 14 21 14 29a14 14 0 0 1-28 0c0-8 5-15 14-29z"/>
-    </g>
-    <!-- Steam -->
-    <path d="M368 136c-12-14 12-22 0-38M408 148c-12-14 12-22 0-38M446 176c-12-14 12-22 0-38" fill="none" stroke="#111" stroke-width="8" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 410" role="img" aria-label="A kiwi melting in a beach chair">
+  <rect width="520" height="410" fill="#fff"/>
+  <!-- The sun -->
+  <g fill="none" stroke="#111" stroke-width="8" stroke-linecap="round">
+    <circle cx="446" cy="78" r="30"/>
+    <path d="M446 32V16M446 140v-16M400 78h-16M508 78h-16M413 45l-11-11M479 111l11 11M479 45l11-11M413 111l-11 11"/>
   </g>
+  <!-- The beach -->
+  <path d="M16 382c40-8 70 6 112 0s78-6 120 0 86 4 126 0 84-6 130 0" fill="none" stroke="#111" stroke-width="7" stroke-linecap="round"/>
+  <!-- What has melted already -->
+  <path d="M196 376c0-10 34-16 92-16s96 6 96 16-40 13-96 13-92-3-92-13z" fill="#111"/>
+  <!-- The chair -->
+  <g fill="none" stroke="#111" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M150 208L112 380M236 296l-34 84M372 296l34 84" stroke-width="10"/>
+    <path d="M76 138l160 158h152" stroke-width="13"/>
+  </g>
+  <!-- Body, dripping through -->
+  <ellipse cx="238" cy="218" rx="104" ry="80" transform="rotate(38 238 218)" fill="#111" stroke="#fff" stroke-width="14" paint-order="stroke"/>
+  <path d="M232 276v48a9 9 0 0 0 18 0v-20a8 8 0 0 1 16 0v42a9 9 0 0 0 18 0v-52a7 7 0 0 1 14 0v22a9 9 0 0 0 18 0v-50z" fill="#111"/>
+  <path d="M196 184L134 118" stroke="#111" stroke-width="66" stroke-linecap="round"/>
+  <circle cx="132" cy="112" r="42" fill="#111"/>
+  <!-- Legs, put up -->
+  <g fill="none" stroke="#111" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M300 250l54-56 62 34M416 228l6-34M416 228l22-26M416 228l32-8"/>
+    <path d="M306 276l58-16 54 22M418 282l12-32M418 282l26-20M418 282l32 0"/>
+  </g>
+  <!-- The beak, open, and the tongue -->
+  <path d="M146 76c36-28 82-36 132-22 8 3 6 13-2 12-42-6-76 8-106 42z" fill="#111"/>
+  <path d="M168 104c30-12 60-12 90 0 7 3 4 13-4 11-28-7-54-4-80 14z" fill="#111"/>
+  <path d="M196 96c22-8 40 0 46 22 5 20 8 46-6 52-14 5-22-10-22-28 0-16-4-26-18-30z" fill="#fff" stroke="#111" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M224 118c5 10 6 20 6 32" fill="none" stroke="#111" stroke-width="4" stroke-linecap="round"/>
+  <!-- 0.0 -->
+  <g fill="#fff"><ellipse cx="112" cy="102" rx="15" ry="19"/><ellipse cx="149" cy="97" rx="15" ry="19"/></g>
+  <circle cx="113" cy="98" r="5.5" fill="#111"/><circle cx="150" cy="93" r="5.5" fill="#111"/>
+  <!-- A wing, and sweat -->
+  <path d="M238 186c32 8 52 32 54 62M226 212c20 6 32 20 34 38" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+  <g fill="#fff">
+    <path d="M188 172c8 12 12 18 12 24a12 12 0 0 1-24 0c0-6 4-12 12-24z"/>
+    <path d="M196 236c8 12 12 18 12 24a12 12 0 0 1-24 0c0-6 4-12 12-24z"/>
+  </g>
+  <g fill="#fff" stroke="#111" stroke-width="6" stroke-linejoin="round">
+    <path d="M70 40c10 15 15 23 15 31a15 15 0 0 1-30 0c0-8 5-16 15-31z" transform="rotate(-35 70 62)"/>
+    <path d="M42 96c8 12 12 18 12 25a12 12 0 0 1-24 0c0-7 4-13 12-25z" transform="rotate(-60 42 114)"/>
+    <path d="M118 18c8 12 12 18 12 25a12 12 0 0 1-24 0c0-7 4-13 12-25z" transform="rotate(-8 118 36)"/>
+  </g>
+  <!-- A drink, for all the good it does -->
+  <path d="M40 330h44l-7 48H47zM66 330l12-34 16-5" fill="#fff" stroke="#111" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
