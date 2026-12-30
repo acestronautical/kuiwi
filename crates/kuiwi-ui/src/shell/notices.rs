@@ -30,8 +30,8 @@ impl<H: Host> Shell<H> {
     /// What the screen shows while Kuiwi is closed for a computer, before that has the drive and after.
     pub fn draw_sharing(&mut self, c: &mut Canvas, connected: bool) {
         if connected {
-            let lines = ["Copy books to the drive called Kindle.", "Eject it to go back to reading."];
-            self.draw_notice(c, "Connected to your computer", lines);
+            let copy = format!("Copy books to the drive called {}.", self.host.status().brand.drive());
+            self.draw_notice(c, "Connected to your computer", [&copy, "Eject it to go back to reading."]);
         } else {
             self.draw_notice(c, "Connecting to your computer…", ["This takes a few seconds.", ""]);
         }
@@ -39,8 +39,8 @@ impl<H: Host> Shell<H> {
 
     /// What the screen shows after a choice that closes Kuiwi.
     pub fn draw_leaving(&mut self, c: &mut Canvas, choice: PowerChoice) {
-        if choice == PowerChoice::Amazon {
-            self.draw_notice(c, "Opening Amazon’s interface…", ["This takes a minute or two.", "Restart the Kindle to come back to Kuiwi."]);
+        if choice == PowerChoice::Stock {
+            self.draw_notice(c, "Opening the stock interface…", ["This takes a minute or two.", "Restart again to come back to Kuiwi."]);
         } else {
             self.draw_notice(c, "Restarting…", ["This takes a minute or two.", ""]);
         }

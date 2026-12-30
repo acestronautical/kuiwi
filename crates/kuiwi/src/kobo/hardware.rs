@@ -8,9 +8,9 @@ use std::{
 };
 
 use anyhow::Result;
-use kuiwi_ui::{BRIGHTEST, Clock, Lights, Status, Wireless, state::Settings};
+use kuiwi_ui::{BRIGHTEST, Blocked, Brand, Clock, Lights, Status, Wireless, state::Settings};
 
-use super::wifi::Wifi;
+use super::{checks, shares_drive, wifi::Wifi};
 use crate::{
     device::{Time, address, supply},
     machine::Hardware,
@@ -190,10 +190,12 @@ impl Kobo {
 impl Hardware for Kobo {
     fn status(&self) -> Status {
         Status {
+            brand: Brand::Kobo,
+            unkindle: shares_drive(),
             clock: self.time.now(),
             battery: self.level.0,
             charging: self.level.1,
-            plugged: false,
+            plugged: shares_drive() && self.has_cable(),
             airplane: self.wifi.is_airplane(),
             online: self.online,
             lights: self.lights,
@@ -221,6 +223,15 @@ impl Hardware for Kobo {
 
     fn wireless(&mut self) -> Wireless {
         self.wifi.now()
+    }
+
+    fn save_report(&mut self) -> Result<String> {
+        let program = std::env::current_exe()?;
+        checks::save_report(program.parent().unwrap_or(&program), self.buttons)
+    }
+
+    fn blocked(&self) -> Blocked {
+        checks::blocked()
     }
 
     fn scan(&mut self) {

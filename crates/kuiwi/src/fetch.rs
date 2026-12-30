@@ -96,7 +96,7 @@ fn get(item: &Item, kind: ExtraKind, into: &Path, indexes: &Path, mut progress: 
     fs::create_dir_all(&new)?;
     // Dictionaries unpack to about six times their size, and their index comes on top.
     let needed = if kind == ExtraKind::Dictionary { size * 9 } else { size };
-    ensure!(free(into) > needed + SPARE, "there is not enough room on the Kindle");
+    ensure!(free(into) > needed + SPARE, "there is not enough room");
     let mut before = 0;
     for file in &item.files {
         let to = new.join(file.file.as_deref().unwrap_or("archive"));

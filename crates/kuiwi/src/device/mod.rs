@@ -10,6 +10,8 @@ mod frame;
 mod input;
 #[cfg(target_os = "linux")]
 mod joining;
+#[cfg(target_os = "linux")]
+pub mod problem;
 #[cfg_attr(not(feature = "kobo"), allow(dead_code))]
 pub mod scan;
 #[cfg(target_os = "linux")]

@@ -164,8 +164,12 @@ impl Screen {
         let mut file: Vec<u8> = head.iter().flat_map(|number| number.to_ne_bytes()).collect();
         file.extend_from_slice(&update[..size as usize]);
         for row in picture.chunks_exact(w) {
-            file.extend(row.iter().map(|gray| if self.inverted { !*gray } else { *gray }));
-            file.resize(file.len() + self.stride - w, if self.inverted { 0 } else { 255 });
+            if self.depth == 4 {
+                file.extend(row.iter().flat_map(|gray| [*gray, *gray, *gray, 255]));
+            } else {
+                file.extend(row.iter().map(|gray| if self.inverted { !*gray } else { *gray }));
+            }
+            file.resize(file.len() + self.stride - w * self.depth, if self.inverted { 0 } else { 255 });
         }
         file
     }

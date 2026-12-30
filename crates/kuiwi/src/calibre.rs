@@ -420,7 +420,7 @@ impl Talk {
         let problem = if to.is_none() {
             Some("Kuiwi cannot save a book with this name.")
         } else if length + 20_000_000 > self.space().0 {
-            Some("There is not enough room on the Kindle.")
+            Some("There is not enough room.")
         } else {
             None
         };

@@ -140,7 +140,7 @@ impl App {
 
     /// Leaves something to look at while the computer has the drive.
     fn share(&mut self) -> Result<()> {
-        let unkindle = std::path::Path::new("/var/tmp/unkindle");
+        let unkindle = std::path::Path::new(ours::RUN);
         // Older versions of Unkindle cannot change the picture once the computer has the drive.
         let changes = unkindle.join("show-picture").exists();
         self.shell.draw_sharing(&mut self.canvas, !changes);

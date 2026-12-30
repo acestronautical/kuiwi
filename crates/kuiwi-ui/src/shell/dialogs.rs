@@ -6,7 +6,7 @@ use anyhow::Result;
 
 use super::Shell;
 use crate::canvas::{Canvas, Rect};
-use crate::{Blocked, Host, Input, Key, Six, Status, widgets};
+use crate::{Blocked, Brand, Host, Input, Key, Six, Status, widgets};
 
 pub(super) struct Message {
     title: String,
@@ -82,8 +82,8 @@ pub enum PowerChoice {
     Reload,
     Report,
     Blocked,
-    /// Back to Amazon's interface, until the next restart.
-    Amazon,
+    /// Back to the maker's own interface, until the next restart.
+    Stock,
 }
 
 /// A line of a menu: its name, a few words about it or none, and what tapping it does, if anything.
@@ -116,9 +116,14 @@ fn advanced_rows(status: &Status) -> Vec<Row> {
     if status.unkindle {
         rows.push(choice("Reload Kuiwi", PowerChoice::Reload));
         rows.push(choice("Save a Problem Report", PowerChoice::Report));
-        rows.push(choice("Check That Amazon Is Blocked", PowerChoice::Blocked));
+        rows.push(choice("Check That Telemetry Is Blocked", PowerChoice::Blocked));
     }
-    rows.extend([choice("Switch to Amazon’s Interface", PowerChoice::Amazon), close("Cancel")]);
+    // A Kindle does not restart for it, as Amazon's software would be online for a while.
+    let stock = match status.brand {
+        Brand::Kindle => "Switch to Stock Interface",
+        Brand::Kobo => "Reboot into Stock Interface",
+    };
+    rows.extend([choice(stock, PowerChoice::Stock), close("Cancel")]);
     rows
 }
 
@@ -132,30 +137,33 @@ fn ssh_rows((address, password): (String, String)) -> Vec<Row> {
 }
 
 /// What to say about each thing that was looked at. One that is not as it should be says what to do.
-fn blocked_rows(found: &Blocked, ssh: bool) -> Vec<Row> {
-    const AGAIN: &str = "Restart the Kindle, and look here again.";
+fn blocked_rows(found: &Blocked, maker: &str, ssh: bool) -> Vec<Row> {
+    const AGAIN: &str = "Restart, and look here again.";
     const NO_OTHER: &str = "There is no other way around the block.";
     let row = |name: &str, about: String| (name.to_string(), about, None);
     let size = if found.sent < 1_000_000 { format!("{} KB", found.sent.div_ceil(1000)) } else { format!("{:.1} MB", found.sent as f64 / 1e6) };
+    let offline = format!("{maker}’s software is offline");
     let mut rows = vec![
-        match (found.offline, found.stopped) {
-            (false, _) => row("Amazon’s software is not blocked", AGAIN.into()),
-            (true, 0) => row("Amazon’s software is offline", "No tries since the last start.".into()),
-            (true, count) if found.lookups > 0 => row("Amazon’s software is offline", format!("{count} tries stopped, {} of them address lookups.", found.lookups)),
-            (true, count) => row("Amazon’s software is offline", format!("{count} tries stopped.")),
+        match (&found.running, found.offline, found.stopped) {
+            (Some(running), ..) if running.is_empty() => row(&format!("{maker}’s software is not running"), "So it cannot send anything.".into()),
+            (Some(running), ..) => row(&format!("{maker}’s software is running"), format!("{}. {AGAIN}", running.join(", "))),
+            (None, false, _) => row(&format!("{maker}’s software is not blocked"), AGAIN.into()),
+            (None, true, 0) => row(&offline, "No tries since the last start.".into()),
+            (None, true, count) if found.lookups > 0 => row(&offline, format!("{count} tries stopped, {} of them address lookups.", found.lookups)),
+            (None, true, count) => row(&offline, format!("{count} tries stopped.")),
         },
-        row("Kuiwi can go online", format!("{size} sent since the last start.")),
+        row("Kuiwi can go online", format!("{size} sent since {}.", if found.running.is_some() { "Wi-Fi last came on" } else { "the last start" })),
         match (found.closed, ssh) {
             (false, _) => row("Others may be able to connect", AGAIN.into()),
             (true, true) => row("Computers nearby can connect", "SSH is on.".into()),
-            (true, false) => row("Nobody can connect to the Kindle", "Except while it is receiving books.".into()),
+            (true, false) => row("Nobody can connect from outside", "Except while it is receiving books.".into()),
         },
     ];
     if !found.programs.is_empty() {
         let some = found.programs.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
         let more = found.programs.len().saturating_sub(4);
         let names = if more > 0 { format!("{some} and {more} more.") } else { format!("{some}.") };
-        rows.push(row(&format!("{} of Amazon’s programs are stopped", found.programs.len()), names));
+        rows.push(row(&format!("{} of {maker}’s programs are stopped", found.programs.len()), names));
     }
     rows.push(match found.six {
         Six::Off => row("IPv6 is off", NO_OTHER.into()),
@@ -194,7 +202,7 @@ impl<H: Host> Shell<H> {
 
     /// Asks whether to give the drive to a computer. If so, `leaving` turns true.
     pub fn offer_to_share(&mut self) {
-        self.ask("Connect to a computer?", "Kuiwi closes until you eject the Kindle.".into(), Question::Share);
+        self.ask("Connect to a computer?", "Kuiwi closes until you eject the drive.".into(), Question::Share);
     }
 
     /// Takes the question back, as when the cable has gone.
@@ -257,17 +265,17 @@ impl<H: Host> Shell<H> {
             PowerChoice::Ssh if status.ssh == Some(true) => self.show_menu("SSH is on", Menu::Ssh),
             PowerChoice::Ssh => {
                 if self.has_network() {
-                    let text = "Anyone with the password can change everything on the Kindle. Only use it on a network you trust.";
+                    let text = "Anyone with the password can change everything on this device. Only use it on a network you trust.";
                     self.ask("Turn on SSH?", text.into(), Question::Ssh);
                 }
             }
             PowerChoice::SshCable if status.ssh_cable => {
                 let login = self.cable_login();
-                self.say("SSH over the cable is on", format!("{login} Restart the Kindle to get the USB drive back."));
+                self.say("SSH over the cable is on", format!("{login} Restart to get the USB drive back."));
             }
             PowerChoice::SshCable if status.plugged => self.say("Unplug the cable first", "Then choose this again.".into()),
             PowerChoice::SshCable => {
-                self.ask("Turn on SSH over the cable?", "The USB drive will not work until you restart the Kindle.".into(), Question::SshCable);
+                self.ask("Turn on SSH over the cable?", "The USB drive will not work until you restart.".into(), Question::SshCable);
             }
             PowerChoice::SshOff => {
                 self.host.stop_ssh();
@@ -276,7 +284,7 @@ impl<H: Host> Shell<H> {
             PowerChoice::Reload => self.restarting = true,
             PowerChoice::Report => match self.host.save_report() {
                 Ok(name) => {
-                    let text = format!("It is {name} on the Kindle’s drive. Read it before you share it: it says which Kindle you have and when you used it. Report problems at github.com/acestronautical/kuiwi.");
+                    let text = format!("It is {name} on the drive. Read it before you share it: it says which model you have and when you used it. Report problems at github.com/acestronautical/kuiwi.");
                     self.say("The report is saved", text);
                 }
                 Err(e) => self.say("The report could not be saved", format!("{e:#}")),
@@ -285,7 +293,7 @@ impl<H: Host> Shell<H> {
                 let found = self.host.blocked();
                 self.show_menu("What is blocked", Menu::Blocked(found));
             }
-            PowerChoice::Restart | PowerChoice::Amazon => self.power = Some(choice),
+            PowerChoice::Restart | PowerChoice::Stock => self.power = Some(choice),
         }
     }
 
@@ -304,7 +312,7 @@ impl<H: Host> Shell<H> {
             Menu::Power => power_rows(status),
             Menu::Advanced => advanced_rows(status),
             Menu::Ssh => ssh_rows(self.host.ssh_login().unwrap_or_default()),
-            Menu::Blocked(found) => blocked_rows(found, status.ssh == Some(true)),
+            Menu::Blocked(found) => blocked_rows(found, status.brand.maker(), status.ssh == Some(true)),
         };
         let words: Vec<(&str, &str)> = rows.iter().map(|(name, about, _)| (name.as_str(), about.as_str())).collect();
         let places = widgets::choices(c, &message.title, &words);
@@ -318,11 +326,14 @@ mod tests {
 
     #[test]
     fn what_is_not_blocked_says_so() {
-        let names = |found: &Blocked, ssh: bool| blocked_rows(found, ssh).into_iter().map(|(name, ..)| name).collect::<Vec<_>>().join("; ");
+        let names = |found: &Blocked, ssh: bool| blocked_rows(found, "Amazon", ssh).into_iter().map(|(name, ..)| name).collect::<Vec<_>>().join("; ");
         let good = Blocked { offline: true, closed: true, ..Blocked::default() };
         assert!(!names(&good, false).contains("not blocked"));
         assert!(names(&good, true).contains("Computers nearby can connect"));
         let bad = names(&Blocked { six: Six::Open, ..Blocked::default() }, true);
         assert!(bad.contains("Amazon’s software is not blocked") && bad.contains("IPv6 is not blocked") && bad.contains("Others may"), "{bad}");
+        let quiet = Blocked { running: Some(Vec::new()), closed: true, ..Blocked::default() };
+        assert!(names(&quiet, false).contains("software is not running"));
+        assert!(names(&Blocked { running: Some(vec!["nickel".into()]), ..quiet }, false).contains("software is running"));
     }
 }

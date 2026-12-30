@@ -1,5 +1,6 @@
-//! What only a Kobo has. Kobo's own software has to be closed first.
+//! What only a Kobo has. Unkindle closes Kobo's own software and starts Kuiwi.
 
+mod checks;
 mod hardware;
 mod wifi;
 
@@ -14,7 +15,11 @@ use kuiwi_ui::PowerChoice;
 
 pub use hardware::Kobo as Device;
 
-pub const BOOKS: &str = "/mnt/onboard";
+const DRIVE: &str = "/mnt/onboard";
+pub const BOOKS: &str = DRIVE;
+/// Where Unkindle is, and where it keeps notes while it runs.
+const UNKINDLE: &str = "/mnt/onboard/.adds/unkindle";
+pub const RUN: &str = "/tmp/unkindle";
 
 /// Hears when it is to sleep or wake. Nothing on a Kobo does that by itself, so `Device` says so.
 pub struct Power {
@@ -50,9 +55,9 @@ pub fn open(buttons: bool, data: &Path) -> Result<(Device, Power)> {
     Ok((Device::new(buttons, data, say), Power { says, asleep: false }))
 }
 
-/// Whether a computer gets the drive when there is a cable.
+/// Whether a computer gets the drive when there is a cable. Unkindle does that.
 pub fn shares_drive() -> bool {
-    false
+    Path::new(RUN).join("pid").exists()
 }
 
 /// Whether someone is connected over SSH, and would be cut off by sleep.
@@ -61,7 +66,7 @@ pub fn is_in_use() -> bool {
     terminals.into_iter().any(|entry| entry.file_name().to_string_lossy().parse::<u32>().is_ok())
 }
 
-/// What restarts it, or leaves it to Kobo's software, which only starts well with the device.
-pub fn leaving(_choice: PowerChoice) -> &'static str {
-    "sync; reboot"
+/// What restarts it. Unkindle finds the file and leaves everything to Kobo's software once, without Wi-Fi.
+pub fn leaving(choice: PowerChoice) -> &'static str {
+    if choice == PowerChoice::Stock { ": >/mnt/onboard/.adds/unkindle/stock-once; sync; reboot" } else { "sync; reboot" }
 }

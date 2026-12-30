@@ -8,7 +8,7 @@ const LONGEST: usize = 200;
 pub fn clean(line: &str) -> String {
     let mut out = String::new();
     let mut rest = line;
-    while let Some(at) = ["/mnt/us/", "http://", "https://", "`"].iter().filter_map(|start| rest.find(start)).min() {
+    while let Some(at) = ["/mnt/us/", "/mnt/onboard/", "http://", "https://", "`"].iter().filter_map(|start| rest.find(start)).min() {
         out += &rest[..at];
         rest = &rest[at..];
         if let Some(quoted) = rest.strip_prefix('`') {
@@ -22,7 +22,7 @@ pub fn clean(line: &str) -> String {
             // Names there cannot have a colon in them, so one ends the path.
             let end = rest.find(": ").unwrap_or(rest.len());
             let path = &rest[..end];
-            let ours = ["/mnt/us/kuiwi/", "/mnt/us/unkindle/"].iter().any(|folder| path.starts_with(folder));
+            let ours = ["/mnt/us/kuiwi/", "/mnt/us/unkindle/", "/mnt/onboard/.adds/kuiwi/", "/mnt/onboard/.adds/unkindle/"].iter().any(|folder| path.starts_with(folder));
             if ours && !path.contains("/data/books/") {
                 out += path;
             } else {
@@ -85,6 +85,7 @@ mod tests {
     #[test]
     fn a_report_says_nothing_about_anyone() {
         assert_eq!(clean("/mnt/us/documents/A: secret"), "(a file): secret");
+        assert_eq!(clean("/mnt/onboard/Smith/Diary.epub: locked"), "(a file, epub): locked");
         assert_eq!(clean("/mnt/us/documents/My Diary.v2.epub: it is locked with DRM"), "(a file, epub): it is locked with DRM");
         assert_eq!(clean("cannot read /mnt/us/kuiwi/data/settings.json: x"), "cannot read /mnt/us/kuiwi/data/settings.json: x");
         assert_eq!(clean("web: https://clinic.org/search?q=my+illness: timed out"), "web: (a web address) timed out");

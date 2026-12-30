@@ -835,7 +835,7 @@ impl SettingsScreen {
         c.text(w / 2.0, 890.0, "or open this address in a web browser:", plain(31.0), Align::Center);
         c.text(w / 2.0, 950.0, shown, bold(44.0), Align::Center);
         c.text(w / 2.0, 1010.0, "Use the same Wi-Fi, and keep this page open.", plain(29.0), Align::Center);
-        let warning = "If your phone says the page is not secure, continue anyway. Files go straight to the Kindle.";
+        let warning = "If your phone says the page is not secure, continue anyway. Files come straight here.";
         c.paragraph(105.0, 1066.0, w - 210.0, 42.0, 2, warning, plain(29.0), None);
     }
 
@@ -913,10 +913,10 @@ impl SettingsScreen {
         self.touch.push((place, Action::Calibre(button.1)));
         y += 160.0;
         let steps: &[&str] = if connected {
-            &["You can leave this page. The connection ends when the Kindle sleeps."]
+            &["You can leave this page. The connection ends when Kuiwi sleeps."]
         } else {
             &[
-                "1.  Put the computer and the Kindle on the same Wi-Fi.",
+                "1.  Put the computer on the same Wi-Fi as Kuiwi.",
                 "2.  In Calibre, choose Connect/share, then Start wireless device connection. Leave the password empty.",
                 "3.  Tap Connect here. Calibre then shows Kuiwi as a device.",
             ]
@@ -979,7 +979,7 @@ impl SettingsScreen {
             "Kuiwi is free software, under the GNU AGPL 3.0 or later. You may use, change and share it. The source is at github.com/acestronautical/kuiwi.",
             "Books are laid out by cre-rust. The fonts are under the SIL Open Font License.",
             "The dictionary is made from Open English WordNet (CC BY 4.0), which comes from Princeton WordNet, and from Simple English Wiktionary (CC BY-SA 4.0).",
-            "Kuiwi is not affiliated with Amazon. Kindle is a trademark of Amazon.",
+            "Kuiwi is not affiliated with Amazon or Rakuten Kobo, whose trademarks Kindle and Kobo are.",
         ] {
             let (lines, _) = c.paragraph(65.0, y, w - 130.0, 48.0, 5, text, plain(33.0), None);
             y += lines as f32 * 48.0 + 32.0;

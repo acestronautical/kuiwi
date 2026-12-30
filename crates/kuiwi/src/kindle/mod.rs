@@ -26,6 +26,8 @@ mod here {
     pub use ssh::is_used as is_in_use;
 
     pub const BOOKS: &str = "/mnt/us/documents";
+    /// Where Unkindle keeps notes while it runs.
+    pub const RUN: &str = "/var/tmp/unkindle";
 
     pub fn open(buttons: bool, data: &Path) -> Result<(Device, Power)> {
         let power = Power::listen()?;
@@ -39,7 +41,7 @@ mod here {
 
     /// What restarts it, or leaves it to Amazon's interface.
     pub fn leaving(choice: PowerChoice) -> &'static str {
-        if choice == PowerChoice::Amazon {
+        if choice == PowerChoice::Stock {
             // As seven presses of the power button do. Unkindle then closes Kuiwi.
             let _ = std::fs::write("/var/tmp/unkindle/drawn", "");
             "sync; kill -TERM $(cat /var/tmp/unkindle/pid)"

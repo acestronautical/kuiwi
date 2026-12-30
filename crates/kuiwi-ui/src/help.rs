@@ -71,7 +71,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
     (
         "If something goes wrong",
         &[
-            ("Going back to Amazon’s interface", "Press the power button seven times quickly. This works even if Kuiwi is stuck. Kuiwi comes back at the next restart."),
+            ("Going back to the stock interface", "Press the power button seven times quickly. This works even if Kuiwi is stuck. Kuiwi comes back at the next restart."),
             ("Restarting", "Hold the power button and tap Restart. If nothing responds, hold it for about 40 seconds."),
             ("Updating Kuiwi", "Open Settings, About Kuiwi, and tap Check for Updates."),
             ("A book will not open", "It may be damaged or locked with DRM."),

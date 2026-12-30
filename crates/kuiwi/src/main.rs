@@ -133,7 +133,7 @@ impl Hardware for Desktop {
 
     fn blocked(&self) -> Blocked {
         let programs = ["tmd", "rcm", "archive", "phd", "perfd", "demd"].map(str::to_string).to_vec();
-        Blocked { offline: true, stopped: 1204, lookups: 1187, sent: 310_000, closed: true, six: Six::Off, programs }
+        Blocked { offline: true, stopped: 1204, lookups: 1187, sent: 310_000, closed: true, six: Six::Off, programs, running: None }
     }
 
     fn start_ssh(&mut self) -> Result<()> {

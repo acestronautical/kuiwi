@@ -170,6 +170,7 @@ impl Clock {
 
 #[derive(Clone, Debug, Default)]
 pub struct Status {
+    pub brand: Brand,
     pub clock: Clock,
     /// The clock in words, as the settings ask for it.
     pub time: String,
@@ -364,9 +365,36 @@ pub enum Fetch {
     Failed,
 }
 
+/// Who made the device.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Brand {
+    #[default]
+    Kindle,
+    Kobo,
+}
+
+impl Brand {
+    pub fn maker(self) -> &'static str {
+        match self {
+            Brand::Kindle => "Amazon",
+            Brand::Kobo => "Kobo",
+        }
+    }
+
+    /// What a computer calls the drive.
+    pub fn drive(self) -> &'static str {
+        match self {
+            Brand::Kindle => "Kindle",
+            Brand::Kobo => "KOBOeReader",
+        }
+    }
+}
+
 /// What Unkindle keeps from the network, and what it does not.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Blocked {
+    /// Where none of the maker's software has to run: those of its programs that do anyway. There is no firewall then.
+    pub running: Option<Vec<String>>,
     /// Other software cannot send anything.
     pub offline: bool,
     /// Packets that were stopped since the device started, and how many of them were only looking up addresses.

@@ -67,10 +67,10 @@ fn code(long: usize) -> Result<String> {
 pub fn own_address() -> Result<Ipv4Addr> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
     // Nothing is sent. It only chooses the way there, which any address outside does for.
-    socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok().context("the Kindle is not on a network")?;
+    socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok().context("there is no network")?;
     match socket.local_addr()? {
         SocketAddr::V4(at) => Ok(*at.ip()),
-        SocketAddr::V6(_) => bail!("the Kindle is not on a network"),
+        SocketAddr::V6(_) => bail!("there is no network"),
     }
 }
 
@@ -180,7 +180,7 @@ impl Desk {
         let (method, target) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
         let (path, name) = target.split_once("?name=").unwrap_or((target, ""));
         if path.trim_matches('/') != self.code {
-            return reply(stream, "404 Not Found", "text/plain", "There is nothing here. Check the address on the Kindle.");
+            return reply(stream, "404 Not Found", "text/plain", "There is nothing here. Check the address Kuiwi shows.");
         }
         match method {
             "GET" => reply(stream, "200 OK", "text/html", PAGE),
@@ -206,10 +206,10 @@ impl Desk {
     fn take(&self, name: &str, length: Option<u64>, from: &mut impl Read) -> Result<Arrival> {
         let length = length.context("the browser did not say how big it is")?;
         let to = self.folders.place(name)?;
-        ensure!(!to.exists(), "the Kindle already has a file with this name");
+        ensure!(!to.exists(), "there already is a file with this name");
         let folder = to.parent().context("it has no folder")?;
         fs::create_dir_all(folder)?;
-        ensure!(length + SPARE < free(folder), "there is not enough room on the Kindle");
+        ensure!(length + SPARE < free(folder), "there is not enough room");
         let name = to.file_name().unwrap_or_default().to_string_lossy().into_owned();
         self.show(|_, now| *now = Some((name.clone(), 0)));
         // Not a name of a book, so that half of one never shows up in the library.
@@ -232,7 +232,7 @@ impl Desk {
         let mut buffer = vec![0; 64 * 1024];
         let mut left = length;
         while left > 0 {
-            ensure!(!self.stop.load(Ordering::Relaxed), "the Kindle has stopped receiving");
+            ensure!(!self.stop.load(Ordering::Relaxed), "Kuiwi has stopped receiving");
             let most = left.min(buffer.len() as u64) as usize;
             let count = match from.read(&mut buffer[..most]) {
                 Err(e) if e.kind() == ErrorKind::Interrupted => continue,

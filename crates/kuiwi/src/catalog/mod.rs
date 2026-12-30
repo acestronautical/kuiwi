@@ -132,7 +132,7 @@ fn download(client: &Client, source: &Source, name: &str, folder: &Path, stop: &
     let answer = client.sign_in.call(&client.agent, &source.url)?;
     let promised: Option<u64> = answer.header("Content-Length").and_then(|size| size.parse().ok());
     let size = promised.or(source.size);
-    ensure!(free(folder) > size.unwrap_or(0) + SPARE, "there is not enough room on the Kindle");
+    ensure!(free(folder) > size.unwrap_or(0) + SPARE, "there is not enough room");
     // Not a name of a book, so that half of one never shows up in the library.
     let part = folder.join(format!("{name}.part"));
     let copied = (|| -> Result<()> {
