@@ -20,7 +20,7 @@ cargo zigbuild --locked --release --target "$target" -p kuiwi
 (cd web && cargo zigbuild --locked --release --target "$target")
 
 out=target/kindle/kuiwi
-rm -rf "$out"
+rm -rf "${out:?}"
 mkdir -p "$out/assets/dictionary" "$out/fonts" "$out/dictionaries"
 cp "web/target/$target/release/kuiwi-web" "target/$target/release/kuiwi" tools/kindle/kuiwi-start LICENSE "$out/"
 cp -R assets/fonts assets/symbols "$out/assets/"

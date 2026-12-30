@@ -16,7 +16,7 @@ fi
 cargo build --locked --profile demo --target "$target" -p kuiwi-demo
 
 out=target/page
-rm -rf "$out"
+rm -rf "${out:?}"
 mkdir -p "$out/documents" "$out/assets/fonts" "$out/assets/dictionary"
 cp -R demo/index.html demo/page.css demo/page.js demo/worker.js demo/wasi assets/icon.svg LICENSE "$out/"
 cp demo/books/*.epub "$out/documents/"

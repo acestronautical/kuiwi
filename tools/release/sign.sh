@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 version=$1 repo=acestronautical/kuiwi
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "${work:?}"' EXIT
 file=kuiwi-kindle.zip
 
 commit=$(git rev-parse "v$version^{commit}")

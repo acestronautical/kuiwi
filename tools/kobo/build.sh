@@ -18,9 +18,12 @@ cargo zigbuild --locked --release --target "$target" -p kuiwi --features kobo --
 (cd web && cargo zigbuild --locked --release --target "$target")
 
 out=target/kobo/kuiwi
-rm -rf "$out"
+rm -rf "${out:?}"
 mkdir -p "$out/assets/dictionary" "$out/fonts" "$out/dictionaries"
-cp "web/target/$target/release/kuiwi-web" "target/kobo/build/$target/release/kuiwi" tools/kobo/kuiwi-start LICENSE "$out/"
+cp "web/target/$target/release/kuiwi-web" "target/kobo/build/$target/release/kuiwi" LICENSE "$out/"
+# The same as on a Kindle, apart from what it tells Kuiwi.
+sed "s/ on a Kindle/ on a Kobo/; s/--kindle/--kobo/" tools/kindle/kuiwi-start >"$out/kuiwi-start"
+chmod 755 "$out/kuiwi-start"
 cp -R assets/fonts assets/symbols "$out/assets/"
 cp assets/dictionary/english.dict assets/dictionary/LICENSE.md "$out/assets/dictionary/"
 du -sh "$out" "$out/kuiwi" "$out/kuiwi-web"

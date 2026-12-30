@@ -121,7 +121,8 @@ impl Kobo {
     }
 
     pub fn has_cable(&self) -> bool {
-        self.cable.as_ref().and_then(|cable| number(&cable.join("online"))) == Some(1)
+        // Some say 2 for it.
+        self.cable.as_ref().and_then(|cable| number(&cable.join("online"))).is_some_and(|online| online > 0)
     }
 
     /// The power button was pressed.

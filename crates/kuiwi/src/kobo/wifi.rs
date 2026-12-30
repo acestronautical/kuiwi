@@ -22,7 +22,7 @@ use crate::device::{
 
 const FACE: &str = "wlan0";
 
-/// `kuiwi-start` asks Kobo's software which module drives the chip, before it closes that.
+/// Unkindle asks Kobo's software which module drives the chip, before it closes that.
 const ON: &str = r#"
 module=${WIFI_MODULE:-8723ds}
 folder=/drivers/${PLATFORM:-mx6sll-ntx}/wifi

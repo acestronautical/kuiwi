@@ -12,7 +12,7 @@ to=$1
 kindle() { ssh -o LogLevel=ERROR ${SSH_OPTS:-} "$to" "$@"; }
 kindle true || { echo "$to does not answer" >&2; exit 1; }
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "${work:?}"' EXIT
 
 sums() { if command -v md5sum >/dev/null; then md5sum "$@"; else md5 -r "$@"; fi; }
 find assets kuiwi kuiwi-web kuiwi-start LICENSE -type f ! -name '.*' -print0 | xargs -0 bash -c "$(declare -f sums); sums \"\$@\"" _ |
@@ -32,7 +32,7 @@ sed 's/^/gone: /' "$work/gone"
 # Kuiwi reads fonts and dictionaries straight from their files, and crashes if those are deleted while it runs. So the old
 # ones are only moved away until it has closed. Unkindle starts it again.
 cp "$work/gone" gone.list
-trap 'rm -rf "$work" gone.list' EXIT
+trap 'rm -rf "${work:?}" gone.list' EXIT
 echo gone.list >>"$work/send"
 COPYFILE_DISABLE=1 tar -czf - -T "$work/send" | kindle '
     set -e
