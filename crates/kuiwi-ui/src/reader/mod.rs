@@ -209,6 +209,8 @@ pub struct Reader {
     wanted: Vec<usize>,
     /// Those a screen further on, and then those a screen back.
     nearby: Vec<usize>,
+    /// Other parts of the book were looked at in quiet moments.
+    strayed: bool,
     edit: Option<Edit>,
     keyboard: Keyboard,
     query: String,
@@ -268,6 +270,7 @@ impl Reader {
             came_from: None,
             wanted: Vec::new(),
             nearby: Vec::new(),
+            strayed: false,
             edit: None,
             keyboard: Keyboard::default(),
             query: String::new(),
@@ -458,6 +461,11 @@ impl Reader {
         if self.panel == Panel::None && next <= self.book.pages() && !ready {
             self.ahead = Some((next, self.book.draw(next)?));
             self.chapters = self.book.chapters();
+        } else if self.find_a_stop() {
+            self.strayed = true;
+        } else if std::mem::take(&mut self.strayed) {
+            // The part of the book that is being read may have been put away for that. This gets it back.
+            self.ahead = None;
         } else if self.panel == Panel::None {
             self.book.prepare_after(self.page)?;
         }
@@ -1014,6 +1022,18 @@ mod tests {
             reader.idle().unwrap();
         }
         reader.hits[0].page
+    }
+
+    #[test]
+    fn stops_are_found_before_anyone_looks_at_them() {
+        let mut first = reader(BookState::default());
+        let page = find(&mut first, "The last chapter starts here");
+        let place = first.book.place(page).unwrap();
+        let mut reader = reader(BookState { stops: vec![crate::state::Stop { place: place.clone(), at: 1, jumped: false }], ..BookState::default() });
+        while !reader.settled() || !reader.book.knows(&place) {
+            reader.idle().unwrap();
+        }
+        assert_eq!(reader.trail()[0].page, page);
     }
 
     #[test]

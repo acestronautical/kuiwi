@@ -1,6 +1,9 @@
 //! Places in a book, and the words at them. A place is text that stays valid when the page layout changes.
 
-use std::time::{Duration, Instant};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 use anyhow::Result;
 use cre_lib::{PagePosition, TextBox};
@@ -13,6 +16,14 @@ pub struct Span {
     pub start: String,
     pub end: String,
     pub text: String,
+}
+
+/// The pages of places that were looked for.
+#[derive(Default)]
+pub(crate) struct Places {
+    /// How many parts and pages were counted then.
+    counted: (usize, usize),
+    pages: HashMap<String, Option<usize>>,
 }
 
 /// Part of a page, in pixels.
@@ -227,9 +238,31 @@ impl Book {
         self.doc.page_from_xpointer(place)
     }
 
-    /// The same, going only by what is laid out already.
+    /// The same, going only by the pages that are counted already. The first time for each place can take a while, as its part of the
+    /// book has to be laid out to find it.
     pub fn page_now(&self, place: &str) -> Option<usize> {
-        self.doc.page_from_xpointer(place).ok()
+        let mut known = self.known_places();
+        if let Some(page) = known.pages.get(place) {
+            return *page;
+        }
+        let page = self.doc.page_from_xpointer(place).ok();
+        known.pages.insert(place.into(), page);
+        page
+    }
+
+    /// Whether `page_now` can say at once where a place is.
+    pub fn knows(&self, place: &str) -> bool {
+        self.known_places().pages.contains_key(place)
+    }
+
+    /// Without those from before pages were counted further, which can have moved.
+    fn known_places(&self) -> std::cell::RefMut<'_, Places> {
+        let mut known = self.places.borrow_mut();
+        let counted = (self.doc.laid_out().0, self.pages());
+        if known.counted != counted {
+            *known = Places { counted, pages: HashMap::new() };
+        }
+        known
     }
 
     /// The word at a point.

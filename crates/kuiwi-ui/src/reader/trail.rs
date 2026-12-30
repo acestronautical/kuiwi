@@ -116,6 +116,17 @@ impl Reader {
         self.changed = true;
     }
 
+    /// Finds the page of one stop or mark, so that nobody has to wait for all of them later. Returns whether there was one left.
+    pub(super) fn find_a_stop(&self) -> bool {
+        let state = &self.state;
+        let places = state.stops.iter().map(|stop| &stop.place).chain(state.bookmarks.iter().map(|mark| &mark.place)).chain(state.highlights.iter().map(|mark| &mark.start));
+        let next = if self.book.is_laid_out() { places.into_iter().find(|place| !self.book.knows(place)) } else { None };
+        if let Some(place) = next {
+            self.book.page_now(place);
+        }
+        next.is_some()
+    }
+
     /// The latest first. Marks from before there were times come last, in the order of the book.
     pub(super) fn trail(&self) -> Vec<Entry> {
         let entry = |place: &str, kind: Kind, text: &str, at: u64| Some(Entry { page: self.book.page_now(place)?, kind, text: text.into(), at, jumped: false });

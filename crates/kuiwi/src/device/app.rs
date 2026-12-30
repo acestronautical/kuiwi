@@ -22,6 +22,8 @@ use crate::kobo as ours;
 const TICK: Duration = Duration::from_secs(1);
 /// How long it must be held another way before the page turns.
 const DWELL: Duration = Duration::from_millis(500);
+/// People tap again when nothing happens for this long, and that would do something on the next screen.
+const STUCK: Duration = Duration::from_secs(1);
 
 /// How long to hold the power button for its menu.
 const HOLD: Duration = Duration::from_secs(1);
@@ -236,6 +238,7 @@ pub fn start() -> Result<()> {
     let (mut touched, mut ticked, mut kept_awake) = (Instant::now(), Instant::now(), Instant::now());
     // Which way it is now held, since then.
     let mut turning: Option<(bool, Instant)> = None;
+    let mut stuck = false;
     let mut pause = Some(Duration::ZERO);
     // Since when the power button is down, whether that has brought up the menu, and when it was let go after that.
     let (mut pressed, mut holding, mut let_go): (Option<Instant>, bool, Option<Instant>) = (None, false, None);
@@ -304,6 +307,10 @@ pub fn start() -> Result<()> {
                 continue;
             }
             touched = now;
+            // Meant for what was on the screen before.
+            if stuck && matches!(hand, Hand::Down(..) | Hand::Moved(..) | Hand::Up) {
+                continue;
+            }
             match hand {
                 Hand::Down(x, y) => gestures.down(app.turn.undo((x, y), app.screen.size), now),
                 Hand::Moved(x, y) => gestures.moved(app.turn.undo((x, y), app.screen.size)),
@@ -313,6 +320,7 @@ pub fn start() -> Result<()> {
                 Hand::Held { .. } | Hand::Power { .. } | Hand::PowerHeld | Hand::Cover { .. } => {}
             }
         }
+        stuck = false;
         let long = pressed.take_if(|since| now.duration_since(*since) >= HOLD).is_some() && !holding;
         if long || held {
             println!("the power button is held");
@@ -375,6 +383,11 @@ pub fn start() -> Result<()> {
         }
         if redraw {
             app.draw(moving)?;
+        }
+        if busy && now.elapsed() > STUCK {
+            println!("stood still for {} ms", now.elapsed().as_millis());
+            stuck = true;
+            gestures.clear();
         }
         if busy {
             pause = Some(Duration::ZERO);

@@ -52,6 +52,7 @@ pub struct Book {
     language: Option<String>,
     doc: Document,
     style: PageStyle,
+    places: std::cell::RefCell<marks::Places>,
 }
 
 fn options(style: &PageStyle, fonts: &[PathBuf]) -> DocumentOptions {
@@ -103,7 +104,7 @@ impl Book {
         doc.set_page_margins(margins(&style));
         doc.set_text_weight(style.weight());
         doc.start_at_with(place, kept)?;
-        Ok(Self { path: path.into(), language, doc, style })
+        Ok(Self { path: path.into(), language, doc, style, places: Default::default() })
     }
 
     /// Changes how pages look. Returns the page that now holds `place`, which is on `page`.
@@ -119,6 +120,7 @@ impl Book {
             self.doc
                 .set_fonts(&cre_lib::load_font_datas(&cre_lib::resolve_font_paths(&options)?));
         }
+        self.places = Default::default();
         self.doc.set_page_margins(margins(&style));
         if self.doc.relayout(&options)? {
             self.style = style;
@@ -150,6 +152,7 @@ impl Book {
 
     /// Takes in what `layouts` gave for this style before. Returns whether that was of any use.
     pub fn use_layouts(&mut self, kept: &[u8]) -> bool {
+        self.places = Default::default();
         self.doc.use_layouts(kept)
     }
 

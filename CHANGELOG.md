@@ -5,6 +5,8 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 ## 1.4.0
 
 - Searching a book is many times faster, shows results as it finds them, and stops when you leave
+- The list of places where you stopped opens at once, and not after several seconds
+- Taps you make while the screen is stuck no longer do something on the next screen
 - The library no longer stands still while a very long book you are reading is opened ahead of time
 
 ## 1.3.0
