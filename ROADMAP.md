@@ -14,7 +14,6 @@ someone wants it.
 - [ ] Trying your Calibre library away from home, through Tailscale Funnel
 - [ ] Trying on the Oasis 3: coming back when a computer never answers
 - [ ] Trying on the Oasis 3: updating from About
-- [ ] Trying on the Oasis 3: SSH over the cable
 
 ## Sharp and fast
 
