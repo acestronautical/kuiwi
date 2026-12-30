@@ -175,6 +175,10 @@ impl Store {
         if bytes.is_empty() {
             return Some(None);
         }
+        if bytes.starts_with(&[0xff, 0xd8]) {
+            return Page::unpacked(&bytes).map(Some);
+        }
+        // As older versions kept them, with nothing packed.
         let number = |at: usize| Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
         let (width, height) = (number(0)?, number(4)?);
         let gray = bytes.split_off(8);
@@ -183,12 +187,7 @@ impl Store {
     }
 
     pub fn save_cover(&self, name: &str, cover: Option<&Page>) -> Result<()> {
-        let mut bytes = Vec::new();
-        if let Some(cover) = cover {
-            bytes.extend(cover.width.to_le_bytes());
-            bytes.extend(cover.height.to_le_bytes());
-            bytes.extend(&cover.gray);
-        }
+        let bytes = cover.map(|cover| cover.packed().context("a cover cannot be kept")).transpose()?.unwrap_or_default();
         write(&self.folder.join("covers").join(name), &bytes)
     }
 
@@ -320,10 +319,16 @@ mod tests {
         assert_eq!(notes, folder.join("notes/What a title .md").with_file_name(notes.file_name().unwrap()));
         assert_eq!(fs::read_to_string(&notes).unwrap(), "# Notes");
 
-        let cover = Page { width: 2, height: 1, gray: vec![7, 9], cover: true };
+        let cover = Page { width: 60, height: 80, gray: (0..4800).map(|n| (n % 60 * 4) as u8).collect(), cover: true };
         store.save_cover("with", Some(&cover)).unwrap();
         store.save_cover("without", None).unwrap();
-        assert_eq!(store.cover("with").unwrap().unwrap().gray, [7, 9]);
+        let kept = store.cover("with").unwrap().unwrap();
+        assert_eq!((kept.width, kept.height, kept.cover), (60, 80, true));
+        assert!(kept.gray.iter().zip(&cover.gray).all(|(kept, gray)| kept.abs_diff(*gray) < 12));
+        assert!(fs::metadata(folder.join("covers/with")).unwrap().len() < 2400);
+        // As older versions left them.
+        fs::write(folder.join("covers/old"), [2, 0, 0, 0, 1, 0, 0, 0, 7, 9]).unwrap();
+        assert_eq!(store.cover("old").unwrap().unwrap().gray, [7, 9]);
         assert!(store.cover("without").unwrap().is_none());
         assert!(store.cover("unknown").is_none());
         let page = Page { width: 40, height: 50, gray: (0..2000).map(|n| (n / 90) as u8).collect(), cover: false };

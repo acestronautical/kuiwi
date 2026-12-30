@@ -22,6 +22,7 @@ use crate::{
 };
 
 const POWER: &str = "com.lab126.powerd";
+const BUTTONS: &str = "com.lab126.deviced";
 const WIFI: &str = "com.lab126.wifid";
 const RADIOS: &str = "com.lab126.cmd";
 
@@ -271,6 +272,12 @@ impl Kindle {
             has_unkindle: Path::new("/mnt/us/unkindle/unkindle.sh").exists(),
             has_ssh: home().is_ok_and(|home| ssh::program(&home).is_file()),
         };
+        // The buttons in a Voyage's frame only work when they are told to, which its interface does.
+        if get(BUTTONS, "fsrkeypadEnable").is_some() {
+            for name in ["fsrkeypadEnable", "fsrkeypadPrevEnable", "fsrkeypadNextEnable"] {
+                set(BUTTONS, name, "1");
+            }
+        }
         if lights.auto == Some(true) {
             kindle.ask(Job::Lights(lights));
         }
@@ -296,8 +303,11 @@ impl Kindle {
 
     pub fn has_cable(&self) -> bool {
         let read = |name: &str| self.cable.as_ref().and_then(|cable| fs::read_to_string(cable.join(name)).ok());
+        // On a Voyage, the others stay at 1 after the cable is gone.
+        let first = fs::read_to_string("/sys/devices/system/wario_charger/wario_charger0/connected").ok();
         // The Oasis 3 says it is not online once its battery is full.
-        [read("pluggedin"), read("online")].into_iter().flatten().any(|value| value.trim() == "1")
+        let others = || [read("pluggedin"), read("online")].into_iter().flatten().any(|value| value.trim() == "1");
+        first.map_or_else(others, |value| value.trim() == "1")
     }
 
     /// The power button was pressed, which the Kindle hears by itself.

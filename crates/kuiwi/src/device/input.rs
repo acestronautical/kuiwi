@@ -200,7 +200,7 @@ struct Touch {
 }
 
 impl Touch {
-    fn take(&mut self, event: Event, scale: impl Fn(i32, i32) -> (f32, f32), hands: &mut Vec<Hand>) {
+    fn take(&mut self, event: Event, scale: impl Fn(i32, i32) -> (f32, f32), is_beside: impl Fn((f32, f32)) -> bool, hands: &mut Vec<Hand>) {
         let slot = self.slot.clamp(0, 15) as usize;
         match (event.kind, event.code) {
             (EV_ABS, SLOT) => self.slot = event.value,
@@ -221,6 +221,12 @@ impl Touch {
                     (self.x, self.y) = self.places[ours.clamp(0, 15) as usize];
                 }
                 let (x, y) = scale(self.x, self.y);
+                // A thumb on a button in the frame, which some touchscreens notice too.
+                if self.landed && is_beside((x, y)) {
+                    self.ours = None;
+                    (self.landed, self.moved, self.lifted) = (false, false, false);
+                    return;
+                }
                 if self.landed {
                     hands.push(Hand::Down(x, y));
                 } else if self.moved {
@@ -319,7 +325,7 @@ impl Hands {
             (x * (w - 1) as f32, y * (h - 1) as f32)
         };
         for event in self.screen.read()? {
-            self.touch.take(event, place, &mut hands);
+            self.touch.take(event, place, |(x, y)| x < 0.0 || y < 0.0 || x > w as f32 || y > h as f32, &mut hands);
         }
         if let Some(buttons) = &mut self.buttons {
             // 1 is down, 0 is up, and 2 is still down.

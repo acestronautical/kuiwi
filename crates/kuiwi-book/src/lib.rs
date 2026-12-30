@@ -43,6 +43,22 @@ impl Page {
     }
 }
 
+impl Page {
+    /// A cover as a JPEG, which takes a fraction of the space.
+    pub fn packed(&self) -> Option<Vec<u8>> {
+        let mut file = Vec::new();
+        let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 88);
+        image::ImageEncoder::write_image(encoder, &self.gray, self.width, self.height, image::ExtendedColorType::L8).ok()?;
+        Some(file)
+    }
+
+    /// The cover that `packed` made this from.
+    pub fn unpacked(file: &[u8]) -> Option<Page> {
+        let picture = image::load_from_memory_with_format(file, image::ImageFormat::Jpeg).ok()?.into_luma8();
+        Some(Page { width: picture.width(), height: picture.height(), gray: picture.into_raw(), cover: true })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chapter {
     pub title: String,

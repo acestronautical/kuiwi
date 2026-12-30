@@ -124,7 +124,8 @@ fn entries_of(library: &Path, marks: &Path, spare: &Path) -> Result<HashMap<Path
             percent: number(1).filter(|percent| *percent >= 0.0),
             opened: number(2).unwrap_or(0.0).max(0.0) as u64,
             is_started: stage > 0.0,
-            is_read: mark == Some(true) || stage >= 2.0,
+            // There are others, whose meaning is not known.
+            is_read: mark == Some(true) || stage == 2.0,
             is_unread: mark == Some(false),
         };
         Ok((PathBuf::from(book.get::<_, String>(0)?), entry))
