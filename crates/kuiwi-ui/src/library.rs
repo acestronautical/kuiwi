@@ -3,6 +3,7 @@
 use std::{
     cmp::{Ordering, Reverse},
     collections::{HashMap, HashSet},
+    hash::{DefaultHasher, Hash, Hasher},
     path::PathBuf,
 };
 
@@ -10,13 +11,20 @@ use kuiwi_book::Page;
 
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
 use crate::keyboard::{Key, Keyboard};
-use crate::state::{Settings, Shelf, Sort};
+use crate::related::{self, Number, show_number};
+use crate::state::{Settings, Shelf, Sort, Stage};
 use crate::update::{self, Update};
 use crate::widgets::{self, List, Scroll, Sign};
 use crate::{BookInfo, Host, Input, Offer, Status, Way, icons};
 
-const SORTS: [(Sort, &str); 4] =
-    [(Sort::Recent, "Most recent"), (Sort::Title, "Title"), (Sort::Author, "Author"), (Sort::Published, "Publication date")];
+const SORTS: [(Sort, &str); 6] = [
+    (Sort::Recent, "Recent"),
+    (Sort::Title, "Title"),
+    (Sort::Author, "Author"),
+    (Sort::Series, "Series"),
+    (Sort::Published, "Published"),
+    (Sort::Size, "Size"),
+];
 
 /// Covers kept in memory. A Kindle has little to spare.
 const COVERS: usize = 40;
@@ -50,13 +58,16 @@ enum Action {
     Update(usize),
     /// Every book by the author of this one.
     By(usize),
+    /// Every book, those that belong with this one first.
+    Related(usize),
     Scroll(Scroll),
     ScrollAbout(Scroll),
     Sort(Sort),
     Descending(bool),
     Grid(bool),
-    OnlyRead(bool),
-    OnlyDocuments(bool),
+    Stage(Stage),
+    /// One of the types of file there are.
+    Type(usize),
     ClearFilters,
     Key(Key),
     Recent(usize),
@@ -107,6 +118,14 @@ pub struct Library {
     query: String,
     /// Showing only what matches the query.
     found: bool,
+    /// Showing what belongs with this book first, instead of sorting.
+    related: Option<PathBuf>,
+    /// The order for that.
+    nearest: Vec<usize>,
+    /// The series each book is in, and its number there.
+    series: Vec<Option<(String, Number)>>,
+    /// What the last two were worked out from.
+    arranged: u64,
 }
 
 /// How names are ordered: without a leading article.
@@ -122,6 +141,33 @@ fn surname(author: &str) -> String {
         _ => first.rsplit(' ').next().unwrap_or(first),
     };
     name.trim().to_lowercase()
+}
+
+const STAGES: [(Stage, &str); 3] = [(Stage::Unread, "Unread"), (Stage::Started, "Started"), (Stage::Read, "Read")];
+
+/// The same as the label on its cover.
+fn stage(book: &BookInfo) -> Stage {
+    match (book.finished, book.is_new()) {
+        (true, _) => Stage::Read,
+        (_, true) => Stage::Unread,
+        _ => Stage::Started,
+    }
+}
+
+/// The type of its file, with one name for web pages.
+fn file_type(book: &BookInfo) -> String {
+    match book.format() {
+        page if page == "HTM" || page == "XHTML" => "HTML".into(),
+        other => other,
+    }
+}
+
+/// Puts something in a list, or takes it out if it is there.
+fn toggle<T: PartialEq>(list: &mut Vec<T>, item: T) {
+    match list.iter().position(|other| *other == item) {
+        Some(at) => drop(list.remove(at)),
+        None => list.push(item),
+    }
 }
 
 /// Which kind of file to show, of a book there are several of.
@@ -167,7 +213,46 @@ impl Library {
             keyboard: Keyboard::default(),
             query: String::new(),
             found: false,
+            related: None,
+            nearest: Vec::new(),
+            series: Vec::new(),
+            arranged: 0,
         }
+    }
+
+    /// Finds out which books belong together, if that is needed and they have changed.
+    fn arrange(&mut self, shelf: &Shelf) {
+        let to = self.related.as_ref().and_then(|path| self.books.iter().position(|book| book.path == *path));
+        if to.is_none() {
+            self.related = None;
+            if shelf.sort != Sort::Series {
+                return;
+            }
+        }
+        let mut hasher = DefaultHasher::new();
+        to.hash(&mut hasher);
+        for book in &self.books {
+            (&book.path, &book.title, &book.author, &book.series, book.number).hash(&mut hasher);
+        }
+        let now = hasher.finish();
+        if now != self.arranged {
+            self.series = related::series(&self.books);
+            self.nearest = to.map_or(Vec::new(), |to| related::related(&self.books, to));
+            self.arranged = now;
+        }
+    }
+
+    /// The room a book takes with all its copies, while books are shown by size.
+    fn room(&self, shelf: &Shelf, index: usize) -> Option<String> {
+        let by_size = !self.found && self.related.is_none() && shelf.sort == Sort::Size;
+        by_size.then(|| size(self.with_copies(index).into_iter().map(|index| self.books[index].size).sum()))
+    }
+
+    /// The number of a book in its series, while books are shown by series.
+    fn number(&self, shelf: &Shelf, index: usize) -> Option<String> {
+        let by_series = !self.found && (self.related.is_some() || shelf.sort == Sort::Series);
+        let (_, number) = self.series.get(index).filter(|_| by_series)?.as_ref()?;
+        (*number > 0).then(|| format!("#{}", show_number(*number)))
     }
 
     /// The last book that was opened.
@@ -186,9 +271,9 @@ impl Library {
         copies
     }
 
-    /// Those left out because the same book is shown already: the kind being read, or else the best one.
+    /// Dictionaries, and those left out because the same book is shown already: the kind being read, or else the best one.
     fn hidden(&self) -> HashSet<usize> {
-        let mut hidden = HashSet::new();
+        let mut hidden: HashSet<usize> = (0..self.books.len()).filter(|index| self.books[*index].dictionary).collect();
         for same in self.copies().into_values() {
             let best = same.iter().min_by_key(|index| (Reverse(self.books[**index].opened), rank(&self.books[**index])));
             let kind = best.map(|index| rank(&self.books[*index]));
@@ -233,9 +318,28 @@ impl Library {
         self.opening.is_some_and(|opening| self.with_copies(index).contains(&opening))
     }
 
+    /// The types of file of each book that is shown, with those of its copies.
+    fn types(&self) -> HashMap<usize, Vec<String>> {
+        let hidden = self.hidden();
+        let mut types: HashMap<usize, Vec<String>> = (0..self.books.len()).filter(|index| !hidden.contains(index)).map(|index| (index, vec![file_type(&self.books[index])])).collect();
+        for same in self.copies().into_values() {
+            let all: Vec<String> = same.iter().map(|index| file_type(&self.books[*index])).collect();
+            for index in same {
+                if let Some(types) = types.get_mut(&index) {
+                    types.clone_from(&all);
+                }
+            }
+        }
+        types
+    }
+
     /// The books to show, in order.
     fn order(&self, shelf: &Shelf) -> Vec<usize> {
         let hidden = self.hidden();
+        if self.related.is_some() && !self.found {
+            return self.nearest.iter().copied().filter(|index| !hidden.contains(index)).collect();
+        }
+        let types = if shelf.types.is_empty() { HashMap::new() } else { self.types() };
         let mut order: Vec<usize> = (0..self.books.len())
             .filter(|index| !hidden.contains(index))
             .filter(|index| {
@@ -243,7 +347,8 @@ impl Library {
                 if self.found {
                     return matches(book, &self.query);
                 }
-                shelf.read.is_none_or(|read| read == book.finished) && shelf.documents.is_none_or(|only| only == book.document)
+                let fits = shelf.types.is_empty() || types.get(index).is_some_and(|types| types.iter().any(|kind| shelf.types.contains(kind)));
+                fits && (shelf.stages.is_empty() || shelf.stages.contains(&stage(book)))
             })
             .collect();
         let compare = |a: &BookInfo, b: &BookInfo| -> Ordering {
@@ -253,8 +358,36 @@ impl Library {
                 Sort::Title => sort_title(&a.title).cmp(&sort_title(&b.title)),
                 Sort::Author => surname(&a.author).cmp(&surname(&b.author)).then_with(|| sort_title(&a.title).cmp(&sort_title(&b.title))),
                 Sort::Published => a.published.cmp(&b.published),
+                // Further down.
+                Sort::Series | Sort::Size => Ordering::Equal,
             }
         };
+        if shelf.sort == Sort::Size && !self.found {
+            let mut room: HashMap<usize, u64> = order.iter().map(|index| (*index, self.books[*index].size)).collect();
+            for same in self.copies().into_values() {
+                let all = same.iter().filter(|index| hidden.contains(index)).map(|index| self.books[*index].size).sum::<u64>();
+                same.iter().for_each(|index| *room.entry(*index).or_default() += all);
+            }
+            order.sort_by(|a, b| {
+                let way = if shelf.descending { room[b].cmp(&room[a]) } else { room[a].cmp(&room[b]) };
+                way.then_with(|| self.books[*a].path.cmp(&self.books[*b].path))
+            });
+            return order;
+        }
+        if shelf.sort == Sort::Series && !self.found {
+            let name = |index: usize| self.series.get(index).and_then(Option::as_ref).map(|(name, _)| name);
+            let number = |index: usize| self.series.get(index).and_then(Option::as_ref).map_or(0, |(_, number)| if *number > 0 { *number } else { Number::MAX });
+            order.sort_by(|a, b| {
+                let way = if shelf.descending { name(*b).cmp(&name(*a)) } else { name(*a).cmp(&name(*b)) };
+                let (one, other) = (&self.books[*a], &self.books[*b]);
+                // Those without a series come last, and each series is in the order to read it, either way.
+                (name(*a).is_none().cmp(&name(*b).is_none())).then(way).then_with(|| number(*a).cmp(&number(*b))).then_with(|| {
+                    let by = if name(*a).is_none() { surname(&one.author).cmp(&surname(&other.author)) } else { Ordering::Equal };
+                    by.then_with(|| sort_title(&one.title).cmp(&sort_title(&other.title))).then_with(|| one.path.cmp(&other.path))
+                })
+            });
+            return order;
+        }
         order.sort_by(|a, b| {
             let (a, b) = (&self.books[*a], &self.books[*b]);
             let way = if shelf.descending { compare(b, a) } else { compare(a, b) };
@@ -393,7 +526,6 @@ impl Library {
 
     fn act(&mut self, settings: &mut Settings, action: Action, y: f32) -> Wish {
         let shelf = &mut settings.shelf;
-        let toggle = |now: Option<bool>, to: bool| if now == Some(to) { None } else { Some(to) };
         match action {
             Action::Nothing => return Wish::Nothing,
             Action::Show(panel) => {
@@ -424,6 +556,13 @@ impl Library {
                 self.panel = Panel::None;
                 self.start_over();
             }
+            Action::Related(index) => {
+                self.related = Some(self.books[index].path.clone());
+                self.found = false;
+                self.query.clear();
+                self.panel = Panel::None;
+                self.start_over();
+            }
             Action::Delete(index) => {
                 self.panel = Panel::None;
                 return Wish::Delete(index);
@@ -435,12 +574,14 @@ impl Library {
             Action::Scroll(scroll) => return if self.list.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
             Action::ScrollAbout(scroll) => return if self.about.scroll(scroll, y) { Wish::Redraw } else { Wish::Nothing },
             Action::Sort(sort) => {
-                // Names start from A, and dates from the latest.
-                shelf.descending = matches!(sort, Sort::Recent | Sort::Published);
+                self.related = None;
+                // Names start from A, dates from the latest, and sizes from the largest.
+                shelf.descending = matches!(sort, Sort::Recent | Sort::Published | Sort::Size);
                 shelf.sort = sort;
                 self.start_over();
             }
             Action::Descending(descending) => {
+                self.related = None;
                 shelf.descending = descending;
                 self.start_over();
             }
@@ -448,16 +589,22 @@ impl Library {
                 shelf.grid = grid;
                 self.start_over();
             }
-            Action::OnlyRead(read) => {
-                shelf.read = toggle(shelf.read, read);
+            Action::Stage(stage) => {
+                self.related = None;
+                toggle(&mut shelf.stages, stage);
                 self.start_over();
             }
-            Action::OnlyDocuments(documents) => {
-                shelf.documents = toggle(shelf.documents, documents);
+            Action::Type(index) => {
+                self.related = None;
+                if let Some((kind, _)) = self.found_types(shelf).into_iter().nth(index) {
+                    toggle(&mut shelf.types, kind);
+                }
                 self.start_over();
             }
             Action::ClearFilters => {
-                (shelf.read, shelf.documents) = (None, None);
+                self.related = None;
+                shelf.stages.clear();
+                shelf.types.clear();
                 self.start_over();
             }
             Action::Key(key) => {
@@ -502,6 +649,7 @@ impl Library {
         }
 
         // Books first, so that whatever overlaps them hides them.
+        self.arrange(&settings.shelf);
         let order = self.order(&settings.shelf);
         let area = Rect::new(0.0, if self.found { 247.0 } else { 320.0 }, w, 0.0);
         let area = Rect { h: h - 111.0 - area.y, ..area };
@@ -509,9 +657,9 @@ impl Library {
         if order.is_empty() {
             self.draw_empty(c, area);
         } else if settings.shelf.grid || self.found {
-            self.draw_grid(c, &order, area);
+            self.draw_grid(c, &settings.shelf, &order, area);
         } else {
-            self.draw_list(c, &order, area);
+            self.draw_list(c, &settings.shelf, &order, area);
         }
         self.draw_bottom(c);
         c.fill(Rect::new(0.0, 0.0, w, area.y), WHITE);
@@ -589,15 +737,14 @@ impl Library {
         icons::dots(c, w - 58.0, 158.0);
         self.touch.push((Rect::new(w - 120.0, 95.0, 120.0, 118.0), Action::Show(Panel::Menu)));
 
-        let only: Vec<&str> = [
-            shelf.read.map(|read| if read { "Read" } else { "Unread" }),
-            shelf.documents.map(|documents| if documents { "Documents" } else { "Books" }),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
+        let stages = STAGES.iter().filter(|(stage, _)| shelf.stages.contains(stage)).map(|(_, name)| *name);
+        let only: Vec<&str> = stages.chain(shelf.types.iter().map(String::as_str)).collect();
         let by = SORTS.iter().find(|(sort, _)| *sort == shelf.sort).map_or("", |(_, name)| name);
-        let (filters, sort) = widgets::tools(c, &only.join(", "), by, shelf.descending);
+        let (filters, sort) = match self.related {
+            // The whole library, whatever the filters are.
+            Some(_) => widgets::tools(c, "", "Related", true),
+            None => widgets::tools(c, &only.join(", "), by, shelf.descending),
+        };
         self.touch.push((filters, Action::Show(Panel::Filters)));
         self.touch.push((sort, Action::Show(Panel::Sort)));
     }
@@ -615,19 +762,30 @@ impl Library {
         c.text(area.w / 2.0, y + 60.0, second, plain(29.0), Align::Center);
     }
 
-    fn draw_grid(&mut self, c: &mut Canvas, order: &[usize], area: Rect) {
-        let ((wide, tall), places) = widgets::grid(area, &mut self.list, order.len());
-        let s = c.scale();
-        let size = ((wide * s) as u32, (tall * s) as u32);
+    /// Covers are loaded as large as the grid shows them, wherever they are.
+    fn fit_covers(&mut self, c: &Canvas, (wide, tall): (f32, f32)) {
+        let size = ((wide * c.scale()) as u32, (tall * c.scale()) as u32);
         if size != self.cover_size {
             self.covers.clear();
             self.cover_size = size;
         }
+    }
+
+    fn draw_grid(&mut self, c: &mut Canvas, shelf: &Shelf, order: &[usize], area: Rect) {
+        let (size, places) = widgets::grid(area, &mut self.list, order.len());
+        self.fit_covers(c, size);
         for (n, place) in places {
             let index = order[n];
             self.visible.push(index);
             let r = self.draw_cover(c, index, place);
-            self.draw_badge(c, &self.books[index], r);
+            // There is no room for both.
+            let badge = match self.room(shelf, index) {
+                Some(room) => widgets::badge(c, r, &room, Sign::None),
+                None => self.draw_badge(c, &self.books[index], r),
+            };
+            if let Some(number) = self.number(shelf, index) {
+                widgets::badge(c, Rect { x: badge.x + badge.w - 4.0, ..r }, &number, Sign::None);
+            }
             icons::dots_on_cover(c, r.x + r.w - 35.0, r.y + r.h - 35.0);
             self.touch.push((place, Action::Read(index)));
             self.touch.push((Rect::new(r.x + r.w - 80.0, r.y + r.h - 110.0, 95.0, 125.0), Action::Show(Panel::Book(index))));
@@ -654,26 +812,33 @@ impl Library {
     }
 
     /// How far a book has been read.
-    fn draw_badge(&self, c: &mut Canvas, book: &BookInfo, r: Rect) {
+    fn draw_badge(&self, c: &mut Canvas, book: &BookInfo, r: Rect) -> Rect {
         if book.finished {
-            widgets::badge(c, r, "Read", Sign::Tick);
+            widgets::badge(c, r, "Read", Sign::Tick)
         } else if book.is_new() {
-            widgets::badge(c, r, "Unread", Sign::None);
+            widgets::badge(c, r, "Unread", Sign::None)
         } else {
-            widgets::badge(c, r, &format!("{}%", book.percent), Sign::Part(book.percent as f32 / 100.0));
+            widgets::badge(c, r, &format!("{}%", book.percent), Sign::Part(book.percent as f32 / 100.0))
         }
     }
 
-    fn draw_list(&mut self, c: &mut Canvas, order: &[usize], area: Rect) {
+    fn draw_list(&mut self, c: &mut Canvas, shelf: &Shelf, order: &[usize], area: Rect) {
+        self.fit_covers(c, widgets::grid(area, &mut List::default(), 0).0);
         for (n, r) in widgets::rows(area, &mut self.list, order.len()) {
             let index = order[n];
             self.visible.push(index);
             let book = self.books[index].clone();
-            widgets::book_row(c, &book, self.cover(&book), r);
+            let cover = widgets::book_row(c, &book, self.cover(&book), r);
+            if let Some(number) = self.number(shelf, index) {
+                widgets::badge(c, cover, &number, Sign::None);
+            }
             if self.is_opening(index) {
                 c.text(208.0, r.y + 142.0, "Opening…", plain(29.0), Align::Left);
             } else {
                 widgets::progress(c, 208.0, r.y + 108.0, &book);
+            }
+            if let Some(room) = self.room(shelf, index) {
+                c.text(208.0, r.y + 200.0, &room, plain(29.0), Align::Left);
             }
             icons::dots(c, r.w - 51.0, r.y + 58.0);
             self.touch.push((r, Action::Read(index)));
@@ -720,50 +885,86 @@ impl Library {
         self.cover_all(c, Rect::new(0.0, top, w, 762.0));
         self.touch.push((Rect::new(0.0, top, w, 100.0), Action::Show(Panel::None)));
         widgets::heading(c, top + 146.0, "Sort by");
+        let sorted = self.related.is_none();
         let mut row = |c: &mut Canvas, y: f32, pills: &[(&str, Option<icons::Icon>, bool)], actions: &[Action]| {
             self.touch.extend(widgets::pill_row(c, y, pills).into_iter().zip(actions.iter().copied()));
         };
-        row(c, top + 216.0, &SORTS.map(|(sort, name)| (name, None, sort == shelf.sort)), &SORTS.map(|(sort, _)| Action::Sort(sort)));
+        row(c, top + 216.0, &SORTS.map(|(sort, name)| (name, None, sorted && sort == shelf.sort)), &SORTS.map(|(sort, _)| Action::Sort(sort)));
         c.fill(Rect::new(72.0, top + 315.0, w - 144.0, 2.0), GRAY + 20);
-        let ways = [("Ascending", None, !shelf.descending), ("Descending", None, shelf.descending)];
+        let ways = [("Ascending", None, sorted && !shelf.descending), ("Descending", None, sorted && shelf.descending)];
         row(c, top + 346.0, &ways, &[false, true].map(Action::Descending));
         widgets::heading(c, top + 547.0, "View options");
         row(c, top + 616.0, &[("Grid", Some(icons::grid), shelf.grid), ("List", Some(icons::list), !shelf.grid)], &[true, false].map(Action::Grid));
     }
 
+    /// Every type of file there is, with how many books have it, the most first. One that is chosen stays, so that it can be
+    /// turned off.
+    fn found_types(&self, shelf: &Shelf) -> Vec<(String, usize)> {
+        let mut found: HashMap<String, usize> = shelf.types.iter().map(|chosen| (chosen.clone(), 0)).collect();
+        for mut types in self.types().into_values() {
+            types.sort();
+            types.dedup();
+            types.into_iter().for_each(|kind| *found.entry(kind).or_default() += 1);
+        }
+        let mut found: Vec<(String, usize)> = found.into_iter().collect();
+        found.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        found
+    }
+
     fn draw_filters(&mut self, c: &mut Canvas, shelf: &Shelf) {
+        const LEFT: f32 = 58.0;
+        const LINE: f32 = 100.0;
         let w = c.width();
-        let height = 625.0;
+        let hidden = self.hidden();
+        let count = |wanted: Stage| (0..self.books.len()).filter(|index| !hidden.contains(index) && stage(&self.books[*index]) == wanted).count();
+        let stages = STAGES.map(|(stage, name)| (name.to_string(), count(stage), shelf.stages.contains(&stage), Action::Stage(stage)));
+        let types = self.found_types(shelf);
+        let types: Vec<_> = types.into_iter().enumerate().map(|(n, (name, count))| (shelf.types.contains(&name), name, count, Action::Type(n))).collect();
+        let mut rows = vec![("Status", stages.to_vec())];
+        // One type of file is nothing to choose from.
+        if types.len() > 1 || types.iter().any(|(on, ..)| *on) {
+            rows.push(("File type", types.into_iter().map(|(on, name, count, action)| (name, count, on, action)).collect()));
+        }
+
+        // Where each pill goes, as they may need more than one line.
+        let mut y = 243.0;
+        let mut pills = Vec::new();
+        let mut names = Vec::new();
+        for (name, row) in rows {
+            names.push((name, y));
+            let (mut x, mut line) = (LEFT, y + 41.0);
+            for (name, count, on, action) in row {
+                let text = format!("{name} ({count})");
+                let wide = c.text_width(&text, plain(33.0)) + 70.0;
+                if x > LEFT && x + wide > w - LEFT {
+                    (x, line) = (LEFT, line + LINE);
+                }
+                pills.push((x, line, text, count > 0, on, action));
+                x += wide + 15.0;
+            }
+            y = line + 158.0;
+        }
+
+        let height = y - 16.0;
         let top = widgets::sheet(c, height);
         self.cover_all(c, Rect::new(0.0, top, w, height));
         self.touch.push((Rect::new(0.0, top, w, 95.0), Action::Show(Panel::None)));
-        c.text(58.0, top + 147.0, "Filters", bold(42.0), Align::Left);
+        c.text(LEFT, top + 147.0, "Filters", bold(42.0), Align::Left);
         let wide = c.text(w - 33.0, top + 145.0, "Clear all", plain(32.0), Align::Right);
         c.fill(Rect::new(w - 33.0 - wide, top + 151.0, wide, 3.0), BLACK);
         self.touch.push((Rect::new(w - 90.0 - wide, top + 95.0, wide + 90.0, 85.0), Action::ClearFilters));
         c.fill(Rect::new(0.0, top + 182.0, w, 4.0), BLACK);
-        let count = |test: &dyn Fn(&BookInfo) -> bool| self.books.iter().filter(|book| test(book)).count();
-        let rows = [
-            ("Status", 243.0, [
-                ("Unread", count(&|book| !book.finished), shelf.read == Some(false), Action::OnlyRead(false)),
-                ("Read", count(&|book| book.finished), shelf.read == Some(true), Action::OnlyRead(true)),
-            ]),
-            ("Type", 442.0, [
-                ("Books", count(&|book| !book.document), shelf.documents == Some(false), Action::OnlyDocuments(false)),
-                ("Documents", count(&|book| book.document), shelf.documents == Some(true), Action::OnlyDocuments(true)),
-            ]),
-        ];
-        for (name, y, pills) in rows {
-            c.text(58.0, top + y, name, bold(34.0), Align::Left);
-            let mut x = 58.0;
-            for (name, count, on, action) in pills {
-                let r = widgets::pill(c, x, top + y + 41.0, 35.0, &format!("{name} ({count})"), None, on, count > 0);
-                // One that is on can always be turned off.
-                self.touch.push((r, if count > 0 || on { action } else { Action::Nothing }));
-                x += r.w + 15.0;
+        for (n, (name, y)) in names.into_iter().enumerate() {
+            c.text(LEFT, top + y, name, bold(34.0), Align::Left);
+            if n > 0 {
+                c.fill(Rect::new(36.0, top + y - 57.0, w - 72.0, 2.0), GRAY + 20);
             }
         }
-        c.fill(Rect::new(36.0, top + 385.0, w - 72.0, 2.0), GRAY + 20);
+        for (x, y, text, any, on, action) in pills {
+            let r = widgets::pill(c, x, top + y, 35.0, &text, None, on, any);
+            // One that is on can always be turned off.
+            self.touch.push((r, if any || on { action } else { Action::Nothing }));
+        }
     }
 
     fn draw_book(&mut self, c: &mut Canvas, index: usize) {
@@ -776,6 +977,7 @@ impl Library {
         if book.finished || !book.is_new() {
             actions.push(("Mark as Unread", Action::Finish(index, false)));
         }
+        actions.push(("Find Related", Action::Related(index)));
         actions.push(("Update Covers and Metadata", Action::Update(index)));
         let formats = self.formats(index);
         let mut names: Vec<String> = formats.iter().map(|index| self.books[*index].format()).collect();
@@ -866,7 +1068,7 @@ impl Library {
 mod tests {
     use super::{Library, matches, surname};
     use crate::BookInfo;
-    use crate::state::{Shelf, Sort};
+    use crate::state::{Shelf, Sort, Stage};
 
     fn book(title: &str, author: &str, opened: u64) -> BookInfo {
         BookInfo { path: title.into(), title: title.into(), author: author.into(), opened, added: 5, ..BookInfo::default() }
@@ -888,6 +1090,30 @@ mod tests {
         assert_eq!(titles(&library, &shelf(Sort::Title)), ["Alice", "Emma", "The Whale"]);
         assert_eq!(titles(&library, &shelf(Sort::Author)), ["Emma", "Alice", "The Whale"]);
         assert_eq!(library.current(), Some(1));
+    }
+
+    #[test]
+    fn series_are_in_the_order_to_read_them() {
+        let part = |title: &str, series: &str, number| BookInfo { series: series.into(), number, ..book(title, "", 0) };
+        let mut library = Library::new(vec![
+            book("Emma", "Jane Austen", 9),
+            part("Soulsmith", "Cradle", 200),
+            part("Edgedancer", "Stormlight", 250),
+            part("Unsouled", "Cradle", 100),
+        ]);
+        let mut shelf = Shelf { sort: Sort::Series, descending: false, ..Shelf::default() };
+        library.arrange(&shelf);
+        assert_eq!(titles(&library, &shelf), ["Unsouled", "Soulsmith", "Edgedancer", "Emma"]);
+        assert_eq!(library.number(&shelf, 2).as_deref(), Some("#2.5"));
+        shelf.descending = true;
+        assert_eq!(titles(&library, &shelf), ["Edgedancer", "Unsouled", "Soulsmith", "Emma"]);
+        // Filters do not hide what belongs to a book.
+        (library.related, shelf.sort, shelf.stages) = (Some("Soulsmith".into()), Sort::Recent, vec![Stage::Read]);
+        library.arrange(&shelf);
+        assert_eq!(titles(&library, &shelf), ["Unsouled", "Soulsmith", "Edgedancer", "Emma"]);
+        library.books.remove(1);
+        library.arrange(&shelf);
+        assert!(library.related.is_none() && titles(&library, &shelf).is_empty(), "it is gone, and so is the order");
     }
 
     #[test]
@@ -924,10 +1150,34 @@ mod tests {
     }
 
     #[test]
+    fn the_largest_come_first_with_all_their_files() {
+        let file = |path: &str, title: &str, size| BookInfo { path: path.into(), size, ..book(title, "Someone", 0) };
+        let library = Library::new(vec![file("a.epub", "A", 4_000_000), file("b.epub", "B", 3_000_000), file("b.azw3", "B", 2_500_000), file("c.epub", "C", 900)]);
+        let shelf = Shelf { sort: Sort::Size, ..Shelf::default() };
+        assert_eq!(titles(&library, &shelf), ["B", "A", "C"]);
+        assert_eq!(library.room(&shelf, 1).as_deref(), Some("5.5 MB"));
+    }
+
+    #[test]
+    fn dictionaries_are_not_for_reading() {
+        let library = Library::new(vec![book("Emma", "", 0), BookInfo { dictionary: true, ..book("Oxford Dictionary", "", 0) }]);
+        assert_eq!(titles(&library, &Shelf::default()), ["Emma"]);
+    }
+
+    #[test]
     fn filters_leave_out_the_rest() {
-        let mut library = Library::new(vec![book("A", "", 1), book("B", "", 0)]);
-        library.books[0].finished = true;
-        let shelf = Shelf { read: Some(false), ..Shelf::default() };
-        assert_eq!(titles(&library, &shelf), ["B"]);
+        let file = |path: &str, title: &str, percent| BookInfo { path: path.into(), percent, ..book(title, "Someone", 0) };
+        let mut library = Library::new(vec![file("a.epub", "A", 0), file("b.epub", "B", 40), file("c.azw3", "C", 100), file("a.azw3", "A", 0), file("d.htm", "D", 0)]);
+        library.books[2].finished = true;
+        let shown = |stages: &[Stage], types: &[&str]| {
+            let shelf = Shelf { sort: Sort::Title, descending: false, stages: stages.to_vec(), types: types.iter().map(|kind| kind.to_string()).collect(), ..Shelf::default() };
+            titles(&library, &shelf).concat()
+        };
+        assert_eq!([shown(&[], &[]), shown(&[Stage::Unread], &[]), shown(&[Stage::Started, Stage::Read], &[])], ["ABCD", "AD", "BC"]);
+        assert_eq!(shown(&[], &["AZW3"]), "AC", "a book counts for each kind of file there is of it");
+        assert_eq!(shown(&[Stage::Unread], &["HTML", "EPUB"]), "AD");
+        let types = |chosen: &str| library.found_types(&Shelf { types: vec![chosen.into()], ..Shelf::default() });
+        assert_eq!(types("EPUB"), [("AZW3".into(), 2), ("EPUB".into(), 2), ("HTML".into(), 1)]);
+        assert_eq!(types("MOBI").last(), Some(&("MOBI".into(), 0)), "it can be turned off after the last one is gone");
     }
 }

@@ -7,12 +7,19 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Kuiwi runs on the Kobo Libra 2 too. Unkindle's setup page puts it there, with no jailbreak.
 - Very long books and web serials have their page numbers at once, as pages are only counted once for each text size. When there are new chapters, only those are counted.
 - Find your way back in a book: a third page view lists where you stopped reading or jumped from, with your bookmarks and highlights, and marks them on the slider
+- Find Related in a book's menu shows the whole library with what belongs to that book first, even when a series is spelled differently or only named in the title
+- Sort by series, in the order to read them, with the number on each cover
+- Sort by size, the largest first, to see what to delete when the drive is full
+- Filter by books you have not opened, started or read, and by the types of file you have. Choose as many as you like.
+- Dictionaries for the Kindle no longer show up among your books
 - Looking through pages is calmer, and shows the page you came from with a way back to it
 - New icons throughout, all from one set
 - Everything under Advanced in the power menu is in Settings, Developer too
 - Restart is in Settings, Device options too, in case the power button is broken
 - Bolder text has more space between its letters, so that they stay apart. Pages are counted again when you change it.
 - What books are sorted by is beside the sort icon, which has an arrow for which way
+- Dictionaries you add are made ready in the background, and only once. Kuiwi stood still for up to half a minute before, again and again.
+- The list has its covers again when Kuiwi starts with it
 - While pages are counted, the menu says how far that is
 - Updating says when it is unpacking, where it seemed to stop before
 

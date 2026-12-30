@@ -334,11 +334,23 @@ impl Night {
 pub enum Sort {
     Title,
     Author,
+    /// By series, each in the order to read it.
+    Series,
     Published,
+    /// By how much room it takes on the drive.
+    Size,
     /// Also for an order this version does not know, so that it does not cost the other settings.
     #[default]
     #[serde(other)]
     Recent,
+}
+
+/// How far a book is read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Stage {
+    Unread,
+    Started,
+    Read,
 }
 
 /// How the library is arranged.
@@ -348,15 +360,15 @@ pub struct Shelf {
     pub grid: bool,
     pub sort: Sort,
     pub descending: bool,
-    /// Only finished books, or only the rest.
-    pub read: Option<bool>,
-    /// Only plain documents, or only books.
-    pub documents: Option<bool>,
+    /// Only books that are read this far, or any if there are none.
+    pub stages: Vec<Stage>,
+    /// Only these types of file, such as "EPUB", or any if there are none.
+    pub types: Vec<String>,
 }
 
 impl Default for Shelf {
     fn default() -> Self {
-        Self { grid: true, sort: Sort::Recent, descending: true, read: None, documents: None }
+        Self { grid: true, sort: Sort::Recent, descending: true, stages: Vec::new(), types: Vec::new() }
     }
 }
 

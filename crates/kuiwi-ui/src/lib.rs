@@ -12,6 +12,7 @@ mod keyboard;
 mod library;
 mod quick;
 mod reader;
+pub mod related;
 mod settings;
 mod shell;
 pub mod state;

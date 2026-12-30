@@ -21,6 +21,9 @@ pub struct Details {
     pub description: Option<String>,
     /// As in "en" or "en-GB".
     pub language: Option<String>,
+    pub series: Option<String>,
+    /// Its place in the series, as in "3" or "2.5".
+    pub number: Option<String>,
 }
 
 fn kind(path: &Path) -> String {
@@ -59,6 +62,18 @@ fn is_mobi(path: &Path) -> bool {
     matches!(kind(path).as_str(), "mobi" | "azw" | "azw3" | "prc")
 }
 
+/// Whether this is a dictionary for a Kindle, which nobody reads from front to back. Those from Amazon are locked too.
+pub fn is_dictionary(path: &Path) -> bool {
+    let Some(pdb) = is_mobi(path).then(|| Pdb::open(path).ok()).flatten() else { return false };
+    names_languages(pdb.record(0).unwrap_or_default()) || pdb.mobi_header().is_ok_and(|header| header.metadata(531).is_some())
+}
+
+/// Whether the first record of a MOBI file says which language it explains, and in which. Having an index of words is not enough, as
+/// some books do.
+fn names_languages(record: &[u8]) -> bool {
+    record.get(16..20) == Some(b"MOBI") && record.get(96..104).is_some_and(|languages| languages.iter().any(|byte| *byte != 0))
+}
+
 /// Text from a field that may hold HTML.
 pub fn unmarked(text: &str) -> String {
     let mut out = String::new();
@@ -85,6 +100,26 @@ fn element<'a>(package: &'a roxmltree::Document, name: &str) -> Option<&'a str> 
     package.descendants().find(|node| node.tag_name().name() == name)?.text()
 }
 
+/// The series in an EPUB's package file, and the number there: as Calibre writes it, or as EPUB 3 does.
+fn series(package: &roxmltree::Document) -> Option<(String, Option<String>)> {
+    let metas = || package.descendants().filter(|node| node.tag_name().name() == "meta");
+    let named = |name: &str| metas().find(|node| node.attribute("name") == Some(name))?.attribute("content").map(str::to_string);
+    if let Some(name) = named("calibre:series").filter(|name| !name.trim().is_empty()) {
+        return Some((name, named("calibre:series_index")));
+    }
+    metas().filter(|node| node.attribute("property") == Some("belongs-to-collection")).find_map(|node| {
+        let about = |property: &str| {
+            let id = node.attribute("id")?;
+            let refines = |other: &roxmltree::Node| other.attribute("refines").and_then(|to| to.strip_prefix('#')) == Some(id);
+            metas().find(|other| other.attribute("property") == Some(property) && refines(other))?.text().map(str::trim)
+        };
+        // The other kind is a set, such as a list of great books.
+        let is_series = about("collection-type").is_none_or(|kind| kind == "series");
+        let name = node.text().filter(|name| is_series && !name.trim().is_empty())?;
+        Some((name.to_string(), about("group-position").map(str::to_string)))
+    })
+}
+
 pub fn details(path: &Path) -> Result<Details> {
     let mut found = if is_mobi(path) {
         let header = Pdb::open(path)?.mobi_header()?;
@@ -97,20 +132,24 @@ pub fn details(path: &Path) -> Result<Details> {
             published: header.metadata(106),
             description: header.metadata(103),
             language: header.metadata(524),
+            // They have no field for a series.
+            ..Details::default()
         }
     } else if kind(path) == "epub" {
         let book = EpubBook::open(path)?;
         let package = book.resource(&book.opf_path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
         let package = package.as_deref().and_then(|text| roxmltree::Document::parse(text).ok());
         let published = package.as_ref().and_then(|package| element(package, "date")).map(str::to_string);
-        Details { title: book.title, author: book.creator, published, description: book.description, language: book.language }
+        let (series, number) = package.as_ref().and_then(series).unzip();
+        let number = number.flatten();
+        Details { title: book.title, author: book.creator, published, description: book.description, language: book.language, series, number }
     } else if is_page(path) {
         Details { title: page_title(path)?, ..Details::default() }
     } else {
         Details::default()
     };
     found.description = found.description.map(|text| unmarked(&text));
-    for field in [&mut found.title, &mut found.author, &mut found.published, &mut found.description, &mut found.language] {
+    for field in [&mut found.title, &mut found.author, &mut found.published, &mut found.description, &mut found.language, &mut found.series, &mut found.number] {
         *field = field.take().map(|text| text.trim().to_string()).filter(|text| !text.is_empty());
     }
     Ok(found)
@@ -222,7 +261,34 @@ pub fn pictures(path: &Path, most: usize) -> Vec<Vec<u8>> {
 mod tests {
     use image::{GrayImage, Luma};
 
-    use super::{fill, unmarked};
+    use super::{fill, names_languages, series, unmarked};
+
+    #[test]
+    fn a_dictionary_says_which_languages_it_is_for() {
+        let mut record = vec![0; 120];
+        record[16..20].copy_from_slice(b"MOBI");
+        // An index of words, as in some books.
+        record[42] = 1;
+        assert!(!names_languages(&record));
+        record[98..100].copy_from_slice(&2057u16.to_be_bytes());
+        assert!(names_languages(&record));
+        assert!(!names_languages(&record[..60]));
+    }
+
+    #[test]
+    fn books_name_their_series_in_two_ways() {
+        let found = |inside: &str| {
+            let text = format!("<package><metadata>{inside}</metadata></package>");
+            series(&roxmltree::Document::parse(&text).unwrap())
+        };
+        let cradle = Some(("Cradle".to_string(), Some("3.0".to_string())));
+        assert_eq!(found(r#"<meta name="calibre:series_index" content="3.0"/><meta name="calibre:series" content="Cradle"/>"#), cradle);
+        let new = r##"<meta property="belongs-to-collection" id="a">Great Books</meta><meta refines="#a" property="collection-type">set</meta>
+            <meta property="belongs-to-collection" id="b">Cradle</meta><meta refines="#b" property="collection-type">series</meta>
+            <meta refines="#b" property="group-position">3.0</meta>"##;
+        assert_eq!(found(new), cradle);
+        assert_eq!(found("<title>Emma</title>"), None);
+    }
 
     #[test]
     fn covers_of_any_shape_fill_the_same_space() {

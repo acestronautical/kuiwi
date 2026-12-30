@@ -2,13 +2,15 @@
 
 use std::{
     collections::HashMap,
-    fs,
+    fs::{self, File},
+    io::BufReader,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::Result;
-use kuiwi_book::{Page, cover, details, fit_cover, is_book, is_document};
+use kuiwi_book::{Page, cover, details, fit_cover, is_book, is_dictionary, is_document};
+use kuiwi_ui::related::{Number, read_number};
 use kuiwi_ui::{BookInfo, Offer};
 use kuiwi_ui::state::BookState;
 use serde::{Deserialize, Serialize};
@@ -26,6 +28,21 @@ struct Entry {
     published: String,
     description: String,
     language: String,
+    /// Its name, and the number as the book gives it. Nothing if an older version looked, which did not know about series.
+    #[serde(default)]
+    series: Option<(String, String)>,
+    /// Nothing, for the same reason.
+    #[serde(default)]
+    dictionary: Option<bool>,
+}
+
+/// A book in the list that Calibre leaves on the drive.
+#[derive(Deserialize)]
+struct Listed {
+    /// Where it is, from the folder the list is in.
+    lpath: String,
+    series: Option<String>,
+    series_index: Option<f32>,
 }
 
 /// Details chosen by the reader, used instead of the book's own. Empty where the book's own stay.
@@ -61,6 +78,10 @@ pub struct Shelf {
     chosen: HashMap<String, Chosen>,
     /// Every book there was last time.
     seen: Vec<PathBuf>,
+    /// The series that Calibre knows, for books that do not say.
+    listed: HashMap<PathBuf, (String, Number)>,
+    /// Those lists as they were when they were read.
+    lists: Vec<(PathBuf, (u64, u64))>,
 }
 
 pub fn now() -> u64 {
@@ -99,7 +120,7 @@ fn find(folder: &Path, books: &mut Vec<PathBuf>) {
 
 impl Shelf {
     pub fn new(roots: Vec<PathBuf>, store: Store) -> Self {
-        Self { roots, index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new() }
+        Self { roots, index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new(), listed: HashMap::new(), lists: Vec::new() }
     }
 
     fn info(&mut self, path: &Path, modified: u64, entry: Option<&Entry>) -> BookInfo {
@@ -107,7 +128,8 @@ impl Shelf {
         let mut info = BookInfo { path: path.into(), title: name, added: modified, document: is_document(path), ..BookInfo::default() };
         if let Some(entry) = entry {
             let progress = *self.progress.entry(entry.id.clone()).or_insert_with(|| Progress::from(&self.store.book(&entry.id)));
-            info.known = true;
+            info.known = entry.series.is_some() && entry.dictionary.is_some();
+            info.dictionary = entry.dictionary == Some(true);
             info.size = entry.size;
             if !entry.title.is_empty() {
                 info.title.clone_from(&entry.title);
@@ -116,6 +138,11 @@ impl Shelf {
             info.published.clone_from(&entry.published);
             info.description.clone_from(&entry.description);
             info.language.clone_from(&entry.language);
+            match (&entry.series, self.listed.get(path)) {
+                (Some((name, number)), _) if !name.is_empty() => (info.series, info.number) = (name.clone(), read_number(number)),
+                (_, Some((name, number))) => (info.series, info.number) = (name.clone(), *number),
+                _ => {}
+            }
             (info.opened, info.percent, info.finished) = (progress.opened, progress.percent, progress.finished);
             let chosen = self.chosen.entry(entry.id.clone()).or_insert_with(|| self.store.chosen(&entry.id));
             info.updated = *chosen != Chosen::default() || self.store.has_picked_cover(&entry.id);
@@ -160,7 +187,32 @@ impl Shelf {
         self.look() != self.seen
     }
 
+    /// Reads the lists that Calibre leaves beside the books or in the folder above, if they have changed.
+    fn read_lists(&mut self) {
+        let folders = self.roots.iter().filter(|root| root.is_dir()).flat_map(|root| [Some(root.as_path()), root.parent()]).flatten();
+        let mut lists: Vec<_> = folders.map(|folder| folder.join("metadata.calibre")).filter_map(|list| stamp(&list).map(|stamp| (list, stamp))).collect();
+        lists.dedup();
+        if lists == self.lists {
+            return;
+        }
+        self.listed.clear();
+        for (list, _) in &lists {
+            let books = File::open(list).map_err(anyhow::Error::from).and_then(|file| Ok(serde_json::from_reader::<_, Vec<Listed>>(BufReader::new(file))?));
+            let books = books.unwrap_or_else(|e| {
+                eprintln!("{}: {e:#}", list.display());
+                Vec::new()
+            });
+            let folder = list.parent().unwrap_or(Path::new(""));
+            self.listed.extend(books.into_iter().filter_map(|book| {
+                let name = book.series.filter(|name| !name.trim().is_empty())?;
+                Some((folder.join(book.lpath), (name, read_number(&book.series_index.unwrap_or(0.0).to_string()))))
+            }));
+        }
+        self.lists = lists;
+    }
+
     pub fn books(&mut self) -> Vec<BookInfo> {
+        self.read_lists();
         let paths = self.look();
         self.seen.clone_from(&paths);
         let mut books = Vec::new();
@@ -188,6 +240,8 @@ impl Shelf {
             published: found.published.unwrap_or_default(),
             description: found.description.unwrap_or_default(),
             language: found.language.as_deref().and_then(kuiwi_dict::language::code).unwrap_or_default().into(),
+            dictionary: Some(is_dictionary(path)),
+            series: Some((found.series.unwrap_or_default(), found.number.unwrap_or_default())),
         };
         self.index.insert(path.into(), entry.clone());
         if let Err(e) = self.store.save_index(&self.index) {
@@ -312,6 +366,15 @@ mod tests {
         fs::write(&path, "# My book").unwrap();
         shelf.look_into(&path);
         assert_eq!(shelf.books()[0].percent, 30, "adding it again brings its progress back");
+
+        let list = r#"[{"lpath": "documents/Someone/My_book.md", "series": "Mine", "series_index": 2.5, "pages": 3}, {"lpath": "other.epub", "series": null}]"#;
+        fs::write(folder.join("metadata.calibre"), list).unwrap();
+        let found = shelf.books();
+        assert_eq!((found[0].series.as_str(), found[0].number), ("Mine", 250));
+        // From before Kuiwi looked for series.
+        shelf.index.get_mut(&path).unwrap().series = None;
+        let found = shelf.books();
+        assert_eq!((found[0].known, found[0].percent), (false, 30));
         fs::remove_dir_all(&folder).unwrap();
     }
 }

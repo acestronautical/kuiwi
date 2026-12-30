@@ -91,7 +91,7 @@ fn unpack(archive: &Path, to: &Path) -> Result<()> {
 fn get(item: &Item, kind: ExtraKind, into: &Path, indexes: &Path, mut progress: impl FnMut(u8)) -> Result<()> {
     let size: u64 = item.files.iter().map(|file| file.size).sum();
     // Hidden, so that half of it is never taken for the whole.
-    let new = into.join(".new");
+    let new = into.join(kuiwi_dict::NEW);
     let _ = fs::remove_dir_all(&new);
     fs::create_dir_all(&new)?;
     // Dictionaries unpack to about six times their size, and their index comes on top.

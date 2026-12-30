@@ -21,10 +21,15 @@ pub struct BookInfo {
     pub author: String,
     pub published: String,
     pub description: String,
+    /// The series it says it is in, or nothing, and its number there in hundredths, or 0.
+    pub series: String,
+    pub number: u32,
     /// Two letters, when the book says it and Kuiwi knows it.
     pub language: String,
     /// Plain text rather than a published book.
     pub document: bool,
+    /// A dictionary for a Kindle, which the library leaves out.
+    pub dictionary: bool,
     /// Seconds since 1970, or 0 for never.
     pub added: u64,
     pub opened: u64,

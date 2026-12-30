@@ -7,6 +7,7 @@ mod stardict;
 mod words;
 
 use std::{
+    cell::Cell,
     fs,
     path::{Path, PathBuf},
 };
@@ -41,7 +42,12 @@ const BUILT_IN: &str = "English: WordNet and Wiktionary";
 pub struct Dictionaries {
     built: Option<Built>,
     added: Vec<StarDict>,
+    /// Whether their indexes have been asked for.
+    prepared: Cell<bool>,
 }
+
+/// Where a dictionary is while it is being added.
+pub const NEW: &str = ".new";
 
 /// StarDict descriptions in a folder and those inside it.
 fn descriptions(folder: &Path, found: &mut Vec<PathBuf>) {
@@ -77,6 +83,10 @@ impl Dictionaries {
     /// `cache` is a folder for the indexes of dictionaries in `folder`. One that cannot be read is left out.
     pub fn open(built: &Path, folder: &Path, cache: &Path) -> Self {
         let built = Built::open(built).map_err(|e| eprintln!("{e:#}")).ok();
+        // One that is being added may have its index already. It is looked for first, as it can move to its place meanwhile.
+        let mut coming = Vec::new();
+        descriptions(&folder.join(NEW), &mut coming);
+        let coming: Vec<StarDict> = coming.iter().filter_map(|path| StarDict::open(path, cache).ok()).collect();
         let mut paths = Vec::new();
         descriptions(folder, &mut paths);
         paths.sort();
@@ -87,22 +97,36 @@ impl Dictionaries {
         // Indexes of dictionaries that have gone.
         for file in fs::read_dir(cache).into_iter().flatten().flatten() {
             let path = file.path();
-            if !added.iter().any(|dictionary| dictionary.index_file().file_stem() == path.file_stem()) {
+            if !added.iter().chain(&coming).any(|dictionary| dictionary.index_file().file_stem() == path.file_stem()) {
                 let _ = fs::remove_file(path);
             }
         }
-        Self { built, added }
+        Self { built, added, prepared: Cell::new(false) }
     }
 
     pub fn names(&self) -> Vec<String> {
         self.built.iter().map(|_| BUILT_IN.to_string()).chain(self.added.iter().map(|dictionary| dictionary.name.clone())).collect()
     }
 
-    /// Gets one new dictionary ready, which can take seconds, so that the first lookup does not have to. Returns whether
-    /// there was one.
-    pub fn prepare(&self) -> bool {
-        let next = self.added.iter().find(|dictionary| !dictionary.is_ready());
-        next.inspect(|dictionary| dictionary.prepare()).is_some()
+    /// Makes the indexes that are missing, one after the other. Each can take half a minute, so nobody waits for them.
+    pub fn prepare(&self) {
+        if self.prepared.replace(true) {
+            return;
+        }
+        let missing: Vec<StarDict> = self.added.iter().filter(|dictionary| !dictionary.has_index()).map(StarDict::again).collect();
+        if missing.is_empty() {
+            return;
+        }
+        let work = move || missing.iter().for_each(StarDict::prepare);
+        #[cfg(target_family = "wasm")]
+        work();
+        #[cfg(not(target_family = "wasm"))]
+        std::thread::spawn(move || {
+            // Whatever is on the screen goes first. On Linux, this is for one thread only.
+            #[cfg(target_os = "linux")]
+            let _ = rustix::process::setpriority_process(None, 10);
+            work();
+        });
     }
 
     /// Looks a word up as it stands in a book, in one dictionary.
@@ -141,6 +165,11 @@ impl Dictionaries {
     pub fn look_up(&self, preferred: Option<&str>, language: Option<&str>, text: &str) -> Result<Option<(String, Vec<Entry>)>> {
         let names = self.order(preferred, language);
         for name in names {
+            // One that is not ready is worth waiting for if it is the right one, but not for a word that is in none.
+            let waits = self.added.iter().any(|dictionary| dictionary.name == name && !dictionary.has_index());
+            if waits && Some(name.as_str()) != preferred && (language.is_none() || self.language(&name) != language) {
+                continue;
+            }
             let found = self.look_in(&name, text)?;
             if !found.is_empty() {
                 return Ok(Some((name, found)));
@@ -198,7 +227,8 @@ mod tests {
             let all = open();
             assert_eq!(all.names(), [BUILT_IN, "German"]);
             assert!(!folder.join("cache/old.index").exists());
-            assert!(all.prepare() && !all.prepare());
+            assert!(all.look_up(None, None, "Katze").unwrap().is_none(), "it is not ready, and may not have it");
+            assert!(all.look_up(None, Some("de"), "Katze").unwrap().is_some(), "it is in the language of the book");
 
             let (name, found) = all.look_up(None, None, "„Katze“").unwrap().unwrap();
             assert_eq!((name.as_str(), found[0].word.as_str()), ("German", "Katze"));
@@ -210,7 +240,18 @@ mod tests {
             assert_eq!(all.order(Some(BUILT_IN), Some("de"))[0], BUILT_IN);
             assert_eq!(all.files("German").len(), 4);
             assert!(all.look_up(Some("German"), None, "zzyzxq").unwrap().is_none());
-            // The second time, the index is there already.
+            // The second time, the index is there already, also if the drive has rounded the times of its files.
+            let later = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+            for file in all.files("German") {
+                fs::File::options().write(true).open(file).unwrap().set_modified(later).unwrap();
+            }
+            assert!(open().added[0].has_index());
+            // One that is being added keeps its index.
+            let (place, new) = (folder.join("dictionaries/german"), folder.join("dictionaries").join(super::NEW));
+            fs::rename(&place, &new).unwrap();
+            assert_eq!(open().names(), [BUILT_IN]);
+            fs::rename(&new, &place).unwrap();
+            assert!(open().added[0].has_index());
             assert_eq!(open().look_in("German", "gehen").unwrap()[0].lines[1], Line::Definition("to walk".into()));
         }
         fs::remove_dir_all(&folder).unwrap();

@@ -1540,6 +1540,7 @@ version = "1.2.0"
 dependencies = [
  "anyhow",
  "flate2",
+ "rustix",
 ]
 
 [[package]]

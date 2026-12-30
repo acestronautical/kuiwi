@@ -11,6 +11,7 @@ use std::{
     fs::{self, File},
     io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
 };
 
 use anyhow::{Context, Result, bail};
@@ -22,6 +23,8 @@ const MAGIC: &[u8] = b"KUIWIIDX1\n";
 const RECORD: u64 = 24;
 /// Longer articles are cut short. Some hold whole encyclopedia pages.
 const LONGEST: u32 = 64 * 1024;
+/// Held while an index is made. That takes a lot of memory, and two of the same would be in each other's way.
+static TURN: Mutex<()> = Mutex::new(());
 /// Entries shown for one word.
 const MOST: usize = 12;
 
@@ -150,11 +153,11 @@ impl StarDict {
         let field = |name: &str| text.lines().find_map(|line| line.strip_prefix(name)?.strip_prefix('=')).map(str::trim);
         let idx = beside(ifo, ".idx").or_else(|| beside(ifo, ".idx.gz")).context("its .idx file is missing")?;
         let dict = beside(ifo, ".dict").or_else(|| beside(ifo, ".dict.dz")).context("its .dict file is missing")?;
-        // A changed dictionary gets a new index, and one that has only been moved keeps its own.
-        let mut about = ifo.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        for file in [&idx, &dict] {
-            let file = fs::metadata(file)?;
-            about += &format!("|{}|{:?}", file.len(), file.modified().ok());
+        // A changed dictionary gets a new index, and one that has only been moved keeps its own. Times do not count, as those on
+        // the drive are rounded once it has been away.
+        let mut about = format!("{}|{text}", ifo.file_name().unwrap_or_default().to_string_lossy());
+        for file in [Some(&idx), Some(&dict), beside(ifo, ".syn").as_ref()].into_iter().flatten() {
+            about += &format!("|{}", fs::metadata(file)?.len());
         }
         let stem = ifo.file_stem().unwrap_or_default().to_string_lossy().into_owned();
         let name = field("bookname").filter(|name| !name.is_empty()).map_or_else(|| stem.clone(), markup::unmarked);
@@ -182,9 +185,15 @@ impl StarDict {
         &self.index
     }
 
-    /// Whether the first lookup would have to wait for the index.
-    pub fn is_ready(&self) -> bool {
-        self.ready.get().is_some()
+    /// Whether looking something up does not have to wait for the index.
+    pub fn has_index(&self) -> bool {
+        self.index.is_file()
+    }
+
+    /// The same dictionary, for another thread.
+    pub fn again(&self) -> Self {
+        let (ifo, idx, dict, index) = (self.ifo.clone(), self.idx.clone(), self.dict.clone(), self.index.clone());
+        Self { name: self.name.clone(), language: self.language, kinds: self.kinds.clone(), wide: self.wide, ifo, idx, dict, index, ready: OnceCell::new() }
     }
 
     /// Makes the index, if there is none yet.
@@ -201,8 +210,11 @@ impl StarDict {
     }
 
     fn make_ready(&self) -> Result<Ready> {
-        if !self.index.is_file() {
-            self.make_index()?;
+        if !self.has_index() {
+            let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+            if !self.has_index() {
+                self.make_index()?;
+            }
         }
         let index = File::open(&self.index)?;
         let mut head = [0; MAGIC.len() + 4];
@@ -219,6 +231,7 @@ impl StarDict {
             chunks = Chunks::read(&articles)?;
             if chunks.is_none() {
                 let whole = self.index.with_extension("dict");
+                let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
                 if !whole.is_file() {
                     let part = self.index.with_extension("part");
                     std::io::copy(&mut GzDecoder::new(BufReader::new(&File::open(&self.dict)?)), &mut File::create(&part)?)?;

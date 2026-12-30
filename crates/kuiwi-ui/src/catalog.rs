@@ -15,11 +15,11 @@ const ABOUT_GUTENBERG: &str = "A library of more than 75,000 free ebooks, made b
 
 const FREE_SORTS: [(FreeSort, &str); 4] = [(FreeSort::Popular, "Popular"), (FreeSort::Newest, "Newest"), (FreeSort::Title, "Title"), (FreeSort::Random, "Random")];
 const CALIBRE_SORTS: [(CalibreSort, &str); 5] = [
-    (CalibreSort::Recent, "Most recent"),
+    (CalibreSort::Recent, "Recent"),
     (CalibreSort::Title, "Title"),
     (CalibreSort::Author, "Author"),
     (CalibreSort::Series, "Series"),
-    (CalibreSort::Published, "Publication date"),
+    (CalibreSort::Published, "Published"),
 ];
 
 /// Those Project Gutenberg has a good number of books in.

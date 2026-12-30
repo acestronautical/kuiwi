@@ -3,6 +3,7 @@
 use kuiwi_book::Page;
 
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
+use crate::related::show_number;
 use crate::{BookInfo, Status, icons};
 
 /// The action under a finger. Later areas lie on top of earlier ones.
@@ -132,11 +133,7 @@ pub fn heading(c: &mut Canvas, y: f32, text: &str) {
 pub fn tools(c: &mut Canvas, only: &str, sort: &str, descending: bool) -> (Rect, Rect) {
     const LINE: f32 = 277.0;
     let w = c.width();
-    let sort = match sort {
-        "Most recent" => "Recent",
-        "Publication date" => "Date",
-        short => short,
-    };
+    let sort = if sort == "Published" { "Date" } else { sort };
     icons::sort(c, w - 58.0, 266.0, descending);
     let sorted = c.text(w - 100.0, LINE, sort, bold(29.0), Align::Right);
     icons::filters(c, 58.0, 266.0);
@@ -173,15 +170,16 @@ pub fn rows(area: Rect, list: &mut List, count: usize) -> Vec<(usize, Rect)> {
     (top..count.min(top + rows + 1)).map(|n| (n, Rect::new(0.0, area.y + 8.0 + (n - top) as f32 * ROW, area.w - 113.0, ROW))).collect()
 }
 
-/// The cover, title and author of a book in such a row.
-pub fn book_row(c: &mut Canvas, book: &BookInfo, picture: Option<&Page>, r: Rect) {
-    cover(c, book, picture, Rect::new(36.0, r.y + 15.0, 143.0, 215.0));
+/// The cover, title and author of a book in such a row. Returns where the cover is.
+pub fn book_row(c: &mut Canvas, book: &BookInfo, picture: Option<&Page>, r: Rect) -> Rect {
+    let place = cover(c, book, picture, Rect::new(36.0, r.y + 15.0, 143.0, 215.0));
     let inside = r.w - 308.0;
     let title = c.fit(&book.title, bold(33.0), inside);
     c.text(208.0, r.y + 47.0, &title, bold(33.0), Align::Left);
     let author = c.fit(&book.author, plain(29.0), inside);
     c.text(208.0, r.y + 92.0, &author, plain(29.0), Align::Left);
     c.fill(Rect::new(36.0, r.y + r.h - 1.0, r.w - 36.0, 2.0), BLACK);
+    place
 }
 
 /// What comes before the word on a badge.
@@ -194,7 +192,8 @@ pub enum Sign {
 }
 
 /// A label at the bottom of a cover, where few covers have their title. One with a tick is black.
-pub fn badge(c: &mut Canvas, cover: Rect, word: &str, sign: Sign) {
+/// Returns where it is.
+pub fn badge(c: &mut Canvas, cover: Rect, word: &str, sign: Sign) -> Rect {
     const HEIGHT: f32 = 46.0;
     let (ink, paper) = if sign == Sign::Tick { (WHITE, BLACK) } else { (BLACK, WHITE) };
     let t = Type { gray: ink, ..bold(25.0) };
@@ -203,13 +202,15 @@ pub fn badge(c: &mut Canvas, cover: Rect, word: &str, sign: Sign) {
     let (x, y) = (cover.x + 12.0, cover.y + cover.h - HEIGHT - 12.0);
     let middle = y + HEIGHT / 2.0;
     // A thin line of the other colour keeps it apart from any picture.
-    c.panel(Rect::new(x, y, wide, HEIGHT), HEIGHT / 2.0, 2.5, ink, paper);
+    let r = Rect::new(x, y, wide, HEIGHT);
+    c.panel(r, HEIGHT / 2.0, 2.5, ink, paper);
     match sign {
         Sign::None => {}
         Sign::Tick => c.lines(&[(x + 17.0, middle), (x + 25.0, middle + 8.0), (x + 39.0, middle - 9.0)], 4.5, ink),
         Sign::Part(part) => icons::pie(c, x + 28.0, middle, 12.0, part),
     }
     c.text(x + 17.0 + room, middle + 9.0, word, t, Align::Left);
+    r
 }
 
 /// A menu hanging from the top right corner at `right` and `top`. Returns where each item is.
@@ -404,6 +405,12 @@ pub fn about(c: &mut Canvas, book: &BookInfo, picture: Option<&Page>, actions: &
         y += 16.0;
     } else {
         y -= 28.0;
+    }
+    if !book.series.is_empty() {
+        let series = if book.number > 0 { format!("Book {} of {}", show_number(book.number), book.series) } else { book.series.clone() };
+        let series = c.fit(&series, plain(29.0), wide);
+        c.text(left, y + 24.0, &series, plain(29.0), Align::Left);
+        y += 40.0;
     }
     // Without a file, it is not here to be read.
     if !book.path.as_os_str().is_empty() {

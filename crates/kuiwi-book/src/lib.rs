@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use cre_lib::{Document, DocumentOptions, PageMargins};
 
-pub use details::{Details, cover, details, fit_cover, is_book, is_document, pictures, unmarked};
+pub use details::{Details, cover, details, fit_cover, is_book, is_dictionary, is_document, pictures, unmarked};
 pub use fonts::{Family, families, font_files};
 pub use marks::{Area, Hit, Link, Span};
 pub use style::{BOLD_STEPS, FONT_SIZES, Margins, PageStyle, Spacing};

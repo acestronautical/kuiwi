@@ -11,3 +11,6 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 flate2 = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["process"] }

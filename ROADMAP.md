@@ -11,12 +11,6 @@ someone wants it.
 
 ## Now, for 1.3
 
-- [ ] Find related, in a book's own menu: the whole library, with what belongs to that book first. "Related" is then beside the sort
-      icon, until another way to sort is chosen. It is for books whose details do not agree: a series spelled in different ways, or
-      only named in the title. So it compares series with titles too, leaves room for other spellings, and reads names and numbers
-      out of titles. In this order: the same series, the same author and a similar title, the same author, a very similar title.
-- [ ] Sorting by series, in the order to read them, with books without one after that. Series come from the book, or from the list
-      that Calibre leaves on the drive.
 - [ ] What's new in About, which scrolls and can be read after updating too
 
 ## Sharp and fast
@@ -162,7 +156,7 @@ Not important, for when there is nothing better to do.
 
 ## Not planned
 
-- Collections, series and tags, and joining books by hand
+- Collections and tags, and joining books by hand
 - More for notes and highlights, and reading statistics
 - To-do lists, habit trackers, calculators, chatbots and an app store
 - Converting books to other formats, as Kuiwi opens them as they are and Calibre does it better
