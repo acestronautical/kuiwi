@@ -3914,22 +3914,9 @@
  ],
  "dictionaries": [
   {
-   "name": "Kuiwi English",
-   "group": "English",
-   "title": "In English, with origins (Kuiwi)",
-   "files": [
-    {
-     "url": "https://raw.githubusercontent.com/acestronautical/kuiwi/2194283866b3256844458a4541081997eeed589c/assets/dictionary/english.dict",
-     "size": 10979136,
-     "sum": "389acf1c7f9a1b70e20d3d3150ebcfd601c5896f70b47d924e143096dbd4c67b",
-     "file": "english.dict"
-    }
-   ]
-  },
-  {
    "name": "English GCIDE",
    "group": "English",
-   "title": "In English (Webster's 1913 and more)",
+   "title": "English (Webster's 1913 and more)",
    "about": "108,121 words",
    "files": [
     {
@@ -3942,7 +3929,7 @@
   {
    "name": "English",
    "group": "English",
-   "title": "In English (Wiktionary)",
+   "title": "English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/English-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -3952,9 +3939,22 @@
    ]
   },
   {
+   "name": "Kuiwi English",
+   "group": "English",
+   "title": "English, with origins (Kuiwi)",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/acestronautical/kuiwi/2194283866b3256844458a4541081997eeed589c/assets/dictionary/english.dict",
+     "size": 10979136,
+     "sum": "389acf1c7f9a1b70e20d3d3150ebcfd601c5896f70b47d924e143096dbd4c67b",
+     "file": "english.dict"
+    }
+   ]
+  },
+  {
    "name": "English - Afrikaans FreeDict",
    "group": "English",
-   "title": "In Afrikaans",
+   "title": "English to Afrikaans",
    "about": "6,397 words",
    "files": [
     {
@@ -3967,7 +3967,7 @@
   {
    "name": "English - Arabic FreeDict",
    "group": "English",
-   "title": "In Arabic",
+   "title": "English to Arabic",
    "about": "87,424 words",
    "files": [
     {
@@ -3980,7 +3980,7 @@
   {
    "name": "English - Bulgarian FreeDict",
    "group": "English",
-   "title": "In Bulgarian",
+   "title": "English to Bulgarian",
    "about": "39,007 words",
    "files": [
     {
@@ -3993,7 +3993,7 @@
   {
    "name": "English - Catalan FreeDict",
    "group": "English",
-   "title": "In Catalan",
+   "title": "English to Catalan",
    "about": "38,193 words",
    "files": [
     {
@@ -4006,7 +4006,7 @@
   {
    "name": "English - Chinese FreeDict",
    "group": "English",
-   "title": "In Chinese",
+   "title": "English to Chinese",
    "about": "19,345 words",
    "files": [
     {
@@ -4019,7 +4019,7 @@
   {
    "name": "English - Croatian FreeDict",
    "group": "English",
-   "title": "In Croatian",
+   "title": "English to Croatian",
    "about": "59,194 words",
    "files": [
     {
@@ -4032,7 +4032,7 @@
   {
    "name": "English - Czech FreeDict",
    "group": "English",
-   "title": "In Czech",
+   "title": "English to Czech",
    "about": "150,004 words",
    "files": [
     {
@@ -4045,7 +4045,7 @@
   {
    "name": "English - Dutch FreeDict",
    "group": "English",
-   "title": "In Dutch",
+   "title": "English to Dutch",
    "about": "7,714 words",
    "files": [
     {
@@ -4058,7 +4058,7 @@
   {
    "name": "English - Estonian FreeDict",
    "group": "English",
-   "title": "In Estonian",
+   "title": "English to Estonian",
    "about": "14,906 words",
    "files": [
     {
@@ -4071,7 +4071,7 @@
   {
    "name": "English - Finnish FreeDict",
    "group": "English",
-   "title": "In Finnish",
+   "title": "English to Finnish",
    "about": "78,711 words",
    "files": [
     {
@@ -4084,7 +4084,7 @@
   {
    "name": "English - French FreeDict",
    "group": "English",
-   "title": "In French",
+   "title": "English to French",
    "about": "8,799 words",
    "files": [
     {
@@ -4097,7 +4097,7 @@
   {
    "name": "English - German FreeDict",
    "group": "English",
-   "title": "In German",
+   "title": "English to German",
    "about": "460,315 words",
    "files": [
     {
@@ -4110,7 +4110,7 @@
   {
    "name": "English - Greek FreeDict",
    "group": "English",
-   "title": "In Greek",
+   "title": "English to Greek",
    "about": "20,973 words",
    "files": [
     {
@@ -4123,7 +4123,7 @@
   {
    "name": "English - Hindi FreeDict",
    "group": "English",
-   "title": "In Hindi",
+   "title": "English to Hindi",
    "about": "25,642 words",
    "files": [
     {
@@ -4136,7 +4136,7 @@
   {
    "name": "English - Hungarian FreeDict",
    "group": "English",
-   "title": "In Hungarian",
+   "title": "English to Hungarian",
    "about": "89,679 words",
    "files": [
     {
@@ -4149,7 +4149,7 @@
   {
    "name": "English - Indonesian FreeDict",
    "group": "English",
-   "title": "In Indonesian",
+   "title": "English to Indonesian",
    "about": "16,798 words",
    "files": [
     {
@@ -4162,7 +4162,7 @@
   {
    "name": "English - Italian FreeDict",
    "group": "English",
-   "title": "In Italian",
+   "title": "English to Italian",
    "about": "55,859 words",
    "files": [
     {
@@ -4175,7 +4175,7 @@
   {
    "name": "English - Japanese FreeDict",
    "group": "English",
-   "title": "In Japanese",
+   "title": "English to Japanese",
    "about": "40,269 words",
    "files": [
     {
@@ -4188,7 +4188,7 @@
   {
    "name": "English - Kurdish FreeDict",
    "group": "English",
-   "title": "In Kurdish",
+   "title": "English to Kurdish",
    "about": "10,270 words",
    "files": [
     {
@@ -4201,7 +4201,7 @@
   {
    "name": "English - Latin FreeDict",
    "group": "English",
-   "title": "In Latin",
+   "title": "English to Latin",
    "about": "3,026 words",
    "files": [
     {
@@ -4214,7 +4214,7 @@
   {
    "name": "English - Lithuanian FreeDict",
    "group": "English",
-   "title": "In Lithuanian",
+   "title": "English to Lithuanian",
    "about": "6,255 words",
    "files": [
     {
@@ -4227,7 +4227,7 @@
   {
    "name": "English - Norwegian FreeDict",
    "group": "English",
-   "title": "In Norwegian",
+   "title": "English to Norwegian",
    "about": "14,279 words",
    "files": [
     {
@@ -4240,7 +4240,7 @@
   {
    "name": "English - Polish FreeDict",
    "group": "English",
-   "title": "In Polish",
+   "title": "English to Polish",
    "about": "16,362 words",
    "files": [
     {
@@ -4253,7 +4253,7 @@
   {
    "name": "English - Portuguese FreeDict",
    "group": "English",
-   "title": "In Portuguese",
+   "title": "English to Portuguese",
    "about": "15,766 words",
    "files": [
     {
@@ -4266,7 +4266,7 @@
   {
    "name": "English - Russian FreeDict",
    "group": "English",
-   "title": "In Russian",
+   "title": "English to Russian",
    "about": "64,670 words",
    "files": [
     {
@@ -4279,7 +4279,7 @@
   {
    "name": "English - Spanish FreeDict",
    "group": "English",
-   "title": "In Spanish",
+   "title": "English to Spanish",
    "about": "68,800 words",
    "files": [
     {
@@ -4292,7 +4292,7 @@
   {
    "name": "English - Swedish FreeDict",
    "group": "English",
-   "title": "In Swedish",
+   "title": "English to Swedish",
    "about": "45,661 words",
    "files": [
     {
@@ -4305,7 +4305,7 @@
   {
    "name": "English - Swedish Folkets",
    "group": "English",
-   "title": "In Swedish (Folkets lexikon)",
+   "title": "English to Swedish (Folkets lexikon)",
    "about": "53,618 words",
    "files": [
     {
@@ -4318,7 +4318,7 @@
   {
    "name": "English - Turkish FreeDict",
    "group": "English",
-   "title": "In Turkish",
+   "title": "English to Turkish",
    "about": "36,589 words",
    "files": [
     {
@@ -4331,7 +4331,7 @@
   {
    "name": "English - Welsh FreeDict",
    "group": "English",
-   "title": "In Welsh",
+   "title": "English to Welsh",
    "about": "12,630 words",
    "files": [
     {
@@ -4344,7 +4344,7 @@
   {
    "name": "Afrikaans - English FreeDict",
    "group": "Afrikaans",
-   "title": "In English",
+   "title": "Afrikaans to English",
    "about": "5,129 words",
    "files": [
     {
@@ -4357,7 +4357,7 @@
   {
    "name": "Afrikaans - German FreeDict",
    "group": "Afrikaans",
-   "title": "In German",
+   "title": "Afrikaans to German",
    "about": "3,800 words",
    "files": [
     {
@@ -4370,7 +4370,7 @@
   {
    "name": "Ancient Greek",
    "group": "Ancient Greek",
-   "title": "In English (Wiktionary)",
+   "title": "Ancient Greek to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Ancient%20Greek-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -4382,7 +4382,7 @@
   {
    "name": "Greek Pape",
    "group": "Ancient Greek",
-   "title": "In German (Pape, 1880)",
+   "title": "Ancient Greek to German (Pape, 1880)",
    "about": "98,893 words",
    "files": [
     {
@@ -4395,7 +4395,7 @@
   {
    "name": "Arabic - English FreeDict",
    "group": "Arabic",
-   "title": "In English",
+   "title": "Arabic to English",
    "about": "52,996 words",
    "files": [
     {
@@ -4408,7 +4408,7 @@
   {
    "name": "Arabic",
    "group": "Arabic",
-   "title": "In English (Wiktionary)",
+   "title": "Arabic to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Arabic-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -4420,7 +4420,7 @@
   {
    "name": "Breton - French FreeDict",
    "group": "Breton",
-   "title": "In French",
+   "title": "Breton to French",
    "about": "27,034 words",
    "files": [
     {
@@ -4433,7 +4433,7 @@
   {
    "name": "Catalan - English FreeDict",
    "group": "Catalan",
-   "title": "In English",
+   "title": "Catalan to English",
    "about": "24,013 words",
    "files": [
     {
@@ -4446,7 +4446,7 @@
   {
    "name": "Catalan - Bulgarian FreeDict",
    "group": "Catalan",
-   "title": "In Bulgarian",
+   "title": "Catalan to Bulgarian",
    "about": "10,546 words",
    "files": [
     {
@@ -4459,7 +4459,7 @@
   {
    "name": "Catalan - Czech FreeDict",
    "group": "Catalan",
-   "title": "In Czech",
+   "title": "Catalan to Czech",
    "about": "11,031 words",
    "files": [
     {
@@ -4472,7 +4472,7 @@
   {
    "name": "Catalan - Dutch FreeDict",
    "group": "Catalan",
-   "title": "In Dutch",
+   "title": "Catalan to Dutch",
    "about": "12,028 words",
    "files": [
     {
@@ -4485,7 +4485,7 @@
   {
    "name": "Catalan - Finnish FreeDict",
    "group": "Catalan",
-   "title": "In Finnish",
+   "title": "Catalan to Finnish",
    "about": "13,039 words",
    "files": [
     {
@@ -4498,7 +4498,7 @@
   {
    "name": "Catalan - French FreeDict",
    "group": "Catalan",
-   "title": "In French",
+   "title": "Catalan to French",
    "about": "22,226 words",
    "files": [
     {
@@ -4511,7 +4511,7 @@
   {
    "name": "Catalan - German FreeDict",
    "group": "Catalan",
-   "title": "In German",
+   "title": "Catalan to German",
    "about": "11,785 words",
    "files": [
     {
@@ -4524,7 +4524,7 @@
   {
    "name": "Catalan - Greek FreeDict",
    "group": "Catalan",
-   "title": "In Greek",
+   "title": "Catalan to Greek",
    "about": "10,245 words",
    "files": [
     {
@@ -4537,7 +4537,7 @@
   {
    "name": "Catalan - Italian FreeDict",
    "group": "Catalan",
-   "title": "In Italian",
+   "title": "Catalan to Italian",
    "about": "14,729 words",
    "files": [
     {
@@ -4550,7 +4550,7 @@
   {
    "name": "Catalan - Japanese FreeDict",
    "group": "Catalan",
-   "title": "In Japanese",
+   "title": "Catalan to Japanese",
    "about": "10,048 words",
    "files": [
     {
@@ -4563,7 +4563,7 @@
   {
    "name": "Catalan - Polish FreeDict",
    "group": "Catalan",
-   "title": "In Polish",
+   "title": "Catalan to Polish",
    "about": "12,148 words",
    "files": [
     {
@@ -4576,7 +4576,7 @@
   {
    "name": "Catalan - Portuguese FreeDict",
    "group": "Catalan",
-   "title": "In Portuguese",
+   "title": "Catalan to Portuguese",
    "about": "11,985 words",
    "files": [
     {
@@ -4589,7 +4589,7 @@
   {
    "name": "Catalan - Russian FreeDict",
    "group": "Catalan",
-   "title": "In Russian",
+   "title": "Catalan to Russian",
    "about": "12,422 words",
    "files": [
     {
@@ -4602,7 +4602,7 @@
   {
    "name": "Catalan - Spanish FreeDict",
    "group": "Catalan",
-   "title": "In Spanish",
+   "title": "Catalan to Spanish",
    "about": "27,585 words",
    "files": [
     {
@@ -4615,7 +4615,7 @@
   {
    "name": "Catalan - Swedish FreeDict",
    "group": "Catalan",
-   "title": "In Swedish",
+   "title": "Catalan to Swedish",
    "about": "11,587 words",
    "files": [
     {
@@ -4628,7 +4628,7 @@
   {
    "name": "Chinese",
    "group": "Chinese",
-   "title": "In English (Wiktionary)",
+   "title": "Chinese to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Chinese-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -4640,7 +4640,7 @@
   {
    "name": "Chinese - Indonesian FreeDict",
    "group": "Chinese",
-   "title": "In Indonesian",
+   "title": "Chinese to Indonesian",
    "about": "82,904 words",
    "files": [
     {
@@ -4653,7 +4653,7 @@
   {
    "name": "Chinese - Kurdish FreeDict",
    "group": "Chinese",
-   "title": "In Kurdish",
+   "title": "Chinese to Kurdish",
    "about": "55,934 words",
    "files": [
     {
@@ -4666,7 +4666,7 @@
   {
    "name": "Chinese - Latin FreeDict",
    "group": "Chinese",
-   "title": "In Latin",
+   "title": "Chinese to Latin",
    "about": "87,715 words",
    "files": [
     {
@@ -4679,7 +4679,7 @@
   {
    "name": "Chinese - Lithuanian FreeDict",
    "group": "Chinese",
-   "title": "In Lithuanian",
+   "title": "Chinese to Lithuanian",
    "about": "85,992 words",
    "files": [
     {
@@ -4692,7 +4692,7 @@
   {
    "name": "Chinese - Norwegian FreeDict",
    "group": "Chinese",
-   "title": "In Norwegian",
+   "title": "Chinese to Norwegian",
    "about": "92,622 words",
    "files": [
     {
@@ -4705,7 +4705,7 @@
   {
    "name": "Chinese - Russian FreeDict",
    "group": "Chinese",
-   "title": "In Russian",
+   "title": "Chinese to Russian",
    "about": "14,434 words",
    "files": [
     {
@@ -4718,7 +4718,7 @@
   {
    "name": "Croatian - English FreeDict",
    "group": "Croatian",
-   "title": "In English",
+   "title": "Croatian to English",
    "about": "79,808 words",
    "files": [
     {
@@ -4731,7 +4731,7 @@
   {
    "name": "Czech",
    "group": "Czech",
-   "title": "In English (Wiktionary)",
+   "title": "Czech to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Czech-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -4743,7 +4743,7 @@
   {
    "name": "Czech - Bulgarian FreeDict",
    "group": "Czech",
-   "title": "In Bulgarian",
+   "title": "Czech to Bulgarian",
    "about": "13,891 words",
    "files": [
     {
@@ -4756,7 +4756,7 @@
   {
    "name": "Czech - Catalan FreeDict",
    "group": "Czech",
-   "title": "In Catalan",
+   "title": "Czech to Catalan",
    "about": "14,354 words",
    "files": [
     {
@@ -4769,7 +4769,7 @@
   {
    "name": "Czech - Danish FreeDict",
    "group": "Czech",
-   "title": "In Danish",
+   "title": "Czech to Danish",
    "about": "12,842 words",
    "files": [
     {
@@ -4782,7 +4782,7 @@
   {
    "name": "Czech - Dutch FreeDict",
    "group": "Czech",
-   "title": "In Dutch",
+   "title": "Czech to Dutch",
    "about": "13,739 words",
    "files": [
     {
@@ -4795,7 +4795,7 @@
   {
    "name": "Czech - Estonian FreeDict",
    "group": "Czech",
-   "title": "In Estonian",
+   "title": "Czech to Estonian",
    "about": "12,525 words",
    "files": [
     {
@@ -4808,7 +4808,7 @@
   {
    "name": "Czech - Finnish FreeDict",
    "group": "Czech",
-   "title": "In Finnish",
+   "title": "Czech to Finnish",
    "about": "14,090 words",
    "files": [
     {
@@ -4821,7 +4821,7 @@
   {
    "name": "Czech - French FreeDict",
    "group": "Czech",
-   "title": "In French",
+   "title": "Czech to French",
    "about": "16,387 words",
    "files": [
     {
@@ -4834,7 +4834,7 @@
   {
    "name": "Czech - German FreeDict",
    "group": "Czech",
-   "title": "In German",
+   "title": "Czech to German",
    "about": "18,605 words",
    "files": [
     {
@@ -4847,7 +4847,7 @@
   {
    "name": "Czech - Greek FreeDict",
    "group": "Czech",
-   "title": "In Greek",
+   "title": "Czech to Greek",
    "about": "12,213 words",
    "files": [
     {
@@ -4860,7 +4860,7 @@
   {
    "name": "Czech - Indonesian FreeDict",
    "group": "Czech",
-   "title": "In Indonesian",
+   "title": "Czech to Indonesian",
    "about": "12,543 words",
    "files": [
     {
@@ -4873,7 +4873,7 @@
   {
    "name": "Czech - Irish FreeDict",
    "group": "Czech",
-   "title": "In Irish",
+   "title": "Czech to Irish",
    "about": "13,534 words",
    "files": [
     {
@@ -4886,7 +4886,7 @@
   {
    "name": "Czech - Italian FreeDict",
    "group": "Czech",
-   "title": "In Italian",
+   "title": "Czech to Italian",
    "about": "12,460 words",
    "files": [
     {
@@ -4899,7 +4899,7 @@
   {
    "name": "Czech - Japanese FreeDict",
    "group": "Czech",
-   "title": "In Japanese",
+   "title": "Czech to Japanese",
    "about": "11,949 words",
    "files": [
     {
@@ -4912,7 +4912,7 @@
   {
    "name": "Czech - Norwegian FreeDict",
    "group": "Czech",
-   "title": "In Norwegian",
+   "title": "Czech to Norwegian",
    "about": "11,521 words",
    "files": [
     {
@@ -4925,7 +4925,7 @@
   {
    "name": "Czech - Polish FreeDict",
    "group": "Czech",
-   "title": "In Polish",
+   "title": "Czech to Polish",
    "about": "12,813 words",
    "files": [
     {
@@ -4938,7 +4938,7 @@
   {
    "name": "Czech - Portuguese FreeDict",
    "group": "Czech",
-   "title": "In Portuguese",
+   "title": "Czech to Portuguese",
    "about": "15,928 words",
    "files": [
     {
@@ -4951,7 +4951,7 @@
   {
    "name": "Czech - Russian FreeDict",
    "group": "Czech",
-   "title": "In Russian",
+   "title": "Czech to Russian",
    "about": "13,736 words",
    "files": [
     {
@@ -4964,7 +4964,7 @@
   {
    "name": "Czech - Spanish FreeDict",
    "group": "Czech",
-   "title": "In Spanish",
+   "title": "Czech to Spanish",
    "about": "14,811 words",
    "files": [
     {
@@ -4977,7 +4977,7 @@
   {
    "name": "Czech - Swedish FreeDict",
    "group": "Czech",
-   "title": "In Swedish",
+   "title": "Czech to Swedish",
    "about": "14,271 words",
    "files": [
     {
@@ -4990,7 +4990,7 @@
   {
    "name": "Czech - Turkish FreeDict",
    "group": "Czech",
-   "title": "In Turkish",
+   "title": "Czech to Turkish",
    "about": "12,539 words",
    "files": [
     {
@@ -5003,7 +5003,7 @@
   {
    "name": "Danish - English FreeDict",
    "group": "Danish",
-   "title": "In English",
+   "title": "Danish to English",
    "about": "5,097 words",
    "files": [
     {
@@ -5016,7 +5016,7 @@
   {
    "name": "Danish",
    "group": "Danish",
-   "title": "In English (Wiktionary)",
+   "title": "Danish to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Danish-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -5028,7 +5028,7 @@
   {
    "name": "Dutch - English FreeDict",
    "group": "Dutch",
-   "title": "In English",
+   "title": "Dutch to English",
    "about": "22,747 words",
    "files": [
     {
@@ -5041,7 +5041,7 @@
   {
    "name": "Dutch - Bulgarian FreeDict",
    "group": "Dutch",
-   "title": "In Bulgarian",
+   "title": "Dutch to Bulgarian",
    "about": "16,157 words",
    "files": [
     {
@@ -5054,7 +5054,7 @@
   {
    "name": "Dutch - Catalan FreeDict",
    "group": "Dutch",
-   "title": "In Catalan",
+   "title": "Dutch to Catalan",
    "about": "18,576 words",
    "files": [
     {
@@ -5067,7 +5067,7 @@
   {
    "name": "Dutch - Czech FreeDict",
    "group": "Dutch",
-   "title": "In Czech",
+   "title": "Dutch to Czech",
    "about": "16,233 words",
    "files": [
     {
@@ -5080,7 +5080,7 @@
   {
    "name": "Dutch - Danish FreeDict",
    "group": "Dutch",
-   "title": "In Danish",
+   "title": "Dutch to Danish",
    "about": "13,827 words",
    "files": [
     {
@@ -5093,7 +5093,7 @@
   {
    "name": "Dutch - Estonian FreeDict",
    "group": "Dutch",
-   "title": "In Estonian",
+   "title": "Dutch to Estonian",
    "about": "10,661 words",
    "files": [
     {
@@ -5106,7 +5106,7 @@
   {
    "name": "Dutch - Finnish FreeDict",
    "group": "Dutch",
-   "title": "In Finnish",
+   "title": "Dutch to Finnish",
    "about": "17,870 words",
    "files": [
     {
@@ -5119,7 +5119,7 @@
   {
    "name": "Dutch - French FreeDict",
    "group": "Dutch",
-   "title": "In French",
+   "title": "Dutch to French",
    "about": "16,770 words",
    "files": [
     {
@@ -5132,7 +5132,7 @@
   {
    "name": "Dutch - German FreeDict",
    "group": "Dutch",
-   "title": "In German",
+   "title": "Dutch to German",
    "about": "17,224 words",
    "files": [
     {
@@ -5145,7 +5145,7 @@
   {
    "name": "Dutch - Greek FreeDict",
    "group": "Dutch",
-   "title": "In Greek",
+   "title": "Dutch to Greek",
    "about": "15,628 words",
    "files": [
     {
@@ -5158,7 +5158,7 @@
   {
    "name": "Dutch - Indonesian FreeDict",
    "group": "Dutch",
-   "title": "In Indonesian",
+   "title": "Dutch to Indonesian",
    "about": "10,754 words",
    "files": [
     {
@@ -5171,7 +5171,7 @@
   {
    "name": "Dutch - Irish FreeDict",
    "group": "Dutch",
-   "title": "In Irish",
+   "title": "Dutch to Irish",
    "about": "11,000 words",
    "files": [
     {
@@ -5184,7 +5184,7 @@
   {
    "name": "Dutch - Italian FreeDict",
    "group": "Dutch",
-   "title": "In Italian",
+   "title": "Dutch to Italian",
    "about": "15,653 words",
    "files": [
     {
@@ -5197,7 +5197,7 @@
   {
    "name": "Dutch - Japanese FreeDict",
    "group": "Dutch",
-   "title": "In Japanese",
+   "title": "Dutch to Japanese",
    "about": "15,203 words",
    "files": [
     {
@@ -5210,7 +5210,7 @@
   {
    "name": "Dutch - Latin FreeDict",
    "group": "Dutch",
-   "title": "In Latin",
+   "title": "Dutch to Latin",
    "about": "11,481 words",
    "files": [
     {
@@ -5223,7 +5223,7 @@
   {
    "name": "Dutch - Lithuanian FreeDict",
    "group": "Dutch",
-   "title": "In Lithuanian",
+   "title": "Dutch to Lithuanian",
    "about": "10,579 words",
    "files": [
     {
@@ -5236,7 +5236,7 @@
   {
    "name": "Dutch - Polish FreeDict",
    "group": "Dutch",
-   "title": "In Polish",
+   "title": "Dutch to Polish",
    "about": "15,010 words",
    "files": [
     {
@@ -5249,7 +5249,7 @@
   {
    "name": "Dutch - Portuguese FreeDict",
    "group": "Dutch",
-   "title": "In Portuguese",
+   "title": "Dutch to Portuguese",
    "about": "18,389 words",
    "files": [
     {
@@ -5262,7 +5262,7 @@
   {
    "name": "Dutch - Russian FreeDict",
    "group": "Dutch",
-   "title": "In Russian",
+   "title": "Dutch to Russian",
    "about": "18,679 words",
    "files": [
     {
@@ -5275,7 +5275,7 @@
   {
    "name": "Dutch - Spanish FreeDict",
    "group": "Dutch",
-   "title": "In Spanish",
+   "title": "Dutch to Spanish",
    "about": "28,605 words",
    "files": [
     {
@@ -5288,7 +5288,7 @@
   {
    "name": "Dutch - Swedish FreeDict",
    "group": "Dutch",
-   "title": "In Swedish",
+   "title": "Dutch to Swedish",
    "about": "15,909 words",
    "files": [
     {
@@ -5301,7 +5301,7 @@
   {
    "name": "Dutch - Turkish FreeDict",
    "group": "Dutch",
-   "title": "In Turkish",
+   "title": "Dutch to Turkish",
    "about": "14,661 words",
    "files": [
     {
@@ -5314,7 +5314,7 @@
   {
    "name": "Esperanto - English FreeDict",
    "group": "Esperanto",
-   "title": "In English",
+   "title": "Esperanto to English",
    "about": "63,895 words",
    "files": [
     {
@@ -5327,7 +5327,7 @@
   {
    "name": "Esperanto",
    "group": "Esperanto",
-   "title": "In English (Wiktionary)",
+   "title": "Esperanto to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Esperanto-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -5339,7 +5339,7 @@
   {
    "name": "Estonian - Russian FreeDict",
    "group": "Estonian",
-   "title": "In Russian",
+   "title": "Estonian to Russian",
    "about": "10,217 words",
    "files": [
     {
@@ -5352,7 +5352,7 @@
   {
    "name": "Finnish - English FreeDict",
    "group": "Finnish",
-   "title": "In English",
+   "title": "Finnish to English",
    "about": "43,669 words",
    "files": [
     {
@@ -5365,7 +5365,7 @@
   {
    "name": "Finnish",
    "group": "Finnish",
-   "title": "In English (Wiktionary)",
+   "title": "Finnish to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Finnish-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -5377,7 +5377,7 @@
   {
    "name": "Finnish - Bulgarian FreeDict",
    "group": "Finnish",
-   "title": "In Bulgarian",
+   "title": "Finnish to Bulgarian",
    "about": "16,915 words",
    "files": [
     {
@@ -5390,7 +5390,7 @@
   {
    "name": "Finnish - Catalan FreeDict",
    "group": "Finnish",
-   "title": "In Catalan",
+   "title": "Finnish to Catalan",
    "about": "18,697 words",
    "files": [
     {
@@ -5403,7 +5403,7 @@
   {
    "name": "Finnish - Czech FreeDict",
    "group": "Finnish",
-   "title": "In Czech",
+   "title": "Finnish to Czech",
    "about": "15,994 words",
    "files": [
     {
@@ -5416,7 +5416,7 @@
   {
    "name": "Finnish - Danish FreeDict",
    "group": "Finnish",
-   "title": "In Danish",
+   "title": "Finnish to Danish",
    "about": "16,691 words",
    "files": [
     {
@@ -5429,7 +5429,7 @@
   {
    "name": "Finnish - Dutch FreeDict",
    "group": "Finnish",
-   "title": "In Dutch",
+   "title": "Finnish to Dutch",
    "about": "18,340 words",
    "files": [
     {
@@ -5442,7 +5442,7 @@
   {
    "name": "Finnish - Estonian FreeDict",
    "group": "Finnish",
-   "title": "In Estonian",
+   "title": "Finnish to Estonian",
    "about": "10,812 words",
    "files": [
     {
@@ -5455,7 +5455,7 @@
   {
    "name": "Finnish - French FreeDict",
    "group": "Finnish",
-   "title": "In French",
+   "title": "Finnish to French",
    "about": "15,756 words",
    "files": [
     {
@@ -5468,7 +5468,7 @@
   {
    "name": "Finnish - German FreeDict",
    "group": "Finnish",
-   "title": "In German",
+   "title": "Finnish to German",
    "about": "16,106 words",
    "files": [
     {
@@ -5481,7 +5481,7 @@
   {
    "name": "Finnish - Greek FreeDict",
    "group": "Finnish",
-   "title": "In Greek",
+   "title": "Finnish to Greek",
    "about": "16,138 words",
    "files": [
     {
@@ -5494,7 +5494,7 @@
   {
    "name": "Finnish - Indonesian FreeDict",
    "group": "Finnish",
-   "title": "In Indonesian",
+   "title": "Finnish to Indonesian",
    "about": "10,854 words",
    "files": [
     {
@@ -5507,7 +5507,7 @@
   {
    "name": "Finnish - Irish FreeDict",
    "group": "Finnish",
-   "title": "In Irish",
+   "title": "Finnish to Irish",
    "about": "12,009 words",
    "files": [
     {
@@ -5520,7 +5520,7 @@
   {
    "name": "Finnish - Italian FreeDict",
    "group": "Finnish",
-   "title": "In Italian",
+   "title": "Finnish to Italian",
    "about": "15,263 words",
    "files": [
     {
@@ -5533,7 +5533,7 @@
   {
    "name": "Finnish - Japanese FreeDict",
    "group": "Finnish",
-   "title": "In Japanese",
+   "title": "Finnish to Japanese",
    "about": "17,463 words",
    "files": [
     {
@@ -5546,7 +5546,7 @@
   {
    "name": "Finnish - Latin FreeDict",
    "group": "Finnish",
-   "title": "In Latin",
+   "title": "Finnish to Latin",
    "about": "10,714 words",
    "files": [
     {
@@ -5559,7 +5559,7 @@
   {
    "name": "Finnish - Lithuanian FreeDict",
    "group": "Finnish",
-   "title": "In Lithuanian",
+   "title": "Finnish to Lithuanian",
    "about": "10,431 words",
    "files": [
     {
@@ -5572,7 +5572,7 @@
   {
    "name": "Finnish - Norwegian FreeDict",
    "group": "Finnish",
-   "title": "In Norwegian",
+   "title": "Finnish to Norwegian",
    "about": "11,455 words",
    "files": [
     {
@@ -5585,7 +5585,7 @@
   {
    "name": "Finnish - Polish FreeDict",
    "group": "Finnish",
-   "title": "In Polish",
+   "title": "Finnish to Polish",
    "about": "19,545 words",
    "files": [
     {
@@ -5598,7 +5598,7 @@
   {
    "name": "Finnish - Portuguese FreeDict",
    "group": "Finnish",
-   "title": "In Portuguese",
+   "title": "Finnish to Portuguese",
    "about": "18,875 words",
    "files": [
     {
@@ -5611,7 +5611,7 @@
   {
    "name": "Finnish - Russian FreeDict",
    "group": "Finnish",
-   "title": "In Russian",
+   "title": "Finnish to Russian",
    "about": "13,255 words",
    "files": [
     {
@@ -5624,7 +5624,7 @@
   {
    "name": "Finnish - Spanish FreeDict",
    "group": "Finnish",
-   "title": "In Spanish",
+   "title": "Finnish to Spanish",
    "about": "15,541 words",
    "files": [
     {
@@ -5637,7 +5637,7 @@
   {
    "name": "Finnish - Swedish FreeDict",
    "group": "Finnish",
-   "title": "In Swedish",
+   "title": "Finnish to Swedish",
    "about": "19,304 words",
    "files": [
     {
@@ -5650,7 +5650,7 @@
   {
    "name": "Finnish - Turkish FreeDict",
    "group": "Finnish",
-   "title": "In Turkish",
+   "title": "Finnish to Turkish",
    "about": "12,680 words",
    "files": [
     {
@@ -5661,34 +5661,9 @@
    ]
   },
   {
-   "name": "French - English FreeDict",
-   "group": "French",
-   "title": "In English",
-   "about": "8,505 words",
-   "files": [
-    {
-     "url": "https://download.freedict.org/dictionaries/fra-eng/0.4.1/freedict-fra-eng-0.4.1.stardict.tar.xz",
-     "size": 226632,
-     "sum": "b54c66f7d3dc064e4c02ea1467f4fcc0490c8a33a3c87bec408bd7099498642de1d56a85530ed1d43752f1b1570d8b3cbfaa3c1efc29635509f986d88c79403f"
-    }
-   ]
-  },
-  {
-   "name": "French",
-   "group": "French",
-   "title": "In English (Wiktionary)",
-   "files": [
-    {
-     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/French-English%20Wiktionary%20dictionary%20stardict.tar.gz",
-     "size": 3370636,
-     "sum": "86a5f3c7e4734ec1cb0013fa32486cfb1c962b7b331b850d0b8a60d71f01f026"
-    }
-   ]
-  },
-  {
    "name": "French Académie",
    "group": "French",
-   "title": "In French (Académie, 1935)",
+   "title": "French (Académie, 1935)",
    "about": "31,934 words",
    "files": [
     {
@@ -5701,7 +5676,7 @@
   {
    "name": "French Littré",
    "group": "French",
-   "title": "In French (Littré)",
+   "title": "French (Littré)",
    "about": "78,428 words",
    "files": [
     {
@@ -5712,9 +5687,34 @@
    ]
   },
   {
+   "name": "French - English FreeDict",
+   "group": "French",
+   "title": "French to English",
+   "about": "8,505 words",
+   "files": [
+    {
+     "url": "https://download.freedict.org/dictionaries/fra-eng/0.4.1/freedict-fra-eng-0.4.1.stardict.tar.xz",
+     "size": 226632,
+     "sum": "b54c66f7d3dc064e4c02ea1467f4fcc0490c8a33a3c87bec408bd7099498642de1d56a85530ed1d43752f1b1570d8b3cbfaa3c1efc29635509f986d88c79403f"
+    }
+   ]
+  },
+  {
+   "name": "French",
+   "group": "French",
+   "title": "French to English (Wiktionary)",
+   "files": [
+    {
+     "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/French-English%20Wiktionary%20dictionary%20stardict.tar.gz",
+     "size": 3370636,
+     "sum": "86a5f3c7e4734ec1cb0013fa32486cfb1c962b7b331b850d0b8a60d71f01f026"
+    }
+   ]
+  },
+  {
    "name": "French - Breton FreeDict",
    "group": "French",
-   "title": "In Breton",
+   "title": "French to Breton",
    "about": "36,017 words",
    "files": [
     {
@@ -5727,7 +5727,7 @@
   {
    "name": "French - Bulgarian FreeDict",
    "group": "French",
-   "title": "In Bulgarian",
+   "title": "French to Bulgarian",
    "about": "16,456 words",
    "files": [
     {
@@ -5740,7 +5740,7 @@
   {
    "name": "French - Catalan FreeDict",
    "group": "French",
-   "title": "In Catalan",
+   "title": "French to Catalan",
    "about": "25,900 words",
    "files": [
     {
@@ -5753,7 +5753,7 @@
   {
    "name": "French - Chinese FreeDict",
    "group": "French",
-   "title": "In Chinese",
+   "title": "French to Chinese",
    "about": "11,738 words",
    "files": [
     {
@@ -5766,7 +5766,7 @@
   {
    "name": "French - Czech FreeDict",
    "group": "French",
-   "title": "In Czech",
+   "title": "French to Czech",
    "about": "20,991 words",
    "files": [
     {
@@ -5779,7 +5779,7 @@
   {
    "name": "French - Danish FreeDict",
    "group": "French",
-   "title": "In Danish",
+   "title": "French to Danish",
    "about": "16,195 words",
    "files": [
     {
@@ -5792,7 +5792,7 @@
   {
    "name": "French - Dutch FreeDict",
    "group": "French",
-   "title": "In Dutch",
+   "title": "French to Dutch",
    "about": "9,604 words",
    "files": [
     {
@@ -5805,7 +5805,7 @@
   {
    "name": "French - Estonian FreeDict",
    "group": "French",
-   "title": "In Estonian",
+   "title": "French to Estonian",
    "about": "12,610 words",
    "files": [
     {
@@ -5818,7 +5818,7 @@
   {
    "name": "French - Finnish FreeDict",
    "group": "French",
-   "title": "In Finnish",
+   "title": "French to Finnish",
    "about": "20,147 words",
    "files": [
     {
@@ -5831,7 +5831,7 @@
   {
    "name": "French - German FreeDict",
    "group": "French",
-   "title": "In German",
+   "title": "French to German",
    "about": "50,664 words",
    "files": [
     {
@@ -5844,7 +5844,7 @@
   {
    "name": "French - Greek FreeDict",
    "group": "French",
-   "title": "In Greek",
+   "title": "French to Greek",
    "about": "17,820 words",
    "files": [
     {
@@ -5857,7 +5857,7 @@
   {
    "name": "French - Indonesian FreeDict",
    "group": "French",
-   "title": "In Indonesian",
+   "title": "French to Indonesian",
    "about": "10,133 words",
    "files": [
     {
@@ -5870,7 +5870,7 @@
   {
    "name": "French - Irish FreeDict",
    "group": "French",
-   "title": "In Irish",
+   "title": "French to Irish",
    "about": "17,049 words",
    "files": [
     {
@@ -5883,7 +5883,7 @@
   {
    "name": "French - Italian FreeDict",
    "group": "French",
-   "title": "In Italian",
+   "title": "French to Italian",
    "about": "70,702 words",
    "files": [
     {
@@ -5896,7 +5896,7 @@
   {
    "name": "French - Japanese FreeDict",
    "group": "French",
-   "title": "In Japanese",
+   "title": "French to Japanese",
    "about": "18,469 words",
    "files": [
     {
@@ -5909,7 +5909,7 @@
   {
    "name": "French - Latin FreeDict",
    "group": "French",
-   "title": "In Latin",
+   "title": "French to Latin",
    "about": "12,504 words",
    "files": [
     {
@@ -5922,7 +5922,7 @@
   {
    "name": "French - Lithuanian FreeDict",
    "group": "French",
-   "title": "In Lithuanian",
+   "title": "French to Lithuanian",
    "about": "11,224 words",
    "files": [
     {
@@ -5935,7 +5935,7 @@
   {
    "name": "French - Norwegian FreeDict",
    "group": "French",
-   "title": "In Norwegian",
+   "title": "French to Norwegian",
    "about": "11,952 words",
    "files": [
     {
@@ -5948,7 +5948,7 @@
   {
    "name": "French - Polish FreeDict",
    "group": "French",
-   "title": "In Polish",
+   "title": "French to Polish",
    "about": "23,569 words",
    "files": [
     {
@@ -5961,7 +5961,7 @@
   {
    "name": "French - Portuguese FreeDict",
    "group": "French",
-   "title": "In Portuguese",
+   "title": "French to Portuguese",
    "about": "27,949 words",
    "files": [
     {
@@ -5974,7 +5974,7 @@
   {
    "name": "French - Russian FreeDict",
    "group": "French",
-   "title": "In Russian",
+   "title": "French to Russian",
    "about": "26,982 words",
    "files": [
     {
@@ -5987,7 +5987,7 @@
   {
    "name": "French - Spanish FreeDict",
    "group": "French",
-   "title": "In Spanish",
+   "title": "French to Spanish",
    "about": "55,747 words",
    "files": [
     {
@@ -6000,7 +6000,7 @@
   {
    "name": "French - Swedish FreeDict",
    "group": "French",
-   "title": "In Swedish",
+   "title": "French to Swedish",
    "about": "21,591 words",
    "files": [
     {
@@ -6013,7 +6013,7 @@
   {
    "name": "French - Turkish FreeDict",
    "group": "French",
-   "title": "In Turkish",
+   "title": "French to Turkish",
    "about": "16,224 words",
    "files": [
     {
@@ -6026,7 +6026,7 @@
   {
    "name": "German - English FreeDict",
    "group": "German",
-   "title": "In English",
+   "title": "German to English",
    "about": "517,534 words",
    "files": [
     {
@@ -6039,7 +6039,7 @@
   {
    "name": "German",
    "group": "German",
-   "title": "In English (Wiktionary)",
+   "title": "German to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/German-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -6051,7 +6051,7 @@
   {
    "name": "German - Bulgarian FreeDict",
    "group": "German",
-   "title": "In Bulgarian",
+   "title": "German to Bulgarian",
    "about": "14,563 words",
    "files": [
     {
@@ -6064,7 +6064,7 @@
   {
    "name": "German - Catalan FreeDict",
    "group": "German",
-   "title": "In Catalan",
+   "title": "German to Catalan",
    "about": "17,454 words",
    "files": [
     {
@@ -6077,7 +6077,7 @@
   {
    "name": "German - Czech FreeDict",
    "group": "German",
-   "title": "In Czech",
+   "title": "German to Czech",
    "about": "21,931 words",
    "files": [
     {
@@ -6090,7 +6090,7 @@
   {
    "name": "German - Danish FreeDict",
    "group": "German",
-   "title": "In Danish",
+   "title": "German to Danish",
    "about": "15,413 words",
    "files": [
     {
@@ -6103,7 +6103,7 @@
   {
    "name": "German - Dutch FreeDict",
    "group": "German",
-   "title": "In Dutch",
+   "title": "German to Dutch",
    "about": "12,784 words",
    "files": [
     {
@@ -6116,7 +6116,7 @@
   {
    "name": "German - Estonian FreeDict",
    "group": "German",
-   "title": "In Estonian",
+   "title": "German to Estonian",
    "about": "14,830 words",
    "files": [
     {
@@ -6129,7 +6129,7 @@
   {
    "name": "German - Finnish FreeDict",
    "group": "German",
-   "title": "In Finnish",
+   "title": "German to Finnish",
    "about": "18,120 words",
    "files": [
     {
@@ -6142,7 +6142,7 @@
   {
    "name": "German - French FreeDict",
    "group": "German",
-   "title": "In French",
+   "title": "German to French",
    "about": "64,350 words",
    "files": [
     {
@@ -6155,7 +6155,7 @@
   {
    "name": "German - Greek FreeDict",
    "group": "German",
-   "title": "In Greek",
+   "title": "German to Greek",
    "about": "14,441 words",
    "files": [
     {
@@ -6168,7 +6168,7 @@
   {
    "name": "German - Indonesian FreeDict",
    "group": "German",
-   "title": "In Indonesian",
+   "title": "German to Indonesian",
    "about": "15,977 words",
    "files": [
     {
@@ -6181,7 +6181,7 @@
   {
    "name": "German - Irish FreeDict",
    "group": "German",
-   "title": "In Irish",
+   "title": "German to Irish",
    "about": "17,467 words",
    "files": [
     {
@@ -6194,7 +6194,7 @@
   {
    "name": "German - Italian FreeDict",
    "group": "German",
-   "title": "In Italian",
+   "title": "German to Italian",
    "about": "4,443 words",
    "files": [
     {
@@ -6207,7 +6207,7 @@
   {
    "name": "German - Japanese FreeDict",
    "group": "German",
-   "title": "In Japanese",
+   "title": "German to Japanese",
    "about": "14,697 words",
    "files": [
     {
@@ -6220,7 +6220,7 @@
   {
    "name": "German - Kurdish FreeDict",
    "group": "German",
-   "title": "In Kurdish",
+   "title": "German to Kurdish",
    "about": "22,567 words",
    "files": [
     {
@@ -6233,7 +6233,7 @@
   {
    "name": "German - Latin FreeDict",
    "group": "German",
-   "title": "In Latin",
+   "title": "German to Latin",
    "about": "11,906 words",
    "files": [
     {
@@ -6246,7 +6246,7 @@
   {
    "name": "German - Lithuanian FreeDict",
    "group": "German",
-   "title": "In Lithuanian",
+   "title": "German to Lithuanian",
    "about": "10,948 words",
    "files": [
     {
@@ -6259,7 +6259,7 @@
   {
    "name": "German - Norwegian FreeDict",
    "group": "German",
-   "title": "In Norwegian",
+   "title": "German to Norwegian",
    "about": "12,755 words",
    "files": [
     {
@@ -6272,7 +6272,7 @@
   {
    "name": "German - Polish FreeDict",
    "group": "German",
-   "title": "In Polish",
+   "title": "German to Polish",
    "about": "25,530 words",
    "files": [
     {
@@ -6285,7 +6285,7 @@
   {
    "name": "German - Portuguese FreeDict",
    "group": "German",
-   "title": "In Portuguese",
+   "title": "German to Portuguese",
    "about": "8,722 words",
    "files": [
     {
@@ -6298,7 +6298,7 @@
   {
    "name": "German - Russian FreeDict",
    "group": "German",
-   "title": "In Russian",
+   "title": "German to Russian",
    "about": "30,334 words",
    "files": [
     {
@@ -6311,7 +6311,7 @@
   {
    "name": "German - Spanish FreeDict",
    "group": "German",
-   "title": "In Spanish",
+   "title": "German to Spanish",
    "about": "39,534 words",
    "files": [
     {
@@ -6324,7 +6324,7 @@
   {
    "name": "German - Swedish FreeDict",
    "group": "German",
-   "title": "In Swedish",
+   "title": "German to Swedish",
    "about": "48,602 words",
    "files": [
     {
@@ -6337,7 +6337,7 @@
   {
    "name": "German - Turkish FreeDict",
    "group": "German",
-   "title": "In Turkish",
+   "title": "German to Turkish",
    "about": "36,219 words",
    "files": [
     {
@@ -6350,7 +6350,7 @@
   {
    "name": "Greek - English FreeDict",
    "group": "Greek",
-   "title": "In English",
+   "title": "Greek to English",
    "about": "43,252 words",
    "files": [
     {
@@ -6363,7 +6363,7 @@
   {
    "name": "Greek",
    "group": "Greek",
-   "title": "In English (Wiktionary)",
+   "title": "Greek to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Greek-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -6375,7 +6375,7 @@
   {
    "name": "Greek - Bulgarian FreeDict",
    "group": "Greek",
-   "title": "In Bulgarian",
+   "title": "Greek to Bulgarian",
    "about": "15,754 words",
    "files": [
     {
@@ -6388,7 +6388,7 @@
   {
    "name": "Greek - Catalan FreeDict",
    "group": "Greek",
-   "title": "In Catalan",
+   "title": "Greek to Catalan",
    "about": "18,773 words",
    "files": [
     {
@@ -6401,7 +6401,7 @@
   {
    "name": "Greek - Czech FreeDict",
    "group": "Greek",
-   "title": "In Czech",
+   "title": "Greek to Czech",
    "about": "16,315 words",
    "files": [
     {
@@ -6414,7 +6414,7 @@
   {
    "name": "Greek - Danish FreeDict",
    "group": "Greek",
-   "title": "In Danish",
+   "title": "Greek to Danish",
    "about": "15,117 words",
    "files": [
     {
@@ -6427,7 +6427,7 @@
   {
    "name": "Greek - Dutch FreeDict",
    "group": "Greek",
-   "title": "In Dutch",
+   "title": "Greek to Dutch",
    "about": "16,860 words",
    "files": [
     {
@@ -6440,7 +6440,7 @@
   {
    "name": "Greek - Estonian FreeDict",
    "group": "Greek",
-   "title": "In Estonian",
+   "title": "Greek to Estonian",
    "about": "16,753 words",
    "files": [
     {
@@ -6453,7 +6453,7 @@
   {
    "name": "Greek - Finnish FreeDict",
    "group": "Greek",
-   "title": "In Finnish",
+   "title": "Greek to Finnish",
    "about": "18,648 words",
    "files": [
     {
@@ -6466,7 +6466,7 @@
   {
    "name": "Greek - French FreeDict",
    "group": "Greek",
-   "title": "In French",
+   "title": "Greek to French",
    "about": "33,565 words",
    "files": [
     {
@@ -6479,7 +6479,7 @@
   {
    "name": "Greek - German FreeDict",
    "group": "Greek",
-   "title": "In German",
+   "title": "Greek to German",
    "about": "18,605 words",
    "files": [
     {
@@ -6492,7 +6492,7 @@
   {
    "name": "Greek - Indonesian FreeDict",
    "group": "Greek",
-   "title": "In Indonesian",
+   "title": "Greek to Indonesian",
    "about": "19,351 words",
    "files": [
     {
@@ -6505,7 +6505,7 @@
   {
    "name": "Greek - Irish FreeDict",
    "group": "Greek",
-   "title": "In Irish",
+   "title": "Greek to Irish",
    "about": "10,249 words",
    "files": [
     {
@@ -6518,7 +6518,7 @@
   {
    "name": "Greek - Italian FreeDict",
    "group": "Greek",
-   "title": "In Italian",
+   "title": "Greek to Italian",
    "about": "14,812 words",
    "files": [
     {
@@ -6531,7 +6531,7 @@
   {
    "name": "Greek - Japanese FreeDict",
    "group": "Greek",
-   "title": "In Japanese",
+   "title": "Greek to Japanese",
    "about": "14,692 words",
    "files": [
     {
@@ -6544,7 +6544,7 @@
   {
    "name": "Greek - Latin FreeDict",
    "group": "Greek",
-   "title": "In Latin",
+   "title": "Greek to Latin",
    "about": "10,783 words",
    "files": [
     {
@@ -6557,7 +6557,7 @@
   {
    "name": "Greek - Lithuanian FreeDict",
    "group": "Greek",
-   "title": "In Lithuanian",
+   "title": "Greek to Lithuanian",
    "about": "10,474 words",
    "files": [
     {
@@ -6570,7 +6570,7 @@
   {
    "name": "Greek - Norwegian FreeDict",
    "group": "Greek",
-   "title": "In Norwegian",
+   "title": "Greek to Norwegian",
    "about": "11,819 words",
    "files": [
     {
@@ -6583,7 +6583,7 @@
   {
    "name": "Greek - Polish FreeDict",
    "group": "Greek",
-   "title": "In Polish",
+   "title": "Greek to Polish",
    "about": "13,644 words",
    "files": [
     {
@@ -6596,7 +6596,7 @@
   {
    "name": "Greek - Portuguese FreeDict",
    "group": "Greek",
-   "title": "In Portuguese",
+   "title": "Greek to Portuguese",
    "about": "17,480 words",
    "files": [
     {
@@ -6609,7 +6609,7 @@
   {
    "name": "Greek - Russian FreeDict",
    "group": "Greek",
-   "title": "In Russian",
+   "title": "Greek to Russian",
    "about": "15,433 words",
    "files": [
     {
@@ -6622,7 +6622,7 @@
   {
    "name": "Greek - Spanish FreeDict",
    "group": "Greek",
-   "title": "In Spanish",
+   "title": "Greek to Spanish",
    "about": "15,251 words",
    "files": [
     {
@@ -6635,7 +6635,7 @@
   {
    "name": "Greek - Swedish FreeDict",
    "group": "Greek",
-   "title": "In Swedish",
+   "title": "Greek to Swedish",
    "about": "17,233 words",
    "files": [
     {
@@ -6648,7 +6648,7 @@
   {
    "name": "Greek - Turkish FreeDict",
    "group": "Greek",
-   "title": "In Turkish",
+   "title": "Greek to Turkish",
    "about": "12,983 words",
    "files": [
     {
@@ -6661,7 +6661,7 @@
   {
    "name": "Hebrew",
    "group": "Hebrew",
-   "title": "In English (Wiktionary)",
+   "title": "Hebrew to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Hebrew-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -6673,7 +6673,7 @@
   {
    "name": "Hindi",
    "group": "Hindi",
-   "title": "In English (Wiktionary)",
+   "title": "Hindi to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Hindi-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -6685,7 +6685,7 @@
   {
    "name": "Hungarian - English FreeDict",
    "group": "Hungarian",
-   "title": "In English",
+   "title": "Hungarian to English",
    "about": "139,935 words",
    "files": [
     {
@@ -6698,7 +6698,7 @@
   {
    "name": "Hungarian",
    "group": "Hungarian",
-   "title": "In English (Wiktionary)",
+   "title": "Hungarian to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Hungarian-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -6710,7 +6710,7 @@
   {
    "name": "Icelandic - English FreeDict",
    "group": "Icelandic",
-   "title": "In English",
+   "title": "Icelandic to English",
    "about": "11,219 words",
    "files": [
     {
@@ -6723,7 +6723,7 @@
   {
    "name": "Indonesian",
    "group": "Indonesian",
-   "title": "In English (Wiktionary)",
+   "title": "Indonesian to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Indonesian-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -6735,7 +6735,7 @@
   {
    "name": "Irish",
    "group": "Irish",
-   "title": "In English (Wiktionary)",
+   "title": "Irish to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Irish-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -6747,7 +6747,7 @@
   {
    "name": "Italian - English FreeDict",
    "group": "Italian",
-   "title": "In English",
+   "title": "Italian to English",
    "about": "27,438 words",
    "files": [
     {
@@ -6760,7 +6760,7 @@
   {
    "name": "Italian",
    "group": "Italian",
-   "title": "In English (Wiktionary)",
+   "title": "Italian to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Italian-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -6772,7 +6772,7 @@
   {
    "name": "Italian - Bulgarian FreeDict",
    "group": "Italian",
-   "title": "In Bulgarian",
+   "title": "Italian to Bulgarian",
    "about": "13,412 words",
    "files": [
     {
@@ -6785,7 +6785,7 @@
   {
    "name": "Italian - Catalan FreeDict",
    "group": "Italian",
-   "title": "In Catalan",
+   "title": "Italian to Catalan",
    "about": "15,294 words",
    "files": [
     {
@@ -6798,7 +6798,7 @@
   {
    "name": "Italian - Czech FreeDict",
    "group": "Italian",
-   "title": "In Czech",
+   "title": "Italian to Czech",
    "about": "14,062 words",
    "files": [
     {
@@ -6811,7 +6811,7 @@
   {
    "name": "Italian - Danish FreeDict",
    "group": "Italian",
-   "title": "In Danish",
+   "title": "Italian to Danish",
    "about": "11,451 words",
    "files": [
     {
@@ -6824,7 +6824,7 @@
   {
    "name": "Italian - Dutch FreeDict",
    "group": "Italian",
-   "title": "In Dutch",
+   "title": "Italian to Dutch",
    "about": "14,466 words",
    "files": [
     {
@@ -6837,7 +6837,7 @@
   {
    "name": "Italian - Estonian FreeDict",
    "group": "Italian",
-   "title": "In Estonian",
+   "title": "Italian to Estonian",
    "about": "12,644 words",
    "files": [
     {
@@ -6850,7 +6850,7 @@
   {
    "name": "Italian - Finnish FreeDict",
    "group": "Italian",
-   "title": "In Finnish",
+   "title": "Italian to Finnish",
    "about": "16,554 words",
    "files": [
     {
@@ -6863,7 +6863,7 @@
   {
    "name": "Italian - French FreeDict",
    "group": "Italian",
-   "title": "In French",
+   "title": "Italian to French",
    "about": "16,712 words",
    "files": [
     {
@@ -6876,7 +6876,7 @@
   {
    "name": "Italian - Greek FreeDict",
    "group": "Italian",
-   "title": "In Greek",
+   "title": "Italian to Greek",
    "about": "12,882 words",
    "files": [
     {
@@ -6889,7 +6889,7 @@
   {
    "name": "Italian - Indonesian FreeDict",
    "group": "Italian",
-   "title": "In Indonesian",
+   "title": "Italian to Indonesian",
    "about": "13,463 words",
    "files": [
     {
@@ -6902,7 +6902,7 @@
   {
    "name": "Italian - Irish FreeDict",
    "group": "Italian",
-   "title": "In Irish",
+   "title": "Italian to Irish",
    "about": "15,453 words",
    "files": [
     {
@@ -6915,7 +6915,7 @@
   {
    "name": "Italian - Japanese FreeDict",
    "group": "Italian",
-   "title": "In Japanese",
+   "title": "Italian to Japanese",
    "about": "12,061 words",
    "files": [
     {
@@ -6928,7 +6928,7 @@
   {
    "name": "Italian - Lithuanian FreeDict",
    "group": "Italian",
-   "title": "In Lithuanian",
+   "title": "Italian to Lithuanian",
    "about": "11,789 words",
    "files": [
     {
@@ -6941,7 +6941,7 @@
   {
    "name": "Italian - Norwegian FreeDict",
    "group": "Italian",
-   "title": "In Norwegian",
+   "title": "Italian to Norwegian",
    "about": "11,240 words",
    "files": [
     {
@@ -6954,7 +6954,7 @@
   {
    "name": "Italian - Polish FreeDict",
    "group": "Italian",
-   "title": "In Polish",
+   "title": "Italian to Polish",
    "about": "15,970 words",
    "files": [
     {
@@ -6967,7 +6967,7 @@
   {
    "name": "Italian - Portuguese FreeDict",
    "group": "Italian",
-   "title": "In Portuguese",
+   "title": "Italian to Portuguese",
    "about": "15,622 words",
    "files": [
     {
@@ -6980,7 +6980,7 @@
   {
    "name": "Italian - Russian FreeDict",
    "group": "Italian",
-   "title": "In Russian",
+   "title": "Italian to Russian",
    "about": "16,361 words",
    "files": [
     {
@@ -6993,7 +6993,7 @@
   {
    "name": "Italian - Spanish FreeDict",
    "group": "Italian",
-   "title": "In Spanish",
+   "title": "Italian to Spanish",
    "about": "16,052 words",
    "files": [
     {
@@ -7006,7 +7006,7 @@
   {
    "name": "Italian - Swedish FreeDict",
    "group": "Italian",
-   "title": "In Swedish",
+   "title": "Italian to Swedish",
    "about": "15,114 words",
    "files": [
     {
@@ -7019,7 +7019,7 @@
   {
    "name": "Italian - Turkish FreeDict",
    "group": "Italian",
-   "title": "In Turkish",
+   "title": "Italian to Turkish",
    "about": "11,646 words",
    "files": [
     {
@@ -7032,7 +7032,7 @@
   {
    "name": "Japanese - English FreeDict",
    "group": "Japanese",
-   "title": "In English",
+   "title": "Japanese to English",
    "about": "173,747 words",
    "files": [
     {
@@ -7045,7 +7045,7 @@
   {
    "name": "Japanese",
    "group": "Japanese",
-   "title": "In English (Wiktionary)",
+   "title": "Japanese to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Japanese-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -7057,7 +7057,7 @@
   {
    "name": "Japanese - French FreeDict",
    "group": "Japanese",
-   "title": "In French",
+   "title": "Japanese to French",
    "about": "14,891 words",
    "files": [
     {
@@ -7070,7 +7070,7 @@
   {
    "name": "Japanese - German FreeDict",
    "group": "Japanese",
-   "title": "In German",
+   "title": "Japanese to German",
    "about": "109,546 words",
    "files": [
     {
@@ -7083,7 +7083,7 @@
   {
    "name": "Japanese - Russian FreeDict",
    "group": "Japanese",
-   "title": "In Russian",
+   "title": "Japanese to Russian",
    "about": "6,742 words",
    "files": [
     {
@@ -7096,7 +7096,7 @@
   {
    "name": "Korean",
    "group": "Korean",
-   "title": "In English (Wiktionary)",
+   "title": "Korean to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Korean-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -7108,7 +7108,7 @@
   {
    "name": "Kurdish - English FreeDict",
    "group": "Kurdish",
-   "title": "In English",
+   "title": "Kurdish to English",
    "about": "5,208 words",
    "files": [
     {
@@ -7121,7 +7121,7 @@
   {
    "name": "Kurdish - German FreeDict",
    "group": "Kurdish",
-   "title": "In German",
+   "title": "Kurdish to German",
    "about": "22,035 words",
    "files": [
     {
@@ -7134,7 +7134,7 @@
   {
    "name": "Kurdish - Turkish FreeDict",
    "group": "Kurdish",
-   "title": "In Turkish",
+   "title": "Kurdish to Turkish",
    "about": "24,377 words",
    "files": [
     {
@@ -7147,7 +7147,7 @@
   {
    "name": "Kurdish (Sorani) - Kurdish (Kurmanji) FreeDict",
    "group": "Kurdish (Sorani)",
-   "title": "In Kurdish (Kurmanji)",
+   "title": "Kurdish (Sorani) to Kurdish (Kurmanji)",
    "about": "7,845 words",
    "files": [
     {
@@ -7160,7 +7160,7 @@
   {
    "name": "Latin",
    "group": "Latin",
-   "title": "In English (Wiktionary)",
+   "title": "Latin to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Latin-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -7172,7 +7172,7 @@
   {
    "name": "Latin - German FreeDict",
    "group": "Latin",
-   "title": "In German",
+   "title": "Latin to German",
    "about": "5,500 words",
    "files": [
     {
@@ -7185,7 +7185,7 @@
   {
    "name": "Latin Georges",
    "group": "Latin",
-   "title": "In German (Georges, 1913)",
+   "title": "Latin to German (Georges, 1913)",
    "about": "54,831 words",
    "files": [
     {
@@ -7198,7 +7198,7 @@
   {
    "name": "Lithuanian - English FreeDict",
    "group": "Lithuanian",
-   "title": "In English",
+   "title": "Lithuanian to English",
    "about": "7,031 words",
    "files": [
     {
@@ -7211,7 +7211,7 @@
   {
    "name": "Norwegian Bokmål",
    "group": "Norwegian",
-   "title": "In English (Wiktionary)",
+   "title": "Norwegian to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Norwegian%20Bokm%C3%A5l-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -7223,7 +7223,7 @@
   {
    "name": "Occitan - Catalan FreeDict",
    "group": "Occitan",
-   "title": "In Catalan",
+   "title": "Occitan to Catalan",
    "about": "16,679 words",
    "files": [
     {
@@ -7236,7 +7236,7 @@
   {
    "name": "Polish - English FreeDict",
    "group": "Polish",
-   "title": "In English",
+   "title": "Polish to English",
    "about": "44,959 words",
    "files": [
     {
@@ -7249,7 +7249,7 @@
   {
    "name": "Polish",
    "group": "Polish",
-   "title": "In English (Wiktionary)",
+   "title": "Polish to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Polish-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -7261,7 +7261,7 @@
   {
    "name": "Polish - Bulgarian FreeDict",
    "group": "Polish",
-   "title": "In Bulgarian",
+   "title": "Polish to Bulgarian",
    "about": "17,088 words",
    "files": [
     {
@@ -7274,7 +7274,7 @@
   {
    "name": "Polish - Catalan FreeDict",
    "group": "Polish",
-   "title": "In Catalan",
+   "title": "Polish to Catalan",
    "about": "14,761 words",
    "files": [
     {
@@ -7287,7 +7287,7 @@
   {
    "name": "Polish - Czech FreeDict",
    "group": "Polish",
-   "title": "In Czech",
+   "title": "Polish to Czech",
    "about": "18,268 words",
    "files": [
     {
@@ -7300,7 +7300,7 @@
   {
    "name": "Polish - Danish FreeDict",
    "group": "Polish",
-   "title": "In Danish",
+   "title": "Polish to Danish",
    "about": "16,653 words",
    "files": [
     {
@@ -7313,7 +7313,7 @@
   {
    "name": "Polish - Dutch FreeDict",
    "group": "Polish",
-   "title": "In Dutch",
+   "title": "Polish to Dutch",
    "about": "17,641 words",
    "files": [
     {
@@ -7326,7 +7326,7 @@
   {
    "name": "Polish - Estonian FreeDict",
    "group": "Polish",
-   "title": "In Estonian",
+   "title": "Polish to Estonian",
    "about": "12,609 words",
    "files": [
     {
@@ -7339,7 +7339,7 @@
   {
    "name": "Polish - Finnish FreeDict",
    "group": "Polish",
-   "title": "In Finnish",
+   "title": "Polish to Finnish",
    "about": "18,236 words",
    "files": [
     {
@@ -7352,7 +7352,7 @@
   {
    "name": "Polish - French FreeDict",
    "group": "Polish",
-   "title": "In French",
+   "title": "Polish to French",
    "about": "23,422 words",
    "files": [
     {
@@ -7365,7 +7365,7 @@
   {
    "name": "Polish - German FreeDict",
    "group": "Polish",
-   "title": "In German",
+   "title": "Polish to German",
    "about": "28,366 words",
    "files": [
     {
@@ -7378,7 +7378,7 @@
   {
    "name": "Polish - Greek FreeDict",
    "group": "Polish",
-   "title": "In Greek",
+   "title": "Polish to Greek",
    "about": "15,427 words",
    "files": [
     {
@@ -7391,7 +7391,7 @@
   {
    "name": "Polish - Indonesian FreeDict",
    "group": "Polish",
-   "title": "In Indonesian",
+   "title": "Polish to Indonesian",
    "about": "12,948 words",
    "files": [
     {
@@ -7404,7 +7404,7 @@
   {
    "name": "Polish - Italian FreeDict",
    "group": "Polish",
-   "title": "In Italian",
+   "title": "Polish to Italian",
    "about": "23,477 words",
    "files": [
     {
@@ -7417,7 +7417,7 @@
   {
    "name": "Polish - Japanese FreeDict",
    "group": "Polish",
-   "title": "In Japanese",
+   "title": "Polish to Japanese",
    "about": "17,291 words",
    "files": [
     {
@@ -7430,7 +7430,7 @@
   {
    "name": "Polish - Latin FreeDict",
    "group": "Polish",
-   "title": "In Latin",
+   "title": "Polish to Latin",
    "about": "10,332 words",
    "files": [
     {
@@ -7443,7 +7443,7 @@
   {
    "name": "Polish - Lithuanian FreeDict",
    "group": "Polish",
-   "title": "In Lithuanian",
+   "title": "Polish to Lithuanian",
    "about": "12,736 words",
    "files": [
     {
@@ -7456,7 +7456,7 @@
   {
    "name": "Polish - Norwegian FreeDict",
    "group": "Polish",
-   "title": "In Norwegian",
+   "title": "Polish to Norwegian",
    "about": "12,842 words",
    "files": [
     {
@@ -7469,7 +7469,7 @@
   {
    "name": "Polish - Portuguese FreeDict",
    "group": "Polish",
-   "title": "In Portuguese",
+   "title": "Polish to Portuguese",
    "about": "17,971 words",
    "files": [
     {
@@ -7482,7 +7482,7 @@
   {
    "name": "Polish - Russian FreeDict",
    "group": "Polish",
-   "title": "In Russian",
+   "title": "Polish to Russian",
    "about": "29,608 words",
    "files": [
     {
@@ -7495,7 +7495,7 @@
   {
    "name": "Polish - Spanish FreeDict",
    "group": "Polish",
-   "title": "In Spanish",
+   "title": "Polish to Spanish",
    "about": "25,090 words",
    "files": [
     {
@@ -7508,7 +7508,7 @@
   {
    "name": "Polish - Swedish FreeDict",
    "group": "Polish",
-   "title": "In Swedish",
+   "title": "Polish to Swedish",
    "about": "15,857 words",
    "files": [
     {
@@ -7521,7 +7521,7 @@
   {
    "name": "Polish - Turkish FreeDict",
    "group": "Polish",
-   "title": "In Turkish",
+   "title": "Polish to Turkish",
    "about": "16,723 words",
    "files": [
     {
@@ -7534,7 +7534,7 @@
   {
    "name": "Portuguese - English FreeDict",
    "group": "Portuguese",
-   "title": "In English",
+   "title": "Portuguese to English",
    "about": "10,661 words",
    "files": [
     {
@@ -7547,7 +7547,7 @@
   {
    "name": "Portuguese",
    "group": "Portuguese",
-   "title": "In English (Wiktionary)",
+   "title": "Portuguese to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Portuguese-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -7559,7 +7559,7 @@
   {
    "name": "Portuguese - French FreeDict",
    "group": "Portuguese",
-   "title": "In French",
+   "title": "Portuguese to French",
    "about": "11,478 words",
    "files": [
     {
@@ -7572,7 +7572,7 @@
   {
    "name": "Portuguese - German FreeDict",
    "group": "Portuguese",
-   "title": "In German",
+   "title": "Portuguese to German",
    "about": "8,294 words",
    "files": [
     {
@@ -7585,7 +7585,7 @@
   {
    "name": "Portuguese - Italian FreeDict",
    "group": "Portuguese",
-   "title": "In Italian",
+   "title": "Portuguese to Italian",
    "about": "10,604 words",
    "files": [
     {
@@ -7598,7 +7598,7 @@
   {
    "name": "Portuguese - Russian FreeDict",
    "group": "Portuguese",
-   "title": "In Russian",
+   "title": "Portuguese to Russian",
    "about": "10,231 words",
    "files": [
     {
@@ -7611,7 +7611,7 @@
   {
    "name": "Portuguese - Spanish FreeDict",
    "group": "Portuguese",
-   "title": "In Spanish",
+   "title": "Portuguese to Spanish",
    "about": "11,897 words",
    "files": [
     {
@@ -7624,7 +7624,7 @@
   {
    "name": "Romanian",
    "group": "Romanian",
-   "title": "In English (Wiktionary)",
+   "title": "Romanian to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Romanian-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -7636,7 +7636,7 @@
   {
    "name": "Russian - English FreeDict",
    "group": "Russian",
-   "title": "In English",
+   "title": "Russian to English",
    "about": "42,779 words",
    "files": [
     {
@@ -7649,7 +7649,7 @@
   {
    "name": "Russian",
    "group": "Russian",
-   "title": "In English (Wiktionary)",
+   "title": "Russian to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Russian-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -7661,7 +7661,7 @@
   {
    "name": "Russian - Bulgarian FreeDict",
    "group": "Russian",
-   "title": "In Bulgarian",
+   "title": "Russian to Bulgarian",
    "about": "11,891 words",
    "files": [
     {
@@ -7674,7 +7674,7 @@
   {
    "name": "Russian - Catalan FreeDict",
    "group": "Russian",
-   "title": "In Catalan",
+   "title": "Russian to Catalan",
    "about": "12,325 words",
    "files": [
     {
@@ -7687,7 +7687,7 @@
   {
    "name": "Russian - Czech FreeDict",
    "group": "Russian",
-   "title": "In Czech",
+   "title": "Russian to Czech",
    "about": "13,950 words",
    "files": [
     {
@@ -7700,7 +7700,7 @@
   {
    "name": "Russian - Danish FreeDict",
    "group": "Russian",
-   "title": "In Danish",
+   "title": "Russian to Danish",
    "about": "11,212 words",
    "files": [
     {
@@ -7713,7 +7713,7 @@
   {
    "name": "Russian - Dutch FreeDict",
    "group": "Russian",
-   "title": "In Dutch",
+   "title": "Russian to Dutch",
    "about": "12,897 words",
    "files": [
     {
@@ -7726,7 +7726,7 @@
   {
    "name": "Russian - Finnish FreeDict",
    "group": "Russian",
-   "title": "In Finnish",
+   "title": "Russian to Finnish",
    "about": "13,420 words",
    "files": [
     {
@@ -7739,7 +7739,7 @@
   {
    "name": "Russian - French FreeDict",
    "group": "Russian",
-   "title": "In French",
+   "title": "Russian to French",
    "about": "25,976 words",
    "files": [
     {
@@ -7752,7 +7752,7 @@
   {
    "name": "Russian - German FreeDict",
    "group": "Russian",
-   "title": "In German",
+   "title": "Russian to German",
    "about": "24,410 words",
    "files": [
     {
@@ -7765,7 +7765,7 @@
   {
    "name": "Russian - Greek FreeDict",
    "group": "Russian",
-   "title": "In Greek",
+   "title": "Russian to Greek",
    "about": "11,721 words",
    "files": [
     {
@@ -7778,7 +7778,7 @@
   {
    "name": "Russian - Italian FreeDict",
    "group": "Russian",
-   "title": "In Italian",
+   "title": "Russian to Italian",
    "about": "18,115 words",
    "files": [
     {
@@ -7791,7 +7791,7 @@
   {
    "name": "Russian - Japanese FreeDict",
    "group": "Russian",
-   "title": "In Japanese",
+   "title": "Russian to Japanese",
    "about": "10,267 words",
    "files": [
     {
@@ -7804,7 +7804,7 @@
   {
    "name": "Russian - Polish FreeDict",
    "group": "Russian",
-   "title": "In Polish",
+   "title": "Russian to Polish",
    "about": "16,544 words",
    "files": [
     {
@@ -7817,7 +7817,7 @@
   {
    "name": "Russian - Portuguese FreeDict",
    "group": "Russian",
-   "title": "In Portuguese",
+   "title": "Russian to Portuguese",
    "about": "13,599 words",
    "files": [
     {
@@ -7830,7 +7830,7 @@
   {
    "name": "Russian - Spanish FreeDict",
    "group": "Russian",
-   "title": "In Spanish",
+   "title": "Russian to Spanish",
    "about": "19,850 words",
    "files": [
     {
@@ -7843,7 +7843,7 @@
   {
    "name": "Russian - Swedish FreeDict",
    "group": "Russian",
-   "title": "In Swedish",
+   "title": "Russian to Swedish",
    "about": "13,963 words",
    "files": [
     {
@@ -7856,7 +7856,7 @@
   {
    "name": "Russian - Turkish FreeDict",
    "group": "Russian",
-   "title": "In Turkish",
+   "title": "Russian to Turkish",
    "about": "11,135 words",
    "files": [
     {
@@ -7869,7 +7869,7 @@
   {
    "name": "Slovenian - English FreeDict",
    "group": "Slovenian",
-   "title": "In English",
+   "title": "Slovenian to English",
    "about": "5,555 words",
    "files": [
     {
@@ -7882,7 +7882,7 @@
   {
    "name": "Spanish - English FreeDict",
    "group": "Spanish",
-   "title": "In English",
+   "title": "Spanish to English",
    "about": "4,502 words",
    "files": [
     {
@@ -7895,7 +7895,7 @@
   {
    "name": "Spanish",
    "group": "Spanish",
-   "title": "In English (Wiktionary)",
+   "title": "Spanish to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Spanish-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -7907,7 +7907,7 @@
   {
    "name": "Spanish - Bulgarian FreeDict",
    "group": "Spanish",
-   "title": "In Bulgarian",
+   "title": "Spanish to Bulgarian",
    "about": "12,131 words",
    "files": [
     {
@@ -7920,7 +7920,7 @@
   {
    "name": "Spanish - Catalan FreeDict",
    "group": "Spanish",
-   "title": "In Catalan",
+   "title": "Spanish to Catalan",
    "about": "13,407 words",
    "files": [
     {
@@ -7933,7 +7933,7 @@
   {
    "name": "Spanish - Czech FreeDict",
    "group": "Spanish",
-   "title": "In Czech",
+   "title": "Spanish to Czech",
    "about": "12,943 words",
    "files": [
     {
@@ -7946,7 +7946,7 @@
   {
    "name": "Spanish - Danish FreeDict",
    "group": "Spanish",
-   "title": "In Danish",
+   "title": "Spanish to Danish",
    "about": "11,125 words",
    "files": [
     {
@@ -7959,7 +7959,7 @@
   {
    "name": "Spanish - Dutch FreeDict",
    "group": "Spanish",
-   "title": "In Dutch",
+   "title": "Spanish to Dutch",
    "about": "13,232 words",
    "files": [
     {
@@ -7972,7 +7972,7 @@
   {
    "name": "Spanish - Finnish FreeDict",
    "group": "Spanish",
-   "title": "In Finnish",
+   "title": "Spanish to Finnish",
    "about": "13,839 words",
    "files": [
     {
@@ -7985,7 +7985,7 @@
   {
    "name": "Spanish - French FreeDict",
    "group": "Spanish",
-   "title": "In French",
+   "title": "Spanish to French",
    "about": "18,187 words",
    "files": [
     {
@@ -7998,7 +7998,7 @@
   {
    "name": "Spanish - German FreeDict",
    "group": "Spanish",
-   "title": "In German",
+   "title": "Spanish to German",
    "about": "21,353 words",
    "files": [
     {
@@ -8011,7 +8011,7 @@
   {
    "name": "Spanish - Greek FreeDict",
    "group": "Spanish",
-   "title": "In Greek",
+   "title": "Spanish to Greek",
    "about": "12,228 words",
    "files": [
     {
@@ -8024,7 +8024,7 @@
   {
    "name": "Spanish - Indonesian FreeDict",
    "group": "Spanish",
-   "title": "In Indonesian",
+   "title": "Spanish to Indonesian",
    "about": "10,820 words",
    "files": [
     {
@@ -8037,7 +8037,7 @@
   {
    "name": "Spanish - Irish FreeDict",
    "group": "Spanish",
-   "title": "In Irish",
+   "title": "Spanish to Irish",
    "about": "11,611 words",
    "files": [
     {
@@ -8050,7 +8050,7 @@
   {
    "name": "Spanish - Italian FreeDict",
    "group": "Spanish",
-   "title": "In Italian",
+   "title": "Spanish to Italian",
    "about": "14,504 words",
    "files": [
     {
@@ -8063,7 +8063,7 @@
   {
    "name": "Spanish - Japanese FreeDict",
    "group": "Spanish",
-   "title": "In Japanese",
+   "title": "Spanish to Japanese",
    "about": "10,910 words",
    "files": [
     {
@@ -8076,7 +8076,7 @@
   {
    "name": "Spanish - Polish FreeDict",
    "group": "Spanish",
-   "title": "In Polish",
+   "title": "Spanish to Polish",
    "about": "13,412 words",
    "files": [
     {
@@ -8089,7 +8089,7 @@
   {
    "name": "Spanish - Russian FreeDict",
    "group": "Spanish",
-   "title": "In Russian",
+   "title": "Spanish to Russian",
    "about": "14,717 words",
    "files": [
     {
@@ -8102,7 +8102,7 @@
   {
    "name": "Spanish - Swedish FreeDict",
    "group": "Spanish",
-   "title": "In Swedish",
+   "title": "Spanish to Swedish",
    "about": "13,623 words",
    "files": [
     {
@@ -8115,7 +8115,7 @@
   {
    "name": "Spanish - Turkish FreeDict",
    "group": "Spanish",
-   "title": "In Turkish",
+   "title": "Spanish to Turkish",
    "about": "11,198 words",
    "files": [
     {
@@ -8128,7 +8128,7 @@
   {
    "name": "Swedish - English FreeDict",
    "group": "Swedish",
-   "title": "In English",
+   "title": "Swedish to English",
    "about": "5,220 words",
    "files": [
     {
@@ -8141,7 +8141,7 @@
   {
    "name": "Swedish - English Folkets",
    "group": "Swedish",
-   "title": "In English (Folkets lexikon)",
+   "title": "Swedish to English (Folkets lexikon)",
    "about": "36,513 words",
    "files": [
     {
@@ -8154,7 +8154,7 @@
   {
    "name": "Swedish - Bulgarian FreeDict",
    "group": "Swedish",
-   "title": "In Bulgarian",
+   "title": "Swedish to Bulgarian",
    "about": "19,548 words",
    "files": [
     {
@@ -8167,7 +8167,7 @@
   {
    "name": "Swedish - Catalan FreeDict",
    "group": "Swedish",
-   "title": "In Catalan",
+   "title": "Swedish to Catalan",
    "about": "14,605 words",
    "files": [
     {
@@ -8180,7 +8180,7 @@
   {
    "name": "Swedish - Chinese FreeDict",
    "group": "Swedish",
-   "title": "In Chinese",
+   "title": "Swedish to Chinese",
    "about": "12,027 words",
    "files": [
     {
@@ -8193,7 +8193,7 @@
   {
    "name": "Swedish - Czech FreeDict",
    "group": "Swedish",
-   "title": "In Czech",
+   "title": "Swedish to Czech",
    "about": "19,685 words",
    "files": [
     {
@@ -8206,7 +8206,7 @@
   {
    "name": "Swedish - Danish FreeDict",
    "group": "Swedish",
-   "title": "In Danish",
+   "title": "Swedish to Danish",
    "about": "14,981 words",
    "files": [
     {
@@ -8219,7 +8219,7 @@
   {
    "name": "Swedish - Dutch FreeDict",
    "group": "Swedish",
-   "title": "In Dutch",
+   "title": "Swedish to Dutch",
    "about": "16,439 words",
    "files": [
     {
@@ -8232,7 +8232,7 @@
   {
    "name": "Swedish - Estonian FreeDict",
    "group": "Swedish",
-   "title": "In Estonian",
+   "title": "Swedish to Estonian",
    "about": "13,133 words",
    "files": [
     {
@@ -8245,7 +8245,7 @@
   {
    "name": "Swedish - Finnish FreeDict",
    "group": "Swedish",
-   "title": "In Finnish",
+   "title": "Swedish to Finnish",
    "about": "20,411 words",
    "files": [
     {
@@ -8258,7 +8258,7 @@
   {
    "name": "Swedish - French FreeDict",
    "group": "Swedish",
-   "title": "In French",
+   "title": "Swedish to French",
    "about": "21,331 words",
    "files": [
     {
@@ -8271,7 +8271,7 @@
   {
    "name": "Swedish - German FreeDict",
    "group": "Swedish",
-   "title": "In German",
+   "title": "Swedish to German",
    "about": "44,683 words",
    "files": [
     {
@@ -8284,7 +8284,7 @@
   {
    "name": "Swedish - Greek FreeDict",
    "group": "Swedish",
-   "title": "In Greek",
+   "title": "Swedish to Greek",
    "about": "18,919 words",
    "files": [
     {
@@ -8297,7 +8297,7 @@
   {
    "name": "Swedish - Indonesian FreeDict",
    "group": "Swedish",
-   "title": "In Indonesian",
+   "title": "Swedish to Indonesian",
    "about": "11,845 words",
    "files": [
     {
@@ -8310,7 +8310,7 @@
   {
    "name": "Swedish - Irish FreeDict",
    "group": "Swedish",
-   "title": "In Irish",
+   "title": "Swedish to Irish",
    "about": "12,538 words",
    "files": [
     {
@@ -8323,7 +8323,7 @@
   {
    "name": "Swedish - Italian FreeDict",
    "group": "Swedish",
-   "title": "In Italian",
+   "title": "Swedish to Italian",
    "about": "17,700 words",
    "files": [
     {
@@ -8336,7 +8336,7 @@
   {
    "name": "Swedish - Japanese FreeDict",
    "group": "Swedish",
-   "title": "In Japanese",
+   "title": "Swedish to Japanese",
    "about": "16,672 words",
    "files": [
     {
@@ -8349,7 +8349,7 @@
   {
    "name": "Swedish - Latin FreeDict",
    "group": "Swedish",
-   "title": "In Latin",
+   "title": "Swedish to Latin",
    "about": "13,353 words",
    "files": [
     {
@@ -8362,7 +8362,7 @@
   {
    "name": "Swedish - Lithuanian FreeDict",
    "group": "Swedish",
-   "title": "In Lithuanian",
+   "title": "Swedish to Lithuanian",
    "about": "11,856 words",
    "files": [
     {
@@ -8375,7 +8375,7 @@
   {
    "name": "Swedish - Norwegian FreeDict",
    "group": "Swedish",
-   "title": "In Norwegian",
+   "title": "Swedish to Norwegian",
    "about": "18,428 words",
    "files": [
     {
@@ -8388,7 +8388,7 @@
   {
    "name": "Swedish - Polish FreeDict",
    "group": "Swedish",
-   "title": "In Polish",
+   "title": "Swedish to Polish",
    "about": "16,144 words",
    "files": [
     {
@@ -8401,7 +8401,7 @@
   {
    "name": "Swedish - Portuguese FreeDict",
    "group": "Swedish",
-   "title": "In Portuguese",
+   "title": "Swedish to Portuguese",
    "about": "15,760 words",
    "files": [
     {
@@ -8414,7 +8414,7 @@
   {
    "name": "Swedish - Russian FreeDict",
    "group": "Swedish",
-   "title": "In Russian",
+   "title": "Swedish to Russian",
    "about": "16,225 words",
    "files": [
     {
@@ -8427,7 +8427,7 @@
   {
    "name": "Swedish - Spanish FreeDict",
    "group": "Swedish",
-   "title": "In Spanish",
+   "title": "Swedish to Spanish",
    "about": "17,676 words",
    "files": [
     {
@@ -8440,7 +8440,7 @@
   {
    "name": "Swedish - Turkish FreeDict",
    "group": "Swedish",
-   "title": "In Turkish",
+   "title": "Swedish to Turkish",
    "about": "12,809 words",
    "files": [
     {
@@ -8453,7 +8453,7 @@
   {
    "name": "Turkish",
    "group": "Turkish",
-   "title": "In English (Wiktionary)",
+   "title": "Turkish to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Turkish-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -8465,7 +8465,7 @@
   {
    "name": "Turkish - Bulgarian FreeDict",
    "group": "Turkish",
-   "title": "In Bulgarian",
+   "title": "Turkish to Bulgarian",
    "about": "10,229 words",
    "files": [
     {
@@ -8478,7 +8478,7 @@
   {
    "name": "Turkish - Catalan FreeDict",
    "group": "Turkish",
-   "title": "In Catalan",
+   "title": "Turkish to Catalan",
    "about": "10,510 words",
    "files": [
     {
@@ -8491,7 +8491,7 @@
   {
    "name": "Turkish - Finnish FreeDict",
    "group": "Turkish",
-   "title": "In Finnish",
+   "title": "Turkish to Finnish",
    "about": "13,500 words",
    "files": [
     {
@@ -8504,7 +8504,7 @@
   {
    "name": "Turkish - Japanese FreeDict",
    "group": "Turkish",
-   "title": "In Japanese",
+   "title": "Turkish to Japanese",
    "about": "10,343 words",
    "files": [
     {
@@ -8517,7 +8517,7 @@
   {
    "name": "Ukrainian",
    "group": "Ukrainian",
-   "title": "In English (Wiktionary)",
+   "title": "Ukrainian to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Ukrainian-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -8529,7 +8529,7 @@
   {
    "name": "Vietnamese",
    "group": "Vietnamese",
-   "title": "In English (Wiktionary)",
+   "title": "Vietnamese to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Vietnamese-English%20Wiktionary%20dictionary%20stardict.tar.gz",
@@ -8541,7 +8541,7 @@
   {
    "name": "Welsh - English FreeDict",
    "group": "Welsh",
-   "title": "In English",
+   "title": "Welsh to English",
    "about": "12,630 words",
    "files": [
     {
@@ -8554,7 +8554,7 @@
   {
    "name": "Welsh",
    "group": "Welsh",
-   "title": "In English (Wiktionary)",
+   "title": "Welsh to English (Wiktionary)",
    "files": [
     {
      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Welsh-English%20Wiktionary%20dictionary%20stardict.tar.gz",

@@ -34,13 +34,13 @@ CATALOGUE = ROOT / "crates/kuiwi/src/catalogue.json"
 KOREADER = "https://gitlab.com/koreader/stardict-dictionaries/uploads/"
 # The language, the name of its folder, what it is called in that list, a little about it, and where it is.
 DICTIONARIES = [
-    ("English", "English GCIDE", "In English (Webster's 1913 and more)", 108121, "https://build.koreader.rocks/download/dict/gcide.tar.gz"),
-    ("English", "English - Swedish Folkets", "In Swedish (Folkets lexikon)", 53618, KOREADER + "619cbab2537b4d115d5503cdd023ce05/folkets_en-sv.tar.gz"),
-    ("French", "French Littré", "In French (Littré)", 78428, "https://deb.debian.org/debian/pool/main/s/stardict-xmlittre/stardict-xmlittre_1.0.orig.tar.gz"),
-    ("French", "French Académie", "In French (Académie, 1935)", 31934, KOREADER + "b8e8ba6b8941a78762675ff2ef95d1d1/acadfran.tar.gz"),
-    ("Ancient Greek", "Greek Pape", "In German (Pape, 1880)", 98893, "https://build.koreader.rocks/download/dict/pape_gr-de.tar.gz"),
-    ("Latin", "Latin Georges", "In German (Georges, 1913)", 54831, KOREADER + "6339585b68ac485bedb8ee67892cb974/georges_lat-de.tar.gz"),
-    ("Swedish", "Swedish - English Folkets", "In English (Folkets lexikon)", 36513, KOREADER + "53a0a9fea8cab8661cf930ddd2353a4c/folkets_sv-en.tar.gz"),
+    ("English", "English GCIDE", "English (Webster's 1913 and more)", 108121, "https://build.koreader.rocks/download/dict/gcide.tar.gz"),
+    ("English", "English - Swedish Folkets", "English to Swedish (Folkets lexikon)", 53618, KOREADER + "619cbab2537b4d115d5503cdd023ce05/folkets_en-sv.tar.gz"),
+    ("French", "French Littré", "French (Littré)", 78428, "https://deb.debian.org/debian/pool/main/s/stardict-xmlittre/stardict-xmlittre_1.0.orig.tar.gz"),
+    ("French", "French Académie", "French (Académie, 1935)", 31934, KOREADER + "b8e8ba6b8941a78762675ff2ef95d1d1/acadfran.tar.gz"),
+    ("Ancient Greek", "Greek Pape", "Ancient Greek to German (Pape, 1880)", 98893, "https://build.koreader.rocks/download/dict/pape_gr-de.tar.gz"),
+    ("Latin", "Latin Georges", "Latin to German (Georges, 1913)", 54831, KOREADER + "6339585b68ac485bedb8ee67892cb974/georges_lat-de.tar.gz"),
+    ("Swedish", "Swedish - English Folkets", "Swedish to English (Folkets lexikon)", 36513, KOREADER + "53a0a9fea8cab8661cf930ddd2353a4c/folkets_sv-en.tar.gz"),
 ]
 LANGUAGES = {
     "afr": "Afrikaans", "ara": "Arabic", "bre": "Breton", "bul": "Bulgarian", "cat": "Catalan", "ces": "Czech", "ckb": "Kurdish (Sorani)",
@@ -119,7 +119,7 @@ def dictionaries(old):
     for item in old:
         if "Wiktionary-Dictionaries" in item["files"][0]["url"]:
             language = item["name"]
-            found.append({"name": language, "group": language.replace(" Bokmål", ""), "title": "In English (Wiktionary)", "files": item["files"]})
+            found.append({"name": language, "group": language.replace(" Bokmål", ""), "title": "English (Wiktionary)" if language == "English" else f"{language} to English (Wiktionary)", "files": item["files"]})
     before = {item["files"][0]["url"]: item for item in old}
     for group, name, title, count, url in DICTIONARIES:
         files = before[url]["files"] if url in before else None
@@ -136,9 +136,10 @@ def dictionaries(old):
             print("left out:", item["name"])
             continue
         source = {"url": file["URL"], "size": int(file["size"]), "sum": file["checksum"]}
-        found.append({"name": f"{start} - {end} FreeDict", "group": start, "title": f"In {end}", "about": words(int(item["headwords"])), "files": [source]})
-    # English first, and in each language those that explain it in English.
-    return sorted(found, key=lambda item: (item["group"] != "English", item["group"], not item["title"].startswith(("In English", f"In {item['group']}")), item["title"]))
+        found.append({"name": f"{start} - {end} FreeDict", "group": start, "title": f"{start} to {end}", "about": words(int(item["headwords"])), "files": [source]})
+    # English first. In each language those that explain it in itself come first, then those in English.
+    return sorted(found, key=lambda item: (item["group"] != "English", item["group"], " to " in item["title"],
+                                           not item["title"].startswith(item["group"] + " to English"), item["title"]))
 
 
 def fonts(old):
@@ -202,7 +203,7 @@ def own(old):
     data = (ROOT / path).read_bytes()
     source = {"url": f"https://raw.githubusercontent.com/acestronautical/kuiwi/{commit}/{path}", "size": len(data),
               "sum": hashlib.sha256(data).hexdigest(), "file": "english.dict"}
-    return [{"name": "Kuiwi English", "group": "English", "title": "In English, with origins (Kuiwi)", "files": [source]}]
+    return [{"name": "Kuiwi English", "group": "English", "title": "English, with origins (Kuiwi)", "files": [source]}]
 
 
 if __name__ == "__main__":
