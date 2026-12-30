@@ -35,6 +35,7 @@ cargo test --workspace                                       # needs no Kindle
 git config core.hooksPath tools/hooks                        # checks what GitHub would, before each push
 tools/kindle/build.sh                                        # target/kindle/kuiwi, the folder that goes on a Kindle
 tools/kobo/build.sh                                          # target/kobo/kuiwi, the same for a Kobo
+tools/kindle/build.sh quick                                  # either of them, built much faster, for trying something out
 tools/kindle/deploy.sh root@192.168.0.128                    # sends what has changed over Wi-Fi, and reloads Kuiwi
 tools/kindle/screen.sh root@192.168.0.128 picture.png        # what is on the Kindle's screen
 tools/demo/build.sh                                          # target/page, the demo

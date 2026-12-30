@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -20,6 +20,19 @@ jobs:
           grep -qx "version = \"$version\"" Cargo.toml || { echo "Cargo.toml has another version"; exit 1; }
           tools/release/notes.sh "$version"
       - name: Get Rust
+        run: rustup toolchain install 1.99.1 --profile minimal && rustup default 1.99.1
+      - name: Test
+        run: cargo test --locked --workspace
+
+  # At the same time, as each takes minutes.
+  compile:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        part: [kindle kuiwi, kobo kuiwi, kindle others]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get Rust
         run: rustup toolchain install 1.99.1 --profile minimal --target armv7-unknown-linux-musleabihf && rustup default 1.99.1
       - name: Get Zig
         run: |
@@ -29,12 +42,32 @@ jobs:
           echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
       - name: Get cargo-zigbuild
         run: cargo install cargo-zigbuild --version 0.20.1 --locked
-      - name: Test
-        run: cargo test --locked --workspace
-      - name: Build
+      - name: Compile
+        run: tools/device.sh ${{ matrix.part }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: part ${{ matrix.part }}
+          # With a file from higher up, so that the folders stay as they are.
+          path: |
+            LICENSE
+            target/parts
+          compression-level: 0
+
+  build:
+    needs: [test, compile]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: part *
+          merge-multiple: true
+      - name: Put the folders together
         run: |
-          tools/kindle/build.sh && (cd target/kindle && zip -qrX ../kuiwi-kindle.zip kuiwi)
-          tools/kobo/build.sh && (cd target/kobo && zip -qrX ../kuiwi-kobo.zip kuiwi)
+          for device in kindle kobo; do
+              tools/device.sh $device pack
+              (cd "target/$device" && zip -qrX "../kuiwi-$device.zip" kuiwi)
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kuiwi
