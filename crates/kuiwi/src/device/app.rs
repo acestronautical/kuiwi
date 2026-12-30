@@ -8,6 +8,7 @@ use anyhow::{Context, Result};
 use kuiwi_book::PageStyle;
 use kuiwi_ui::{Calibre, Canvas, Host, Input, Place, PowerChoice, Receiving, Shell};
 
+use super::clock::since_start;
 use super::frame::{Area, Turn};
 use super::input::{Hand, Hands};
 use super::screen::{How, Screen};
@@ -235,6 +236,7 @@ pub fn start() -> Result<()> {
 
     let mut gestures = Gestures::default();
     let (mut asleep, mut cable) = (false, app.shell.host.device.has_cable());
+    let mut slept_from = Duration::ZERO;
     let (mut touched, mut ticked, mut kept_awake) = (Instant::now(), Instant::now(), Instant::now());
     // Which way it is now held, since then.
     let mut turning: Option<(bool, Instant)> = None;
@@ -256,17 +258,19 @@ pub fn start() -> Result<()> {
         match power.read()? {
             Some(true) if !asleep && (holding || let_go.is_some_and(|at| at.elapsed() < AFTER_HOLD)) => {
                 println!("waking up again, for the power menu");
-                asleep = true;
+                (asleep, slept_from) = (true, since_start());
                 app.shell.host.device.sleep();
             }
             Some(true) if !asleep => {
                 println!("going to sleep");
-                asleep = true;
+                (asleep, slept_from) = (true, since_start());
                 gestures.clear();
                 app.sleep()?;
             }
             Some(false) if asleep => {
                 println!("waking up");
+                // Before Wi-Fi comes back, as it may not have to.
+                app.shell.slept(since_start().saturating_sub(slept_from));
                 app.shell.host.device.wake();
                 (asleep, touched) = (false, now);
                 app.shell.host.device.refresh();

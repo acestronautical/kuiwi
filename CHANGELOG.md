@@ -5,7 +5,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 ## 1.4.0
 
 - Books that bring their own font show it as Publisher Font, and any other font you choose takes its place. Before, choosing one did nothing in those.
-- Airplane mode turns on by itself when nothing has used Wi-Fi for ten minutes, to save the battery. Change that in Settings, Wi-Fi and Bluetooth.
+- Airplane mode turns on by itself when nothing has used Wi-Fi for half an hour, to save the battery. Change that in Settings, Wi-Fi and Bluetooth.
 - Searching a book is many times faster, shows results as it finds them, and stops when you leave. Pages do not have to be counted first.
 - Changing the font or size of the text takes about half as long, and even less in books with fonts of their own. Opening books, going into the next chapter and counting pages are faster too.
 - Turning pages stays quick in a book with many highlights

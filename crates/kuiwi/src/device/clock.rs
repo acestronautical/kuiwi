@@ -35,6 +35,15 @@ fn zone() -> FixedOffset {
     })
 }
 
+/// Since the device was turned on, with the time it was asleep.
+pub fn since_start() -> Duration {
+    // SAFETY: only zeroes what is then filled in.
+    let mut time: libc::timespec = unsafe { std::mem::zeroed() };
+    // SAFETY: writes to `time`.
+    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &raw mut time) };
+    Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
+}
+
 fn set_time(to: DateTime<Utc>) -> Result<()> {
     // SAFETY: only zeroes what is then filled in.
     let mut time: libc::timespec = unsafe { std::mem::zeroed() };

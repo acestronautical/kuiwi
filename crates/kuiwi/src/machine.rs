@@ -436,7 +436,7 @@ impl<D: Hardware> Host for Machine<D> {
 
 #[cfg(test)]
 mod tests {
-    use std::{cell::Cell, fs, rc::Rc};
+    use std::{cell::Cell, fs, rc::Rc, time::Duration};
 
     use kuiwi_book::PageStyle;
     use kuiwi_ui::{Clock, Host, Lights, Shell, Status, Wireless, state::Settings};
@@ -500,17 +500,18 @@ mod tests {
         fs::create_dir_all(&folder).unwrap();
         let none = folder.join("none");
         let places = Places { books: vec![folder.join("documents")], data: folder.join("data"), extras: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
-        let turns_on = |after: Option<u32>, receiving: bool| {
+        let turns_on = |after: Option<u32>, receiving: bool, asleep: &[u64]| {
             let airplane = Rc::new(Cell::new(false));
             let mut machine = Machine::new(Alone { airplane: airplane.clone() }, &places, PageStyle::new(600, 800, 150), None).unwrap();
             machine.receive(receiving);
-            Shell::new(machine, Settings { airplane_after: after, ..Settings::default() }).idle().unwrap();
+            let mut shell = Shell::new(machine, Settings { airplane_after: after, ..Settings::default() });
+            asleep.iter().for_each(|minutes| shell.slept(Duration::from_secs(60 * minutes)));
             airplane.get()
         };
-        assert!(turns_on(Some(0), false));
-        assert!(!turns_on(Some(0), true), "a phone may be sending books");
-        assert!(!turns_on(Some(10), false), "it is too early");
-        assert!(!turns_on(None, false));
+        assert!(turns_on(Some(30), false, &[20, 10]), "asleep or not, that is half an hour");
+        assert!(!turns_on(Some(30), false, &[20]));
+        assert!(!turns_on(Some(30), true, &[20, 10]), "a phone may be sending books");
+        assert!(!turns_on(None, false, &[600]));
         fs::remove_dir_all(&folder).unwrap();
     }
 }

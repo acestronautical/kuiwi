@@ -439,7 +439,7 @@ impl Default for Settings {
             flash_every: 12,
             cover_when_asleep: true,
             sleep_after: 10,
-            airplane_after: Some(10),
+            airplane_after: Some(30),
             searches: Vec::new(),
             shelf: Shelf::default(),
             whole_day_clock: false,
