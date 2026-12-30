@@ -236,6 +236,17 @@ impl Flow {
         Ok(at.map(|at| first + ends.partition_point(|end| *end <= at)))
     }
 
+    /// Where another program left off: at a link into the book if there is one, or else after a share of its text.
+    pub fn page_left(&mut self, share: f32, link: Option<&str>) -> Result<usize> {
+        if let Some(link) = link
+            && let Some(page) = self.doc.page_at_href(link)?
+        {
+            return Ok(page);
+        }
+        // It is not exact, and reading a page again is better than missing one.
+        Ok(self.doc.page_at_share(share)?.saturating_sub(1).max(1))
+    }
+
     /// The place at the top of a page.
     pub fn place(&self, page: usize) -> Result<String> {
         self.doc.xpointer_from_page(page)

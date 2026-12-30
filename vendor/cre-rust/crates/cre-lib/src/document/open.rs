@@ -1107,6 +1107,7 @@ impl Document {
             page_table: PageTable::new(),
             xpointer_pages: HashMap::new(),
             href_pages: HashMap::new(),
+            href_first_page: HashMap::new(),
             spine_to_chunk: HashMap::new(),
             spine_real_index: HashMap::new(),
             toc: Vec::new(),

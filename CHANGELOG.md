@@ -4,6 +4,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 ## 1.4.0
 
+- Books you read before you had Kuiwi stay read or started, and open where you left off
 - Opens PDFs, with the dictionary, highlights, search, links and contents. Aa cuts away margins and can show one column at a time.
 - Opens comics, CBZ and CBR, also from right to left
 - Books that bring their own font show it as Publisher Font, and any other font you choose takes its place. Before, choosing one did nothing in those.

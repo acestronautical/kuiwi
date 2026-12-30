@@ -419,6 +419,42 @@ impl Document {
         Ok(None)
     }
 
+    /// The page a link leads to, laying out only the part of the book it is in. `None` when there is no such place.
+    pub fn page_at_href(&mut self, href: &str) -> Result<Option<usize>> {
+        const MOST: usize = 12;
+        let key = href_key(href);
+        let start = self.href_first_page.get(&key.0).and_then(|page| self.chunk_of_page(*page));
+        let Some(start) = start else { return Ok(None) };
+        // A long file is in several chunks.
+        for chunk in start..(start + MOST).min(self.sources.len()) {
+            let head = self.page_table.first_page(chunk);
+            if chunk > start && self.href_first_page.iter().any(|(path, page)| *page == head && *path != key.0) {
+                break;
+            }
+            self.ensure_page_layout(head)?;
+            if let Some(page) = self.href_pages.get(&key) {
+                return Ok(Some(*page));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The page after a share of the text, from 0 to 1, laying out only the part of the book it is in.
+    pub fn page_at_share(&mut self, share: f32) -> Result<usize> {
+        let all: usize = self.sources.iter().map(|source| source.text_len).sum();
+        let mut left = (share.clamp(0.0, 1.0) as f64 * all as f64) as usize;
+        for chunk in 0..self.sources.len() {
+            let length = self.sources[chunk].text_len;
+            if left < length {
+                self.ensure_page_layout(self.page_table.first_page(chunk))?;
+                let pages = self.page_table.pages_in_chunk(chunk);
+                return Ok(self.page_table.first_page(chunk) + (left * pages / length).min(pages.saturating_sub(1)));
+            }
+            left -= length;
+        }
+        Ok(self.page_count())
+    }
+
     /// How many chunks there are.
     pub fn chunks(&self) -> usize {
         self.sources.len()

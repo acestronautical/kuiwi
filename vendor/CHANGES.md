@@ -37,6 +37,8 @@ tests need those fixtures and fail here.
   (`cre-lib/src/document/lifecycle.rs`, `cre-lib/src/reading/search.rs`)
 - **Three chunks stay laid out** instead of one, so turning pages back and forth across a boundary is quick, and
   `Document::prepare_after` gets the next one ready. (`cre-lib/src/document/layout_pass.rs`)
+- **Going to a link or to a share of the text**, laying out only that part: `Document::page_at_href` and `page_at_share`.
+  (`cre-lib/src/document/lifecycle.rs`, `query.rs`)
 - **Plain layers are drawn straight onto the page** instead of being copied there. (`cre-paint/src/raster.rs`)
 - **Preparing an EPUB is about twice as fast.** Tags with nothing to rewrite are passed on, those seen before are remembered, and
   the first 6 MB of chapters are not compressed. (`cre-epub/src/html.rs`, `cre-book/src/hints.rs`, `cre-lib/src/pagination/chunk.rs`)

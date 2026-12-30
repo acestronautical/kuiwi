@@ -21,6 +21,7 @@ mod here {
     use kuiwi_ui::PowerChoice;
 
     use super::{cable, hardware, power::Power};
+    use crate::before::{self, Before};
     use crate::device::ssh;
 
     pub use hardware::Kindle as Device;
@@ -34,6 +35,15 @@ mod here {
     pub fn open(buttons: bool, data: &Path) -> Result<(Device, Power)> {
         let power = Power::listen()?;
         Ok((Device::new(buttons, data), power))
+    }
+
+    /// How far each book was read in Amazon's software.
+    pub fn before() -> Before {
+        let library = Path::new("/var/local/cc.db");
+        before::kindle(library, Path::new("/mnt/us/system/fmcache/fmcache.db"), Path::new("/var/tmp/kuiwi-before")).unwrap_or_else(|e| {
+            println!("what was read before is not known: {e:#}");
+            Before::new()
+        })
     }
 
     /// Whether a computer gets the drive when there is a cable.

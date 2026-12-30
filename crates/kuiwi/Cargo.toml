@@ -32,6 +32,7 @@ zip.workspace = true
 ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
 
 url = "2"
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 chrono-tz = "0.10"

@@ -95,6 +95,11 @@ impl Store {
         read(&self.book_file(id))
     }
 
+    /// Whether anything was ever kept about a book.
+    pub fn has_book(&self, id: &str) -> bool {
+        self.book_file(id).exists()
+    }
+
     pub fn save_book(&self, id: &str, state: &BookState) -> Result<()> {
         write_json(&self.book_file(id), state)
     }

@@ -232,10 +232,16 @@ pub struct Reader {
 impl Reader {
     /// `families` must include the reading font in `settings`, which the book must already use.
     pub fn new(mut book: Book, info: BookInfo, families: Vec<Family>, settings: Settings, state: BookState) -> Result<Self> {
+        let mut state = state;
+        if let Some(left) = state.left.take()
+            && state.place.is_none()
+        {
+            let page = book.page_left(left.share, left.link.as_deref())?;
+            state.place = Some(book.place(page)?);
+        }
         let page = state.place.as_ref().and_then(|place| book.page_of(place).ok()).unwrap_or(1);
         let shown = book.draw(page)?;
         let (parts, is_counted) = (book.laid_out().0, book.is_laid_out());
-        let mut state = state;
         // Opening a book starts it.
         state.percent = state.percent.max(1);
         Ok(Self {

@@ -38,6 +38,7 @@ impl Document {
             })
             .collect();
         self.toc = toc;
+        self.href_first_page = href_first_page.clone();
 
         let mut page_map: Vec<PageMapEntry> = self
             .raw_page_map_items

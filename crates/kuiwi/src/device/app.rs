@@ -212,6 +212,7 @@ pub fn start() -> Result<()> {
     std::fs::create_dir_all(&places.data)?;
     let (device, mut power) = ours::open(hands.has_buttons(), &places.data)?;
     let mut host = Machine::new(device, &places, PageStyle::new(w as u32, h as u32, dpi), None)?;
+    host.shelf.take_over(ours::before);
     let settings = host.shelf.store.settings();
     host.device.follow(&settings);
     let mut app = App {

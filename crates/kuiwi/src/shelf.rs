@@ -37,6 +37,9 @@ struct Entry {
     /// Nothing, for the same reason.
     #[serde(default)]
     dictionary: Option<bool>,
+    /// The maker's software was asked how far it was read.
+    #[serde(default)]
+    asked: bool,
 }
 
 impl Entry {
@@ -90,6 +93,9 @@ pub struct Shelf {
     seen: Vec<PathBuf>,
     /// When those came that are not in the index yet.
     arrived: HashMap<PathBuf, u64>,
+    /// What the maker's software knew about books, and how to find out, which is done once it is needed.
+    before: Option<HashMap<PathBuf, BookState>>,
+    look_before: Option<fn() -> HashMap<PathBuf, BookState>>,
     /// The series that Calibre knows, for books that do not say.
     listed: HashMap<PathBuf, (String, Number)>,
     /// Those lists as they were when they were read.
@@ -132,7 +138,7 @@ fn find(folder: &Path, books: &mut Vec<PathBuf>) {
 
 impl Shelf {
     pub fn new(roots: Vec<PathBuf>, store: Store) -> Self {
-        Self { roots, index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new(), arrived: HashMap::new(), listed: HashMap::new(), lists: Vec::new() }
+        Self { roots, index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new(), arrived: HashMap::new(), before: None, look_before: None, listed: HashMap::new(), lists: Vec::new() }
     }
 
     fn info(&mut self, path: &Path, added: u64, entry: Option<&Entry>) -> BookInfo {
@@ -166,6 +172,25 @@ impl Shelf {
             }
         }
         info
+    }
+
+    /// Has books that Kuiwi knows nothing about yet start as they were in the maker's software.
+    #[allow(dead_code)]
+    pub fn take_over(&mut self, look: fn() -> HashMap<PathBuf, BookState>) {
+        self.look_before = Some(look);
+    }
+
+    /// How far a book was read before Kuiwi, unless something is known about it here already.
+    fn ask_before(&mut self, path: &Path, id: &str) {
+        let Some(look) = self.look_before else { return };
+        if id.is_empty() || self.store.has_book(id) {
+            return;
+        }
+        if let Some(state) = self.before.get_or_insert_with(look).get(path).cloned()
+            && let Err(e) = self.save(path, &state)
+        {
+            eprintln!("{e:#}");
+        }
     }
 
     /// Where new books go.
@@ -230,6 +255,19 @@ impl Shelf {
         let first = self.seen.is_empty() && self.index.is_empty();
         self.seen.clone_from(&paths);
         let now = now();
+        if self.look_before.is_some() {
+            // Those that a version without this looked into.
+            let some: Vec<_> = self.index.iter().filter(|(path, entry)| !entry.asked && path.exists()).map(|(path, entry)| (path.clone(), entry.id.clone())).collect();
+            for (path, id) in &some {
+                self.ask_before(path, id);
+                self.index.entry(path.clone()).and_modify(|entry| entry.asked = true);
+            }
+            if !some.is_empty()
+                && let Err(e) = self.store.save_index(&self.index)
+            {
+                eprintln!("{e:#}");
+            }
+        }
         let mut books = Vec::new();
         for path in paths {
             let Some((size, modified)) = stamp(&path) else { continue };
@@ -265,6 +303,7 @@ impl Shelf {
             size,
             modified,
             arrived,
+            asked: self.look_before.is_some(),
             id,
             title: found.title.unwrap_or_default(),
             author: found.author.unwrap_or_default(),
@@ -275,6 +314,7 @@ impl Shelf {
             series: Some((found.series.unwrap_or_default(), found.number.unwrap_or_default())),
         };
         self.index.insert(path.into(), entry.clone());
+        self.ask_before(path, &entry.id);
         if let Err(e) = self.store.save_index(&self.index) {
             eprintln!("{e:#}");
         }
@@ -436,6 +476,37 @@ mod tests {
         shelf.books();
         shelf.look_into(&books.join("Later/one.md"));
         assert_eq!(added(&mut shelf, "Later/one.md"), 1000, "it has only moved");
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn books_start_as_they_were_in_other_software() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-over-{}", std::process::id()));
+        // The same for each run, as what looks cannot be told where.
+        fn look() -> HashMap<PathBuf, BookState> {
+            let books = std::env::temp_dir().join(format!("kuiwi-over-{}/documents", std::process::id()));
+            ["old.md", "used.md", "new.md"].map(|name| (books.join(name), BookState { percent: 40, opened: 7, ..BookState::default() })).into()
+        }
+        let books = folder.join("documents");
+        fs::create_dir_all(&books).unwrap();
+        ["old.md", "used.md", "other.md"].iter().for_each(|name| fs::write(books.join(name), name).unwrap());
+        let open = || Shelf::new(vec![books.clone()], Store::open(&folder.join("data")).unwrap());
+        let percent = |shelf: &mut Shelf, name: &str| shelf.books().into_iter().find(|book| book.path == books.join(name)).unwrap().percent;
+        // As a version without this left them.
+        let mut shelf = open();
+        ["old.md", "used.md", "other.md"].iter().for_each(|name| drop(shelf.look_into(&books.join(name))));
+        shelf.save(&books.join("used.md"), &BookState { percent: 3, ..BookState::default() }).unwrap();
+
+        let mut shelf = open();
+        shelf.take_over(look);
+        assert_eq!(["old.md", "used.md", "other.md"].map(|name| percent(&mut shelf, name)), [40, 3, 0], "what was read in Kuiwi counts");
+        fs::write(books.join("new.md"), "new.md").unwrap();
+        assert_eq!(shelf.look_into(&books.join("new.md")).percent, 40);
+        // Unread again, it stays so.
+        shelf.save(&books.join("old.md"), &BookState::default()).unwrap();
+        let mut shelf = open();
+        shelf.take_over(look);
+        assert_eq!((percent(&mut shelf, "old.md"), percent(&mut shelf, "new.md")), (0, 40));
         fs::remove_dir_all(&folder).unwrap();
     }
 }

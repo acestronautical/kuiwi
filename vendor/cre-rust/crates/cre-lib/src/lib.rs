@@ -579,6 +579,8 @@ pub struct Document {
     css_font_size: Arc<std::sync::atomic::AtomicU32>,
     xpointer_pages: HashMap<String, usize>,
     href_pages: HashMap<(String, Option<String>), usize>,
+    /// The first page of the chunk each file starts in, laid out or not.
+    href_first_page: HashMap<String, usize>,
     spine_to_chunk: HashMap<u32, usize>,
     /// Spine slot -> EPUB spine index. They differ when a spine item is split
     /// into several parts, which get their own slot so XPointers stay unique.

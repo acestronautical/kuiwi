@@ -49,9 +49,9 @@ There today: sending books over a cable or Wi-Fi, and browsing your library from
 
 ## Looking after books
 
-- [ ] Taking over where someone left off: when Kuiwi first starts, books that were read, started or not opened yet in the original
-      software stay so, with how far they were read, and highlights where possible. A Kindle keeps that in a database of its library
-      (`cc.db`) and in the `.sdr` folders beside its books, and a Kobo in `KoboReader.sqlite`. It is only read, never changed.
+- [ ] Highlights, notes and bookmarks from the original software, as is done for how far each book was read. A Kindle has them in
+      `My Clippings.txt` and in the `.sdr` folders beside its books, and a Kobo in `KoboReader.sqlite`.
+
 In a book's own menu, so that the library stays as it is.
 
 - [ ] Combine into One Book: several books as one EPUB, in an order to choose, each with its own part of the contents. The books it

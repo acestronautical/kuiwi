@@ -517,6 +517,18 @@ pub struct BookState {
     pub columns: bool,
     /// It is read from right to left, or not. Nothing where nobody said so, and the book itself may know.
     pub backwards: Option<bool>,
+    /// Where the maker's software left off. It is a place once the book has been opened.
+    pub left: Option<Left>,
+}
+
+/// Where someone stopped reading in other software.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Left {
+    /// Of the text, from 0 to 1.
+    pub share: f32,
+    /// Exactly where, for those that say so.
+    #[serde(default)]
+    pub link: Option<String>,
 }
 
 impl Default for BookState {
@@ -536,6 +548,7 @@ impl Default for BookState {
             replaced_fonts: Vec::new(),
             columns: false,
             backwards: None,
+            left: None,
         }
     }
 }

@@ -13,6 +13,8 @@ use std::{
 use anyhow::Result;
 use kuiwi_ui::PowerChoice;
 
+use crate::before::{self, Before};
+
 pub use hardware::Kobo as Device;
 
 const DRIVE: &str = "/mnt/onboard";
@@ -53,6 +55,14 @@ pub fn open(buttons: bool, data: &Path) -> Result<(Device, Power)> {
     // SAFETY: sets a flag on our end of the pipe.
     unsafe { libc::fcntl(says.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) };
     Ok((Device::new(buttons, data, say), Power { says, asleep: false }))
+}
+
+/// How far each book was read in Kobo's software.
+pub fn before() -> Before {
+    before::kobo(&Path::new(DRIVE).join(".kobo/KoboReader.sqlite"), Path::new("/tmp/kuiwi-before")).unwrap_or_else(|e| {
+        println!("what was read before is not known: {e:#}");
+        Before::new()
+    })
 }
 
 /// Whether a computer gets the drive when there is a cable. Unkindle does that.
