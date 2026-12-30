@@ -17,7 +17,7 @@ use crate::before::{self, Before};
 
 pub use hardware::Kobo as Device;
 
-const DRIVE: &str = "/mnt/onboard";
+pub const DRIVE: &str = "/mnt/onboard";
 pub const BOOKS: &str = DRIVE;
 /// Where Unkindle is, and where it keeps notes while it runs.
 const UNKINDLE: &str = "/mnt/onboard/.adds/unkindle";

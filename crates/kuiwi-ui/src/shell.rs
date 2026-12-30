@@ -545,6 +545,13 @@ impl<H: Host> Shell<H> {
         if self.message.is_none() && self.follow_heat() {
             return Ok(true);
         }
+        if self.message.is_none()
+            && let Some(text) = self.host.sorted()
+        {
+            self.look_again();
+            self.say("Your new files", text);
+            return Ok(true);
+        }
         self.rest_wifi();
         self.follow_count(false);
         if self.host.has_fetched() {

@@ -93,6 +93,8 @@ pub struct Machine<D> {
     calibre: Link,
     receiver: Receiver,
     pub fetcher: Fetcher,
+    /// What came of the folder to drop anything into, once that is done.
+    sorted: Option<std::sync::mpsc::Receiver<String>>,
     catalog: Catalog,
     /// Files could come or go over Wi-Fi the last time anyone asked.
     open: bool,
@@ -107,7 +109,14 @@ impl<D> Machine<D> {
         let folders = extras.folders(shelf.folder());
         let fetcher = Fetcher::new(folders.fonts, folders.dictionaries, extras.indexes().into());
         let catalog = Catalog::new(shelf.folder().join("Downloads"));
-        Ok(Self { catalog, fetcher, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras), calibre, receiver: Receiver::default(), open: false })
+        Ok(Self { catalog, fetcher, sorted: None, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.extras), calibre, receiver: Receiver::default(), open: false })
+    }
+}
+
+impl<D> Machine<D> {
+    /// Puts away what someone dropped into the folder for that on this drive. `data` is where Kuiwi keeps things.
+    pub fn sort(&mut self, drive: &Path, data: &Path) {
+        self.sorted = Some(crate::sort::start(drive, self.extras.folders(self.shelf.folder()), data));
     }
 }
 
@@ -296,6 +305,10 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn fetch(&mut self, kind: ExtraKind, name: &str) {
         self.fetcher.get(kind, name);
+    }
+
+    fn sorted(&mut self) -> Option<String> {
+        self.sorted.as_ref()?.try_recv().ok()
     }
 
     fn has_fetched(&mut self) -> bool {

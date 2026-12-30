@@ -82,6 +82,9 @@ impl From<&BookState> for Progress {
     }
 }
 
+/// The folder on the drive to drop anything into. See `sort.rs`.
+pub const DROP: &str = "Add to Kuiwi";
+
 /// While many new books are looked into.
 const SAVE_EVERY: Duration = Duration::from_secs(10);
 
@@ -127,7 +130,7 @@ fn find(folder: &Path, books: &mut Vec<PathBuf>) {
         let (path, name) = (entry.path(), entry.file_name());
         let name = name.to_string_lossy();
         // Hidden files, and what Kindles keep about each book and every highlight.
-        if name.starts_with('.') || name.ends_with(".sdr") || name == "My Clippings.txt" {
+        if name.starts_with('.') || name.ends_with(".sdr") || name == "My Clippings.txt" || name == DROP {
             continue;
         }
         match entry.file_type() {

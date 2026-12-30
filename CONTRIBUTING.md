@@ -25,6 +25,8 @@ cargo run --release -- book.epub --do page:12 --do shot:page.pgm
 To see what Kuiwi takes over from a Kindle's own software, give it the Kindle's drive, or a copy, and its library `/var/local/cc.db`:
 `--take-over DRIVE cc.db`.
 
+To see it put away what is in the folder `Add to Kuiwi`, give it a folder that stands in for the drive: `--sort DRIVE`. It moves files there.
+
 The web browser is a program of its own, and only shows up in the menus once it is built, with
 `cd web && cargo build --release`.
 

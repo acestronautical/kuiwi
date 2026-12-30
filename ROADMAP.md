@@ -7,7 +7,6 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 
 ## Next
 
-- [ ] One folder on the drive to drop anything into: books, comics, fonts and dictionaries. Kuiwi puts each where it belongs.
 
 ## Sharp and fast
 
@@ -19,6 +18,7 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 - [ ] PDFs with a password, very large ones, and PDF text that flows like a book's
 - [ ] DOCX and RTF, and KFX without DRM if there is a good way
 - [ ] Books with messy formatting, as many downloaded ones have
+- [ ] Titles in Chinese, Japanese and other scripts, which show as boxes in the library and menus
 - [ ] The right place in plain text and Markdown files of more than about 100 KB. It can come back wrong.
 
 ## Getting and looking after books

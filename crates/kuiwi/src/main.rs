@@ -31,6 +31,8 @@ mod machine;
 mod receive;
 mod report;
 mod shelf;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod sort;
 mod steps;
 mod store;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -60,6 +62,8 @@ struct Options {
     kerning: bool,
     /// The drive of a Kindle, or a copy, and its library, to try taking over how far books were read.
     before: Option<(PathBuf, PathBuf)>,
+    /// A drive whose folder to drop things into is looked at, as on a device.
+    drive: Option<PathBuf>,
     steps: Vec<String>,
 }
 
@@ -73,6 +77,7 @@ fn options() -> Result<Options> {
         fonts: vec![PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts"))],
         kerning: true,
         before: None,
+        drive: None,
         steps: Vec::new(),
     };
     let mut args = std::env::args().skip(1);
@@ -91,6 +96,7 @@ fn options() -> Result<Options> {
             "--fonts" => found.fonts.push(value()?.into()),
             "--no-kerning" => found.kerning = false,
             "--take-over" => found.before = Some((value()?.into(), value()?.into())),
+            "--sort" => found.drive = Some(value()?.into()),
             "--do" => found.steps.push(value()?),
             _ if arg.starts_with("--") => bail!("there is no option {arg}"),
             _ => found.books.push(arg.into()),
@@ -232,6 +238,9 @@ impl App {
         if let Some((drive, library)) = &options.before {
             let marks = drive.join("system/fmcache/fmcache.db");
             host.shelf.take_over(before::kindle(library.clone(), marks, options.data.join("before"), drive.clone()));
+        }
+        if let Some(drive) = &options.drive {
+            host.sort(drive, &options.data);
         }
         let settings = host.shelf.store.settings();
         let mut shell = Shell::new(host, settings);

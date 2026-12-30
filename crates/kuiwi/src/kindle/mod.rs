@@ -29,6 +29,7 @@ mod here {
     pub use ssh::is_used as is_in_use;
 
     pub const BOOKS: &str = "/mnt/us/documents";
+    pub const DRIVE: &str = "/mnt/us";
     /// Where Unkindle keeps notes while it runs.
     pub const RUN: &str = "/var/tmp/unkindle";
 

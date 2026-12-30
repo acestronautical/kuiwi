@@ -534,6 +534,10 @@ pub trait Host {
         Vec::new()
     }
     fn fetch(&mut self, _kind: ExtraKind, _name: &str) {}
+    /// What came of the folder to drop anything into, in words. Only once.
+    fn sorted(&mut self) -> Option<String> {
+        None
+    }
     /// Whether something has been downloaded since this was last asked.
     fn has_fetched(&mut self) -> bool {
         false
