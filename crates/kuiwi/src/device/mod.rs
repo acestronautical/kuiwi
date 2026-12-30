@@ -7,6 +7,8 @@ mod app;
 mod clock;
 mod frame;
 #[cfg(target_os = "linux")]
+mod guard;
+#[cfg(target_os = "linux")]
 mod hidden;
 #[cfg(target_os = "linux")]
 mod input;

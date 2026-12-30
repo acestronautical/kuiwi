@@ -356,6 +356,9 @@ fn main() -> Result<()> {
     if options.steps.is_empty() {
         return view::serve(&mut app, options.port);
     }
+    if let Some(book) = std::env::var_os("KUIWI_ACCIDENT") {
+        app.shell.tell_of_accident(Some(book.as_ref()));
+    }
     app.settle()?;
     for step in &options.steps {
         app.step(step)?;

@@ -321,6 +321,23 @@ impl<H: Host> Shell<H> {
         self.place() == Place::Library && self.settings_screen.is_none() && self.settings().shelf.view != crate::state::View::Compact
     }
 
+    /// The file of the book that is open or about to be.
+    pub fn open_book(&self) -> Option<std::path::PathBuf> {
+        let opening = self.library.opening.and_then(|index| self.library.books.get(index));
+        opening.or(self.reader.as_ref().map(|(book, _)| book)).map(|book| book.path.clone())
+    }
+
+    /// Kuiwi ended by accident before, while this book was open.
+    pub fn tell_of_accident(&mut self, book: Option<&std::path::Path>) {
+        let title = book.map(|path| {
+            let known = self.library.books.iter().find(|book| book.path == path).map(|book| book.title.clone());
+            known.unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy().into_owned())
+        });
+        let when = title.map_or(String::new(), |title| format!(" while “{title}” was open"));
+        let text = format!("Something went wrong{when}. Your place is kept. If this happens again, open Settings, Developer and save a problem report.");
+        self.say("Kuiwi had to start again", text);
+    }
+
     /// Which chapter of a book is on the screen.
     pub fn chapter(&self) -> Option<usize> {
         self.reader.as_ref().and_then(|(_, reader)| reader.chapter_here())

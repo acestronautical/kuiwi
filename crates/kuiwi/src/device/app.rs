@@ -10,6 +10,7 @@ use kuiwi_ui::{Calibre, Canvas, Host, Input, Place, PowerChoice, Receiving, Shel
 
 use super::clock::since_start;
 use super::frame::{Area, Turn, clean};
+use super::guard;
 use super::input::{Hand, Hands};
 use super::screen::{How, Screen};
 use crate::gestures::Gestures;
@@ -60,6 +61,8 @@ struct App {
     /// The next picture flashes, whatever the count.
     due: bool,
     chapter: Option<usize>,
+    /// The book that is open, as `guard` was told.
+    open: Option<std::path::PathBuf>,
     /// What was on the screen last, and whether it was only a page.
     place: Place,
     reading: bool,
@@ -174,6 +177,7 @@ impl App {
         self.screen.show(&self.panel, self.foot, |_| How::Flash)?;
         self.screen.wait();
         println!("{choice:?} from the power menu");
+        guard::done();
         let command = ours::leaving(choice);
         let done = Command::new("/bin/sh").args(["-c", command]).status();
         anyhow::ensure!(done.is_ok_and(|status| status.success()), "{choice:?} did not work");
@@ -251,12 +255,17 @@ pub fn start() -> Result<()> {
         pages: 0,
         due: true,
         chapter: None,
+        open: None,
         place: Place::Library,
         reading: false,
     };
     app.shell.host.device.refresh();
     #[cfg(feature = "kobo")]
     app.prepare_leaving();
+    if let Some(accident) = guard::start(std::path::Path::new(ours::RUN)) {
+        println!("Kuiwi ended by accident");
+        app.shell.tell_of_accident(accident.book.as_deref());
+    }
     app.draw(false)?;
 
     let mut gestures = Gestures::default();
@@ -277,7 +286,9 @@ pub fn start() -> Result<()> {
         let hold = pressed.map(|since: Instant| HOLD.saturating_sub(since.elapsed()));
         // Not while the power button is down, as that may be to wake it.
         let rest = if asleep && pressed.is_none() { app.shell.host.device.rest() } else { None };
+        guard::waiting();
         wait(&files, [hold, rest, pause.filter(|_| !asleep)].into_iter().flatten().min());
+        guard::working();
         let now = Instant::now();
 
         match power.read()? {
@@ -405,6 +416,7 @@ pub fn start() -> Result<()> {
             app.turn_picture(false);
             app.screen.show(&app.panel, app.foot, |_| How::Flash)?;
             app.screen.wait();
+            guard::done();
             // Unkindle starts it again, and does not count this as a crash.
             std::process::exit(143);
         }
@@ -415,6 +427,7 @@ pub fn start() -> Result<()> {
         if app.shell.leaving {
             app.shell.save_all()?;
             app.share()?;
+            guard::done();
             println!("closing for a computer");
             return Ok(());
         }
@@ -476,6 +489,12 @@ pub fn start() -> Result<()> {
             }
         }
 
+        // Before it opens, as that is when most goes wrong.
+        let open = app.shell.open_book();
+        if open != app.open {
+            guard::reading(open.as_deref());
+            app.open = open;
+        }
         let began = Instant::now();
         let news = app.shell.idle()?;
         let took = began.elapsed();

@@ -17,6 +17,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Every chapter in the contents of Kindle books has its page, and links in them go to the right place. In some books, none of the contents worked.
 - No more specks of the next line at the bottom of a page in some books
 - Highlights and bookmarks can be turned off in Settings, Reading options, and are off to begin with. Those who have some keep them on. Nothing is lost while it is off
+- If Kuiwi stands still for a minute and a half, it starts again by itself. After that or a crash, it says so, and which book was open.
 - Says when the battery is too warm, as in a sauna, and shows a thermometer until it has cooled down
 
 ## 1.5.0
