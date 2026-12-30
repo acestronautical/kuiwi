@@ -333,6 +333,17 @@ mod tests {
         fs::remove_dir_all(&folder).unwrap();
     }
 
+    /// Literata under the name of Bookerly, which is as long.
+    fn renamed(font: &[u8]) -> Vec<u8> {
+        let wide = |name: &str| name.bytes().flat_map(|letter| [0, letter]).collect::<Vec<u8>>();
+        let mut font = font.to_vec();
+        for (from, to) in [(wide("Literata"), wide("Bookerly")), (b"Literata".to_vec(), b"Bookerly".to_vec())] {
+            let places: Vec<usize> = font.windows(from.len()).enumerate().filter(|(_, part)| *part == from).map(|(at, _)| at).collect();
+            places.into_iter().for_each(|at| font[at..at + to.len()].copy_from_slice(&to));
+        }
+        font
+    }
+
     #[test]
     fn fonts_of_the_makers_software_are_only_ever_hidden() {
         let folder = std::env::temp_dir().join(format!("kuiwi-stock-{}", std::process::id()));
@@ -356,6 +367,15 @@ mod tests {
         assert_eq!((fs::read_dir(&stock).unwrap().count(), extras.hidden()), (4, vec!["Bookerly".to_string()]));
         assert!(!extras.show("Caecilia") && extras.show("Bookerly"));
         assert!(bookerly(&open()).is_some() && extras.hidden().is_empty());
+
+        // Someone's own copy counts instead, and only that one can go.
+        let own = folder.join("fonts/Bookerly-Regular.ttf");
+        fs::write(&own, renamed(&fs::read(fonts.join("Literata/Regular.ttf")).unwrap())).unwrap();
+        extras.refresh();
+        let copies: Vec<_> = extras.list().into_iter().filter(|extra| extra.name == "Bookerly").collect();
+        assert!(copies.len() == 1 && copies[0].added && !copies[0].stock);
+        extras.delete(&copies[0]).unwrap();
+        assert!(!own.exists() && bookerly(&extras).unwrap().stock, "the other one is back");
         fs::remove_dir_all(&folder).unwrap();
     }
 

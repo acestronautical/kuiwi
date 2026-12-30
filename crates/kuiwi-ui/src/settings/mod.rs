@@ -892,6 +892,7 @@ impl SettingsScreen {
                 let Some(extra) = self.extras.get(*index) else { return };
                 let text = match extra.kind {
                     ExtraKind::Font if extra.stock => "Books that use it change to Libron. The font stays on your Kindle, and you can add it back under Download more.",
+                    ExtraKind::Font if extra.added => "This deletes its files. Books that use it change to Libron, unless the device has the same font.",
                     ExtraKind::Font => "Books that use it change to Libron. You can download it again.",
                     ExtraKind::Dictionary if extra.added => "This deletes its files.",
                     ExtraKind::Dictionary => "This deletes its files. You can download it again, under English.",
