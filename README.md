@@ -128,8 +128,7 @@ Kuiwi is [AGPL-3.0-or-later](LICENSE). It uses [cre-rust](https://github.com/fra
 (GPL-3.0-or-later) to tell e-readers apart and refresh their screens. The fonts in
 [assets/fonts](assets/fonts) are under the SIL Open Font License, each with its licence beside it. The dictionary is made from
 Open English WordNet and Simple English Wiktionary, and has [its own licences](assets/dictionary/LICENSE.md). The Wi-Fi
-icon is from Google's Material Icons, under the [Apache License 2.0](assets/icons/LICENSE). Those for filters and sorting are
-from [Phosphor Icons](https://phosphoricons.com), under the [MIT License](assets/icons/PHOSPHOR-LICENSE).
+icon is from Google's Material Icons, under the [Apache License 2.0](assets/icons/LICENSE).
 
 The web browser, in [web/](web), is a separate program under [AGPL-3.0-only](web/LICENSE). It is built on
 [Primitive Browser](https://github.com/PrimitiveOS/kindle-primitive-browser) 0.2.16 and

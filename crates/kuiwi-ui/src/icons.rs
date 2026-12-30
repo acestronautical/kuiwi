@@ -71,30 +71,18 @@ pub fn pie(c: &mut Canvas, x: f32, y: f32, radius: f32, part: f32) {
     c.shape(&points, BLACK);
 }
 
-/// On a square of 256. These four are from Phosphor Icons; see `assets/icons/PHOSPHOR-LICENSE`.
-const FUNNEL: &str = "M234.3 47.9C231.1 40.7 223.9 36 216 36L40 36C32.1 36 24.9 40.7 21.7 47.9C18.5 55.1 19.9 63.6 25.2 69.5L25.3 69.6L92 140.8L92 216C92 223.4 96.1 230.2 102.6 233.6C109.1 237.1 117 236.7 123.1 232.6L155.1 211.3C160.7 207.6 164 201.3 164 194.7L164 140.8L230.7 69.6L230.8 69.5C236.1 63.6 237.5 55.2 234.3 47.9ZM143.3 127.8C141.2 130 140 132.9 140 136L140 192.5L116 208.5L116 136C116 133 114.8 130 112.7 127.8L49.2 60L206.8 60L143.3 127.8Z";
-const FUNNEL_FULL: &str = "M227.8 66.8L227.7 66.9L160 139.2L160 194.7C160 200 157.3 205 152.9 208L120.9 229.3C116 232.6 109.6 232.9 104.4 230.1C99.2 227.3 96 221.9 96 216L96 139.2L28.3 66.8L28.2 66.8C23.9 62.1 22.8 55.3 25.4 49.5C27.9 43.8 33.7 40 40 40L216 40C222.3 40 228.1 43.7 230.6 49.5C233.2 55.3 232.1 62.1 227.8 66.8L227.8 66.8Z";
-const LINES_AND_DOWN: &str = "M128 128C128 134.6 122.6 140 116 140L32 140C25.4 140 20 134.6 20 128C20 121.4 25.4 116 32 116L116 116C122.6 116 128 121.4 128 128ZM32 76L180 76C186.6 76 192 70.6 192 64C192 57.4 186.6 52 180 52L32 52C25.4 52 20 57.4 20 64C20 70.6 25.4 76 32 76ZM100 180L32 180C25.4 180 20 185.4 20 192C20 198.6 25.4 204 32 204L100 204C106.6 204 112 198.6 112 192C112 185.4 106.6 180 100 180ZM232.5 159.5C230.2 157.3 227.2 156 224 156C220.8 156 217.7 157.3 215.5 159.5L196 179L196 112C196 105.4 190.6 100 184 100C177.4 100 172 105.4 172 112L172 179L152.5 159.5C147.8 154.8 140.2 154.8 135.5 159.5C130.8 164.2 130.8 171.8 135.5 176.5L175.5 216.5C177.7 218.7 180.8 220 184 220C187.2 220 190.2 218.7 192.5 216.5L232.5 176.5C237.2 171.8 237.2 164.2 232.5 159.5Z";
-const LINES_AND_UP: &str = "M20 128C20 121.4 25.4 116 32 116L116 116C122.6 116 128 121.4 128 128C128 134.6 122.6 140 116 140L32 140C25.4 140 20 134.6 20 128ZM32 76L100 76C106.6 76 112 70.6 112 64C112 57.4 106.6 52 100 52L32 52C25.4 52 20 57.4 20 64C20 70.6 25.4 76 32 76ZM180 180L32 180C25.4 180 20 185.4 20 192C20 198.6 25.4 204 32 204L180 204C186.6 204 192 198.6 192 192C192 185.4 186.6 180 180 180ZM232.5 79.5L192.5 39.5C190.2 37.3 187.2 36 184 36C180.8 36 177.7 37.3 175.5 39.5L135.5 79.5C130.8 84.2 130.8 91.8 135.5 96.5C140.2 101.2 147.8 101.2 152.5 96.5L172 77L172 144C172 150.6 177.4 156 184 156C190.6 156 196 150.6 196 144L196 77L215.5 96.5C220.2 101.2 227.8 101.2 232.5 96.5C237.2 91.8 237.2 84.2 232.5 79.5L232.5 79.5Z";
-
-/// A funnel with a list beside it, filled when something is filtered out. The list is ours, on the same square of 256.
-pub fn filters(c: &mut Canvas, x: f32, y: f32, on: bool) {
-    const SIZE: f32 = 56.0;
-    const THICK: f32 = 4.0;
-    c.outline(if on { FUNNEL_FULL } else { FUNNEL }, 256.0, x, y, SIZE, BLACK);
-    let at = |place: f32| (place - 128.0) * SIZE / 256.0;
-    for (from, row) in [(208.0, 126.0), (187.0, 168.0), (187.0, 210.0)] {
-        let (left, right, middle) = (x + at(from), x + at(238.0), y + at(row));
-        c.fill(Rect::new(left, middle - THICK / 2.0, right - left, THICK), BLACK);
-        c.dot(left, middle, THICK / 2.0, BLACK);
-        c.dot(right, middle, THICK / 2.0, BLACK);
+pub fn filters(c: &mut Canvas, x: f32, y: f32) {
+    for (row, knob) in [(-14.0, 9.0), (0.0, -9.0), (14.0, 9.0)] {
+        c.fill(Rect::new(x - 21.0, y + row - 2.0, 42.0, 4.0), BLACK);
+        c.dot(x + knob, y + row, 6.5, BLACK);
+        c.dot(x + knob, y + row, 3.0, WHITE);
     }
 }
 
-/// A list beside an arrow, which goes the way it is sorted. Its lines begin further out than Phosphor's, so that it is as wide as
-/// `filters`.
-pub fn sort(c: &mut Canvas, x: f32, y: f32, descending: bool) {
-    c.outline(if descending { LINES_AND_DOWN } else { LINES_AND_UP }, 256.0, x, y, 60.0, BLACK);
+pub fn sort(c: &mut Canvas, x: f32, y: f32) {
+    for (row, wide) in [(-14.0, 43.0), (-2.0, 28.0), (10.0, 14.0)] {
+        c.fill(Rect::new(x - 21.0, y + row, wide, 4.5), BLACK);
+    }
 }
 
 pub fn grid(c: &mut Canvas, x: f32, y: f32, ink: u8) {

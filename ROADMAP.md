@@ -16,7 +16,6 @@ someone wants it.
 - [ ] Text that fits a Kobo too: the device's own name in the app, no Amazon rows where there is no Amazon, a README about
       e-readers, and Unkindle's setup page asking for the brand first. Unkindle keeps its name. On a Kobo it only installs Kuiwi
       beside Kobo's software to begin with; starting straight into Kuiwi may come later.
-- [ ] The other icons from Phosphor too, where they have a good one, so that all look alike
 - [ ] What's new in About, which scrolls and can be read after updating too
 
 ## Sharp and fast
