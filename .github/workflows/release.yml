@@ -32,11 +32,13 @@ jobs:
       - name: Test
         run: cargo test --locked --workspace
       - name: Build
-        run: tools/kindle/build.sh && cd target/kindle && zip -qrX kuiwi-kindle.zip kuiwi
+        run: |
+          tools/kindle/build.sh && (cd target/kindle && zip -qrX ../kuiwi-kindle.zip kuiwi)
+          tools/kobo/build.sh && (cd target/kobo && zip -qrX ../kuiwi-kobo.zip kuiwi)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: kuiwi-kindle
-          path: target/kindle/kuiwi-kindle.zip
+          name: kuiwi
+          path: target/kuiwi-*.zip
           compression-level: 0
 
   publish:
@@ -50,18 +52,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: kuiwi-kindle
+          name: kuiwi
           path: out
       - name: Say where it was built from
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: out/kuiwi-kindle.zip
+          subject-path: out/kuiwi-*.zip
       - name: Make a draft
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd out && sha256sum kuiwi-kindle.zip > SHA256SUMS)
+          (cd out && sha256sum kuiwi-*.zip > SHA256SUMS)
           tools/release/notes.sh "${GITHUB_REF_NAME#v}" | sed 's/^/- /' > body.md
           cat tools/release/about.md >> body.md
           gh release create "$GITHUB_REF_NAME" out/* --verify-tag --draft --title "Kuiwi ${GITHUB_REF_NAME#v}" --notes-file body.md

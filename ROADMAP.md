@@ -3,7 +3,7 @@
 What is left to do for Kuiwi and [Unkindle](https://github.com/acestronautical/unkindle), roughly in order within each part.
 Finished things are taken off.
 
-The aim: turn on a Kindle and see your books. Pick one, and it opens where you left off, with sharp text and pages that turn at
+The aim: turn on an e-reader and see your books. Pick one, and it opens where you left off, with sharp text and pages that turn at
 once. Calibre still works. Nothing needs an Amazon account or talks to Amazon, and others can use it on their own Kindles.
 
 The library and the page stay as they are. Most of what is below belongs in the settings menus, off or out of the way until
@@ -11,11 +11,12 @@ someone wants it.
 
 ## Now, for 1.3
 
-- [ ] A Kobo Libra 2 (N418, software 4.38), which needs no jailbreak. A first test drew on its screen and read touches.
-      Touches and page buttons have to follow the way it is held.
-- [ ] Text that fits a Kobo too: the device's own name in the app, no Amazon rows where there is no Amazon, a README about
-      e-readers, and Unkindle's setup page asking for the brand first. Unkindle keeps its name. On a Kobo it only installs Kuiwi
-      beside Kobo's software to begin with; starting straight into Kuiwi may come later.
+- [ ] Find related, in a book's own menu: the whole library, with what belongs to that book first. "Related" is then beside the sort
+      icon, until another way to sort is chosen. It is for books whose details do not agree: a series spelled in different ways, or
+      only named in the title. So it compares series with titles too, leaves room for other spellings, and reads names and numbers
+      out of titles. In this order: the same series, the same author and a similar title, the same author, a very similar title.
+- [ ] Sorting by series, in the order to read them, with books without one after that. Series come from the book, or from the list
+      that Calibre leaves on the drive.
 - [ ] What's new in About, which scrolls and can be read after updating too
 
 ## Sharp and fast
@@ -81,7 +82,9 @@ More can be downloaded in Settings, and your own added over USB or from a phone.
 
 - [ ] Dutch, Swedish and Catalan dictionaries to download, and ones that explain English words in other languages
 
-## More Kindles, and a Kobo
+## More Kindles and Kobos
+
+There today: the Kindle Oasis 3 and the Kobo Libra 2.
 
 Others have worked out how each model differs, so Kuiwi should use what they made instead of finding it out again:
 [FBInk](https://github.com/NiLuJe/FBInk) (GPL 3 or later) to tell models apart, refresh the screen, and find the touch screen and
@@ -93,6 +96,8 @@ is for what neither has.
 - [ ] Older ones: Paperwhite 2 and 3, Voyage, and the first Oasis
 - [ ] Newer ones: Paperwhite 5 and later, the Basic from 2022 on, and Scribe
 - [ ] The power menu on each of them
+- [ ] Other Kobos, beginning with those that share the Libra 2's parts, such as the Clara 2E
+- [ ] SSH over the cable on a Kobo
 - [ ] Letting only Kuiwi online on Kindles where Unkindle now keeps everything offline
 - [ ] Installing from the Kindle's own browser, also for those that do not show up as a USB drive
 

@@ -2,11 +2,11 @@
 
 # Kuiwi
 
-An open-source reading app for jailbroken Kindles, without Amazon. It replaces the Kindle's own interface and works with
-Calibre.
+An open-source reading app for Kindles and Kobos, without Amazon or a store. It replaces the interface they come with, and
+works with Calibre.
 
-It runs under [Unkindle](https://github.com/acestronautical/unkindle), which shuts down Amazon's software and starts a
-reading app in its place.
+It runs under [Unkindle](https://github.com/acestronautical/unkindle), which shuts down the software that comes with the
+device and starts a reading app in its place.
 
 ### [Try it in your browser →](https://acestronautical.github.io/kuiwi/)
 
@@ -16,8 +16,13 @@ reading app in its place.
   <img src="docs/text.png" width="32%" alt="Kuiwi's text settings: font, bold and size">
 </p>
 
-**Tested on one Kindle only so far: an Oasis from 2019 (10th generation), with firmware 5.18.2.** The Oasis from 2017 has
-the same kind of screen and may work. Other Kindles are not supported yet, as Kuiwi cannot draw on their screens.
+| Works on | |
+|---|---|
+| Kindle Oasis 3 (2019) | Tested with firmware 5.18.2. Needs a jailbreak. |
+| Kobo Libra 2 | Tested with software 4.38. From version 1.3, which is not out yet. |
+| Kindle Oasis 2 (2017) | Has the same kind of screen and may work. Not tried yet. |
+
+Others are not supported yet, as Kuiwi does not know their hardware.
 
 ## Features
 
@@ -26,11 +31,14 @@ the same kind of screen and may work. Other Kindles are not supported yet, as Ku
 - Highlights, notes, footnotes, themes, fonts and dictionaries.
 - Free books from Project Gutenberg, browsing your own Calibre library, and a web browser.
 - Wi-Fi, brightness, warmth, dark mode and page buttons.
-- No account, store or anything else that needs Amazon.
+- No account and no store.
 
 ## Installing it
 
-You need a jailbroken Kindle with [Unkindle](https://github.com/acestronautical/unkindle) on it.
+Open the [setup page](https://acestronautical.github.io/unkindle/) in Chrome or Edge on a computer. It does everything, and can
+undo it.
+
+By hand, for a jailbroken Kindle with [Unkindle](https://github.com/acestronautical/unkindle) on it:
 
 1. Download `kuiwi-kindle.zip` from [Releases](https://github.com/acestronautical/kuiwi/releases) and unpack it.
 2. Connect the Kindle to a computer and copy the `kuiwi` folder to the top of its drive, beside `documents`. To update, let
@@ -38,7 +46,7 @@ You need a jailbroken Kindle with [Unkindle](https://github.com/acestronautical/
 3. In `unkindle/unkindle.conf`, set `app = kuiwi`.
 4. Eject the Kindle and start Unkindle.
 
-If anything goes wrong, press the power button seven times to bring back Amazon's software.
+If anything goes wrong, press the power button seven times to go back to the stock interface.
 
 **Not there yet:** Bluetooth page turners, PDF and comics, and Amazon's own KFX and DRM books.
  See the [roadmap](ROADMAP.md).
@@ -75,6 +83,7 @@ The web browser is a program of its own, and only shows up in the menus once it 
 cargo test --workspace                                       # needs no Kindle
 git config core.hooksPath tools/hooks                        # checks what GitHub would, before each push
 tools/kindle/build.sh                                        # target/kindle/kuiwi, the folder that goes on a Kindle
+tools/kobo/build.sh                                          # target/kobo/kuiwi, the same for a Kobo
 tools/kindle/deploy.sh root@192.168.0.128                    # sends what has changed over Wi-Fi, and reloads Kuiwi
 tools/kindle/screen.sh root@192.168.0.128 picture.png        # what is on the Kindle's screen
 tools/demo/build.sh                                          # target/page, the demo
@@ -85,7 +94,7 @@ public key in `kuiwi/ssh/authorized_keys` on the Kindle's drive first.
 
 | Folder | |
 |---|---|
-| [crates/kuiwi-ui](crates/kuiwi-ui) | Every screen. Knows nothing of Kindles. |
+| [crates/kuiwi-ui](crates/kuiwi-ui) | Every screen. Knows nothing of devices. |
 | [crates/kuiwi](crates/kuiwi) | The app: files, Calibre, updates and so on. `src/device`, `src/kindle` and `src/kobo` are all that needs one. |
 | [crates/kuiwi-book](crates/kuiwi-book), [crates/kuiwi-dict](crates/kuiwi-dict) | Books and dictionaries |
 | [crates/kuiwi-demo](crates/kuiwi-demo), [demo](demo) | The demo |

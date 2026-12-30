@@ -18,7 +18,13 @@ use kuiwi_ui::Update;
 use ring::{digest, signature};
 use serde::{Deserialize, Serialize};
 
-const NEWEST: &str = "https://github.com/acestronautical/kuiwi/releases/latest/download/update.json";
+/// The download for this kind of device, and what says which is the newest.
+const DOWNLOAD: &str = if cfg!(feature = "kobo") { "kuiwi-kobo.zip" } else { "kuiwi-kindle.zip" };
+const NEWEST: &str = if cfg!(feature = "kobo") {
+    "https://github.com/acestronautical/kuiwi/releases/latest/download/update-kobo.json"
+} else {
+    "https://github.com/acestronautical/kuiwi/releases/latest/download/update.json"
+};
 /// Each goes with a private key that may sign releases. See `examples/release.rs`.
 const KEYS: &str = include_str!("release-keys.txt");
 /// What a release may bring. Anything else in it is left out.
@@ -91,6 +97,8 @@ fn look(url: &str) -> Result<Option<Release>> {
     let Some(about) = small(url)? else { return Ok(None) };
     let signed = small(&format!("{url}.sig"))?.context("the update is not signed")?;
     let release = read(&about, &String::from_utf8_lossy(&signed), KEYS)?;
+    // Both are signed, so only this tells them apart.
+    ensure!(release.url.ends_with(&format!("/{DOWNLOAD}")), "the update is for another kind of device");
     Ok(Some(release).filter(|release| numbers(&release.version) > numbers(env!("CARGO_PKG_VERSION"))))
 }
 

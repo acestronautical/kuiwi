@@ -1,7 +1,7 @@
 //! Makes the files that tell older versions about a release, and signs them. Only for those who publish Kuiwi.
 //!
 //!   cargo run --example release -- key FILE                       makes a key, and shows its public half
-//!   cargo run --example release -- sign KEY 1.1.0 DOWNLOAD NOTES   writes update.json and update.json.sig beside the download
+//!   cargo run --example release -- sign KEY 1.1.0 NOTES DOWNLOAD…  writes update.json, or update-kobo.json, and a signature beside each
 //!
 //! KEY is such a file, or `-` for hexadecimal from the standard input. NOTES is a file with one change on each line. Public halves
 //! go in src/release-keys.txt. The keys must stay secret, and GitHub does not have them. tools/release/sign.sh uses this.
@@ -49,24 +49,31 @@ fn main() -> Result<()> {
             let pair = Ed25519KeyPair::from_pkcs8(key.as_ref()).ok().context("the key is damaged")?;
             println!("{}", hex(pair.public_key().as_ref()));
         }
-        ["sign", path, version, download, notes] => {
+        ["sign", path, version, notes, ref downloads @ ..] if !downloads.is_empty() => {
             let pair = Ed25519KeyPair::from_pkcs8(&key(path)?).ok().context("the key is damaged")?;
             ensure!(include_str!("../src/release-keys.txt").contains(&hex(pair.public_key().as_ref())), "this is not a key that Kuiwi knows");
-            let (download, file) = (PathBuf::from(download), fs::read(download)?);
-            let name = download.file_name().context("the download has no name")?.to_string_lossy().into_owned();
-            let about = serde_json::json!({
-                "version": version,
-                "url": format!("https://github.com/acestronautical/kuiwi/releases/download/v{version}/{name}"),
-                "size": file.len(),
-                "sha256": hex(digest::digest(&digest::SHA256, &file).as_ref()),
-                "notes": fs::read_to_string(notes)?.lines().map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>(),
-            });
-            let about = serde_json::to_vec_pretty(&about)?;
-            fs::write(download.with_file_name("update.json"), &about)?;
-            fs::write(download.with_file_name("update.json.sig"), hex(pair.sign(&about).as_ref()))?;
-            println!("signed {name} as {version}");
+            for download in downloads {
+                let (download, file) = (PathBuf::from(download), fs::read(download)?);
+                let name = download.file_name().context("the download has no name")?.to_string_lossy().into_owned();
+                let about = serde_json::json!({
+                    "version": version,
+                    "url": format!("https://github.com/acestronautical/kuiwi/releases/download/v{version}/{name}"),
+                    "size": file.len(),
+                    "sha256": hex(digest::digest(&digest::SHA256, &file).as_ref()),
+                    "notes": fs::read_to_string(notes)?.lines().map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>(),
+                });
+                let about = serde_json::to_vec_pretty(&about)?;
+                let says = match name.as_str() {
+                    "kuiwi-kindle.zip" => "update.json",
+                    "kuiwi-kobo.zip" => "update-kobo.json",
+                    _ => bail!("{name} is not a download that Kuiwi looks for"),
+                };
+                fs::write(download.with_file_name(says), &about)?;
+                fs::write(download.with_file_name(format!("{says}.sig")), hex(pair.sign(&about).as_ref()))?;
+                println!("signed {name} as {version}");
+            }
         }
-        _ => bail!("use it as: release key FILE, or: release sign KEY VERSION DOWNLOAD NOTES"),
+        _ => bail!("use it as: release key FILE, or: release sign KEY VERSION NOTES DOWNLOAD…"),
     }
     Ok(())
 }

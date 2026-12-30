@@ -74,6 +74,31 @@ impl Lamps {
     }
 }
 
+/// The small light beside the power button. It blinks from when a Kobo starts until something stops it. Kuiwi has it on while the
+/// battery charges.
+struct Signal {
+    folder: Option<PathBuf>,
+    on: Option<bool>,
+}
+
+impl Signal {
+    fn find() -> Self {
+        // As in KOReader.
+        let names = ["LED", "GLED", "bd71828-green-led"];
+        Self { folder: names.iter().map(|name| Path::new("/sys/class/leds").join(name)).find(|folder| folder.exists()), on: None }
+    }
+
+    fn set(&mut self, on: bool) {
+        let Some(folder) = self.folder.as_ref().filter(|_| self.on != Some(on)) else { return };
+        self.on = Some(on);
+        for (file, value) in [("trigger", "none"), ("brightness", if on { "1" } else { "0" })] {
+            if let Err(e) = fs::write(folder.join(file), value) {
+                println!("signal light: {file}: {e}");
+            }
+        }
+    }
+}
+
 /// How far it is with going to sleep.
 enum Rest {
     Awake,
@@ -94,6 +119,7 @@ pub struct Kobo {
     buttons: bool,
     battery: Option<PathBuf>,
     cable: Option<PathBuf>,
+    signal: Signal,
     level: (u8, bool),
     online: bool,
     time: Time,
@@ -119,7 +145,7 @@ impl Kobo {
         println!("battery: {battery:?}, cable: {cable:?}");
         let wifi = Wifi::new(data);
         let ssh_home = data.parent().filter(|home| ssh::program(home).is_file()).map(Path::to_path_buf);
-        Self { rest: Rest::Awake, wifi, lamps, lights, lights_file, lights_kept: lights, buttons, battery, cable, level: (100, false), online: false, time: Time::default(), ssh_home, say, started: Instant::now() }
+        Self { rest: Rest::Awake, wifi, lamps, lights, lights_file, lights_kept: lights, buttons, battery, cable, signal: Signal::find(), level: (100, false), online: false, time: Time::default(), ssh_home, say, started: Instant::now() }
     }
 
     /// Reads what changes by itself.
@@ -138,6 +164,7 @@ impl Kobo {
             let status = fs::read_to_string(battery.join("status")).unwrap_or_default();
             self.level = (number(&battery.join("capacity")).unwrap_or(100).min(100), status.trim() == "Charging");
         }
+        self.signal.set(self.level.1);
     }
 
     pub fn has_cable(&self) -> bool {
