@@ -130,6 +130,13 @@ In Settings, under Extras, beside Calibre and sending from a phone:
 - [ ] Replacing packages that nobody looks after any more: chrono and chrono-tz for dates, and the ones cosmic-text 0.12 uses to shape
       the text of menus. None has a known hole.
 - [ ] Dictionaries and public-domain books to choose in Unkindle's setup page
+- [ ] Offering our changes to the projects they are for, so that others have them too and there is less to carry along with each new
+      version. Kuiwi does not depend on that. What we changed is in [vendor/CHANGES.md](vendor/CHANGES.md).
+  - [cre-rust](https://github.com/frankyifei/cre-rust), after asking its author how. Small mistakes first, as they are easy to check:
+    paragraph spacing and font sizes in MOBI, stylesheets mixed up in merged books or lost at a new part, and phrases that go on in
+    the next line. Then speed: drawing pages, preparing EPUBs, searching part by part, and keeping the count of pages.
+  - parley_web: hyphenation, if it is wanted there
+  - Kept to ourselves, as they are about how Kuiwi works: bolder text, smaller parts, waiting before counting, and WebAssembly
 
 ## Plugins
 
