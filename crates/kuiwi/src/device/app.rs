@@ -301,9 +301,15 @@ pub fn start() -> Result<()> {
             }
             if let Hand::Power { down } = hand {
                 pressed = down.then_some(now);
-                // Going down again starts afresh.
-                let_go = (std::mem::take(&mut holding) && !down).then_some(now);
-                if !down && let_go.is_none() {
+                let was_held = std::mem::take(&mut holding);
+                if down {
+                    // This starts afresh.
+                    let_go = None;
+                } else if was_held {
+                    let_go = Some(now);
+                } else if let_go.is_none_or(|at| at.elapsed() >= AFTER_HOLD) {
+                    // Some say twice that it was let go, of which the second is no press.
+                    let_go = None;
                     app.shell.host.device.pressed();
                 }
                 continue;
