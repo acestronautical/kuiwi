@@ -1,4 +1,5 @@
-//! Times changing how pages look, as someone reading does: `restyle BOOK PAGE FONT...`. CRE_LAYOUT_PROFILE=1 says more.
+//! Times changing how pages look, as someone reading does: `restyle BOOK PAGE FONT...`. CRE_LAYOUT_PROFILE=1 says more, and TIMES=50 goes on
+//! for longer, for a profiler.
 
 use std::{path::PathBuf, time::Instant};
 
@@ -14,7 +15,8 @@ fn main() -> anyhow::Result<()> {
     let mut page = args[1].parse()?;
     book.draw(page)?;
     let place = book.place(page)?;
-    for size in [5, 4, 5, 6, 5] {
+    let times = std::env::var("TIMES").ok().and_then(|times| times.parse().ok()).unwrap_or(1);
+    for size in [5, 4, 5, 6, 5].repeat(times) {
         style.size = size;
         eprintln!("--- size {size}");
         let start = Instant::now();
@@ -22,7 +24,6 @@ fn main() -> anyhow::Result<()> {
         let laid_out = start.elapsed();
         book.draw(page)?;
         println!("size {size}: laid out {laid_out:?}, drawn {:?}", start.elapsed() - laid_out);
-        std::thread::sleep(std::time::Duration::from_millis(300));
     }
     Ok(())
 }

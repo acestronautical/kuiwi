@@ -135,6 +135,8 @@ In Settings, under Extras, beside Calibre and sending from a phone:
   - [cre-rust](https://github.com/frankyifei/cre-rust), after asking its author how. Small mistakes first, as they are easy to check:
     paragraph spacing and font sizes in MOBI, stylesheets mixed up in merged books or lost at a new part, and phrases that go on in
     the next line. Then speed: drawing pages, preparing EPUBs, searching part by part, and keeping the count of pages.
+  - [parley](https://github.com/linebender/parley), which many programs lay out their text with: keeping fonts prepared from one
+    paragraph to the next. A small change that makes it about a fifth faster, so this one is worth offering first.
   - parley_web: hyphenation, if it is wanted there
   - Kept to ourselves, as they are about how Kuiwi works: bolder text, smaller parts, waiting before counting, and WebAssembly
 

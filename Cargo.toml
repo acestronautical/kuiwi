@@ -30,6 +30,7 @@ cre-lib = { path = "vendor/cre-rust/crates/cre-lib" }
 # With hyphenation. See vendor/CHANGES.md.
 [patch.crates-io]
 parley_web = { path = "vendor/parley_web" }
+parley = { path = "vendor/parley" }
 
 [profile.release]
 strip = true

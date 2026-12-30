@@ -24,6 +24,8 @@ tests need those fixtures and fail here.
 - **Opening at a place:** `Document::start_at` lays out the chunk being read first, once, with everything already set. The
   rest follows from there to the end, and then from the beginning. (`cre-lib/src/document/open.rs`, `lifecycle.rs`)
 - **Finding a passage** without laying out the whole book: `Document::find_chunk`. (`cre-lib/src/document/lifecycle.rs`)
+- **The book's own fonts are unpacked once.** They were kept, but unpacked again before looking whether they were. That was more than
+  half of the time to lay out a chunk in books with many of them. (`cre-lib/src/net.rs`)
 - **Drawing a page takes half as long:** letters are drawn a row at a time with whole numbers, and white is skipped when a page is
   turned gray. (`cre-paint/src/glyphs.rs`, `lib.rs`)
 - **Counting pages waits a moment** after a change of settings, so that the page itself comes first. (`cre-lib/src/document/lifecycle.rs`)
@@ -49,6 +51,13 @@ tests need those fixtures and fail here.
 Copied from version 0.2.0, without its tests.
 
 - **Hyphenation**, with the patterns in [hypher](https://github.com/typst/hypher). (`src/hyphenate.rs`, `src/builder.rs`)
+
+# Changes to parley
+
+Copied from version 0.14.0.
+
+- **What is prepared of each font is kept** from one paragraph to the next. It was made again for each, which took about a fifth of
+  the time of a layout. (`src/layout/line_break.rs`)
 
 # FBInk
 

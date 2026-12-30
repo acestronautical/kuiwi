@@ -113,6 +113,11 @@ impl NetProvider for EpubNet {
         // chunk kept one decompressed copy per chunk alive for the session (a
         // 13 MB book with two TTFs cost 45 MB that way).
         if is_font_key(&key)
+            && let Some(blob) = self.font_blobs.cached(&key)
+        {
+            return Ok(blob);
+        }
+        if is_font_key(&key)
             && let Some(bytes) = self.resource_provider.get(&key)
         {
             let blob = self
@@ -178,6 +183,18 @@ impl FontBlobCache {
                 ..FontBlobCacheInner::default()
             }),
         }
+    }
+
+    /// The buffer for `key`, if it is here. Asked before anything is
+    /// decompressed, which is most of the time it takes to lay out a chunk of a
+    /// book with fonts of its own.
+    fn cached(&self, key: &str) -> Option<Arc<[u8]>> {
+        let mut inner = self.inner.lock().unwrap();
+        inner.tick += 1;
+        let tick = inner.tick;
+        let entry = inner.blobs.get_mut(key)?;
+        entry.used = tick;
+        Some(entry.bytes.clone())
     }
 
     /// The cached buffer for `key`, loading it with `load` on first use.
