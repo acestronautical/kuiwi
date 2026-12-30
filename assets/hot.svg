@@ -1,36 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 420" role="img" aria-label="A kiwi that has melted into a puddle in the sun">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 420" role="img" aria-label="Kuiwi's kiwi, melting in the sun">
   <rect width="540" height="420" fill="#fff"/>
-  <!-- The sun -->
-  <circle cx="452" cy="84" r="32" fill="none" stroke="#111" stroke-width="9"/>
-  <g stroke="#111" stroke-width="10" stroke-linecap="round"><path d="M454 34l1-16M489 48l12-13M503 82l17-2M490 118l13 12M452 135l-1 16M415 120l-13 12M401 86l-17 1M414 50l-11-12"/></g>
-  <!-- One of its feet. Nobody knows about the other -->
-  <path d="M462 344c2-20 10-36 24-50M486 294l-20-22M486 294l6-32M486 294l30-10" fill="none" stroke="#111" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- All of the rest of it -->
-  <path d="M166 232c-8-84 34-138 98-138 66 0 104 54 96 136-2 30 14 40 26 60 10 16 0 22 14 30 26 8 74 0 82 24 6 26-50 30-92 25-50-6-84 12-136 6-52-7-98 6-146-5-44-11-52-36-14-44 36-8 48-16 38-32-10-15 12-27 28-34 8-5 8-14 6-28z" fill="#111"/>
-  <!-- Wings, flopped -->
-  <g fill="#111" stroke="#fff" stroke-width="8" stroke-linejoin="round">
-    <path d="M176 246c-44 8-88 34-120 74 14 8 26 4 34-2 2 12 18 12 28 2 4 12 20 10 30-2 24-10 38-28 42-46z"/>
-    <path d="M344 252c40 6 78 28 104 64-12 8-24 6-32 0-2 12-16 14-26 4-4 12-20 10-30 0-20-8-32-22-34-38z"/>
+  <g transform="translate(-68 -28)">
+    <!-- The sun -->
+    <g fill="none" stroke="#111" stroke-width="9" stroke-linecap="round">
+      <circle cx="516" cy="112" r="30"/>
+      <path d="M516 64V48M550 78l11-11M564 112h16M550 146l11 11M516 160v16M482 146l-11 11M468 112h-16M482 78l-11-11"/>
+    </g>
+    <!-- A foot, out of what is left -->
+    <path d="M528 384l14-48M542 336l-32-16M542 336l-2-36M542 336l34-10" fill="none" stroke="#111" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- The beak, as it is there, with what runs off it -->
+    <path d="M194 172c-28 36-46 84-50 140 0 7 8 8 10 1 16-46 38-78 66-100z" fill="#111"/>
+    <path d="M146 332c6 9 9 14 9 19a9 9 0 0 1-18 0c0-5 3-10 9-19z" fill="#111"/>
+    <!-- The same head and back as in icon.svg, and then it runs -->
+    <path d="M462 268C464 300 470 318 484 332C496 344 484 352 500 360C518 368 566 362 568 386C570 412 512 414 468 410C416 406 382 422 328 416C272 410 230 422 182 414C138 406 122 384 160 374C192 366 208 360 200 344C194 330 236 322 240 300C238 280 226 262 212 248C196 234 186 216 188 194C191 160 220 136 254 138C282 140 298 156 316 164C332 171 348 168 368 172C422 182 462 216 462 268z" fill="#111"/>
+    <circle cx="233" cy="186" r="14" fill="#fff"/><circle cx="231" cy="188" r="5" fill="#111"/>
+    <!-- The wing, sagging -->
+    <path d="M352 238c34 2 58 22 60 54 1 16-8 24-2 40M340 268c22 2 38 16 38 36 0 14-10 20-4 34" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+    <!-- Sweat -->
+    <g fill="#fff">
+      <path d="M286 214c9 13 13 20 13 27a13 13 0 0 1-26 0c0-7 4-14 13-27z"/>
+      <path d="M300 334c8 12 12 18 12 24a12 12 0 0 1-24 0c0-6 4-12 12-24z"/>
+    </g>
+    <g fill="#fff" stroke="#111" stroke-width="7" stroke-linejoin="round">
+      <path d="M160 92c10 15 15 23 15 31a15 15 0 0 1-30 0c0-8 5-16 15-31z" transform="rotate(-42 160 114)"/>
+      <path d="M126 168c8 12 12 18 12 25a12 12 0 0 1-24 0c0-7 4-13 12-25z" transform="rotate(-72 126 186)"/>
+      <path d="M224 66c8 12 12 18 12 25a12 12 0 0 1-24 0c0-7 4-13 12-25z" transform="rotate(-12 224 84)"/>
+    </g>
   </g>
-  <!-- 0.0 -->
-  <g fill="#fff"><ellipse cx="226" cy="172" rx="24" ry="29"/><ellipse cx="298" cy="180" rx="24" ry="29"/></g>
-  <circle cx="230" cy="174" r="8" fill="#111"/><circle cx="294" cy="182" r="8" fill="#111"/>
-  <!-- The beak has given up -->
-  <path d="M252 208c0 36-10 62-32 84-18 18-42 24-58 46-5 8 4 14 11 7 18-20 44-24 64-44 27-27 39-56 37-94-1-14-22-13-22 1z" fill="#fff"/>
-  <path d="M172 334l6-6" stroke="#111" stroke-width="4" stroke-linecap="round"/>
-  <!-- Shine, a wing, and sweat -->
-  <g fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round">
-    <path d="M190 146c10-20 26-30 46-34"/>
-  </g>
-  <g fill="#fff">
-    <path d="M206 222c8 12 12 18 12 24a12 12 0 0 1-24 0c0-6 4-12 12-24z"/>
-    <path d="M296 300c8 12 12 18 12 24a12 12 0 0 1-24 0c0-6 4-12 12-24z"/>
-  </g>
-  <g fill="#fff" stroke="#111" stroke-width="7" stroke-linejoin="round">
-    <path d="M128 96c10 15 15 23 15 31a15 15 0 0 1-30 0c0-8 5-16 15-31z" transform="rotate(-40 128 118)"/>
-    <path d="M96 176c8 12 12 18 12 25a12 12 0 0 1-24 0c0-7 4-13 12-25z" transform="rotate(-70 96 194)"/>
-    <path d="M192 38c8 12 12 18 12 25a12 12 0 0 1-24 0c0-7 4-13 12-25z" transform="rotate(-16 192 56)"/>
-  </g>
-  <!-- The ground -->
-  <path d="M96 396h250M392 396h52M22 372h22" stroke="#111" stroke-width="7" stroke-linecap="round"/>
 </svg>
