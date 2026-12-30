@@ -10,6 +10,9 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 - [ ] Opening a book for the first time without a wait, above all a very long one
 - [ ] The fonts of the original software, such as Bookerly, used from where they are on a Kindle. Nothing is copied. Those on a Kobo are
       scrambled, so only its own software can read them.
+- [ ] A small add-on for Calibre that knows a Kindle with Kuiwi. It sends EPUBs and comics over a cable as they are, without changing any
+      settings, and leaves other Kindles alone. And making sure that Calibre notices what was deleted in Kuiwi.
+- [ ] Unkindle checks that the original software really came back, and restarts the Kindle if it did not
 - [ ] Titles in Chinese, Japanese and other scripts, which show as boxes in the library and menus. Kindles have fonts for
       these.
 
@@ -24,7 +27,6 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 ## Getting and looking after books
 
 - [ ] Highlights, notes and bookmarks from the original software, as is done for how far each book was read
-- [ ] Calibre: sending EPUB over a cable without changing its settings first, and showing correctly what was deleted in Kuiwi
 - [ ] Saving a changed cover and details into the EPUB itself, for those who want that
 - [ ] Cloud storage, such as Dropbox and Google Drive, both ways. Deleting a book from the e-reader leaves it in the cloud.
 - [ ] Other book servers, such as Calibre-Web and Kavita, if people ask for them
