@@ -596,7 +596,8 @@ impl Library {
         .into_iter()
         .flatten()
         .collect();
-        let (filters, sort) = widgets::tools(c, &only.join(", "), shelf.descending);
+        let by = SORTS.iter().find(|(sort, _)| *sort == shelf.sort).map_or("", |(_, name)| name);
+        let (filters, sort) = widgets::tools(c, &only.join(", "), by, shelf.descending);
         self.touch.push((filters, Action::Show(Panel::Filters)));
         self.touch.push((sort, Action::Show(Panel::Sort)));
     }

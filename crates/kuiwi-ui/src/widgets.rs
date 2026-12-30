@@ -128,15 +128,25 @@ pub fn heading(c: &mut Canvas, y: f32, text: &str) {
     c.fill(Rect::new(36.0, y + 36.0, c.width() - 72.0, 4.0), BLACK);
 }
 
-/// The bar above books, with what they are filtered by, and which way they are sorted. Returns where to press for filters, and for sorting.
-pub fn tools(c: &mut Canvas, only: &str, descending: bool) -> (Rect, Rect) {
+/// The bar above books, with what they are filtered by, and what they are sorted by and which way. Returns where to press for filters,
+/// and for sorting.
+pub fn tools(c: &mut Canvas, only: &str, sort: &str, descending: bool) -> (Rect, Rect) {
+    // A little below the middle of the icons, as their lines are low too.
+    const LINE: f32 = 280.0;
     let w = c.width();
-    icons::filters(c, 58.0, 266.0, !only.is_empty());
-    let only = c.fit(only, bold(29.0), w - 360.0);
-    let wide = if only.is_empty() { 0.0 } else { c.text(108.0, 277.0, &only, bold(29.0), Align::Left) };
+    let sort = match sort {
+        "Most recent" => "Recent",
+        "Publication date" => "Date",
+        short => short,
+    };
     icons::sort(c, w - 58.0, 266.0, descending);
+    let sorted = c.text(w - 108.0, LINE, sort, bold(29.0), Align::Right);
+    icons::filters(c, 58.0, 266.0, !only.is_empty());
+    // With room for an icon between both.
+    let only = c.fit(only, bold(29.0), w - 360.0 - sorted);
+    let wide = if only.is_empty() { 0.0 } else { c.text(108.0, LINE, &only, bold(29.0), Align::Left) };
     c.fill(Rect::new(0.0, 317.0, w, 3.0), LIGHT);
-    (Rect::new(0.0, 213.0, 130.0 + wide, 105.0), Rect::new(w - 130.0, 213.0, 130.0, 105.0))
+    (Rect::new(0.0, 213.0, 130.0 + wide, 105.0), Rect::new(w - 130.0 - sorted, 213.0, 130.0 + sorted, 105.0))
 }
 
 /// Lays books out as covers, three across. Returns the size of a cover, and the place of each one on the screen.
