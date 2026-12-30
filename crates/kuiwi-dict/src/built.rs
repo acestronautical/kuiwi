@@ -47,6 +47,7 @@ fn parse(record: &Record) -> Entry {
             '-' => lines.push(Line::Definition(text)),
             '>' => lines.push(Line::Example(text)),
             '=' => lines.push(Line::Similar(text)),
+            '~' => lines.push(Line::Origin(text)),
             _ => {}
         }
     }

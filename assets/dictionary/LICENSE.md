@@ -9,6 +9,8 @@
   [Creative Commons Attribution-ShareAlike 4.0 licence](https://creativecommons.org/licenses/by-sa/4.0/), extracted with
   [Wiktextract](https://github.com/tatuylonen/wiktextract) by Tatu Ylonen.
   https://simple.wiktionary.org
+- **English Wiktionary**, by its contributors, for where words come from, under the same licence and extracted in the same way.
+  https://en.wiktionary.org
 
 Changes: entries were merged, shortened and rearranged. The result is shared under CC BY-SA 4.0.
 

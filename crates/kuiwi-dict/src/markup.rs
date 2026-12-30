@@ -142,7 +142,7 @@ pub fn lines(html: &str) -> Vec<Line> {
 /// Text on one line, for a name that may hold tags.
 pub fn unmarked(text: &str) -> String {
     let lines = lines(text).into_iter().map(|line| match line {
-        Line::Part { name: text, .. } | Line::Definition(text) | Line::Example(text) | Line::Similar(text) | Line::Text(text) => text,
+        Line::Part { name: text, .. } | Line::Definition(text) | Line::Example(text) | Line::Similar(text) | Line::Origin(text) | Line::Text(text) => text,
     });
     lines.collect::<Vec<_>>().join(" ")
 }

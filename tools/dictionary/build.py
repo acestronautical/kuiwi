@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Builds assets/dictionary/english.dict from two free dictionaries.
+"""Builds assets/dictionary/english.dict from free dictionaries.
 
-    build.py WORDNET.zip SIMPLE.jsonl.gz OUT
+    build.py WORDNET.zip SIMPLE.jsonl.gz ENGLISH.jsonl.gz OUT
 
 WORDNET is the JSON edition of Open English WordNet:
     https://github.com/globalwordnet/english-wordnet/releases
 SIMPLE is Simple English Wiktionary, as extracted by Wiktextract:
     https://kaikki.org/simplewiktionary/rawdata.html
+ENGLISH is the English part of the large Wiktionary, for where words come from:
+    https://kaikki.org/dictionary/English/
 
 WordNet has only nouns, verbs, adjectives and adverbs. Wiktionary adds the small words: "whom", "upon", "because".
 
@@ -14,7 +16,8 @@ The file is sorted records in compressed blocks, so a lookup reads one block:
     "KUIWIDICT1\\n", block count (u32), then for each block its offset, packed and full sizes (u32), and first key
     (u16 length, then UTF-8), then the blocks. All little-endian. Offsets count from the end of this table.
 A record is key TAB word TAB body NEWLINE. A body is lines parted by "|", told apart by their first letter:
-    # part of speech   / pronunciation   - definition   > example   = similar words   @ see this word instead
+    # part of speech   / pronunciation   - definition   > example   = similar words   ~ where it comes from
+    @ see this word instead
 """
 import gzip, json, re, struct, sys, unicodedata, zipfile, zlib
 from collections import defaultdict
@@ -106,11 +109,72 @@ def simple(path, words, forms):
         words[word] = bodies + words.get(word, [])
 
 
-def main(wordnet_file, simple_file, out):
+ASIDE = r"(?:Cognates?|Akin|Compare|Compared|Doublets?|See|More at|Displaced|Related|Piecewise|Superseded|Replaced|Partially displaced|By surface analysis|Also)\b"
+LONGEST = 330
+# What fonts for menus do not have: anything but Latin, Greek and Cyrillic. Wiktionary writes those in our letters after it.
+FOREIGN = r"[\u0530-\u1cff\u2c00-\u2ddf\u2e80-\ua6ff\ua800-\uab2f\uabc0-\ufaff\ufb1d-\ufdff\ufe70-\ufeff\U00010000-\U0010ffff]"
+
+
+def shorten(text, word):
+    """Only the way the word came, without the tree Wiktionary draws of it, its relatives in other languages and notes."""
+    lines = [line.strip() for line in text.split("\n") if line.strip()]
+    if lines and lines[0].startswith("Etymology tree"):
+        ends = [n for n, line in enumerate(lines) if line in (f"English {word}", f"English {word}.")]
+        lines = lines[ends[-1] + 1:] if ends else []
+    text = tidy(" ".join(lines))
+    text = re.sub(r"\s*\[(?:from )?[^\]]*\d+(?:st|nd|rd|th)?[^\]]*\]", "", text)
+    text = re.split(r"[;,.]?\s+(?:\(?[Cc]ognate|[Aa]kin|[Rr]elated) (?:with|to)\b", text)[0]
+    text = re.sub(r"^PIE (?:word|root) (?:\S+ )", "", text)
+    text = re.sub(rf"\*?{FOREIGN}[^(“;]*?\(([^,)“]+), ", r"\1 (", text)
+    text = re.sub(rf"\*?{FOREIGN}[^(“;]*?\(([^,)“]+)\)", r"\1", text)
+    text = tidy(re.sub(rf"{FOREIGN}+", "", text)).replace(" ,", ",").replace("( ", "(")
+    kept = []
+    for sentence in re.split(r"(?<=[.])\s+(?=[A-Z])", text):
+        if re.match(ASIDE, sentence):
+            break
+        if kept and len(" ".join(kept)) + len(sentence) > LONGEST:
+            break
+        kept.append(sentence)
+    text = " ".join(kept).strip(" ,;:")
+    text = re.sub(r"(?:[\s,;:.(—-]+(?:and|or|also|ultimately|a|an|the|is|are|perhaps|probably|possibly|which|further|of|from|with|compare|Ultimately|Further|Perhaps))+[.\s]*$", "", text)
+    if len(text) > LONGEST + 60:
+        text = text[:LONGEST].rsplit(", ", 1)[0] + " …"
+    if len(text) < 8 or not re.search(r"[a-z]{3}", text) or text.lower().startswith(("(this etymology", "unknown", "see ")):
+        return ""
+    return text if text[-1] in ".…?!" else text + "."
+
+
+def origins(path, words):
+    """Adds where words come from, after everything else about them."""
+    found = defaultdict(list)
+    parts = SMALL | OTHER
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        for line in f:
+            e = json.loads(line)
+            word, part = e.get("word", ""), parts.get(e.get("pos"))
+            if word not in words or not part or not e.get("etymology_text"):
+                continue
+            if all(sense.get("form_of") or sense.get("alt_of") for sense in e.get("senses", [])):
+                continue
+            text = shorten(e["etymology_text"], word)
+            if text and all(text != other for _, other in found[word]):
+                found[word].append((part, text))
+    for word, texts in found.items():
+        here = {body[1:].split("|")[0] for body in words[word]}
+        texts = [(part, text) for part, text in texts if part in here]
+        # The first two of each kind, as the others are rare.
+        texts = [pair for n, pair in enumerate(texts) if [part for part, _ in texts[:n]].count(pair[0]) < 2][:4]
+        several = len({part for part, _ in texts}) > 1
+        words[word].append("|".join("~" + (f"({part}) " if several else "") + text for part, text in texts))
+    return sum(1 for word in found if words[word][-1])
+
+
+def main(wordnet_file, simple_file, english_file, out):
     words, forms = defaultdict(list), defaultdict(set)
     wordnet(wordnet_file, words, forms)
     simple(simple_file, words, forms)
-    records = [(key(w), w, "|".join(bodies)) for w, bodies in words.items()]
+    print(origins(english_file, words), "with where they come from")
+    records = [(key(w), w, "|".join(filter(None, bodies))) for w, bodies in words.items()]
     for form, targets in forms.items():
         # "left" is a form of "leave", and not also of "leaves".
         targets = {t for t in targets if "'" not in t and not (forms.get(t, set()) - {t, form}) & targets}
