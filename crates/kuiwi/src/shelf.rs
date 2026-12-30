@@ -61,11 +61,12 @@ struct Progress {
     opened: u64,
     percent: usize,
     finished: bool,
+    slow: bool,
 }
 
 impl From<&BookState> for Progress {
     fn from(state: &BookState) -> Self {
-        Self { opened: state.opened, percent: state.percent, finished: state.finished }
+        Self { opened: state.opened, percent: state.percent, finished: state.finished, slow: state.slow }
     }
 }
 
@@ -143,7 +144,7 @@ impl Shelf {
                 (_, Some((name, number))) => (info.series, info.number) = (name.clone(), *number),
                 _ => {}
             }
-            (info.opened, info.percent, info.finished) = (progress.opened, progress.percent, progress.finished);
+            (info.opened, info.percent, info.finished, info.slow) = (progress.opened, progress.percent, progress.finished, progress.slow);
             let chosen = self.chosen.entry(entry.id.clone()).or_insert_with(|| self.store.chosen(&entry.id));
             info.updated = *chosen != Chosen::default() || self.store.has_picked_cover(&entry.id);
             let own = [&mut info.title, &mut info.author, &mut info.published, &mut info.description];

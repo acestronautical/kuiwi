@@ -12,7 +12,7 @@ use cre_lib::{Document, DocumentOptions, PageMargins};
 
 pub use details::{Details, cover, details, fit_cover, is_book, is_dictionary, is_document, pictures, unmarked};
 pub use fonts::{Family, families, font_files};
-pub use marks::{Area, Hit, Link, Span};
+pub use marks::{Area, Hit, Link, Search, Span};
 pub use style::{BOLD_STEPS, FONT_SIZES, Margins, PageStyle, Spacing};
 
 /// A drawn page: one byte per pixel, 0 is black.

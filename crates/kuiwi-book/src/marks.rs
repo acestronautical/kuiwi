@@ -1,5 +1,7 @@
 //! Places in a book, and the words at them. A place is text that stays valid when the page layout changes.
 
+use std::time::{Duration, Instant};
+
 use anyhow::Result;
 use cre_lib::{PagePosition, TextBox};
 
@@ -52,6 +54,93 @@ pub struct Hit {
     pub before: String,
     pub found: String,
     pub after: String,
+}
+
+/// A search that goes through a book part by part.
+#[derive(Clone, Debug, Default)]
+pub struct Search {
+    query: String,
+    part: usize,
+    parts: usize,
+    found: usize,
+}
+
+impl Search {
+    /// Nobody looks through more, and a short word can be in a long book hundreds of thousands of times.
+    pub const MOST: usize = 1000;
+
+    pub fn new(query: &str) -> Self {
+        Self { query: tidy(query), ..Self::default() }
+    }
+
+    /// From 0 to 1.
+    pub fn progress(&self) -> f32 {
+        self.part as f32 / self.parts.max(1) as f32
+    }
+}
+
+/// What comes after a tag or a comment. A value in quotes can have a `>` too.
+fn after_tag(tag: &str) -> &str {
+    if tag.starts_with("!--") {
+        return tag.find("-->").map_or("", |end| &tag[end + 3..]);
+    }
+    let mut quote = None;
+    for (at, c) in tag.char_indices() {
+        match (c, quote) {
+            ('>', None) => return &tag[at + 1..],
+            ('"' | '\'', None) => quote = Some(c),
+            (c, Some(open)) if c == open => quote = None,
+            _ => {}
+        }
+    }
+    ""
+}
+
+/// Whether words may be in some HTML. It can be wrong when they are not, but never when they are. Spaces do not count, as a line or
+/// a paragraph can end anywhere.
+fn may_have(html: &str, query: &str) -> bool {
+    let plain = |text: &mut String, c: char| {
+        // Soft hyphens and the like cannot be seen.
+        if !c.is_whitespace() && !matches!(c, '\u{ad}' | '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}') {
+            text.extend(c.to_lowercase());
+        }
+    };
+    let mut wanted = String::new();
+    query.chars().for_each(|c| plain(&mut wanted, c));
+    let mut text = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(c) = rest.chars().next() {
+        rest = &rest[c.len_utf8()..];
+        match c {
+            '<' => rest = after_tag(rest),
+            '&' => {
+                let Some(end) = rest.find(';').filter(|end| *end <= 10) else {
+                    plain(&mut text, c);
+                    continue;
+                };
+                let name = &rest[..end];
+                let number = name.strip_prefix('#').and_then(|number| match number.strip_prefix(['x', 'X']) {
+                    Some(hex) => u32::from_str_radix(hex, 16).ok(),
+                    None => number.parse().ok(),
+                });
+                let sign = number.and_then(char::from_u32).or(match name {
+                    "amp" => Some('&'),
+                    "lt" => Some('<'),
+                    "gt" => Some('>'),
+                    "quot" => Some('"'),
+                    "apos" => Some('\''),
+                    "nbsp" | "shy" => Some(' '),
+                    _ => None,
+                });
+                // One this does not know could be anything.
+                let Some(sign) = sign else { return true };
+                plain(&mut text, sign);
+                rest = &rest[end + 1..];
+            }
+            c => plain(&mut text, c),
+        }
+    }
+    text.contains(&wanted)
 }
 
 /// Letters of context before and after what a search found.
@@ -178,23 +267,48 @@ impl Book {
         Ok(boxes.iter().filter(|b| b.page == page && b.width > 0.5).map(Area::from).collect())
     }
 
-    /// Finds text anywhere in the book, ignoring case.
+    /// Everything a search finds, all at once.
     pub fn search(&mut self, query: &str) -> Result<Vec<Hit>> {
-        let query = tidy(query);
-        if query.is_empty() {
-            return Ok(Vec::new());
-        }
         self.doc.ensure_layout_complete()?;
+        let (mut search, mut hits) = (Search::new(query), Vec::new());
+        while let Some(more) = self.search_on(&mut search)? {
+            hits.extend(more);
+        }
+        Ok(hits)
+    }
+
+    /// Goes on with a search for a moment, and returns what that found, or nothing at the end. All pages have to be counted.
+    pub fn search_on(&mut self, search: &mut Search) -> Result<Option<Vec<Hit>>> {
+        const MOMENT: Duration = Duration::from_millis(30);
+        let (began, parts) = (Instant::now(), self.doc.chunks());
+        search.parts = parts;
+        while search.part < parts && search.found < Search::MOST && !search.query.is_empty() {
+            let part = search.part;
+            search.part += 1;
+            // Laying a part out takes much longer than looking whether it has the words.
+            if self.doc.chunk_passes(part, |html| may_have(html, &search.query))? {
+                let hits = self.search_part(part, &search.query, Search::MOST - search.found)?;
+                search.found += hits.len();
+                return Ok(Some(hits));
+            }
+            if began.elapsed() > MOMENT {
+                return Ok(Some(Vec::new()));
+            }
+        }
+        Ok(None)
+    }
+
+    fn search_part(&self, part: usize, query: &str, most: usize) -> Result<Vec<Hit>> {
         let mut hits: Vec<Hit> = Vec::new();
         let mut page_text = (0, String::new());
         let mut nth = 0;
-        for hit in self.doc.find_text_with(&query, true, false, None)? {
+        for hit in self.doc.find_text_in_chunk(part, query, most)? {
             if hit.page != page_text.0 {
                 page_text = (hit.page, tidy(&self.doc.searchable_text(hit.page)?));
                 nth = 0;
             }
             let (before, found, after) =
-                context(&page_text.1, &query, nth).unwrap_or_else(|| (String::new(), query.clone(), String::new()));
+                context(&page_text.1, query, nth).unwrap_or_else(|| (String::new(), query.to_string(), String::new()));
             nth += 1;
             let start = hit.xpointer_range.start.to_xpointer();
             let end = hit.xpointer_range.end.as_ref().map_or_else(|| start.clone(), |end| end.to_xpointer());
@@ -241,12 +355,23 @@ impl Book {
 
 #[cfg(test)]
 mod tests {
-    use super::{context, is_mark};
+    use super::{context, is_mark, may_have};
 
     #[test]
     fn footnote_marks_are_told_from_other_links() {
         assert!(["12", "[3]", "*", "†", "a", " 101 "].into_iter().all(is_mark));
         assert!(!["", "Chapter 1", "here", "1234567"].into_iter().any(is_mark));
+    }
+
+    #[test]
+    fn a_part_is_only_left_out_when_it_cannot_have_the_words() {
+        for html in ["<p>Whis<i>key</i>\njack</p>", "WHISKEY&nbsp;JACK", "whis\u{ad}key&#32;jack", "<p>whiskey</p><p title='>'>jack</p>", "<!-- don't > -->whiskeyjack", "caf&eacute;", "&#x57;hiskeyjack"] {
+            assert!(may_have(html, "Whiskey jack"), "{html}");
+        }
+        assert!(may_have("Q&amp;A, R & D", "q&a") && may_have("R & D", "r & d"));
+        for html in ["", "<p class='whiskeyjack'>Kruppe</p>", "whiskey and jack", "caf&#233;"] {
+            assert!(!may_have(html, "Whiskeyjack"), "{html}");
+        }
     }
 
     #[test]

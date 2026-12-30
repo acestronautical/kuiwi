@@ -413,6 +413,16 @@ impl Document {
         Ok(None)
     }
 
+    /// How many chunks there are.
+    pub fn chunks(&self) -> usize {
+        self.sources.len()
+    }
+
+    /// Whether the HTML of a chunk passes a test, without laying it out.
+    pub fn chunk_passes(&self, index: usize, test: impl Fn(&str) -> bool) -> Result<bool> {
+        Ok(test(&self.sources[index].text()?))
+    }
+
     /// Lays out every chunk that still lacks a layout for the current settings,
     /// synchronously.
     ///

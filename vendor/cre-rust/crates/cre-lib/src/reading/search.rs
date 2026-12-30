@@ -42,6 +42,7 @@ impl Document {
             search_flags,
             None,
             max_hits,
+            None,
         )
     }
 
@@ -86,7 +87,13 @@ impl Document {
             search_flags,
             Some((origin, reverse)),
             max_hits,
+            None,
         )
+    }
+
+    /// The same as `find_text_with`, in one chunk only, and whatever the capitals.
+    pub fn find_text_in_chunk(&self, chunk: usize, query: &str, max_hits: usize) -> Result<Vec<SearchHit>> {
+        self.find_text_matches(query, true, false, 0, None, Some(max_hits), Some(chunk))
     }
 
     /// The lines of a page for searching. A word broken across two pages is
@@ -146,6 +153,7 @@ impl Document {
         search_flags: i32,
         direction: Option<(i32, bool)>,
         max_hits: Option<usize>,
+        only: Option<usize>,
     ) -> Result<Vec<SearchHit>> {
         if query.is_empty() {
             bail!("search query must not be empty");
@@ -194,6 +202,9 @@ impl Document {
         // bounds here. There is nothing to search in that case.
         for (page_index, meta) in self.page_table.pages_iter().enumerate() {
             let page = page_index + 1;
+            if only.is_some_and(|only| only != meta.chunk()) {
+                continue;
+            }
             if let Some((origin, _)) = direction {
                 let before_origin = if origin == -1 {
                     page <= current_page

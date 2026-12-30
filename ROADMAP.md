@@ -12,14 +12,12 @@ wants it.
 ## Next
 
 - [ ] What's new in About, which scrolls and can be read after updating too
-- [ ] On a Kobo, checking that Wi-Fi still works after going to Kobo's own interface and back
+- [ ] On a Kobo, a message on the screen when going back to Kobo's own interface
 - [ ] New pictures for the READMEs and the setup page, with the new icons
 
 ## Sharp and fast
 
-- [ ] Opening very long books without a freeze. Ten novels in one file take 8 to 10 seconds on an Oasis 3, and the library stands
-      still for as long when that is the book being read, as it is opened ahead of time.
-- [ ] Searching a very long book without a freeze, and with a way to stop
+- [ ] Opening very long books faster the first time. Ten novels in one file take 8 to 10 seconds on an Oasis 3.
 - [ ] Opening a book at once the first time too, and after changing how pages look. That takes 1 to 3 seconds.
 - [ ] Changing the font, size or margins without a wait
 - [ ] Moving into the next chapter without a pause

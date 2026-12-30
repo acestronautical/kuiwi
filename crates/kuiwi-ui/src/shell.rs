@@ -227,6 +227,10 @@ impl<H: Host> Shell<H> {
         if self.ready.as_ref().is_some_and(|(ready, _)| ready.path == book.path) || self.not_ready.as_ref() == Some(&book.path) {
             return false;
         }
+        // Kuiwi would stand still for as long, without anyone having asked for it.
+        if book.slow {
+            return false;
+        }
         self.ready = None;
         match self.host.open(&book, &self.settings) {
             Ok(reader) => self.ready = Some((book, reader)),

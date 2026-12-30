@@ -2,6 +2,11 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.4.0
+
+- Searching a book is many times faster, shows results as it finds them, and stops when you leave
+- The library no longer stands still while a very long book you are reading is opened ahead of time
+
 ## 1.3.0
 
 - Kuiwi runs on the Kobo Libra 2 too. Unkindle's setup page puts it there, with no jailbreak.

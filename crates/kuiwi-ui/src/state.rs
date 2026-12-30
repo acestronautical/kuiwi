@@ -500,6 +500,8 @@ pub struct BookState {
     pub stops: Vec<Stop>,
     pub seconds_per_page: f32,
     pub turns_seen: u32,
+    /// It took long to open the last time.
+    pub slow: bool,
 }
 
 impl Default for BookState {
@@ -514,6 +516,7 @@ impl Default for BookState {
             stops: Vec::new(),
             seconds_per_page: 60.0,
             turns_seen: 0,
+            slow: false,
         }
     }
 }

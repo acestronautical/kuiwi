@@ -369,6 +369,7 @@ impl<D: Hardware> Host for Machine<D> {
         let count = self.shelf.store.count(&book.path, &measures(&book.path, &style, &font.files));
         let pages = Book::open_with(&book.path, style, &font.files, state.place.as_deref(), count.as_deref())?;
         let laid_out = began.elapsed();
+        state.slow = laid_out > std::time::Duration::from_secs(3);
         let reader = Reader::new(pages, book.clone(), self.families(), settings, state)?;
         println!("opened a book in {} + {} ms", laid_out.as_millis(), (began.elapsed() - laid_out).as_millis());
         Ok(reader)

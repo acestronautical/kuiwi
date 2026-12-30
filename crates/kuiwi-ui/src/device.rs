@@ -35,6 +35,8 @@ pub struct BookInfo {
     pub opened: u64,
     pub percent: usize,
     pub finished: bool,
+    /// It took long to open the last time.
+    pub slow: bool,
     /// Its cover or details were chosen by the reader, and the book's own can come back.
     pub updated: bool,
 }

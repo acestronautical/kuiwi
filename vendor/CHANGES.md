@@ -24,6 +24,8 @@ tests need those fixtures and fail here.
 - **Opening at a place:** `Document::start_at` lays out the chunk being read first, once, with everything already set. The
   rest follows from there to the end, and then from the beginning. (`cre-lib/src/document/open.rs`, `lifecycle.rs`)
 - **Finding a passage** without laying out the whole book: `Document::find_chunk`. (`cre-lib/src/document/lifecycle.rs`)
+- **Searching a chunk at a time**, and only those that have the words: `Document::chunk_passes` and `find_text_in_chunk`.
+  (`cre-lib/src/document/lifecycle.rs`, `cre-lib/src/reading/search.rs`)
 - **Three chunks stay laid out** instead of one, so turning pages back and forth across a boundary is quick, and
   `Document::prepare_after` gets the next one ready. (`cre-lib/src/document/layout_pass.rs`)
 - **Plain layers are drawn straight onto the page** instead of being copied there. (`cre-paint/src/raster.rs`)

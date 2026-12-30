@@ -10,7 +10,7 @@ use std::{collections::BTreeMap, rc::Rc, time::{Duration, Instant, SystemTime, U
 
 use anyhow::Result;
 use kuiwi_dict::Dictionaries;
-use kuiwi_book::{Area, BOLD_STEPS, Book, Chapter, FONT_SIZES, Family, Hit, Margins, Page, PageStyle, Spacing};
+use kuiwi_book::{Area, BOLD_STEPS, Book, Chapter, FONT_SIZES, Family, Hit, Margins, Page, PageStyle, Search, Spacing};
 
 use crate::canvas::{Canvas, Rect};
 use crate::keyboard::{Key, Keyboard};
@@ -215,8 +215,8 @@ pub struct Reader {
     hits: Vec<Hit>,
     /// Highlights that match the search.
     note_hits: Vec<usize>,
-    /// A search is about to run. It can take seconds, so the screen says so first.
-    searching: bool,
+    /// The search that is going on. It stops when nobody looks at it, and goes on when someone comes back.
+    search: Option<Search>,
     /// How many rows the open list shows, and how many it has.
     rows: (usize, usize),
 }
@@ -273,7 +273,7 @@ impl Reader {
             query: String::new(),
             hits: Vec::new(),
             note_hits: Vec::new(),
-            searching: false,
+            search: None,
             rows: (1, 1),
         })
     }
@@ -412,10 +412,8 @@ impl Reader {
 
     /// Work for quiet moments. Returns whether the screen should be drawn again.
     pub fn idle(&mut self) -> Result<bool> {
-        if self.searching {
-            self.searching = false;
-            self.run_search()?;
-            return Ok(true);
+        if self.is_searching() && self.book.is_laid_out() {
+            return self.search_on();
         }
         if let Panel::Flip { page } = self.panel.within(self.book.pages())
             && self.preview.as_ref().is_none_or(|(ready, _)| *ready != page)
@@ -436,7 +434,7 @@ impl Reader {
             self.counted = true;
             return Ok(true);
         }
-        if !self.counted && matches!(self.panel, Panel::Menu | Panel::More) {
+        if !self.counted && (matches!(self.panel, Panel::Menu | Panel::More) || self.is_searching()) {
             let told = self.tenths();
             if std::mem::replace(&mut self.told, told) != told {
                 return Ok(true);
@@ -524,7 +522,7 @@ impl Reader {
             Panel::Flip { page } => self.preview.as_ref().is_some_and(|(ready, _)| *ready == page),
             _ => true,
         };
-        drawn && !self.searching && self.book.is_laid_out()
+        drawn && !self.is_searching() && self.book.is_laid_out()
     }
 
     fn forget_drawn(&mut self) {
@@ -1011,7 +1009,10 @@ mod tests {
 
     fn find(reader: &mut Reader, text: &str) -> usize {
         reader.query = text.into();
-        reader.run_search().unwrap();
+        reader.start_search();
+        while reader.is_searching() {
+            reader.idle().unwrap();
+        }
         reader.hits[0].page
     }
 

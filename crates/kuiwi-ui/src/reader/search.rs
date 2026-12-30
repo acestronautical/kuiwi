@@ -1,6 +1,7 @@
 //! Searching inside a book, and its notes.
 
 use anyhow::Result;
+use kuiwi_book::Search;
 
 use super::{Action, Only, Panel, Reader};
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
@@ -20,30 +21,38 @@ impl Reader {
     pub(super) fn start_search(&mut self) {
         self.hits.clear();
         self.note_hits.clear();
-        self.searching = !self.query.trim().is_empty();
-        self.panel = Panel::Search { top: 0, typing: !self.searching, only: Only::All };
-        if self.searching {
+        let query = self.query.trim();
+        self.search = (!query.is_empty()).then(|| Search::new(query));
+        self.panel = Panel::Search { top: 0, typing: self.search.is_none(), only: Only::All };
+        if self.search.is_some() {
+            self.note_hits = (0..self.state.highlights.len())
+                .filter(|index| {
+                    let highlight = &self.state.highlights[*index];
+                    find(&highlight.text, query).is_some() || find(&highlight.note, query).is_some()
+                })
+                .collect();
             self.settings.remember_search(&self.query);
             self.changed = true;
         }
     }
 
-    pub(super) fn run_search(&mut self) -> Result<()> {
-        let query = self.query.trim();
-        self.hits = self.book.search(query)?;
-        self.note_hits = (0..self.state.highlights.len())
-            .filter(|index| {
-                let highlight = &self.state.highlights[*index];
-                find(&highlight.text, query).is_some() || find(&highlight.note, query).is_some()
-            })
-            .collect();
-        // Searching lays out the whole book, so page numbers may have moved.
-        if let Some(page) = self.state.place.as_ref().and_then(|place| self.book.page_now(place)) {
-            self.page = page;
-        }
-        self.chapters = self.book.chapters();
-        self.forget_drawn();
-        Ok(())
+    /// Whether a search is going on, which it only does while its results are on the screen.
+    pub(super) fn is_searching(&self) -> bool {
+        self.search.is_some() && matches!(self.panel, Panel::Search { typing: false, .. })
+    }
+
+    /// Searches a little further. Returns whether there is something new to show.
+    pub(super) fn search_on(&mut self) -> Result<bool> {
+        let Some(mut search) = self.search.take() else { return Ok(false) };
+        let (before, tenths) = (self.hits.len(), (search.progress() * 10.0) as usize);
+        let Some(hits) = self.book.search_on(&mut search)? else {
+            self.forget_drawn();
+            return Ok(true);
+        };
+        self.hits.extend(hits);
+        let news = before == 0 && !self.hits.is_empty() || tenths != (search.progress() * 10.0) as usize;
+        self.search = Some(search);
+        Ok(news)
     }
 
     pub(super) fn draw_search(&mut self, c: &mut Canvas, status: &Status, top: usize, typing: bool, only: Only) {
@@ -66,15 +75,10 @@ impl Reader {
             self.draw_keyboard(c);
             return;
         }
-        if self.searching {
-            c.text(w / 2.0, 420.0, "Searching…", plain(38.0), Align::Center);
-            return;
-        }
-
         let (notes, hits) = (self.note_hits.len(), self.hits.len());
         c.fill(Rect::new(0.0, 230.0, w, 2.0), GRAY);
         let mut x = 60.0;
-        for (this, name) in [(Only::All, "ALL".to_string()), (Only::Notes, format!("NOTES ({notes})")), (Only::Book, format!("BOOK ({hits})"))] {
+        for (this, name) in [(Only::All, "ALL".to_string()), (Only::Notes, format!("NOTES ({notes})")), (Only::Book, format!("BOOK ({hits}{})", if hits >= Search::MOST { "+" } else { "" }))] {
             let on = this == only;
             let wide = c.text(x, 292.0, &name, if on { bold(33.0) } else { plain(33.0) }, Align::Left);
             if on {
@@ -93,8 +97,17 @@ impl Reader {
         if only != Only::Notes {
             found.extend((0..hits).map(Action::GoToHit));
         }
+        // All pages are counted first, as results say which page they are on.
+        let counted = self.book.is_laid_out();
+        let done = self.search.as_ref().map(|search| if counted { search.progress() } else { 0.0 });
+        let done = done.map(|done| format!("Searching… {}%", (done * 10.0) as usize * 10));
         if found.is_empty() {
-            c.text(w / 2.0, 520.0, &format!("Nothing found for “{}”.", self.query), plain(38.0), Align::Center);
+            let says = match done {
+                Some(_) if !counted => format!("Counting pages first… {}%", self.tenths() * 10),
+                Some(done) => done,
+                None => format!("Nothing found for “{}”.", self.query),
+            };
+            c.text(w / 2.0, 520.0, &says, plain(38.0), Align::Center);
             return;
         }
         let list = Rect::new(0.0, 336.0, w, h - 336.0 - 90.0);
@@ -134,6 +147,9 @@ impl Reader {
         }
         let says = format!("Results {}–{last} of {}", top + 1, found.len());
         c.text(56.0, h - 34.0, &says, bold(29.0), Align::Left);
+        if let Some(done) = done {
+            c.text(w - 90.0, h - 34.0, &done, plain(29.0), Align::Right);
+        }
         self.scroll_bar(c, w - 50.0, list.y + 20.0, list.h - 30.0, top);
     }
 }
