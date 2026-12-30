@@ -3,6 +3,7 @@
 /// A kiwi tapping an e-reader, as an SVG file.
 pub const ICON: &[u8] = include_bytes!("../../../assets/icon.svg");
 
+pub mod burrow;
 pub mod canvas;
 pub mod catalog;
 mod device;
@@ -67,6 +68,7 @@ pub enum Outcome {
     Library,
     Quick,
     Settings,
+    Burrow,
     /// Ignore the screen until the power button is pressed.
     TouchOff,
     /// Save the notes as a file.

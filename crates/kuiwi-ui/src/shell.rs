@@ -910,6 +910,7 @@ impl<H: Host> Shell<H> {
                 Outcome::Library => self.close_book()?,
                 Outcome::Quick => self.quick = Some(Vec::new()),
                 Outcome::Settings => self.settings_screen = Some(SettingsScreen::new()),
+                Outcome::Burrow => self.settings_screen = Some(SettingsScreen::burrow()),
                 Outcome::Export => {
                     let text = reader.notes_as_markdown();
                     match self.host.export(&book.title, &text) {
@@ -1027,8 +1028,19 @@ impl<H: Host> Shell<H> {
         !matches!(input, Input::Move { .. }) || self.host.status().lights != lights
     }
 
+    /// When someone looks in on the kiwi, what has come in the mail is unpacked.
+    fn visit_burrow(&mut self, clock: &crate::Clock) {
+        if self.settings_screen.as_ref().is_some_and(SettingsScreen::is_burrow) {
+            let mut burrow = self.settings().burrow.clone();
+            if burrow.visit(clock) {
+                self.change(|_, settings| settings.burrow = burrow);
+            }
+        }
+    }
+
     pub fn draw(&mut self, c: &mut Canvas) -> Result<()> {
         let status = self.status();
+        self.visit_burrow(&status.clock);
         self.time.clone_from(&status.time);
         (self.online, self.lights) = (status.online, status.lights);
         let settings = self.settings().clone();
@@ -1061,6 +1073,9 @@ impl<H: Host> Shell<H> {
             screen.syncing = self.host.syncing();
             if screen.is_past() {
                 screen.past = self.host.history();
+            }
+            if screen.is_burrow() {
+                screen.tally = self.host.tally();
             }
             screen.draw(c, &settings, &status);
         } else if let Some(web) = &mut self.web {

@@ -284,6 +284,12 @@ fn fill(picture: &GrayImage, width: u32, height: u32) -> GrayImage {
     tile
 }
 
+/// How wide a picture file is, and for each of its pixels the gray and how solid it is.
+pub fn layer(file: &[u8]) -> Option<(usize, Vec<u8>)> {
+    let picture = image::load_from_memory(file).ok()?.into_luma_alpha8();
+    Some((picture.width() as usize, picture.into_raw()))
+}
+
 /// A picture file as a cover, in exactly this many pixels.
 pub fn fit_cover(file: &[u8], width: u32, height: u32) -> Option<Page> {
     let picture = if is_svg(file) { drawing(file, width, height)? } else { image::load_from_memory(file).ok()?.to_luma8() };

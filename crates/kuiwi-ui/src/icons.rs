@@ -112,6 +112,11 @@ pub fn open_book(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     line_icon(c, lucide::BOOK_OPEN, x, y, 48.0, ink);
 }
 
+/// What a kiwi comes from.
+pub fn egg(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    line_icon(c, lucide::EGG, x, y, 48.0, ink);
+}
+
 /// `size` is half of how wide it is.
 pub fn airplane(c: &mut Canvas, x: f32, y: f32, size: f32, ink: u8) {
     line_icon(c, lucide::PLANE, x, y, size * 2.4, ink);

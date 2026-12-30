@@ -227,7 +227,9 @@ impl App {
         let mut style = PageStyle::new(width, height, dpi);
         style.kerning = options.kerning;
         let lights = Lights { brightness: Some(12), auto: Some(false), warmth: Some(8) };
-        let device = Desktop { lights, airplane: true, wireless: Pretend::new(), ssh: std::env::var_os("KUIWI_SSH").is_some(), ahead: TimeDelta::zero() };
+        // In hours, to see another time of day or year.
+        let ahead = std::env::var("KUIWI_AHEAD").ok().and_then(|hours| hours.parse().ok()).map_or(TimeDelta::zero(), TimeDelta::hours);
+        let device = Desktop { lights, airplane: true, wireless: Pretend::new(), ssh: std::env::var_os("KUIWI_SSH").is_some(), ahead };
         let places = Places {
             books: options.books.clone(),
             data: options.data.clone(),

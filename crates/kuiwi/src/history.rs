@@ -1,7 +1,7 @@
 //! What someone has read and when, as a list that stays when the books themselves are deleted.
 
 use chrono::NaiveDate;
-use kuiwi_ui::{BookInfo, Past};
+use kuiwi_ui::{BookInfo, Past, burrow::Tally};
 use serde::{Deserialize, Serialize};
 
 use crate::store::Store;
@@ -165,6 +165,16 @@ impl History {
         self.all(books, false).into_iter().map(|entry| Past { when: entry.when(), title: entry.title, author: entry.author }).collect()
     }
 
+    /// What was finished while there was a list, so not what came onto it later without a day.
+    pub fn tally(&self, year: i32) -> Tally {
+        let list = || self.list.iter().filter(|entry| !entry.hidden);
+        let days = || list().filter_map(|entry| entry.finished.as_deref()).filter(|day| !day.is_empty());
+        let year = format!("{year:04}-");
+        let mut reading: Vec<_> = list().filter(|entry| entry.finished.is_none()).collect();
+        reading.sort_by(|a, b| b.started.cmp(&a.started));
+        Tally { finished: days().count(), this_year: days().filter(|day| day.starts_with(&year)).count(), reading: reading.into_iter().map(|entry| entry.title.clone()).collect() }
+    }
+
     /// Takes one of `shown` off the list.
     pub fn forget(&mut self, books: &[BookInfo], n: usize) {
         let Some(entry) = self.all(books, false).into_iter().nth(n) else { return };
@@ -228,6 +238,18 @@ mod tests {
         assert_eq!(shown(&history, &books), [is("Half", "Reading")]);
         assert!(history.keep(&books[1]) && !history.keep(&books[0]));
         assert_eq!(shown(&history, &[]), [is("Half", "Reading")], "also without the book");
+    }
+
+    #[test]
+    fn the_kiwi_counts_only_what_was_finished_since_it_moved_in() {
+        let mut history = History { list: Vec::new() };
+        assert!(history.keep(&book("Before", 100, true)));
+        history.mark(&book("Elsewhere", 0, false), true, "2026-12-30");
+        assert_eq!(history.tally(2026), Tally::default());
+        history.follow(&book("Emma", 0, false), 5, false, || "2026-12-01".into());
+        assert_eq!(history.tally(2026).reading, ["Emma"]);
+        history.follow(&book("Emma", 5, false), 100, true, || "2026-12-31".into());
+        assert_eq!(history.tally(2027), Tally { finished: 1, this_year: 0, reading: Vec::new() });
     }
 
     #[test]

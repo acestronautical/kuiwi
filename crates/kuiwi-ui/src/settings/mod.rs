@@ -10,7 +10,7 @@ use crate::widgets::{self, List, Scroll};
 use crate::device::{Extra, ExtraKind, Fetch, Offered, Part};
 use crate::help::{self, TOPICS};
 use crate::keyboard::{Key, Keyboard};
-use crate::{Arrival, Calibre, Clock, Input, Past, PowerChoice, Receiving, Status, Syncing, Update, Way, Wireless, developer, icons};
+use crate::{burrow::{self, Room, Tally}, Arrival, Calibre, Clock, Input, Past, PowerChoice, Receiving, Status, Syncing, Update, Way, Wireless, developer, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
 const AIRPLANE: [Option<u32>; 6] = [Some(5), Some(10), Some(20), Some(30), Some(60), None];
@@ -52,6 +52,8 @@ enum Page {
     Cloud,
     /// What was read.
     Past,
+    /// The kiwi's.
+    Burrow,
     /// Keeping places the same on all devices, and typing for that.
     Sync,
     SyncName,
@@ -99,6 +101,7 @@ impl Page {
             Page::FromCalibre => "Connect as device",
             Page::Cloud => "Cloud drive",
             Page::Past => "Reading list",
+            Page::Burrow => "Kiwi",
             Page::Sync | Page::SyncName | Page::SyncPassword => "Sync your place",
             Page::SyncServer => "Server",
             Page::Receive => "Send from phone",
@@ -138,6 +141,7 @@ enum Action {
     CoverWhenAsleep,
     Flashes(u32),
     ReadingSpeed,
+    Kiwi,
     Marks,
     WholeDay,
     AutoTime,
@@ -166,6 +170,10 @@ enum Action {
     /// Asks before taking a book off the list of what was read.
     AskPast(usize),
     ExportPast,
+    /// For the kiwi, which chooses what.
+    Gift,
+    /// Goes to the other room.
+    OtherRoom,
     /// Signing in to sync, with a new name or one there is.
     SyncSignIn(bool),
     SyncSignOut,
@@ -322,6 +330,8 @@ pub struct SettingsScreen {
     pub calibre: Calibre,
     pub receiving: Receiving,
     pub past: Vec<Past>,
+    pub tally: Tally,
+    room: Room,
     pub syncing: Syncing,
     /// Who signs in, and whether that name is new.
     signing_in: (String, bool),
@@ -347,6 +357,8 @@ impl SettingsScreen {
             calibre: Calibre::Off,
             receiving: Receiving::Off,
             past: Vec::new(),
+            tally: Tally::default(),
+            room: Room::First,
             syncing: Syncing::default(),
             signing_in: (String::new(), false),
             network: String::new(),
@@ -368,6 +380,11 @@ impl SettingsScreen {
     /// Opens at the times the screen turns warm. Going back leaves settings.
     pub fn night() -> Self {
         Self { pages: vec![Page::Night], ..Self::new() }
+    }
+
+    /// Opens at the kiwi's burrow. Going back leaves settings.
+    pub fn burrow() -> Self {
+        Self { pages: vec![Page::Burrow], ..Self::new() }
     }
 
     fn page(&self) -> Page {
@@ -406,6 +423,10 @@ impl SettingsScreen {
 
     pub fn is_past(&self) -> bool {
         self.page() == Page::Past
+    }
+
+    pub fn is_burrow(&self) -> bool {
+        self.page() == Page::Burrow
     }
 
     pub fn is_syncing(&self) -> bool {
@@ -485,6 +506,7 @@ impl SettingsScreen {
             Action::UpperBack(back) => settings.upper_goes_back = back,
             Action::CoverWhenAsleep => settings.cover_when_asleep = !settings.cover_when_asleep,
             Action::ReadingSpeed => settings.set_times(!settings.times()),
+            Action::Kiwi => settings.kiwi = !settings.kiwi,
             Action::Marks => settings.marks = Some(!settings.marks()),
             Action::Flashes(pages) => settings.flash_every = pages,
             Action::CheckUpdates => settings.updates.check = !settings.updates.check,
@@ -506,6 +528,12 @@ impl SettingsScreen {
             Action::Ask(index) => self.asking = Some(Ask::Extra(index)),
             Action::AskPast(n) => self.asking = Some(Ask::Past(n)),
             Action::ExportPast => return Wish::ExportPast,
+            Action::Gift => {
+                if !settings.burrow.give(&self.tally, &self.clock) {
+                    return Wish::Nothing;
+                }
+            }
+            Action::OtherRoom => self.room = if self.room == Room::First { Room::Library } else { Room::First },
             Action::SyncSignIn(is_new) => {
                 self.signing_in = (String::new(), is_new);
                 self.start_typing(Page::SyncName);
@@ -565,8 +593,10 @@ impl SettingsScreen {
                     if status.demo { missing(cloud) } else { cloud },
                     row(icons::send, "Send from phone", "", Action::Open(Page::Receive)),
                     row(icons::open_book, "Reading list", "", Action::Open(Page::Past)),
+                    row(icons::egg, "Kiwi", "", Action::Open(Page::Burrow)),
                     if status.demo { missing(sync) } else { sync },
                 ];
+                rows.retain(|row| settings.kiwi || row.action != Action::Open(Page::Burrow));
                 let web = row(icons::globe, "Web browser", "", Action::Web);
                 if status.has_web {
                     rows.push(web);
@@ -610,6 +640,7 @@ impl SettingsScreen {
             },
             Page::SyncName | Page::SyncPassword | Page::SyncServer => Vec::new(),
             Page::Past if self.past.is_empty() => Vec::new(),
+            Page::Burrow => Vec::new(),
             Page::Past => {
                 let past = |(n, past): (usize, &Past)| Row {
                     icon: None,
@@ -727,6 +758,7 @@ impl SettingsScreen {
                 rows.push(Row::switch("Show time left in chapter", "", settings.times(), Action::ReadingSpeed));
                 rows.push(Row::switch("Highlights and bookmarks", "", settings.marks(), Action::Marks));
                 rows.push(Row::more("Fonts and dictionaries", "", "", Action::Open(Page::Extras)));
+                rows.push(Row::switch("Show the kiwi", "", settings.kiwi, Action::Kiwi));
                 rows
             }
             Page::Flashes => FLASHES.iter().map(|n| Row::choice(&flashes(*n), *n == settings.flash_every, Action::Flashes(*n))).collect(),
@@ -788,6 +820,52 @@ impl SettingsScreen {
             ],
             Page::About | Page::News => Vec::new(),
             page => self.wireless_rows(page, &airplane_after(settings.airplane_after)),
+        }
+    }
+
+    fn draw_burrow(&mut self, c: &mut Canvas, settings: &Settings, status: &Status) {
+        let (w, h) = (c.width(), c.height());
+        let southern = settings.zone.as_deref().is_some_and(burrow::is_southern);
+        if !Room::is_dug(&self.tally) {
+            self.room = Room::First;
+        }
+        let picture = burrow::picture(&settings.burrow, &self.tally, &status.clock, self.room, southern, c.size().0 as usize);
+        let high = picture.height as f32 / c.scale();
+        let top = 216.0 + ((h - 216.0 - high - 420.0) / 2.0).max(0.0);
+        c.picture(&picture, 0.0, top);
+        if Room::is_dug(&self.tally) {
+            let is_first = self.room == Room::First;
+            let x = if is_first { w - 46.0 } else { 46.0 };
+            let y = top + high + 50.0;
+            icons::chevron(c, x, y, if is_first { 20.0 } else { -20.0 });
+            let (name, align) = if is_first { ("Library", Align::Right) } else { ("Living room", Align::Left) };
+            c.text(if is_first { x - 40.0 } else { x + 40.0 }, y + 12.0, name, plain(33.0), align);
+            self.touch.push((Rect::new(if is_first { w / 2.0 } else { 0.0 }, top, w / 2.0, high + 110.0), Action::OtherRoom));
+        }
+        let books = |n: usize| if n == 1 { "1 book".to_string() } else { format!("{n} books") };
+        let mut y = top + high + 150.0;
+        let finished = match (self.tally.finished, self.tally.this_year) {
+            (0, _) => "Each book you finish comes onto its shelf.".into(),
+            (all, year) if all == year || year == 0 => format!("{} finished", books(all)),
+            (all, year) => format!("{} finished, {year} this year", books(all)),
+        };
+        c.text(w / 2.0, y, &finished, bold(38.0), Align::Center);
+        let burrow = &settings.burrow;
+        let points = burrow.points(&self.tally);
+        let line = match (burrow.new_today(&status.clock), burrow.next()) {
+            _ if burrow.ordered.is_some() => "A parcel is on its way".to_string(),
+            (_, Some(next)) if next.cost <= points => format!("Kuiwi would like {}", next.name.to_lowercase()),
+            (Some(new), _) => format!("Just unpacked: {}", new.name.to_lowercase()),
+            (None, Some(next)) => format!("Saving up for {}: {points} of {} points", next.name.to_lowercase(), next.cost),
+            (None, None) => String::new(),
+        };
+        y += 62.0;
+        c.text(w / 2.0, y, &line, plain(33.0), Align::Center);
+        if let Some(next) = burrow.next().filter(|next| next.cost <= points) {
+            let button = Rect::new(w / 2.0 - 260.0, y + 40.0, 520.0, 92.0);
+            c.panel(button, 12.0, 3.0, BLACK, WHITE);
+            c.text(w / 2.0, y + 98.0, &format!("Buy for {} points", next.cost), plain(34.0), Align::Center);
+            self.touch.push((button, Action::Gift));
         }
     }
 
@@ -915,6 +993,7 @@ impl SettingsScreen {
                 c.paragraph(65.0, 320.0, w - 130.0, 50.0, 4, text, plain(33.0), None);
             }
             Page::About => self.draw_about(c),
+            Page::Burrow => self.draw_burrow(c, settings, status),
             Page::Topic(topic) => help::draw(c, topic, 216.0),
             Page::OfferedIn(ExtraKind::Dictionary, _) => {
                 let text = "Free dictionaries, made by volunteers. Those with more words find more, and take more room.";

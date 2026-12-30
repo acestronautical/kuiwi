@@ -1,4 +1,4 @@
-//! The kiwi, in each of the things it does. All are drawn from the one in `icon.svg`.
+//! The kiwi, in each of the things it does. All but one are drawn from the one in `icon.svg`.
 
 use crate::canvas::Canvas;
 
@@ -25,6 +25,8 @@ pub const ASLEEP: Kiwi = kiwi!("asleep", 480.0, 330.0);
 pub const DIZZY: Kiwi = kiwi!("dizzy", 460.0, 430.0);
 /// For while a computer has the drive.
 pub const PULLING: Kiwi = kiwi!("cable", 640.0, 430.0);
+/// The one in the burrow, reading.
+pub const READER: Kiwi = Kiwi { file: include_bytes!("../../../assets/kiwi.png"), size: (370.0, 215.0) };
 /// At an empty nest.
 pub const LOOKING: Kiwi = kiwi!("nest", 560.0, 430.0);
 

@@ -530,6 +530,10 @@ impl<D: Hardware> Host for Machine<D> {
         self.history.shown(&self.shelf.known())
     }
 
+    fn tally(&mut self) -> kuiwi_ui::burrow::Tally {
+        self.history.tally(self.device.status().clock.year)
+    }
+
     fn forget_past(&mut self, n: usize) {
         self.history.forget(&self.shelf.known(), n);
         self.history.save(&self.shelf.store);

@@ -167,6 +167,9 @@ pub struct Settings {
     pub gutenberg: Gutenberg,
     pub own_calibre: OwnCalibre,
     pub cloud: Cloud,
+    pub burrow: crate::burrow::Burrow,
+    /// Show the kiwi, for those who like company.
+    pub kiwi: bool,
 }
 
 impl Settings {
@@ -550,6 +553,8 @@ impl Default for Settings {
             gutenberg: Gutenberg::default(),
             own_calibre: OwnCalibre::default(),
             cloud: Cloud::default(),
+            burrow: crate::burrow::Burrow::default(),
+            kiwi: true,
         }
     }
 }

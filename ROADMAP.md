@@ -38,10 +38,8 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 
 It stays on your e-reader, and services only ever get a copy.
 
-- [ ] A kiwi that lives in Kuiwi and shows how your reading goes, instead of charts. It has a burrow that fills up as you read: a book
-      on its shelf for each one you finish, now and then a treat, and something new to do. It takes its time, as the creature in
-      [The Longing](https://en.wikipedia.org/wiki/The_Longing) does, and reads while you are away. It never gets sick, sad or
-      hungry when you do not read, and stays in its burrow unless you visit.
+- [ ] More for the kiwi to do, above all in its second room, and somewhere for its books to go once that is full: it could pack some
+      up for a library. It never gets sick, sad or hungry when you do not read, and stays in its burrow unless you visit.
 - [ ] Sending it to [BookWyrm](https://joinbookwyrm.com) directly, once that has an official way in for apps
 - [ ] Hardcover, if people ask for it. Off to begin with, and nothing depends on it.
 

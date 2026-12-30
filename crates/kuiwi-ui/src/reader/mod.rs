@@ -97,6 +97,7 @@ enum Action {
     Library,
     Quick,
     Settings,
+    Burrow,
     TouchOff,
     Export,
     Hyphenate,
@@ -906,6 +907,10 @@ impl Reader {
             Action::Settings => {
                 self.panel = Panel::None;
                 return Ok(Outcome::Settings);
+            }
+            Action::Burrow => {
+                self.panel = Panel::None;
+                return Ok(Outcome::Burrow);
             }
             Action::TouchOff => {
                 self.panel = Panel::None;

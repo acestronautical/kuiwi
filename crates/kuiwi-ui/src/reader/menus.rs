@@ -90,7 +90,11 @@ impl Reader {
             self.touch.push((Rect::new(w - from_right - 50.0, 100.0, 100.0, 112.0), Action::Open(open)));
         }
         c.fill(Rect::new(0.0, 212.0, w, 4.0), GRAY + 40);
-        let title = c.fit(&self.info.title.clone(), bold(32.0), w - 74.0);
+        let title = c.fit(&self.info.title.clone(), bold(32.0), if self.settings.kiwi { w - 220.0 } else { w - 74.0 });
+        if self.settings.kiwi {
+            crate::kiwi::READER.draw(c, w - 88.0, 320.0, 134.0);
+            self.touch.push((Rect::new(w - 170.0, 216.0, 170.0, 122.0), Action::Burrow));
+        }
         c.text(37.0, 288.0, &title, bold(32.0), Align::Left);
         c.fill(Rect::new(0.0, 338.0, w, 4.0), BLACK);
 

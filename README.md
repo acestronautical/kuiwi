@@ -40,6 +40,6 @@ Kuiwi is [AGPL-3.0-or-later](LICENSE), and its [web browser](web) is a separate 
 [cre-rust](https://github.com/frankyifei/cre-rust) ([changes](vendor/CHANGES.md)), [FBInk](https://github.com/NiLuJe/FBInk) (GPL-3.0-or-later),
 [Primitive Browser](https://github.com/PrimitiveOS/kindle-primitive-browser) and [Blitz](https://github.com/DioxusLabs/blitz)
 ([changes](web/vendor/CHANGES.md)). The [fonts](assets/fonts), [dictionary](assets/dictionary/LICENSE.md) and
-[Lucide icons](assets/icons/LUCIDE-LICENSE) have their own licences.
+[Lucide icons](assets/icons/LUCIDE-LICENSE) have their own licences. Some AI image assets are used for the kiwi pet.
 
 Not affiliated with Amazon or Kobo.

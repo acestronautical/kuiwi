@@ -662,6 +662,10 @@ pub trait Host {
     fn history(&mut self) -> Vec<Past> {
         Vec::new()
     }
+    /// How much was read since the kiwi moved in.
+    fn tally(&mut self) -> crate::burrow::Tally {
+        crate::burrow::Tally::default()
+    }
     /// Takes one of those off the list.
     fn forget_past(&mut self, _n: usize) {}
     /// Saves the list as a file for other services. Returns its name on the drive.
