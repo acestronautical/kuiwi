@@ -16,7 +16,6 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 ## Sharp and fast
 
 - [ ] Opening a book for the first time without a wait, above all a very long one
-- [ ] Sharper bold text
 
 ## Formats
 
