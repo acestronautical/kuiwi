@@ -81,7 +81,11 @@ impl Reader {
             (159.0, |c, x, y| icons::search(c, x, y, 40.0), Panel::Search { top: 0, typing: true, only: Only::All }),
             (58.0, icons::dots, Panel::More),
         ];
-        for (from_right, icon, open) in tools {
+        let marks = self.settings.marks();
+        // Without bookmarks, those before that move up.
+        let shift = |from_right: f32| if marks || from_right < 258.0 { from_right } else { from_right - 100.0 };
+        for (from_right, icon, open) in tools.into_iter().filter(|(_, _, open)| marks || *open != Panel::Bookmarks) {
+            let from_right = shift(from_right);
             icon(c, w - from_right, 158.0);
             self.touch.push((Rect::new(w - from_right - 50.0, 100.0, 100.0, 112.0), Action::Open(open)));
         }
@@ -320,6 +324,10 @@ impl Reader {
         icons::close(c, frame.x + frame.w - 67.0, 127.0);
         self.touch.push((Rect::new(frame.x + frame.w - 130.0, 66.0, 130.0, 115.0), Action::Open(Panel::None)));
         c.fill(Rect::new(frame.x, 181.0, frame.w, 4.0), BLACK);
+        if !self.settings.marks() {
+            c.text(frame.x + frame.w / 2.0, 248.0, "Contents", bold(42.0), Align::Center);
+            return frame;
+        }
         let half = frame.w / 2.0;
         let tabs = [("Contents", contents, Panel::Contents { top: 0 }), ("Notes & Highlights", !contents, Panel::Notes { top: 0 })];
         for (n, (name, on, panel)) in tabs.into_iter().enumerate() {
@@ -646,7 +654,8 @@ impl Reader {
             ("Show Details of New Books", Some(self.settings.about), Action::AboutFirst),
             ("Ask Before Highlighting", Some(self.settings.annotation_menu), Action::AnnotationMenu),
         ];
-        self.rows_of_choices(c, top, &rows, 0);
+        let rows = if self.settings.marks() { &rows[..] } else { &rows[..4] };
+        self.rows_of_choices(c, top, rows, 0);
     }
 
     /// Switches, and what else has a page of its own, with room for some more below. Returns where those go, and how tall each is.

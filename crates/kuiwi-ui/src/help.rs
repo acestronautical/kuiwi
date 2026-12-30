@@ -30,7 +30,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
         "Words, highlights and notes",
         &[
             ("Looking up a word", "Hold down on it. The arrow beside “Dictionary” switches to another one."),
-            ("Highlighting", "Hold down on a word and drag. Tap a highlight to change or delete it."),
+            ("Highlighting", "Turn on Highlights and bookmarks in Settings, Reading options. Then hold down on a word and drag. Tap a highlight to change or delete it."),
             ("Exporting notes", "Open the contents, choose Notes & Highlights, and tap Export. This saves a text file in the notes folder."),
             ("Bookmarks", "Tap the top right corner of the page."),
         ],

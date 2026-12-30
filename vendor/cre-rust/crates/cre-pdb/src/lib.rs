@@ -18,6 +18,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 
 pub mod html;
+mod huff;
 
 /// `0xFFFFFFFF` in a header field means "not present".
 pub const NULL_INDEX: u32 = 0xFFFF_FFFF;
@@ -425,6 +426,9 @@ pub struct MobiHeader {
     pub version: u32,
     pub full_name: String,
     pub first_image_index: u32,
+    /// Where the codes and phrases of HUFF/CDIC text are, and how many records.
+    pub huff_index: u32,
+    pub huff_count: u32,
     pub extra_data_flags: u16,
     pub(crate) exth: Exth,
     /// Table of contents index (INDX), at offset 0xF4. For KF8 files this is
@@ -457,6 +461,11 @@ impl MobiHeader {
         let full_name_offset = be32(record0, 84)? as usize;
         let full_name_length = be32(record0, 88)? as usize;
         let first_image_index = be32(record0, 108)?;
+        let (huff_index, huff_count) = if record0.len() >= 120 {
+            (be32(record0, 112)?, be32(record0, 116)?)
+        } else {
+            (NULL_INDEX, 0)
+        };
         let extra_data_flags = if record0.len() >= 244 {
             be16(record0, 242)?
         } else {
@@ -530,6 +539,8 @@ impl MobiHeader {
             version,
             full_name,
             first_image_index,
+            huff_index,
+            huff_count,
             extra_data_flags,
             exth,
             ncx_index,
@@ -547,8 +558,7 @@ impl MobiHeader {
         self.version == 8 && self.skel_index != NULL_INDEX
     }
 
-    /// True when the text uses the HUFF/CDIC algorithm, which is not
-    /// implemented (very old Kindlegen output).
+    /// True when the text uses the HUFF/CDIC algorithm.
     pub fn is_huff(&self) -> bool {
         self.compression == 17480
     }
@@ -670,15 +680,23 @@ pub fn be32(data: &[u8], at: usize) -> Result<u32> {
 /// `first` is 1 for MOBI 6 (the text starts in record 1) and also 1 for a
 /// standalone KF8 file.
 pub fn extract_text(pdb: &Pdb, header: &MobiHeader, first: usize, count: usize) -> Result<Vec<u8>> {
-    if header.is_huff() {
-        bail!("HUFF/CDIC compressed MOBI text is not supported");
-    }
+    let mut huff = if header.is_huff() {
+        let codes = first - 1 + header.huff_index as usize;
+        let dictionaries = (codes + 1..codes + header.huff_count as usize).map_while(|index| pdb.record(index));
+        Some(huff::Huff::new(pdb.record(codes).context("the codes of the compressed text are missing")?, dictionaries)?)
+    } else {
+        None
+    };
     let mut out = Vec::with_capacity(header.text_length as usize);
     for index in first..first + count {
         let Some(record) = pdb.record(index) else {
             break;
         };
         let trimmed = strip_trailing_entries(record, header.extra_data_flags);
+        if let Some(huff) = &mut huff {
+            huff.unpack_into(trimmed, &mut out)?;
+            continue;
+        }
         match header.compression {
             1 => out.extend_from_slice(trimmed),
             2 => palm_doc_decompress_into(trimmed, &mut out),

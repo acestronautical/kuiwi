@@ -86,7 +86,25 @@ impl Store {
     pub fn settings(&self) -> Settings {
         let mut settings: Settings = read(&self.folder.join("settings.json"));
         settings.web.renew();
+        if settings.marks.is_none() {
+            // Up to 1.5 everyone had them.
+            settings.marks = Some(self.has_marks());
+            if self.folder.join("settings.json").exists()
+                && let Err(e) = self.save_settings(&settings)
+            {
+                eprintln!("{e:#}");
+            }
+        }
         settings
+    }
+
+    /// Whether anything was ever highlighted or bookmarked.
+    fn has_marks(&self) -> bool {
+        let books = fs::read_dir(self.folder.join("books")).into_iter().flatten().flatten();
+        books.map(|book| book.path()).filter(|path| path.extension().is_some_and(|end| end == "json")).any(|path| {
+            let state: BookState = read(&path);
+            !state.bookmarks.is_empty() || !state.highlights.is_empty()
+        })
     }
 
     pub fn save_settings(&self, settings: &Settings) -> Result<()> {
@@ -311,7 +329,13 @@ mod tests {
         store.save_book(&fingerprint(&a).unwrap(), &state).unwrap();
         fs::rename(&a, &b).unwrap();
         let id = fingerprint(&b).unwrap();
-        assert_eq!((store.settings(), store.book(&id)), (settings, state));
+        let decided = |on| Settings { marks: Some(on), ..settings.clone() };
+        assert_eq!((store.settings(), store.book(&id)), (decided(false), state.clone()));
+        // From before that was a setting.
+        store.save_settings(&settings).unwrap();
+        let marked: BookState = serde_json::from_str(r#"{"bookmarks":[{"place":"1","text":"a","at":1}]}"#).unwrap();
+        store.save_book(&id, &marked).unwrap();
+        assert_eq!(store.settings(), decided(true));
 
         fs::write(store.book_file(&id), "{ broken").unwrap();
         assert_eq!(store.book(&id), BookState::default());

@@ -25,7 +25,7 @@ impl Reader {
         self.search = (!query.is_empty()).then(|| Search::new(query));
         self.panel = Panel::Search { top: 0, typing: self.search.is_none(), only: Only::All };
         if self.search.is_some() {
-            self.note_hits = (0..self.state.highlights.len())
+            self.note_hits = (0..if self.settings.marks() { self.state.highlights.len() } else { 0 })
                 .filter(|index| {
                     let highlight = &self.state.highlights[*index];
                     find(&highlight.text, query).is_some() || find(&highlight.note, query).is_some()

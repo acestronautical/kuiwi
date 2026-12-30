@@ -156,6 +156,8 @@ enum Action {
 struct Marks {
     /// Each highlight on this page, by its number.
     highlights: Vec<(usize, Vec<Area>)>,
+    /// Whether they were to be shown when this was worked out.
+    shown: bool,
     found: Vec<Area>,
     /// The bookmark on this page.
     bookmark: Option<usize>,
@@ -741,7 +743,7 @@ impl Reader {
             Input::Drag { x, y } if self.holding => self.stretch(x, y),
             Input::Drag { .. } => Ok(Outcome::Nothing),
             Input::Drop => {
-                if std::mem::take(&mut self.holding) && !self.settings.annotation_menu && self.several_selected() {
+                if std::mem::take(&mut self.holding) && self.settings.marks() && !self.settings.annotation_menu && self.several_selected() {
                     self.highlight();
                     return Ok(Outcome::Redraw);
                 }
@@ -804,7 +806,7 @@ impl Reader {
             self.selected = None;
             return Ok(Outcome::Redraw);
         }
-        if x > canvas.width() - 170.0 && y < 130.0 {
+        if self.settings.marks() && x > canvas.width() - 170.0 && y < 130.0 {
             return self.act(Action::Open(Panel::Bookmarks), x, y);
         }
         if y < canvas.height() * 0.12 {
@@ -1153,7 +1155,7 @@ mod tests {
         let families = families(&[folder.join("../../assets/fonts")]);
         let font = families.iter().find(|family| family.name == "Literata").unwrap().files.clone();
         let book = Book::open(&folder.join("tests/chapters.md"), PageStyle::new(1264, 1680, 300), &font, None).unwrap();
-        Reader::new(book, BookInfo::default(), families, Settings::default(), state).unwrap()
+        Reader::new(book, BookInfo::default(), families, Settings { marks: Some(true), ..Settings::default() }, state).unwrap()
     }
 
     fn find(reader: &mut Reader, text: &str) -> usize {
@@ -1429,5 +1431,19 @@ mod tests {
         reader.act(Action::Size(8), 0.0, 0.0).unwrap();
         reader.act(Action::Bookmark, 0.0, 0.0).unwrap();
         assert_eq!(reader.state.bookmarks.len(), 0, "it should still be on this page at another size");
+    }
+
+    #[test]
+    fn without_marks_nothing_is_marked_by_accident_and_nothing_is_lost() {
+        let mut reader = reader(BookState::default());
+        let canvas = Canvas::new(1264, 1680, 300);
+        reader.go_to(3).unwrap();
+        reader.input(&canvas, Input::Tap { x: 1240.0, y: 20.0 }).unwrap();
+        assert_eq!(reader.state.bookmarks.len(), 1);
+        assert_eq!(reader.trail().len(), 1);
+        reader.settings.marks = Some(false);
+        reader.input(&canvas, Input::Tap { x: 1240.0, y: 20.0 }).unwrap();
+        assert_eq!(reader.state.bookmarks.len(), 1);
+        assert!(reader.trail().is_empty());
     }
 }

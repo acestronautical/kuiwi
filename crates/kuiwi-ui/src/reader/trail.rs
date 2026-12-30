@@ -118,8 +118,8 @@ impl Reader {
 
     /// Finds the page of one stop or mark, so that nobody has to wait for all of them later. Returns whether there was one left.
     pub(super) fn find_a_stop(&self) -> bool {
-        let state = &self.state;
-        let places = state.stops.iter().map(|stop| &stop.place).chain(state.bookmarks.iter().map(|mark| &mark.place)).chain(state.highlights.iter().map(|mark| &mark.start));
+        let (state, marks) = (&self.state, self.settings.marks());
+        let places = state.stops.iter().map(|stop| &stop.place).chain(state.bookmarks.iter().filter(|_| marks).map(|mark| &mark.place)).chain(state.highlights.iter().filter(|_| marks).map(|mark| &mark.start));
         let next = if self.book.is_laid_out() { places.into_iter().find(|place| !self.book.knows(place)) } else { None };
         if let Some(place) = next {
             self.book.page_now(place);
@@ -131,8 +131,9 @@ impl Reader {
     pub(super) fn trail(&self) -> Vec<Entry> {
         let entry = |place: &str, kind: Kind, text: &str, at: u64| Some(Entry { page: self.book.page_now(place)?, kind, text: text.into(), at, jumped: false });
         let stops = self.state.stops.iter().rev().filter_map(|stop| Some(Entry { jumped: stop.jumped, ..entry(&stop.place, Kind::Stop, "", stop.at)? }));
-        let bookmarks = self.state.bookmarks.iter().filter_map(|bookmark| entry(&bookmark.place, Kind::Bookmark, &bookmark.text, bookmark.at));
-        let highlights = self.state.highlights.iter().filter_map(|highlight| entry(&highlight.start, Kind::Highlight, &highlight.text, highlight.at));
+        let marks = self.settings.marks();
+        let bookmarks = self.state.bookmarks.iter().filter(|_| marks).filter_map(|bookmark| entry(&bookmark.place, Kind::Bookmark, &bookmark.text, bookmark.at));
+        let highlights = self.state.highlights.iter().filter(|_| marks).filter_map(|highlight| entry(&highlight.start, Kind::Highlight, &highlight.text, highlight.at));
         // Nobody needs to find the page they are on.
         let mut trail: Vec<Entry> = stops.filter(|stop| stop.page != self.page).chain(bookmarks).chain(highlights).collect();
         trail.sort_by_key(|entry| (std::cmp::Reverse(entry.at), if entry.at == 0 { entry.page } else { 0 }));
@@ -196,7 +197,11 @@ impl Reader {
         self.wanted = trail.iter().skip(top).take(rows).map(|entry| entry.page).collect();
         self.nearby = trail.iter().skip(top + rows).take(rows).chain(trail.iter().take(top).skip(top.saturating_sub(rows))).map(|entry| entry.page).collect();
         if trail.is_empty() {
-            let text = "Pages where you stop reading show up here, with your bookmarks and highlights.";
+            let text = if self.settings.marks() {
+                "Pages where you stop reading show up here, with your bookmarks and highlights."
+            } else {
+                "Pages where you stop reading show up here."
+            };
             c.paragraph(150.0, h * 0.32, w - 300.0, 52.0, 3, text, plain(36.0), None);
         }
         let (now, whole_day) = (now(), self.settings.whole_day_clock);

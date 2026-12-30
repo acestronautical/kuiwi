@@ -138,6 +138,8 @@ pub struct Settings {
     pub about: bool,
     /// Offer choices after selecting several words, instead of highlighting them at once.
     pub annotation_menu: bool,
+    /// Highlights, notes and bookmarks. Nothing where nobody has decided, which is up to whether there are any. See `marks`.
+    pub marks: Option<bool>,
     /// The upper page button goes back and the lower one forward, or the other way around.
     pub upper_goes_back: bool,
     /// After how many pages the screen flashes, which clears away traces of earlier ones. 0 is only at new chapters.
@@ -166,6 +168,11 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// Whether people can highlight words and bookmark pages, and see where they have. Many never do, or only by accident.
+    pub fn marks(&self) -> bool {
+        self.marks.unwrap_or(false)
+    }
+
     /// Whether to show how long is left. Up to 1.1 that was always on, so someone who has it in the corner of the page keeps it.
     pub fn times(&self) -> bool {
         self.reading_speed || matches!(self.progress, Progress::TimeInChapter | Progress::TimeInBook)
@@ -450,6 +457,7 @@ impl Default for Settings {
             dark: false,
             about: false,
             annotation_menu: true,
+            marks: None,
             upper_goes_back: true,
             flash_every: 12,
             cover_when_asleep: true,

@@ -115,9 +115,10 @@ impl Reader {
     }
 
     fn page_marks(&mut self) -> Result<&Marks> {
-        if self.marks.is_none() {
-            let mut marks = Marks::default();
-            for (index, highlight) in self.state.highlights.iter().enumerate() {
+        let shown = self.settings.marks();
+        if self.marks.as_ref().is_none_or(|marks| marks.shown != shown) {
+            let mut marks = Marks { shown, ..Marks::default() };
+            for (index, highlight) in self.state.highlights.iter().enumerate().filter(|_| shown) {
                 // One that no longer fits the book, after the file was replaced, is left out.
                 let areas = self.book.areas(self.page, &highlight.start, &highlight.end).unwrap_or_default();
                 if !areas.is_empty() {
@@ -127,7 +128,7 @@ impl Reader {
             if let Some((start, end)) = &self.found {
                 marks.found = self.book.areas(self.page, start, end).unwrap_or_default();
             }
-            marks.bookmark = self.state.bookmarks.iter().position(|mark| self.book.is_on(self.page, &mark.place));
+            marks.bookmark = self.state.bookmarks.iter().position(|mark| shown && self.book.is_on(self.page, &mark.place));
             self.marks = Some(marks);
         }
         Ok(self.marks.get_or_insert_default())
@@ -196,6 +197,7 @@ impl Reader {
             ("Note", Action::Edit(Purpose::Note)),
             ("", Action::SearchSelected),
         ];
+        let buttons = if self.settings.marks() { &buttons[..] } else { &buttons[2..] };
         let t = bold(42.0);
         let widths: Vec<f32> =
             buttons.iter().map(|(name, _)| if name.is_empty() { 150.0 } else { c.text_width(name, t) + 104.0 }).collect();
@@ -215,7 +217,7 @@ impl Reader {
         }
         self.touch.push((Rect::new(x, y, width, height), Action::Nothing));
         let mut left = x;
-        for ((name, action), wide) in buttons.into_iter().zip(widths) {
+        for ((name, action), wide) in buttons.iter().copied().zip(widths) {
             if left > x {
                 c.fill(Rect::new(left, y + 4.0, 2.0, height - 8.0), GRAY);
             }

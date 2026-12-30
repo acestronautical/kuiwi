@@ -122,6 +122,7 @@ enum Action {
     CoverWhenAsleep,
     Flashes(u32),
     ReadingSpeed,
+    Marks,
     WholeDay,
     AutoTime,
     /// One of `ZONES`, or the device's own.
@@ -427,6 +428,7 @@ impl SettingsScreen {
             Action::UpperBack(back) => settings.upper_goes_back = back,
             Action::CoverWhenAsleep => settings.cover_when_asleep = !settings.cover_when_asleep,
             Action::ReadingSpeed => settings.set_times(!settings.times()),
+            Action::Marks => settings.marks = Some(!settings.marks()),
             Action::Flashes(pages) => settings.flash_every = pages,
             Action::WholeDay => settings.whole_day_clock = !settings.whole_day_clock,
             Action::AutoTime => settings.auto_time = !settings.auto_time,
@@ -608,6 +610,7 @@ impl SettingsScreen {
                     rows.push(Row::more("Page-turn buttons", "", now, Action::Open(Page::Buttons)));
                 }
                 rows.push(Row::switch("Show time left in chapter", "", settings.times(), Action::ReadingSpeed));
+                rows.push(Row::switch("Highlights and bookmarks", "", settings.marks(), Action::Marks));
                 rows.push(Row::more("Fonts and dictionaries", "", "", Action::Open(Page::Extras)));
                 rows
             }
