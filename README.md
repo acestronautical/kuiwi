@@ -21,10 +21,8 @@ its place.
 | Kindle Oasis 3 (2019) | Tested with firmware 5.18.2. Needs a jailbreak. |
 | Kindle Voyage | Tested with firmware 5.13.6. Needs a jailbreak. |
 | Kobo Libra 2 | Tested with software 4.38. Needs no jailbreak. |
-| Kindle Oasis 2, Paperwhite 3 and 4 | Close to those above, so they should work. Not tried yet. |
-| Any other Kindle | May work. Not tried yet. |
-
-Other Kobos are not supported yet.
+| Kindle Oasis 2, Paperwhite 3 and 4 | Close to those above, so they should work. Not tested yet. |
+| Any other Kindle or Kobo | Not tested. Many may well work. |
 
 ## Features
 
@@ -51,40 +49,6 @@ By hand, for a jailbroken Kindle with [Unkindle](https://github.com/acestronauti
 4. Eject the Kindle and start Unkindle.
 
 If anything goes wrong, press the power button seven times quickly to go back to the stock interface.
-
-## Your Calibre library from the Kindle
-
-In Calibre, choose **Connect/share**, then **Start Content server**. On the Kindle, open **Settings, Extras, Calibre, Browse your
-library**. It finds Calibre by itself on the same Wi-Fi.
-
-<details>
-<summary>Using it away from home</summary>
-
-Nobody has tried these steps yet, so please say how it goes.
-
-1. In Calibre's preferences, under **Sharing over the net**, turn on **Require username and password**, add a user, and start
-   the Content server again. Without this, anyone who finds the address can download your books.
-2. Give Calibre an `https` address with a tunnel. Calibre has none of its own. With [Tailscale](https://tailscale.com/kb/1223/funnel)
-   on the computer, that is `tailscale funnel 8080`, which shows the address.
-3. On the Kindle, type that address under **Settings, Extras, Calibre, Address of your library**, then browse your library and
-   sign in when it asks. Kuiwi remembers the password in `kuiwi/data/settings.json` on the Kindle, where anyone who connects it to
-   a computer can read it. So use one that you use nowhere else.
-
-The computer has to be on, with Calibre running.
-
-</details>
-
-## Adding fonts and dictionaries
-
-Kuiwi makes two folders beside its settings, which is `.kuiwi` in your home folder on a computer:
-
-- **`fonts`**: `.ttf` and `.otf` files, loose or in folders. Kuiwi puts regular, bold and italic together by the names
-  inside them.
-- **`dictionaries`**: StarDict dictionaries, unpacked. Each is an `.ifo`, an `.idx` or `.idx.gz`, and a `.dict` or
-  `.dict.dz` file, and sometimes a `.syn`. Many can also be downloaded in Settings.
-
-In the browser you can also drop files, or a whole dictionary folder, onto the page. New ones show up the next time you go
-to the library. Dictionaries from Amazon do not work.
 
 ## Privacy
 
