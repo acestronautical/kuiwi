@@ -1,7 +1,7 @@
 //! Page-box snapshots and page lookup from a laid-out chunk.
 
 use crate::engine::{DomNode, DomRead};
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 use crate::{
     ContentBox, LineBox, NodeKey,
@@ -80,8 +80,12 @@ pub(crate) fn page_for_node<D: DomRead>(
         // Empty inline anchors (`<a id="fileposN"></a>`, which is what a MOBI
         // link pointing into the middle of a text run becomes) get no layout
         // box. The position they mean is the content that follows them, so use
-        // the first node after it that does have a box.
-        None => first_rect_after(doc, node_id).context("navigation target has no layout rect")?,
+        // the first node after it that does have a box. At the very end there
+        // is none, and it means the last page.
+        None => match first_rect_after(doc, node_id) {
+            Some(top) => top,
+            None => return Ok(windows.len().max(1)),
+        },
     };
     Ok(page_containing(windows, top))
 }

@@ -293,11 +293,22 @@ pub struct AnchorTarget {
 pub fn insert_anchors(data: &[u8], targets: &[AnchorTarget]) -> Vec<u8> {
     let mut out = Vec::with_capacity(data.len() + targets.len() * 24);
     let mut copied = 0usize;
+    let mut last = "";
+    // A tag has room for one id. Others that mean the same tag come right after it.
+    let beside = |out: &mut Vec<u8>, id: &str| {
+        out.extend_from_slice(b"<a id=\"");
+        out.extend_from_slice(id.as_bytes());
+        out.extend_from_slice(b"\"></a>");
+    };
     for target in targets {
+        if std::mem::replace(&mut last, &target.id) == target.id {
+            continue;
+        }
         match start_tag_at(data, target.offset) {
             Some(found) => {
                 let insert_at = found.start;
                 if insert_at < copied {
+                    beside(&mut out, &target.id);
                     continue;
                 }
                 out.extend_from_slice(&data[copied..insert_at]);
@@ -308,12 +319,11 @@ pub fn insert_anchors(data: &[u8], targets: &[AnchorTarget]) -> Vec<u8> {
             None => {
                 let at = target.offset.min(data.len());
                 if at < copied {
+                    beside(&mut out, &target.id);
                     continue;
                 }
                 out.extend_from_slice(&data[copied..at]);
-                out.extend_from_slice(b"<a id=\"");
-                out.extend_from_slice(target.id.as_bytes());
-                out.extend_from_slice(b"\"></a>");
+                beside(&mut out, &target.id);
                 copied = at;
             }
         }
@@ -346,6 +356,14 @@ mod tests {
         let data = b"text<div>more</div>";
         let found = start_tag_at(data, 4).unwrap();
         assert_eq!(&data[found.start..=found.gt], b"<div>");
+    }
+
+    #[test]
+    fn no_anchor_is_lost_where_two_mean_the_same_tag() {
+        let target = |offset, id: &str| AnchorTarget { offset, id: id.into() };
+        let targets = [target(0, "a"), target(2, "b"), target(2, "b"), target(5, "c")];
+        let out = insert_anchors(b"<h1>One</h1>", &targets);
+        assert_eq!(String::from_utf8(out).unwrap(), "<h1 id=\"a\"><a id=\"b\"></a>O<a id=\"c\"></a>ne</h1>");
     }
 
     #[test]

@@ -8,7 +8,7 @@ use crate::pagination::chunk::{ChunkLayout, ChunkSource, LineEntry, LocalPage};
 use crate::pagination::windows::PageWindow;
 use crate::*;
 
-const HEAD: &[u8; 8] = b"layouts1";
+const HEAD: &[u8; 8] = b"layouts2";
 
 #[derive(Default)]
 struct Writer(Vec<u8>);

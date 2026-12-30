@@ -541,6 +541,9 @@ pub(crate) fn paginate(
     windows
 }
 
+/// How far from its measured ink a glyph may be drawn.
+const PIXEL: f32 = 1.0;
+
 /// Grows each shared raster clip until the last text line the page above owns
 /// keeps its descender.
 ///
@@ -584,8 +587,14 @@ fn keep_owned_ink_inside_clip(
         if !limit.is_finite() {
             continue;
         }
-        let boundary = page.clip_bottom.max(last_ink).min(limit);
-        if boundary > page.clip_bottom && boundary <= next.paint_bottom {
+        let mut boundary = page.clip_bottom.max(last_ink).min(limit);
+        // Glyphs are drawn on whole pixels, so their ink can begin a little
+        // above where it was measured. Where there is room between the two
+        // lines, the boundary keeps that much away.
+        if last_ink < limit {
+            boundary = boundary.min((limit - PIXEL).max(last_ink));
+        }
+        if boundary != page.clip_bottom && boundary <= next.paint_bottom {
             windows[index].clip_bottom = boundary;
             windows[index + 1].clip_top = boundary;
         }

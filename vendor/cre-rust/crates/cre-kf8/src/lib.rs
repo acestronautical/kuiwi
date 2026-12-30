@@ -136,37 +136,31 @@ impl Kf8Book {
                 let end = (base + fragment.length).min(text.len());
                 let data = &text[base..end];
                 base = end;
-                part.insert(
-                    fragment.insert_pos.saturating_sub(skeleton.start),
-                    data,
-                    base - data.len(),
-                );
+                part.insert(fragment.insert_pos.saturating_sub(skeleton.start), data);
             }
-            part.sort_segments();
             parts.push(part);
         }
         if parts.is_empty() {
             bail!("KF8 has no readable parts");
         }
 
-        // 2. Prefix each part's ids: Kindlegen numbers them per file, and all
-        //    parts end up in one document (see `prefix_part_ids`).
-        for (index, part) in parts.iter_mut().enumerate() {
-            let bytes = std::mem::take(&mut part.bytes);
-            part.bytes = prefix_part_ids(&bytes, index + 1);
-        }
-
-        // 3. Resolve every link target to an anchor id.
+        // 2. Resolve every link target to an anchor id. They are positions in
+        //    the text as it was written, so nothing may change it before.
         let mut link_targets: Vec<(u32, u32)> = Vec::new();
         for entry in ncx_entries(&pdb, &header) {
-            if let Some((fid, off)) = entry.pos_fid() {
-                link_targets.push((fid, off));
-            }
+            link_targets.extend(entry.target());
         }
         for part in &parts {
             collect_pos_links(&part.bytes, &mut link_targets);
         }
         let target_ids = resolve_targets(&mut parts, &fragments, &link_targets);
+
+        // 3. Prefix each part's ids: Kindlegen numbers them per file, and all
+        //    parts end up in one document (see `prefix_part_ids`).
+        for (index, part) in parts.iter_mut().enumerate() {
+            let bytes = std::mem::take(&mut part.bytes);
+            part.bytes = prefix_part_ids(&bytes, index + 1);
+        }
 
         // 4. Rewrite the `kindle:` URLs and anchor links in each part. The
         //    stylesheet flows stay separate resources: a part's own `<head>`
@@ -429,72 +423,27 @@ fn fragments(index: &Index) -> Vec<Fragment> {
         .collect()
 }
 
-/// Raw-text range to assembled-part range mapping for one segment.
-struct Segment {
-    raw_start: usize,
-    part_start: usize,
-    len: usize,
-}
-
 /// One reconstructed XHTML file.
+///
+/// Its fragments follow its skeleton in the file, so together they are as long as the range they come from. Positions in links
+/// count along the finished text, from where that range starts.
 struct Part {
     bytes: Vec<u8>,
-    segments: Vec<Segment>,
+    start: usize,
 }
 
 impl Part {
-    fn new(skeleton: &[u8], raw_start: usize) -> Self {
+    fn new(skeleton: &[u8], start: usize) -> Self {
         Self {
             bytes: skeleton.to_vec(),
-            segments: vec![Segment {
-                raw_start,
-                part_start: 0,
-                len: skeleton.len(),
-            }],
+            start,
         }
     }
 
-    /// Inserts a fragment at a skeleton-relative position, keeping the raw
-    /// position map accurate.
-    fn insert(&mut self, at: usize, data: &[u8], raw_start: usize) {
+    /// Inserts a fragment at a position in what there is so far.
+    fn insert(&mut self, at: usize, data: &[u8]) {
         let at = at.min(self.bytes.len());
         self.bytes.splice(at..at, data.iter().copied());
-        for segment in self.segments.iter_mut() {
-            if segment.part_start >= at {
-                segment.part_start += data.len();
-            }
-        }
-        // Fragments arrive in raw order, so keep the segment list ordered by
-        // raw start instead of sorting it again after every insert (which made
-        // a fragment-heavy part quadratic in its fragment count).
-        let position = self
-            .segments
-            .partition_point(|segment| segment.raw_start < raw_start);
-        self.segments.insert(
-            position,
-            Segment {
-                raw_start,
-                part_start: at,
-                len: data.len(),
-            },
-        );
-    }
-
-    /// Orders the segment table once assembly is finished, so a fragment list
-    /// that did not arrive in raw order still yields a binary-searchable map.
-    fn sort_segments(&mut self) {
-        self.segments
-            .sort_unstable_by_key(|segment| segment.raw_start);
-    }
-
-    fn part_offset(&self, raw: usize) -> Option<usize> {
-        // Segments are ordered by raw start.
-        let index = self
-            .segments
-            .partition_point(|segment| segment.raw_start <= raw);
-        let segment = self.segments.get(index.checked_sub(1)?)?;
-        (raw < segment.raw_start + segment.len)
-            .then(|| segment.part_start + (raw - segment.raw_start))
     }
 }
 
@@ -546,6 +495,14 @@ fn collect_pos_links(data: &[u8], out: &mut Vec<(u32, u32)>) {
 
 /// Turns `(fid, off)` link targets into anchor ids, injecting anchors where the
 /// target has no id of its own.
+/// In place of a fragment, for a target that is a plain position in the text.
+const PLAIN: u32 = u32::MAX;
+
+/// Whether an id was made here, and so is the only one of its name.
+fn is_made(id: &str) -> bool {
+    id.strip_prefix("k8-").is_some_and(|rest| rest.bytes().all(|byte| byte.is_ascii_digit() || byte == b'-'))
+}
+
 fn resolve_targets(
     parts: &mut [Part],
     fragments: &[Fragment],
@@ -556,38 +513,23 @@ fn resolve_targets(
     // (part offset, raw offset, link key) per part.
     type Target = (usize, usize, (u32, u32));
     let mut per_part: Vec<Vec<Target>> = vec![Vec::new(); parts.len()];
-    // Parts cover disjoint raw ranges; ordering them once makes the lookup a
-    // binary search instead of a scan over every part per target.
-    let mut part_ranges: Vec<(usize, usize, usize)> = parts
-        .iter()
-        .enumerate()
-        .map(|(index, part)| {
-            let start = part.segments.first().map_or(0, |segment| segment.raw_start);
-            let end = part
-                .segments
-                .last()
-                .map_or(0, |segment| segment.raw_start + segment.len);
-            (start, end, index)
-        })
-        .collect();
-    part_ranges.sort_unstable_by_key(|range| range.0);
-    let part_for_raw = |raw: usize| -> Option<usize> {
-        let next = part_ranges.partition_point(|range| range.0 <= raw);
-        let (start, end, index) = *part_ranges.get(next.checked_sub(1)?)?;
-        (raw >= start && raw < end).then_some(index)
-    };
     for &(fid, off) in targets {
-        let Some(fragment) = fragments.get(fid as usize) else {
+        let raw = if fid == PLAIN {
+            off as usize
+        } else {
+            let Some(fragment) = fragments.get(fid as usize) else {
+                continue;
+            };
+            fragment.insert_pos + off as usize
+        };
+        // Parts follow each other in the file.
+        let Some(part_index) = parts.partition_point(|part| part.start <= raw).checked_sub(1) else {
             continue;
         };
-        let raw = fragment.insert_pos + off as usize;
-        let Some(part_index) = part_for_raw(raw) else {
-            continue;
-        };
-        let Some(offset) = parts[part_index].part_offset(raw) else {
-            continue;
-        };
-        per_part[part_index].push((offset, raw, (fid, off)));
+        let offset = raw - parts[part_index].start;
+        if offset < parts[part_index].bytes.len() {
+            per_part[part_index].push((offset, raw, (fid, off)));
+        }
     }
     for (part_index, mut list) in per_part.into_iter().enumerate() {
         if list.is_empty() {
@@ -603,26 +545,20 @@ fn resolve_targets(
                 .collect();
         let mut anchors: Vec<AnchorTarget> = Vec::new();
         let mut names: Vec<((u32, u32), String)> = Vec::new();
-        for (offset, raw, key) in &list {
+        let text_start = text_start(&parts[part_index].bytes);
+        for (offset, raw, key) in list {
+            let offset = offset.max(text_start);
+            let found = html::start_tag_at(&parts[part_index].bytes, offset);
             // A tag the offset lands in may already carry an id: use it rather
             // than adding a second `id` attribute (a duplicate would shadow the
             // injected one and the link would go nowhere).
-            let own_id = html::start_tag_at(&parts[part_index].bytes, *offset).and_then(|found| {
-                found
-                    .tag
-                    .attribute("id")
-                    .or_else(|| found.tag.attribute("name"))
-                    .map(str::to_string)
-                    .filter(|id| !id.trim().is_empty())
-            });
-            let id = own_id
-                .or_else(|| nearest_anchor(&parts[part_index].bytes, *offset))
-                .unwrap_or_else(|| format!("k8-{part_index}-{raw}"));
+            let own_id = found.and_then(|found| anchor_id(&found.tag).map(str::to_string));
+            let id = own_id.unwrap_or_else(|| format!("k8-{part_index}-{raw}"));
             let exists = existing.contains(&id);
-            names.push((*key, id.clone()));
+            names.push((key, id.clone()));
             if !exists {
                 anchors.push(AnchorTarget {
-                    offset: *offset,
+                    offset,
                     id: id.clone(),
                 });
             }
@@ -632,6 +568,8 @@ fn resolve_targets(
             parts[part_index].bytes = html::insert_anchors(&bytes, &anchors);
         }
         for (key, id) in names {
+            // As `prefix_part_ids` is going to call it.
+            let id = if is_made(&id) { id } else { format!("p{}-{id}", part_index + 1) };
             ids.insert(key, id);
         }
     }
@@ -668,28 +606,16 @@ fn tag_id_positions(bytes: &[u8]) -> Vec<(String, usize)> {
     out
 }
 
-/// The id (or `name`) of the closest start tag before `pos`, if any.
-fn nearest_anchor(data: &[u8], pos: usize) -> Option<String> {
-    let mut end = pos.min(data.len());
-    while end > 0 {
-        let gt = data[..end].iter().rposition(|byte| *byte == b'>')?;
-        let lt = data[..gt].iter().rposition(|byte| *byte == b'<')?;
-        let tag = &data[lt..=gt];
-        if tag.starts_with(b"</") {
-            end = lt;
-            continue;
-        }
-        if let Some(parsed) = Tag::parse(tag)
-            && let Some(id) = parsed.attribute("id").or_else(|| parsed.attribute("name"))
-        {
-            let id = id.trim();
-            if !id.is_empty() {
-                return Some(id.to_string());
-            }
-        }
-        end = lt;
-    }
-    None
+/// Where the text of a part begins. What is before is not kept.
+fn text_start(bytes: &[u8]) -> usize {
+    let body = find_bytes(bytes, b"<body").or_else(|| find_bytes(bytes, b"<BODY"));
+    body.and_then(|at| Some(at + find_bytes(&bytes[at..], b">")? + 1)).unwrap_or(0)
+}
+
+/// What a link can go to in a tag: its id, or the `name` of an `<a>`. Those of others mean something else.
+fn anchor_id(tag: &Tag) -> Option<&str> {
+    let name = if tag.prefix.eq_ignore_ascii_case("<a") { tag.attribute("name") } else { None };
+    tag.attribute("id").or(name).filter(|id| !id.trim().is_empty())
 }
 
 /// Prefixes one part's `id`/`name` attributes and the `href="#…"` links that
@@ -707,6 +633,7 @@ fn prefix_part_ids(data: &[u8], part: usize) -> Vec<u8> {
         for name in ["id", "name"] {
             if let Some(value) = parsed.attribute(name).map(str::to_string)
                 && !value.trim().is_empty()
+                && !is_made(&value)
             {
                 parsed.set_attribute(name, &format!("{prefix}{value}"));
                 changed = true;
@@ -883,8 +810,9 @@ struct NcxEntry {
 }
 
 impl NcxEntry {
-    fn pos_fid(&self) -> Option<(u32, u32)> {
-        self.pos_fid
+    /// Some carry a plain position instead of a fragment and an offset in it.
+    fn target(&self) -> Option<(u32, u32)> {
+        self.pos_fid.or(self.pos.map(|pos| (PLAIN, pos)))
     }
 }
 
@@ -934,22 +862,11 @@ fn kf8_toc(
         }
     }
     for entry in ncx_entries(pdb, header) {
+        let target = entry.target();
         let Some(title) = entry.text else {
             continue;
         };
-        let target = match entry.pos_fid {
-            Some(key) => target_ids.get(&key).cloned(),
-            // Some NCX entries carry a plain byte position instead of a
-            // fragment reference: use the closest anchor in that part.
-            None => entry.pos.and_then(|pos| {
-                let pos = pos as usize;
-                parts.iter().find_map(|part| {
-                    part.part_offset(pos)
-                        .and_then(|offset| nearest_anchor(&part.bytes, offset))
-                })
-            }),
-        };
-        let Some(id) = target else {
+        let Some(id) = target.and_then(|key| target_ids.get(&key).cloned()) else {
             continue;
         };
         let position = toc_position(&id, parts, &id_positions).unwrap_or((usize::MAX, usize::MAX));
@@ -1173,6 +1090,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn links_count_along_the_finished_text() {
+        // One part from 100 on, whose text goes between the two halves of what is around it.
+        let mut part = Part::new(b"<html><head><meta name=\"m\"/></head><body></body></html>", 100);
+        let at = find_bytes(&part.bytes, b"</body>").unwrap();
+        part.insert(at, b"<p>One</p><p id=\"two\">Two</p><p>Three</p>");
+        let mut parts = [part];
+        let fragments = [Fragment { insert_pos: 100 + at, length: 41 }];
+        let ids = resolve_targets(&mut parts, &fragments, &[(0, 0), (0, 10), (0, 29), (PLAIN, 100)]);
+        let body = prefix_part_ids(&parts[0].bytes, 1);
+        let body = String::from_utf8(body).unwrap();
+        let goes = |key, text: &str| {
+            let id = &ids[&key];
+            let found = body.find(&format!("id=\"{id}\"")).unwrap_or_else(|| panic!("{id} is not in {body}"));
+            let after: String = body[found..].split('<').filter_map(|tag| tag.split_once('>')).map(|(_, text)| text).collect();
+            assert!(after.starts_with(text), "{id} in {body}");
+        };
+        goes((0, 0), "One");
+        goes((0, 10), "Two");
+        goes((0, 29), "Three");
+        goes((PLAIN, 100), "One");
+    }
+
+    #[test]
     fn css_flows_become_named_resources() {
         let flows = vec![
             b"main text".to_vec(),
@@ -1354,14 +1294,5 @@ mod tests {
         );
     }
 
-    #[test]
-    fn part_assembly_maps_raw_offsets() {
-        let skeleton = b"<p></p>";
-        let mut part = Part::new(skeleton, 0);
-        part.insert(3, b"hello", 10);
-        assert_eq!(part.bytes, b"<p>hello</p>".to_vec());
-        // Raw offset 10 is the start of the fragment.
-        assert_eq!(part.part_offset(10), Some(3));
-        assert_eq!(part.part_offset(0), Some(0));
-    }
+
 }

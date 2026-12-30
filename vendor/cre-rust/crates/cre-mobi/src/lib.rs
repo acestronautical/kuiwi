@@ -97,10 +97,14 @@ impl MobiBook {
             bail!("this file is KF8/AZW3; use the KF8 reader");
         }
         let raw = pdb.extract_text(&header, 1, header.text_record_count)?;
-        let raw = clean_text(raw, header.encoding);
 
         // 1. Resolve every filepos target to an id and inject the anchors.
-        let offsets = filepos_references(&raw);
+        //    The table of contents has targets of its own, which nothing in the
+        //    text may mention.
+        let mut offsets = filepos_references(&raw);
+        offsets.extend(ncx_positions(&pdb, &header));
+        offsets.sort_unstable();
+        offsets.dedup();
         let mut id_by_offset: HashMap<u32, String> = HashMap::new();
         let mut targets = Vec::with_capacity(offsets.len());
         for offset in &offsets {
@@ -126,7 +130,7 @@ impl MobiBook {
                 });
             }
         }
-        let with_anchors = html::insert_anchors(&raw, &targets);
+        let with_anchors = clean_text(html::insert_anchors(&raw, &targets), header.encoding);
 
         // 2. Rewrite the MOBI-specific attributes and the page breaks.
         let rewritten = html::rewrite_tags(&with_anchors, |tag| rewrite_tag(tag, &id_by_offset));
@@ -461,6 +465,15 @@ fn build_resources(pdb: &Pdb, header: &MobiHeader) -> (Vec<ResourceRange>, Optio
         resources.push((name, range));
     }
     (resources, cover)
+}
+
+/// Where the entries of the NCX INDX index point.
+fn ncx_positions(pdb: &Pdb, header: &MobiHeader) -> Vec<u32> {
+    if header.ncx_index == NULL_INDEX {
+        return Vec::new();
+    }
+    let index = read_index(pdb, header.ncx_index as usize, header.encoding);
+    index.map_or(Vec::new(), |index| index.entries.iter().filter_map(|entry| entry.tag(1)).collect())
 }
 
 /// Builds the TOC from the NCX INDX index, resolving each entry's byte offset to
