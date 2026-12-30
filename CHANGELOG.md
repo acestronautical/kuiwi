@@ -9,6 +9,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Find your way back in a book: a third page view lists where you stopped reading or jumped from, with your bookmarks and highlights, and marks them on the slider
 - Find Related in a book's menu shows the whole library with what belongs to that book first, even when a series is spelled differently or only named in the title
 - Sort by series, in the order to read them, with the number on each cover
+- A compact view, with a slim line for each book and about 13 on a screen
 - Sort by size, the largest first, to see what to delete when the drive is full
 - Filter by books you have not opened, started or read, and by the types of file you have. Choose as many as you like.
 - Dictionaries for the Kindle no longer show up among your books

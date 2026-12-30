@@ -345,6 +345,37 @@ pub enum Sort {
     Recent,
 }
 
+/// How books are laid out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "KeptView")]
+pub enum View {
+    /// Covers.
+    Grid,
+    /// A cover and a few lines for each.
+    List,
+    /// Only words, for as many as possible.
+    Compact,
+}
+
+/// Up to 1.2, it was a grid or not.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum KeptView {
+    IsGrid(bool),
+    Name(String),
+}
+
+impl From<KeptView> for View {
+    fn from(kept: KeptView) -> Self {
+        match kept {
+            KeptView::IsGrid(false) => Self::List,
+            KeptView::Name(name) if name == "List" => Self::List,
+            KeptView::Name(name) if name == "Compact" => Self::Compact,
+            _ => Self::Grid,
+        }
+    }
+}
+
 /// How far a book is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Stage {
@@ -357,7 +388,8 @@ pub enum Stage {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Shelf {
-    pub grid: bool,
+    #[serde(alias = "grid")]
+    pub view: View,
     pub sort: Sort,
     pub descending: bool,
     /// Only books that are read this far, or any if there are none.
@@ -368,7 +400,7 @@ pub struct Shelf {
 
 impl Default for Shelf {
     fn default() -> Self {
-        Self { grid: true, sort: Sort::Recent, descending: true, stages: Vec::new(), types: Vec::new() }
+        Self { view: View::Grid, sort: Sort::Recent, descending: true, stages: Vec::new(), types: Vec::new() }
     }
 }
 

@@ -64,6 +64,9 @@ pub fn dots_on_cover(c: &mut Canvas, x: f32, y: f32) {
 /// A circle filled clockwise from the top, up to `part` of it.
 pub fn pie(c: &mut Canvas, x: f32, y: f32, radius: f32, part: f32) {
     c.ring(x, y, radius, 2.5, BLACK);
+    if part <= 0.0 {
+        return;
+    }
     let steps = (part.clamp(0.0, 1.0) * 48.0).round().max(2.0) as usize;
     let around = (0..=steps).map(|n| {
         let turn = std::f32::consts::TAU * n as f32 / 48.0;
@@ -88,6 +91,10 @@ pub fn grid(c: &mut Canvas, x: f32, y: f32, ink: u8) {
 
 pub fn list(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     line_icon(c, lucide::LIST, x, y, 46.0, ink);
+}
+
+pub fn rows(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    line_icon(c, lucide::ROWS_4, x, y, 44.0, ink);
 }
 
 /// A closed book, for one without a cover.

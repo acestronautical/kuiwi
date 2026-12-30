@@ -12,7 +12,7 @@ use kuiwi_book::Page;
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
 use crate::keyboard::{Key, Keyboard};
 use crate::related::{self, Number, show_number};
-use crate::state::{Settings, Shelf, Sort, Stage};
+use crate::state::{Settings, Shelf, Sort, Stage, View};
 use crate::update::{self, Update};
 use crate::widgets::{self, List, Scroll, Sign};
 use crate::{BookInfo, Host, Input, Offer, Status, Way, icons};
@@ -64,7 +64,7 @@ enum Action {
     ScrollAbout(Scroll),
     Sort(Sort),
     Descending(bool),
-    Grid(bool),
+    View(View),
     Stage(Stage),
     /// One of the types of file there are.
     Type(usize),
@@ -585,8 +585,8 @@ impl Library {
                 shelf.descending = descending;
                 self.start_over();
             }
-            Action::Grid(grid) => {
-                shelf.grid = grid;
+            Action::View(view) => {
+                shelf.view = view;
                 self.start_over();
             }
             Action::Stage(stage) => {
@@ -656,10 +656,13 @@ impl Library {
         self.visible.clear();
         if order.is_empty() {
             self.draw_empty(c, area);
-        } else if settings.shelf.grid || self.found {
-            self.draw_grid(c, &settings.shelf, &order, area);
         } else {
-            self.draw_list(c, &settings.shelf, &order, area);
+            match settings.shelf.view {
+                View::Grid => self.draw_grid(c, &settings.shelf, &order, area),
+                View::List if !self.found => self.draw_list(c, &settings.shelf, &order, area),
+                View::List => self.draw_grid(c, &settings.shelf, &order, area),
+                View::Compact => self.draw_compact(c, &settings.shelf, &order, area),
+            }
         }
         self.draw_bottom(c);
         c.fill(Rect::new(0.0, 0.0, w, area.y), WHITE);
@@ -824,7 +827,7 @@ impl Library {
 
     fn draw_list(&mut self, c: &mut Canvas, shelf: &Shelf, order: &[usize], area: Rect) {
         self.fit_covers(c, widgets::grid(area, &mut List::default(), 0).0);
-        for (n, r) in widgets::rows(area, &mut self.list, order.len()) {
+        for (n, r) in widgets::rows(area, &mut self.list, order.len(), widgets::ROW) {
             let index = order[n];
             self.visible.push(index);
             let book = self.books[index].clone();
@@ -843,6 +846,29 @@ impl Library {
             icons::dots(c, r.w - 51.0, r.y + 58.0);
             self.touch.push((r, Action::Read(index)));
             self.touch.push((Rect::new(r.w - 120.0, r.y, 140.0, 130.0), Action::Show(Panel::Book(index))));
+        }
+        self.bar(c, area);
+    }
+
+    fn draw_compact(&mut self, c: &mut Canvas, shelf: &Shelf, order: &[usize], area: Rect) {
+        // For the one at the bottom.
+        self.fit_covers(c, widgets::grid(area, &mut List::default(), 0).0);
+        for (n, r) in widgets::rows(area, &mut self.list, order.len(), widgets::SLIM) {
+            let index = order[n];
+            let book = &self.books[index];
+            let sign = if book.finished { Sign::Tick } else { Sign::Part(book.percent as f32 / 100.0) };
+            let more = self.room(shelf, index).or_else(|| self.number(shelf, index)).unwrap_or_default();
+            // A number says little without its series.
+            let series = self.number(shelf, index).map_or("", |_| book.series.as_str());
+            let below = match (self.is_opening(index), book.author.as_str()) {
+                (true, _) => "Opening…".into(),
+                (_, author) if author.is_empty() || series.is_empty() => format!("{author}{series}"),
+                (_, author) => format!("{author}  |  {series}"),
+            };
+            widgets::slim_row(c, &book.title, &below, sign, &more, r.w - 95.0, r);
+            icons::dots(c, r.w - 51.0, r.y + r.h / 2.0);
+            self.touch.push((r, Action::Read(index)));
+            self.touch.push((Rect::new(r.w - 90.0, r.y, 110.0, r.h), Action::Show(Panel::Book(index))));
         }
         self.bar(c, area);
     }
@@ -894,7 +920,7 @@ impl Library {
         let ways = [("Ascending", None, sorted && !shelf.descending), ("Descending", None, sorted && shelf.descending)];
         row(c, top + 346.0, &ways, &[false, true].map(Action::Descending));
         widgets::heading(c, top + 547.0, "View options");
-        row(c, top + 616.0, &[("Grid", Some(icons::grid), shelf.grid), ("List", Some(icons::list), !shelf.grid)], &[true, false].map(Action::Grid));
+        row(c, top + 616.0, &widgets::VIEWS.map(|(view, name, icon)| (name, Some(icon), view == shelf.view)), &widgets::VIEWS.map(|(view, ..)| Action::View(view)));
     }
 
     /// Every type of file there is, with how many books have it, the most first. One that is chosen stays, so that it can be

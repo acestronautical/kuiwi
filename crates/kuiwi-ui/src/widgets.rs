@@ -4,6 +4,7 @@ use kuiwi_book::Page;
 
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
 use crate::related::show_number;
+use crate::state::View;
 use crate::{BookInfo, Status, icons};
 
 /// The action under a finger. Later areas lie on top of earlier ones.
@@ -161,13 +162,17 @@ pub fn grid(area: Rect, list: &mut List, count: usize) -> ((f32, f32), Vec<(usiz
     ((wide, tall), places.collect())
 }
 
-/// Lays books out one below the other. Returns the place of each one on the screen.
-pub fn rows(area: Rect, list: &mut List, count: usize) -> Vec<(usize, Rect)> {
-    const ROW: f32 = 244.0;
-    let rows = ((area.h - 8.0) / ROW).max(1.0) as usize;
+pub const VIEWS: [(View, &str, icons::Icon); 3] = [(View::Grid, "Grid", icons::grid), (View::List, "List", icons::list), (View::Compact, "Compact", icons::rows)];
+/// The height of a row in a list, and in a compact one.
+pub const ROW: f32 = 244.0;
+pub const SLIM: f32 = 92.0;
+
+/// Lays books out one below the other, each this high. Returns the place of each one on the screen.
+pub fn rows(area: Rect, list: &mut List, count: usize, high: f32) -> Vec<(usize, Rect)> {
+    let rows = ((area.h - 8.0) / high).max(1.0) as usize;
     list.begin(rows, count);
     let top = list.top;
-    (top..count.min(top + rows + 1)).map(|n| (n, Rect::new(0.0, area.y + 8.0 + (n - top) as f32 * ROW, area.w - 113.0, ROW))).collect()
+    (top..count.min(top + rows + 1)).map(|n| (n, Rect::new(0.0, area.y + 8.0 + (n - top) as f32 * high, area.w - 113.0, high))).collect()
 }
 
 /// The cover, title and author of a book in such a row. Returns where the cover is.
@@ -180,6 +185,23 @@ pub fn book_row(c: &mut Canvas, book: &BookInfo, picture: Option<&Page>, r: Rect
     c.text(208.0, r.y + 92.0, &author, plain(29.0), Align::Left);
     c.fill(Rect::new(36.0, r.y + r.h - 1.0, r.w - 36.0, 2.0), BLACK);
     place
+}
+
+/// A book in as little room as possible, with something about it on the right, which ends at `right`.
+pub fn slim_row(c: &mut Canvas, title: &str, below: &str, sign: Sign, more: &str, right: f32, r: Rect) {
+    let middle = r.y + r.h / 2.0;
+    match sign {
+        Sign::None => {}
+        Sign::Tick => c.lines(&[(43.0, middle), (53.0, middle + 10.0), (70.0, middle - 11.0)], 5.0, BLACK),
+        Sign::Part(part) => icons::pie(c, 56.0, middle, 13.0, part),
+    }
+    let wide = if more.is_empty() { 0.0 } else { c.text(right, middle + 10.0, more, plain(29.0), Align::Right) + 25.0 };
+    let inside = right - wide - 95.0;
+    let title = c.fit(title, bold(31.0), inside);
+    c.text(95.0, r.y + 41.0, &title, bold(31.0), Align::Left);
+    let below = c.fit(below, plain(25.0), inside);
+    c.text(95.0, r.y + 75.0, &below, plain(25.0), Align::Left);
+    c.fill(Rect::new(36.0, r.y + r.h - 1.0, r.w - 36.0, 2.0), LIGHT);
 }
 
 /// What comes before the word on a badge.

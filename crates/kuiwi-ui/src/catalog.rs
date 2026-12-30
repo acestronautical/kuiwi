@@ -7,7 +7,7 @@ use kuiwi_book::Page;
 
 use crate::canvas::{Align, BLACK, Canvas, GRAY, Rect, WHITE, bold, plain};
 use crate::keyboard::{Key, Keyboard};
-use crate::state::{CalibreSort, FreeSort, Settings};
+use crate::state::{CalibreSort, FreeSort, Settings, View};
 use crate::widgets::{self, List, Scroll, Sign};
 use crate::{BookInfo, Input, Status, Way, icons};
 
@@ -163,7 +163,7 @@ enum Action {
     /// One of the ways to sort.
     Sort(usize),
     Descending(bool),
-    Grid(bool),
+    View(View),
     /// One of the filters of a group.
     Filter(usize, usize),
     ClearFilters,
@@ -545,8 +545,8 @@ impl Catalog {
                 settings.own_calibre.descending = descending;
                 self.changed = true;
             }
-            Action::Grid(grid) => {
-                settings.shelf.grid = grid;
+            Action::View(view) => {
+                settings.shelf.view = view;
                 self.list = List::default();
             }
             Action::Filter(group, n) => self.filter(settings, group, n),
@@ -696,10 +696,11 @@ impl Catalog {
     }
 
     fn draw_books(&mut self, c: &mut Canvas, settings: &Settings, shown: &[usize], area: Rect) {
-        let (cover, places) = if settings.shelf.grid {
-            widgets::grid(area, &mut self.list, shown.len())
-        } else {
-            ((143.0, 215.0), widgets::rows(area, &mut self.list, shown.len()))
+        let view = settings.shelf.view;
+        let (cover, places) = match view {
+            View::Grid => widgets::grid(area, &mut self.list, shown.len()),
+            View::List => ((143.0, 215.0), widgets::rows(area, &mut self.list, shown.len(), widgets::ROW)),
+            View::Compact => ((0.0, 0.0), widgets::rows(area, &mut self.list, shown.len(), widgets::SLIM)),
         };
         let last = places.last().map_or(0, |(n, _)| n + 1);
         let visible: HashSet<&String> = places.iter().filter_map(|(n, _)| self.entries[shown[*n]].cover.as_ref()).collect();
@@ -713,19 +714,26 @@ impl Catalog {
             let picture = entry.cover.as_ref().and_then(|url| self.covers.get(url)?.as_ref());
             let info = BookInfo { title: entry.title.clone(), author: entry.author.clone(), ..BookInfo::default() };
             let is_here = self.owned[index].is_some();
-            if settings.shelf.grid {
-                let r = widgets::cover(c, &info, picture, *place);
-                if is_here {
-                    widgets::badge(c, r, "Downloaded", Sign::Tick);
+            match view {
+                View::Grid => {
+                    let r = widgets::cover(c, &info, picture, *place);
+                    if is_here {
+                        widgets::badge(c, r, "Downloaded", Sign::Tick);
+                    }
                 }
-            } else {
-                widgets::book_row(c, &info, picture, *place);
-                if is_here {
-                    c.text(208.0, place.y + 142.0, "Downloaded", plain(29.0), Align::Left);
+                View::List => {
+                    widgets::book_row(c, &info, picture, *place);
+                    if is_here {
+                        c.text(208.0, place.y + 142.0, "Downloaded", plain(29.0), Align::Left);
+                    }
+                }
+                View::Compact => {
+                    widgets::slim_row(c, &info.title, &info.author, Sign::None, if is_here { "Downloaded" } else { "" }, place.w - 20.0, *place);
                 }
             }
             self.touch.push((*place, Action::Entry(index)));
-            if let Some(url) = &entry.cover
+            if view != View::Compact
+                && let Some(url) = &entry.cover
                 && !self.covers.contains_key(url)
                 && self.asked.insert(url.clone())
             {
@@ -765,8 +773,8 @@ impl Catalog {
             row(c, top + 216.0, &FREE_SORTS.map(|(sort, name)| (name, None, sort == settings.gutenberg.sort)), &Action::Sort);
         }
         widgets::heading(c, top + below, "View options");
-        let grid = settings.shelf.grid;
-        row(c, top + below + 69.0, &[("Grid", Some(icons::grid), grid), ("List", Some(icons::list), !grid)], &|n| Action::Grid(n == 0));
+        let views = widgets::VIEWS.map(|(view, name, icon)| (name, Some(icon), view == settings.shelf.view));
+        row(c, top + below + 69.0, &views, &|n| Action::View(widgets::VIEWS[n].0));
     }
 
     fn draw_filters(&mut self, c: &mut Canvas, settings: &Settings) {
@@ -856,6 +864,13 @@ impl Catalog {
         let action = c.fit(&action, plain(33.0), c.width() - 104.0);
         let cover = entry.cover.as_ref().and_then(|url| self.covers.get(url)?.as_ref());
         let sheet = widgets::about(c, &info, cover, &[&action], &mut self.about);
+        // The compact view has none yet.
+        if let Some(url) = &entry.cover
+            && !self.covers.contains_key(url)
+            && self.asked.insert(url.clone())
+        {
+            self.asks.push(Ask::Cover { url: url.clone(), width: (143.0 * c.scale()) as u32, height: (215.0 * c.scale()) as u32 });
+        }
         self.touch.push((Rect::new(0.0, 0.0, c.width(), sheet.frame.y), Action::CloseBook));
         self.touch.push((sheet.frame, Action::ScrollAbout(Scroll::Page(true))));
         self.touch.push((Rect { h: 100.0, ..sheet.frame }, Action::CloseBook));

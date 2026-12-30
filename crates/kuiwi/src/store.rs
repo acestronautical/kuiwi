@@ -278,7 +278,9 @@ mod tests {
     #[test]
     fn an_order_from_another_version_leaves_other_settings_alone() {
         let settings: kuiwi_ui::state::Settings = serde_json::from_str(r#"{"shelf":{"grid":false,"sort":"Colour"}}"#).unwrap();
-        assert!(!settings.shelf.grid && settings.shelf.sort == kuiwi_ui::state::Sort::Recent);
+        assert_eq!((settings.shelf.view, settings.shelf.sort), (kuiwi_ui::state::View::List, kuiwi_ui::state::Sort::Recent));
+        let again = serde_json::to_string(&kuiwi_ui::state::View::Compact).unwrap();
+        assert_eq!(serde_json::from_str::<kuiwi_ui::state::View>(&again).unwrap(), kuiwi_ui::state::View::Compact);
         let title: kuiwi_ui::state::Sort = serde_json::from_str(r#""Title""#).unwrap();
         assert_eq!(title, kuiwi_ui::state::Sort::Title);
     }
