@@ -16,6 +16,9 @@ someone wants it.
 - [ ] Text that fits a Kobo too: the device's own name in the app, no Amazon rows where there is no Amazon, a README about
       e-readers, and Unkindle's setup page asking for the brand first. Unkindle keeps its name. On a Kobo it only installs Kuiwi
       beside Kobo's software to begin with; starting straight into Kuiwi may come later.
+- [ ] Page numbers at once in very long books. Kuiwi counts the pages again each time a book is opened, which takes minutes for
+      ten novels in one file. It should keep the count for as long as the font, size and margins stay the same, and say how far
+      it is the first time.
 - [ ] What's new in About, which scrolls and can be read after updating too
 
 ## Sharp and fast
