@@ -183,6 +183,7 @@ impl Reader {
             self.small_size = size;
         }
         self.wanted = trail.iter().skip(top).take(rows).map(|entry| entry.page).collect();
+        self.nearby = trail.iter().skip(top + rows).take(rows).chain(trail.iter().take(top).skip(top.saturating_sub(rows))).map(|entry| entry.page).collect();
         if trail.is_empty() {
             let text = "Pages where you stop reading show up here, with your bookmarks and highlights.";
             c.paragraph(150.0, h * 0.32, w - 300.0, 52.0, 3, text, plain(36.0), None);

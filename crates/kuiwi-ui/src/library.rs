@@ -107,6 +107,8 @@ pub struct Library {
     update: Option<Update>,
     /// Those on the screen, for loading their covers.
     visible: Vec<usize>,
+    /// Those a screen further on, and then those a screen back.
+    nearby: Vec<usize>,
     /// The book that is about to open.
     pub opening: Option<usize>,
     panel: Panel,
@@ -205,6 +207,7 @@ impl Library {
             cover_size: (1, 1),
             update: None,
             visible: Vec::new(),
+            nearby: Vec::new(),
             opening: None,
             panel: Panel::None,
             touch: Vec::new(),
@@ -442,24 +445,28 @@ impl Library {
             // Not for each one, as every redraw makes an e-ink screen flicker.
             return index % 12 == 11 || self.books.iter().all(|book| book.known);
         }
-        let next = self.visible.iter().find(|index| self.books.get(**index).is_some_and(|book| !self.covers.contains_key(&book.path)));
+        let next = self.visible.iter().chain(&self.nearby).find(|index| self.books.get(**index).is_some_and(|book| !self.covers.contains_key(&book.path)));
         let Some(index) = next.copied() else {
             return false;
         };
         let book = &self.books[index];
         if self.covers.len() >= COVERS {
-            let keep: Vec<&PathBuf> = self.visible.iter().filter_map(|index| Some(&self.books.get(*index)?.path)).collect();
+            let keep: Vec<&PathBuf> = self.visible.iter().chain(&self.nearby).filter_map(|index| Some(&self.books.get(*index)?.path)).collect();
             self.covers.retain(|path, _| keep.contains(&path));
         }
         let cover = host.cover(book, self.cover_size.0, self.cover_size.1);
         self.covers.insert(book.path.clone(), cover);
-        self.settled()
+        // Those that nobody sees yet change nothing.
+        self.visible.contains(&index) && self.have_covers(&self.visible)
     }
 
-    /// Whether everything on the screen has its cover.
+    fn have_covers(&self, books: &[usize]) -> bool {
+        books.iter().filter_map(|index| self.books.get(*index)).all(|book| self.covers.contains_key(&book.path))
+    }
+
+    /// Whether everything on the screen has its cover, and what is close to it too.
     pub fn settled(&self) -> bool {
-        self.books.iter().all(|book| book.known)
-            && self.visible.iter().filter_map(|index| self.books.get(*index)).all(|book| self.covers.contains_key(&book.path))
+        self.books.iter().all(|book| book.known) && self.have_covers(&self.visible) && self.have_covers(&self.nearby)
     }
 
     pub fn input(&mut self, c: &Canvas, settings: &mut Settings, input: Input) -> Wish {
@@ -654,6 +661,7 @@ impl Library {
         let area = Rect::new(0.0, if self.found { 247.0 } else { 320.0 }, w, 0.0);
         let area = Rect { h: h - 111.0 - area.y, ..area };
         self.visible.clear();
+        self.nearby.clear();
         if order.is_empty() {
             self.draw_empty(c, area);
         } else {
@@ -777,6 +785,7 @@ impl Library {
     fn draw_grid(&mut self, c: &mut Canvas, shelf: &Shelf, order: &[usize], area: Rect) {
         let (size, places) = widgets::grid(area, &mut self.list, order.len());
         self.fit_covers(c, size);
+        self.nearby = widgets::nearby(&places, order.len()).map(|n| order[n]).collect();
         for (n, place) in places {
             let index = order[n];
             self.visible.push(index);
@@ -827,7 +836,9 @@ impl Library {
 
     fn draw_list(&mut self, c: &mut Canvas, shelf: &Shelf, order: &[usize], area: Rect) {
         self.fit_covers(c, widgets::grid(area, &mut List::default(), 0).0);
-        for (n, r) in widgets::rows(area, &mut self.list, order.len(), widgets::ROW) {
+        let places = widgets::rows(area, &mut self.list, order.len(), widgets::ROW);
+        self.nearby = widgets::nearby(&places, order.len()).map(|n| order[n]).collect();
+        for (n, r) in places {
             let index = order[n];
             self.visible.push(index);
             let book = self.books[index].clone();
@@ -1093,7 +1104,8 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::{Library, matches, surname};
-    use crate::BookInfo;
+    use crate::canvas::Rect;
+    use crate::{BookInfo, widgets};
     use crate::state::{Shelf, Sort, Stage};
 
     fn book(title: &str, author: &str, opened: u64) -> BookInfo {
@@ -1173,6 +1185,14 @@ mod tests {
         assert_eq!((library.formats(1), library.formats(2)), (vec![1, 0], vec![2]), "one format is nothing to choose from");
         assert_eq!((library.shown_for(0), library.shown_for(1)), (Some(1), None));
         assert_eq!((library.next_format(1), library.next_format(0), library.next_format(2)), (Some(0), None, None));
+    }
+
+    #[test]
+    fn the_next_screen_has_its_covers_before_anyone_goes_there() {
+        let places: Vec<_> = (6..15).map(|n| (n, Rect::new(0.0, 0.0, 1.0, 1.0))).collect();
+        assert_eq!(widgets::nearby(&places, 100).collect::<Vec<_>>(), (15..24).chain(0..6).collect::<Vec<_>>());
+        assert_eq!(widgets::nearby(&places, 17).collect::<Vec<_>>(), [15, 16, 0, 1, 2, 3, 4, 5]);
+        assert_eq!(widgets::nearby(&[], 0).count(), 0);
     }
 
     #[test]

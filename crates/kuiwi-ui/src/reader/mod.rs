@@ -207,6 +207,8 @@ pub struct Reader {
     read: Option<String>,
     /// Pages that a view shows as small pictures, in order.
     wanted: Vec<usize>,
+    /// Those a screen further on, and then those a screen back.
+    nearby: Vec<usize>,
     edit: Option<Edit>,
     keyboard: Keyboard,
     query: String,
@@ -265,6 +267,7 @@ impl Reader {
             found: None,
             came_from: None,
             wanted: Vec::new(),
+            nearby: Vec::new(),
             edit: None,
             keyboard: Keyboard::default(),
             query: String::new(),
@@ -442,12 +445,14 @@ impl Reader {
         if matches!(self.panel, Panel::Grid { .. } | Panel::Trail { .. }) {
             let still = |page: &usize| !self.small.contains_key(page);
             if let Some(n) = self.wanted.iter().position(still) {
-                let page = self.wanted[n];
-                let drawn = self.book.draw(page)?;
-                let (w, h) = self.small_size;
-                self.small.insert(page, Canvas::shrink(&drawn.without_margins(), w, h));
+                self.draw_small(self.wanted[n])?;
                 // A row at a time, as each redraw makes an e-ink screen flicker.
                 return Ok(n % 3 == 2 || !self.wanted.iter().any(|page| !self.small.contains_key(page)));
+            }
+            // Nobody sees these yet.
+            if let Some(page) = self.nearby.iter().copied().find(|page| still(page)) {
+                self.draw_small(page)?;
+                return Ok(false);
             }
         }
         let next = self.page + 1;
@@ -459,6 +464,19 @@ impl Reader {
             self.book.prepare_after(self.page)?;
         }
         Ok(false)
+    }
+
+    fn draw_small(&mut self, page: usize) -> Result<()> {
+        // Each takes about 100 KB.
+        const MOST: usize = 60;
+        if self.small.len() >= MOST {
+            let (wanted, nearby) = (&self.wanted, &self.nearby);
+            self.small.retain(|page, _| wanted.contains(page) || nearby.contains(page));
+        }
+        let drawn = self.book.draw(page)?;
+        let (w, h) = self.small_size;
+        self.small.insert(page, Canvas::shrink(&drawn.without_margins(), w, h));
+        Ok(())
     }
 
     /// How much of the book is counted.

@@ -232,6 +232,7 @@ impl Reader {
             self.small_size = size;
         }
         self.wanted = (top..=(top + 8).min(self.book.pages())).collect();
+        self.nearby = (top + 9..=(top + 17).min(self.book.pages())).chain(top.saturating_sub(9).max(1)..top).collect();
         for page in top..=(top + 8).min(self.book.pages()) {
             let n = page - top;
             let x = left + (n % 3) as f32 * (small_w + gap);

@@ -221,6 +221,8 @@ pub struct Catalog {
     covers: HashMap<String, Option<Page>>,
     /// Covers on their way.
     asked: HashSet<String>,
+    /// Those of the books on the screen.
+    visible: HashSet<String>,
     open: Option<Open>,
     panel: Panel,
     query: String,
@@ -317,6 +319,7 @@ impl Catalog {
             list: List::default(),
             covers: HashMap::new(),
             asked: HashSet::new(),
+            visible: HashSet::new(),
             open: None,
             panel: Panel::None,
             query: String::new(),
@@ -388,7 +391,11 @@ impl Catalog {
             }
             News::Cover { url, cover } => {
                 self.asked.remove(&url);
+                let seen = self.visible.contains(&url) || self.open.as_ref().is_some_and(|open| open.entry.cover.as_ref() == Some(&url));
                 self.covers.insert(url, cover);
+                if !seen {
+                    return Wish::Nothing;
+                }
             }
             News::Getting(percent) => {
                 let Some(open) = &mut self.open else { return Wish::Nothing };
@@ -703,9 +710,11 @@ impl Catalog {
             View::Compact => ((0.0, 0.0), widgets::rows(area, &mut self.list, shown.len(), widgets::SLIM)),
         };
         let last = places.last().map_or(0, |(n, _)| n + 1);
-        let visible: HashSet<&String> = places.iter().filter_map(|(n, _)| self.entries[shown[*n]].cover.as_ref()).collect();
+        let nearby: Vec<usize> = widgets::nearby(&places, shown.len()).map(|n| shown[n]).collect();
+        self.visible = places.iter().filter_map(|(n, _)| self.entries[shown[*n]].cover.clone()).collect();
         if self.covers.len() > COVERS {
-            self.covers.retain(|url, _| visible.contains(url));
+            let keep: HashSet<&String> = self.visible.iter().chain(nearby.iter().filter_map(|index| self.entries[*index].cover.as_ref())).collect();
+            self.covers.retain(|url, _| keep.contains(url));
         }
         let s = c.scale();
         for (n, place) in &places {
@@ -740,11 +749,19 @@ impl Catalog {
                 self.asks.push(Ask::Cover { url: url.clone(), width: (cover.0 * s) as u32, height: (cover.1 * s) as u32 });
             }
         }
+        // What is on the screen comes first, and then what is close to it.
+        if view != View::Compact && self.visible.iter().all(|url| self.covers.contains_key(url)) {
+            for url in nearby.iter().filter_map(|index| self.entries[*index].cover.as_ref()) {
+                if !self.covers.contains_key(url) && self.asked.insert(url.clone()) {
+                    self.asks.push(Ask::Cover { url: url.clone(), width: (cover.0 * s) as u32, height: (cover.1 * s) as u32 });
+                }
+            }
+        }
         // The rest of the list comes before anyone gets to the end of this.
         if !self.more
             && !self.stuck
             && !self.changed
-            && last + 2 * places.len() >= shown.len()
+            && last + 3 * places.len() >= shown.len()
             && let Some(next) = &self.next
         {
             self.asks.push(Ask::List { number: self.number, search: self.wanted(settings), next: Some(next.clone()) });
