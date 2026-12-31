@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub use scene::{Room, picture, whereabouts};
+pub use scene::{ROOF, Room, picture, whereabouts};
 
 use crate::Clock;
 
@@ -30,11 +30,11 @@ impl Tally {
     /// evening, and there should be something new for everyone after a few books.
     fn pace(&self, owned: usize) -> (usize, usize) {
         match self.lately {
-            0..=3 => (50, usize::from(owned > 0 && owned.is_multiple_of(2))),
-            4..=8 => (75, 1),
-            9..=15 => (100, 1),
-            16..=30 => (150, 3),
-            _ => (250, 5),
+            0..=3 => (50, usize::from(owned > 0 && owned.is_multiple_of(3))),
+            4..=8 => (75, usize::from(owned > 0 && owned.is_multiple_of(2))),
+            9..=15 => (100, usize::from(owned > 0 && owned.is_multiple_of(2))),
+            16..=30 => (125, 1),
+            _ => (150, 1),
         }
     }
 }
@@ -57,11 +57,11 @@ pub const THINGS: [Thing; 18] = [
     thing("rug", "A knitting set", 40),
     thing("fern", "A fern", 30),
     thing("paints", "Paint", 40),
+    thing("armchair", "A better armchair", 60),
     thing("table", "A little table", 40),
     thing("cushion", "A cushion and a blanket", 40),
     thing("tea", "A tea set", 50),
     thing("flags", "Paper flags", 30),
-    thing("armchair", "A better armchair", 80),
     thing("kite", "A kite", 40),
     thing("umbrella", "An umbrella", 40),
     thing("weights", "Weights", 60),
@@ -116,10 +116,14 @@ pub struct Burrow {
     pub planted: Option<(i64, usize)>,
     /// When it last did what it does when nothing else is going on.
     pub did: BTreeMap<String, i64>,
+    /// How often it has painted.
+    pub painted: usize,
 }
 
-/// The kiwi of 1.8.5 starts over, as so much is new for it.
+/// The kiwi of 1.9 starts over, as so much is new for it.
 pub const BORN: u32 = 1;
+
+const PAINTS: &str = "k-paints";
 
 /// It plants a tree once so many books are finished.
 const PLANTS: usize = 5;
@@ -252,8 +256,18 @@ impl Burrow {
     /// Remembers what it does, so that it does something else for a while.
     pub fn remember(&mut self, tally: &Tally, clock: &Clock, southern: bool) {
         if whereabouts(self, tally, clock) == Room::First {
-            self.did.insert(scene::does(self, tally, clock, southern).into(), self.earned);
+            let does = scene::does(self, tally, clock, southern);
+            let is_new = self.did.insert(does.into(), self.earned) != Some(self.earned);
+            self.painted += usize::from(is_new && does == PAINTS);
         }
+    }
+
+    /// How many paintings are finished. The one it is at is not, and there is one at least, as it keeps at it after it has got paint.
+    pub fn paintings(&self) -> usize {
+        if !self.has("paints") || self.is_making("paints") {
+            return 0;
+        }
+        self.painted.saturating_sub(usize::from(self.did.get(PAINTS) == Some(&self.earned))).max(1)
     }
 
     /// When it is dry it plants a tree, if there is nothing else to do. Returns whether it does.
@@ -425,14 +439,14 @@ mod tests {
 
     #[test]
     fn a_treat_comes_at_once_and_is_gone_the_next_time() {
-        let mut burrow = Burrow { owned: vec!["rug".into(), "fern".into()], ..Burrow::default() };
+        let mut burrow = Burrow { owned: vec!["rug".into(), "fern".into(), "paints".into()], ..Burrow::default() };
         burrow.visit(&read(9));
         assert!(burrow.give(&read(9)) && burrow.ordered.is_none());
         assert_eq!(burrow.treat().map(|treat| treat.id), Some("takeout"));
         assert_eq!(burrow.points(&read(9)), 80);
         come(&mut burrow, &read(9));
         assert!(burrow.treat().is_none());
-        assert_eq!(burrow.next().map(|(next, price)| (next.id, price)), Some(("paints", 20)));
+        assert_eq!(burrow.next().map(|(next, price)| (next.id, price)), Some(("armchair", 30)));
     }
 
     #[test]
@@ -448,7 +462,7 @@ mod tests {
             wishes.extend(burrow.next().map(|(next, price)| (next.id, price)));
             assert!(burrow.give(&much));
         }
-        assert_eq!(wishes[..7], [("rug", 20), ("takeout", 10), ("ice", 10), ("puzzle", 20), ("cake", 20), ("takeout", 10), ("fern", 80)]);
+        assert_eq!(wishes[..7], [("rug", 20), ("takeout", 10), ("fern", 50), ("ice", 10), ("paints", 60), ("puzzle", 20), ("armchair", 90)]);
     }
 
     #[test]
@@ -485,6 +499,24 @@ mod tests {
     }
 
     #[test]
+    fn a_painting_hangs_once_it_is_done_and_only_counts_once() {
+        let clock = Clock { year: 2027, month: 6, day: 11, hour: 12, minute: 0 };
+        let mut burrow = Burrow { owned: vec!["paints".into()], earned: 20, met: Some((2026, 5, 9)), ..Burrow::default() };
+        assert_eq!((burrow.paintings(), Burrow::default().paintings()), (1, 0));
+        let mut shown = vec![1];
+        for _ in 0..200 {
+            come(&mut burrow, &read(3));
+            for _ in 0..3 {
+                burrow.remember(&read(3), &clock, false);
+            }
+            let is_painting = scene::does(&burrow, &read(3), &clock, false) == PAINTS;
+            assert_eq!(burrow.paintings(), (burrow.painted - usize::from(is_painting)).max(1));
+            shown.push(burrow.paintings());
+        }
+        assert!(shown.windows(2).all(|two| two[1] - two[0] <= 1) && *shown.last().unwrap() > 3, "{shown:?}");
+    }
+
+    #[test]
     fn a_letter_comes_for_every_ten_books() {
         let burrow = Burrow { wish: Some(("nest".into(), 900)), seen: 9, ..Burrow::default() };
         assert_eq!((burrow.news(&read(9)), burrow.news(&read(10))), (News::Hello, News::Letter));
@@ -506,7 +538,7 @@ mod tests {
             let years = f64::from(days) / 360.0;
             let every = f64::from(days) / (burrow.owned.len() + burrow.treats) as f64;
             println!("{a_year} books a year: {years:.1} years, something new every {every:.0} days");
-            assert!((1.5..10.0).contains(&years) && every < 120.0, "{years} years, every {every} days, at {a_year} books a year");
+            assert!((0.7..10.0).contains(&years) && every < 120.0, "{years} years, every {every} days, at {a_year} books a year");
         }
     }
 

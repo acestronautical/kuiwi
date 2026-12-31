@@ -1011,14 +1011,16 @@ impl SettingsScreen {
             self.scene = Some((now, picture));
         }
         let Some((_, picture)) = &self.scene else { return };
-        let high = picture.height as f32 / c.scale();
+        // What reaches up behind the title is on top of the rest.
+        let roof = burrow::ROOF as f32 * w / 1264.0;
+        let high = picture.height as f32 / c.scale() - roof;
         // The sky goes up behind the title. Below the burrow all is earth.
         let top = 130.0;
         let shown = |gray: u8| if c.dark { 255 - gray } else { gray };
         let (sky, earth, light) = (shown(picture.gray[picture.width as usize / 2]), shown(BLACK), shown(WHITE));
         c.fill(Rect::new(0.0, 0.0, w, top), sky);
         c.fill(Rect::new(0.0, top + high - 2.0, w, h), earth);
-        c.picture(picture, 0.0, top);
+        c.picture(picture, 0.0, top - roof);
         if c.dark {
             c.fill(Rect::new(0.0, 0.0, w, 212.0), WHITE);
         }
@@ -1084,6 +1086,10 @@ impl SettingsScreen {
         self.touch.push((quick, Action::Quick));
         let mut left = 65.0;
         if self.pages.len() > 1 {
+            // The tree is behind it.
+            if page == Page::Burrow {
+                c.panel(Rect::new(18.0, 118.0, 80.0, 80.0), 40.0, 3.0, BLACK, WHITE);
+            }
             icons::back(c, 58.0, 158.0);
             self.touch.push((Rect::new(0.0, 97.0, 500.0, 115.0), Action::Back));
             left = 137.0;

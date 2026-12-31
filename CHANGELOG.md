@@ -2,13 +2,15 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
-## 1.8.5
+## 1.9.0
 
 - The kiwi's pictures are cleaner, with nothing missing and no bits of other pictures around them, and many are drawn again
 - New things for the kiwi to do, to wish for and to celebrate
 - The kiwi makes a mess, cleans it up and takes it out, and starts with an old armchair and a stump until it can afford better
 - The kiwi plants a tree, which grows with the books you finish and changes with the seasons
 - The kiwi does not repeat itself as soon, and what it wishes for costs less
+- When its room is full, the kiwi digs its way to a second one sooner, and carries its books over within a few visits
+- The kiwi keeps painting. Once its walls are full, each new picture takes the place of the oldest.
 - The kiwi's tracks go by pages: one for every five you read, in short books as in long ones
 - The kiwi starts over with an empty burrow, as so much is new. Your reading list, places and highlights stay as they are.
 - Take the kiwi and your reading list along to a new e-reader: Settings, Extras, Back up the kiwi

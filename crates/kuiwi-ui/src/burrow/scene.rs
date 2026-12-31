@@ -7,9 +7,13 @@ use crate::Clock;
 
 const WIDE: usize = 1264;
 const HIGH: usize = parts::BURROW + 843;
-/// From how many books on the kiwi digs, before the first room is full.
-const DIGS: usize = 88;
-const FIRST: usize = parts::SHELF + parts::GROWS.len();
+/// Rows of sky above that, behind the clock and the icons, where only the tree reaches once it is old.
+pub const ROOF: usize = 130;
+/// With this one there are too many books. The kiwi swims in them once, and then digs.
+const DIGS: usize = 81;
+/// From how many on there is a second room, and how many books it carries over there between two visits.
+const OPENS: usize = 90;
+const CARRIES: usize = 8;
 /// From how many on the chair is full of them.
 const SEATED: usize = 96;
 /// From how many on they need the fern's corner. It stands on the stump until there is a second room.
@@ -24,7 +28,7 @@ pub enum Room {
 impl Room {
     /// Whether there is a second one yet.
     pub fn is_dug(tally: &Tally) -> bool {
-        tally.finished > FIRST
+        tally.finished >= OPENS
     }
 }
 
@@ -67,12 +71,14 @@ const EARLY: usize = parts::SHELF;
 const ON_STUMP: [&str; 6] = ["k-stumpcoffee", "k-eats", "k-standson", "k-shelves", "k-tea", "k-sweeps"];
 /// What stands on the table, or needs it free.
 const AT_TABLE: [&str; 3] = ["k-morning", "k-eats-table", "k-tea-table"];
+/// What it paints, one after the other, and the middle of each place on the walls. That there is no number that divides both lets
+/// each of them hang everywhere in time.
+const PAINTINGS: [&str; 11] = ["p-sunny", "p-cup", "p-hill", "p-portrait", "p-snail", "p-boat", "p-worm", "p-moon", "p-hedgehog", "p-fern", "p-splash"];
+const PLACES: [(usize, usize); 3] = [(980, 827), (751, 979), (687, 893)];
 /// Things pile up for so many visits. Then it cleans, and takes it all out.
 const MESSY: i64 = 18;
 /// From how many books on one of the piles is as high as it gets, and good to sleep on.
 const HIGH_PILE: usize = 78;
-/// From how many on there is no floor left, until there is a second room.
-const SEA: usize = FIRST - 2;
 
 const IDEAS: [Pose; 41] = [
     pose("k-looks", "", 0, ALWAYS, When::Any),
@@ -96,7 +102,7 @@ const IDEAS: [Pose; 41] = [
     pose("k-hero", "cushion", 1, ALWAYS, When::Any),
     pose("k-straightens", "paints", 0, SEATED - 1, When::Any),
     pose("k-chases", "", 0, ALWAYS, When::Sun),
-    pose("k-waters", "fern", 0, FIRST, When::Any),
+    pose("k-waters", "fern", 0, ALWAYS, When::Any),
     pose("k-tent", "cushion", 15, ALWAYS, When::Any),
     pose("k-paints", "paints", 0, ALWAYS, When::Any),
     pose("k-snowkiwi", "", 0, ALWAYS, When::Snow),
@@ -115,7 +121,7 @@ const IDEAS: [Pose; 41] = [
     pose("k-records", "gramophone", 0, ALWAYS, When::Any),
     pose("k-types", "typewriter", 0, ALWAYS, When::Any),
     pose("k-bath", "tub", 0, ALWAYS, When::Any),
-    pose("k-tunnel", "", FIRST + 1, ALWAYS, When::Any),
+    pose("k-tunnel", "", 0, ALWAYS, When::Any),
 ];
 
 /// Where it sits in the chair, whose near arm is in front of it.
@@ -209,16 +215,9 @@ impl Picture {
         picture
     }
 
-    /// The tree it planted, as it is in this season.
-    fn grow(&mut self, stage: usize, month: u32, is_dark: bool) {
-        let season = match month {
-            _ if stage < 3 => "summer",
-            3..=5 => "spring",
-            10 | 11 => "autumn",
-            12 | 1 | 2 => "winter",
-            _ => "summer",
-        };
-        let name = format!("g-{stage}-{season}");
+    /// The tree it planted, or its top, as it is in this season.
+    fn grow(&mut self, which: &str, is_dark: bool) {
+        let name = format!("g-{which}");
         let mut layer = Layer::open(&name);
         if is_dark {
             layer.pixels.as_chunks_mut::<2>().0.iter_mut().for_each(|pixel| pixel[0] = (u32::from(pixel[0]) * 150 / 255) as u8);
@@ -226,10 +225,16 @@ impl Picture {
         self.put_layer(&name, layer);
     }
 
-    /// The table is higher than the stump.
-    fn put_moved(&mut self, name: &str, down: isize) {
+    /// The table is lower than the stump, and further to the right.
+    fn put_moved(&mut self, name: &str, (right, down): (usize, usize)) {
         let (at, layer) = (part(name), Layer::open(name));
-        self.copy(&layer, (0, 0, layer.wide, layer.pixels.len() / 2 / layer.wide), (at.x, at.y.saturating_add_signed(down)));
+        self.copy(&layer, (0, 0, layer.wide, layer.pixels.len() / 2 / layer.wide), (at.x + right, at.y + down));
+    }
+
+    fn put_around(&mut self, name: &str, (x, y): (usize, usize)) {
+        let layer = Layer::open(name);
+        let high = layer.pixels.len() / 2 / layer.wide;
+        self.copy(&layer, (0, 0, layer.wide, high), (x - layer.wide / 2, y - high / 2));
     }
 
     fn put(&mut self, name: &str) {
@@ -253,7 +258,7 @@ impl Picture {
 
     /// Puts a piece of a layer somewhere.
     fn copy(&mut self, layer: &Layer, (left, top, wide, high): (usize, usize, usize, usize), (x, y): (usize, usize)) {
-        for row in 0..high.min(HIGH.saturating_sub(y)) {
+        for row in 0..high.min((self.0.len() / WIDE).saturating_sub(y)) {
             for column in 0..wide.min(WIDE.saturating_sub(x)) {
                 let from = 2 * ((top + row) * layer.wide + left + column);
                 let (gray, cover) = (u32::from(layer.pixels[from]), u32::from(layer.pixels[from + 1]));
@@ -353,8 +358,9 @@ pub fn whereabouts(burrow: &Burrow, tally: &Tally, clock: &Clock) -> Room {
     if burrow.moved == Some(burrow.earned) {
         return Room::Library;
     }
-    let is_busy = if is_night(clock) { kept(tally.finished) < held("l-naps") } else { burrow.is_planting() || burrow.is_carrying() || burrow.is_unpacking() || burrow.treat().is_some() };
-    let is_away = !is_busy && mix(burrow.earned, 9) % 3 == 0;
+    let is_busy = if is_night(clock) { there(burrow, tally) < held("l-naps") } else { burrow.is_planting() || burrow.is_carrying() || burrow.is_unpacking() || burrow.treat().is_some() };
+    // While it carries books over, it goes back and forth.
+    let is_away = !is_busy && if is_moving(burrow, tally) { burrow.moved.is_some_and(|moved| (burrow.earned - moved) % 2 == 0) } else { mix(burrow.earned, 9) % 3 == 0 };
     if Room::is_dug(tally) && is_away { Room::Library } else { Room::First }
 }
 
@@ -387,14 +393,48 @@ pub fn picture(burrow: &Burrow, tally: &Tally, clock: &Clock, room: Room, southe
     let mut p = if room == Room::Library { library(burrow, tally, clock, is_here) } else { first(burrow, tally, clock, is_here, southern) };
     // Sixteen grays are all there is.
     p.0.iter_mut().for_each(|gray| *gray = ((u16::from(*gray) + 8) / 17 * 17) as u8);
-    let whole = Page { width: WIDE as u32, height: HIGH as u32, gray: p.0, cover: true };
-    if wide == WIDE { whole } else { crate::Canvas::shrink(&whole, wide, wide * HIGH / WIDE) }
+    let mut gray = vec![p.0[WIDE / 2]; WIDE * ROOF];
+    if room == Room::First
+        && let Some(stage) = burrow.tree(tally)
+        && stage == OLD
+    {
+        let (above, month) = above(clock, southern);
+        let mut top = Picture(gray);
+        top.grow(&format!("{stage}-{}-top", season(stage, month)), above == "a-night");
+        gray = top.0;
+        gray.iter_mut().for_each(|gray| *gray = ((u16::from(*gray) + 8) / 17 * 17) as u8);
+    }
+    gray.append(&mut p.0);
+    let high = HIGH + ROOF;
+    let whole = Page { width: WIDE as u32, height: high as u32, gray, cover: true };
+    if wide == WIDE { whole } else { crate::Canvas::shrink(&whole, wide, wide * high / WIDE) }
+}
+
+/// How many books are in the first room. Once there is another, only those on the shelf stay.
+fn here(burrow: &Burrow, tally: &Tally) -> usize {
+    if !Room::is_dug(tally) {
+        return tally.finished;
+    }
+    let visits = burrow.moved.map_or(usize::MAX, |moved| (burrow.earned - moved).max(0) as usize);
+    OPENS.saturating_sub(visits.saturating_add(1).saturating_mul(CARRIES)).max(parts::SHELF)
+}
+
+fn is_digging(tally: &Tally) -> bool {
+    (DIGS..OPENS).contains(&tally.finished)
+}
+
+/// Whether it still carries books over.
+fn is_moving(burrow: &Burrow, tally: &Tally) -> bool {
+    Room::is_dug(tally) && here(burrow, tally) > parts::SHELF
 }
 
 /// How many books are in the second room. Once it is full, some are given away, and it fills up again.
-fn kept(finished: usize) -> usize {
+fn there(burrow: &Burrow, tally: &Tally) -> usize {
+    kept(tally.finished - here(burrow, tally))
+}
+
+fn kept(books: usize) -> usize {
     const GIVEN: usize = 30;
-    let books = finished.saturating_sub(FIRST);
     if books <= parts::LIBRARY { books } else { parts::LIBRARY - GIVEN + 1 + (books - parts::LIBRARY - 1) % GIVEN }
 }
 
@@ -408,12 +448,13 @@ fn library(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool) -> Pict
             }
         }
     }
-    let books = kept(tally.finished);
+    let books = there(burrow, tally);
     let kiwi = is_here.then(|| {
         // It packs those it gives away while there are few left.
-        let has_given = tally.finished > FIRST + parts::LIBRARY && books < parts::LIBRARY - 20;
+        let has_given = tally.finished - here(burrow, tally) > parts::LIBRARY && books < parts::LIBRARY - 20;
         match turn(burrow.earned, 3, 13) {
             _ if burrow.moved == Some(burrow.earned) => "l-ladder",
+            _ if is_moving(burrow, tally) && !is_night(clock) => "l-ladder",
             _ if is_night(clock) => "l-naps",
             0 if has_given => "l-packs",
             1 => "l-ladder",
@@ -429,6 +470,20 @@ fn library(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool) -> Pict
         p.put(kiwi);
     }
     p
+}
+
+/// The last stage of the tree. It is higher than the picture.
+const OLD: usize = 6;
+
+/// How the tree looks in a month. A young one always looks the same.
+fn season(stage: usize, month: u32) -> &'static str {
+    match month {
+        _ if stage < 3 => "summer",
+        3..=5 => "spring",
+        10 | 11 => "autumn",
+        12 | 1 | 2 => "winter",
+        _ => "summer",
+    }
 }
 
 /// What it is like outside, and the month as it is in the north.
@@ -457,19 +512,19 @@ pub fn can_plant(clock: &Clock, southern: bool) -> bool {
     !is_night(clock) && !["a-rain", "a-snow"].contains(&above(clock, southern).0)
 }
 
-fn has_tree(tally: &Tally, clock: &Clock) -> bool {
-    clock.month == 12 && (10..=26).contains(&clock.day) && tally.finished < parts::SHELF + 10
+fn has_tree(books: usize, clock: &Clock) -> bool {
+    clock.month == 12 && (10..=26).contains(&clock.day) && books < parts::SHELF + 10
 }
 
 fn is_on_stump(burrow: &Burrow, books: usize) -> bool {
-    burrow.has("fern") && (CORNERED..=FIRST).contains(&books)
+    burrow.has("fern") && books >= CORNERED
 }
 
 /// What it does when nothing else is going on: one of those it has not done for the longest time.
 fn idea(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> Option<&'static str> {
-    let (books, is_dark, has_table) = (tally.finished, !(7..19).contains(&clock.hour), burrow.has("table"));
+    let (books, is_dark, has_table) = (here(burrow, tally), !(7..19).contains(&clock.hour), burrow.has("table"));
     let (above, _) = above(clock, southern);
-    let (has_tree, on_stump) = (has_tree(tally, clock), is_on_stump(burrow, books));
+    let (has_tree, on_stump) = (has_tree(books, clock), is_on_stump(burrow, books));
     let goes_on = |pose: &Pose| burrow.did.get(pose.part) == Some(&burrow.earned);
     let fits = |pose: &Pose| {
         let is_time = match pose.when {
@@ -483,7 +538,7 @@ fn idea(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> Option
             When::Morning => goes_on(pose) || (7..11).contains(&clock.hour),
             When::Washing => goes_on(pose) || (7..10).contains(&clock.hour) || clock.hour >= 21,
         };
-        is_time && (pose.needs.is_empty() || burrow.has(pose.needs)) && (pose.books.0..=pose.books.1).contains(&books) && !(has_tree && meet(pose.part, "w-tree")) && !((on_stump || has_table) && ON_STUMP.contains(&pose.part)) && !(on_stump && AT_TABLE.contains(&pose.part)) && !(has_table && pose.part == "k-waters") && (pose.part != "k-tea-table" || burrow.has("tea"))
+        is_time && (pose.needs.is_empty() || burrow.has(pose.needs)) && (pose.books.0..=pose.books.1).contains(&books) && !(has_tree && meet(pose.part, "w-tree")) && !((on_stump || has_table) && ON_STUMP.contains(&pose.part)) && !(on_stump && AT_TABLE.contains(&pose.part)) && !(has_table && pose.part == "k-waters") && (pose.part != "k-tunnel" || Room::is_dug(tally)) && (pose.part != "k-tea-table" || burrow.has("tea"))
     };
     // It goes on until someone has read again.
     if let Some(pose) = IDEAS.iter().find(|pose| goes_on(pose) && fits(pose)) {
@@ -498,9 +553,9 @@ fn idea(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> Option
 
 /// What the kiwi does.
 pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'static str {
-    let (books, slot, is_night, has_table) = (tally.finished, burrow.earned, is_night(clock), burrow.has("table"));
+    let (books, slot, is_night, has_table) = (here(burrow, tally), burrow.earned, is_night(clock), burrow.has("table"));
     let (above, _) = above(clock, southern);
-    let (has_tree, on_stump) = (has_tree(tally, clock), is_on_stump(burrow, books));
+    let (has_tree, on_stump) = (has_tree(books, clock), is_on_stump(burrow, books));
     let feast = celebrates(burrow, clock);
     let has_just_read = ["k-reads", "k-reads2", "k-reads3"].iter().filter_map(|part| burrow.did.get(*part)).any(|did| (1..12).contains(&(slot - did)));
     let mess = slot.rem_euclid(MESSY);
@@ -538,7 +593,12 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
         () if slot % 2 == 0 && feast.is_some_and(|feast| !(has_tree && meet(feast, "w-tree"))) => feast.unwrap_or("k-looks"),
         () if burrow.is_making("rug") && slot % 2 == 0 => "k-knits",
         () if burrow.is_making("paints") && slot % 2 == 0 => "k-paints",
-        () if (DIGS..=FIRST).contains(&books) && mix(slot, 15) % 5 == 0 => "k-digs",
+        () if is_moving(burrow, tally) => {
+            let ways = ["k-balances", "k-carries-hug", "k-carries-push", "k-carries"];
+            let way = ways[(slot / 2) as usize % ways.len()];
+            if has_tree && meet(way, "w-tree") { "k-carries" } else { way }
+        }
+        () if is_digging(tally) && (burrow.brought == Some(slot - 1) || mix(slot, 15) % 6 == 0) => "k-digs",
         // It looks whether something has come.
         () if burrow.ordered.is_some() && above != "a-rain" => "k-mail",
         // Now and then it reads along.
@@ -552,21 +612,21 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
 }
 
 fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern: bool) -> Picture {
-    let (books, today, slot) = (tally.finished, day(clock), burrow.earned);
+    let (books, today, slot) = (here(burrow, tally), day(clock), burrow.earned);
     let is_night = is_night(clock);
     let is_dark = !(7..19).contains(&clock.hour);
     // It does not leave its tree up for long.
     let is_holiday = clock.month == 12 && (10..=26).contains(&clock.day);
     let has_room = books < parts::SHELF + 10;
-    let (has_tree, on_stump) = (has_tree(tally, clock), is_on_stump(burrow, books));
+    let (has_tree, on_stump) = (has_tree(books, clock), is_on_stump(burrow, books));
     let (above, month) = above(clock, southern);
     let has_table = burrow.has("table");
     let mess = slot.rem_euclid(MESSY);
     let kiwi = is_here.then(|| does(burrow, tally, clock, southern));
-    if (SEA..=FIRST).contains(&books) {
+    if books == DIGS && burrow.is_carrying() && burrow.treat().is_none() {
         let mut p = Picture::open(if is_night { "sea-sleeps-dark" } else if is_dark { "sea-swims-dark" } else { "sea-swims" }, above);
         if let Some(stage) = burrow.tree(tally) {
-            p.grow(stage, month, is_dark);
+            p.grow(&format!("{stage}-{}", season(stage, month)), is_dark);
         }
         if is_dark {
             p.put(moon(today));
@@ -584,7 +644,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
 
     let mut p = Picture::open(if is_dark { "night" } else { "day" }, above);
     if let Some(stage) = burrow.tree(tally).filter(|_| !is("k-plants")) {
-        p.grow(stage, month, is_dark);
+        p.grow(&format!("{stage}-{}", season(stage, month)), is_dark);
     }
     if is_dark {
         p.put(moon(today));
@@ -602,8 +662,8 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
 
     // It digs for a while before there is a way through.
     match books {
-        _ if books > FIRST => p.put_wall("tunnel", is_dark),
-        _ if books >= (DIGS + FIRST) / 2 => p.put_wall("tunnel2", is_dark),
+        _ if Room::is_dug(tally) => p.put_wall("tunnel", is_dark),
+        _ if books >= (DIGS + OPENS) / 2 => p.put_wall("tunnel2", is_dark),
         _ if books >= DIGS => p.put_wall("tunnel1", is_dark),
         _ => {}
     }
@@ -615,13 +675,10 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     if burrow.has("flags") {
         p.put("flags");
     }
-    if burrow.has("paints") && !burrow.is_making("paints") {
-        // It takes a while to paint.
-        for (painting, from) in [("p-sunny", 0), ("p-cup", 16), ("p-hill", 28)] {
-            if books >= from {
-                p.put(painting);
-            }
-        }
+    // Once the walls are full, the newest hangs where the oldest was.
+    let painted = burrow.paintings();
+    for n in painted.saturating_sub(PLACES.len())..painted {
+        p.put_around(PAINTINGS[n % PAINTINGS.len()], PLACES[n % PLACES.len()]);
     }
     p.hang(burrow, tally);
     if burrow.has("fern") && books < CORNERED && !is("k-waters") {
@@ -646,9 +703,9 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         () => p.put("stump"),
     }
     if on_stump || is("k-waters") {
-        p.put_moved("fern-stump", if has_table { -25 } else { 0 });
+        p.put_moved("fern-stump", if has_table { (22, 30) } else { (0, 0) });
     }
-    let stored = books.min(FIRST).saturating_sub(kiwi.map_or(0, held));
+    let stored = books.saturating_sub(kiwi.map_or(0, held));
     p.shelve("shelf", stored);
     if is_holiday {
         p.put("w-lights");
@@ -693,7 +750,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
             }
         }
     }
-    if (DIGS..=FIRST).contains(&books) {
+    if is_digging(tally) {
         p.put("heap");
     }
     if let Some(kiwi) = kiwi {
@@ -720,7 +777,7 @@ mod tests {
             for hour in 0..24 {
                 let clock = Clock { year: 2027, month: n as u32 + 1, day: 11, hour, minute: 0 };
                 for burrow in [&all, &Burrow::default()] {
-                    assert_eq!(picture(burrow, &tally, &clock, Room::First, false, 600).height, (600 * HIGH / WIDE) as u32);
+                    assert_eq!(picture(burrow, &tally, &clock, Room::First, false, 600).height, (600 * (HIGH + ROOF) / WIDE) as u32);
                 }
                 picture(&all, &tally, &clock, Room::Library, true, 1072);
             }
@@ -731,7 +788,7 @@ mod tests {
     fn walls_are_white_by_day_and_gray_at_night() {
         let at = |hour| {
             let clock = Clock { year: 2027, month: 6, day: 11, hour, minute: 0 };
-            picture(&Burrow::default(), &Tally::default(), &clock, Room::First, false, WIDE).gray[(parts::BURROW + 500) * WIDE + 440]
+            picture(&Burrow::default(), &Tally::default(), &clock, Room::First, false, WIDE).gray[(ROOF + parts::BURROW + 500) * WIDE + 440]
         };
         assert_eq!((at(12), at(2)), (255, 187));
     }
@@ -749,9 +806,29 @@ mod tests {
     fn a_full_library_gives_some_away_and_every_book_still_shows() {
         let most = |name: &str| Layer::open(name).pixels.as_chunks::<2>().0.iter().map(|pixel| pixel[1]).max();
         assert_eq!(most("library-books"), Some(parts::LIBRARY as u8));
-        for finished in FIRST..FIRST + 300 {
-            assert!(kept(finished) != kept(finished + 1) && kept(finished + 1) <= parts::LIBRARY, "{finished}");
+        for books in 0..300 {
+            assert!(kept(books) != kept(books + 1) && kept(books + 1) <= parts::LIBRARY, "{books}");
         }
+    }
+
+    #[test]
+    fn it_digs_until_there_is_a_room_and_then_carries_all_but_the_shelf_over() {
+        let clock = Clock { year: 2027, month: 6, day: 11, hour: 12, minute: 0 };
+        let tally = |finished| Tally { finished, ..Tally::default() };
+        let mut burrow = Burrow { earned: 200, seen: DIGS, brought: Some(200), ..Burrow::default() };
+        burrow.earned += 1;
+        assert_eq!(does(&burrow, &tally(DIGS), &clock, false), "k-digs", "right after it swam");
+        burrow.seen = OPENS - 1;
+        burrow.visit(&tally(OPENS));
+        assert_eq!(whereabouts(&burrow, &tally(OPENS), &clock), Room::Library);
+        let mut rooms = vec![(here(&burrow, &tally(OPENS)), there(&burrow, &tally(OPENS)))];
+        while is_moving(&burrow, &tally(OPENS)) {
+            burrow.come_by();
+            burrow.visit(&tally(OPENS));
+            rooms.push((here(&burrow, &tally(OPENS)), there(&burrow, &tally(OPENS))));
+        }
+        assert_eq!(rooms, [(82, 8), (74, 16), (66, 24), (58, 32), (50, 40), (42, 48), (40, 50)]);
+        assert_eq!((here(&burrow, &tally(95)), there(&burrow, &tally(95))), (40, 55), "new ones go there at once");
     }
 
     #[test]
@@ -778,7 +855,7 @@ mod tests {
             let empty = picture(burrow, &Tally::default(), &clock, Room::First, false, WIDE).gray;
             let mut places = shelf.pixels.as_chunks::<2>().0.iter().enumerate().filter(|(_, pixel)| usize::from(pixel[1]) == book);
             places.any(|(n, _)| {
-                let n = (at.y + n / shelf.wide) * WIDE + at.x + n % shelf.wide;
+                let n = (ROOF + at.y + n / shelf.wide) * WIDE + at.x + n % shelf.wide;
                 there[n] != empty[n]
             })
         };

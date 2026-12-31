@@ -13,7 +13,7 @@ macro_rules! part {
     };
 }
 
-pub const PARTS: [Part; 186] = [
+pub const PARTS: [Part; 198] = [
     part!("a-autumn", 0, 0),
     part!("a-day", 0, 0),
     part!("a-forest-night", 0, 0),
@@ -62,7 +62,7 @@ pub const PARTS: [Part; 186] = [
     part!("k-sleeps", 887, 923),
     part!("k-chairreads", 931, 975),
     part!("k-dreams", 726, 1005),
-    part!("k-straightens", 629, 912),
+    part!("k-straightens", 627, 922),
     part!("k-shelves", 378, 929),
     part!("k-digs", 955, 1021),
     part!("k-tunnel", 1041, 1044),
@@ -144,6 +144,18 @@ pub const PARTS: [Part; 186] = [
     part!("g-6-winter", 0, 0),
     part!("k-plants", 177, 306),
     part!("k-sweeps-table", 557, 1009),
+    part!("p-worm", 711, 934),
+    part!("p-snail", 711, 933),
+    part!("p-hedgehog", 711, 936),
+    part!("p-boat", 711, 934),
+    part!("p-moon", 711, 934),
+    part!("p-portrait", 711, 935),
+    part!("p-fern", 711, 934),
+    part!("p-splash", 711, 935),
+    part!("g-6-summer-top", 26, 18),
+    part!("g-6-spring-top", 52, 40),
+    part!("g-6-autumn-top", 69, 31),
+    part!("g-6-winter-top", 53, 29),
     part!("k-tent", 429, 885),
     part!("k-upside", 902, 956),
     part!("k-perches", 303, 714),
