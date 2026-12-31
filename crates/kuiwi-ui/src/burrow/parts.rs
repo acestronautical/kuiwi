@@ -13,7 +13,7 @@ macro_rules! part {
     };
 }
 
-pub const PARTS: [Part; 232] = [
+pub const PARTS: [Part; 243] = [
     part!("a-autumn", 0, 0),
     part!("a-day", 0, 0),
     part!("a-forest-night", 0, 0),
@@ -189,6 +189,17 @@ pub const PARTS: [Part; 232] = [
     part!("k-carries-star", 568, 989),
     part!("k-snail-out", 797, 262),
     part!("snail-mail", 954, 258),
+    part!("e-sunny", 523, 985),
+    part!("e-cup", 523, 985),
+    part!("e-hill", 523, 985),
+    part!("e-portrait", 523, 985),
+    part!("e-snail", 523, 985),
+    part!("e-boat", 523, 985),
+    part!("e-worm", 523, 985),
+    part!("e-moon", 523, 985),
+    part!("e-hedgehog", 523, 985),
+    part!("e-fern", 523, 985),
+    part!("e-splash", 523, 985),
     part!("k-tent", 429, 885),
     part!("k-upside", 902, 956),
     part!("k-perches", 303, 714),

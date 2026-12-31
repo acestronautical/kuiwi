@@ -117,7 +117,7 @@ pub struct Burrow {
     pub planted: Option<(i64, usize)>,
     /// When it last did what it does when nothing else is going on.
     pub did: BTreeMap<String, i64>,
-    /// How often it has painted.
+    /// How many paintings it has begun. The first may not be counted yet.
     pub painted: usize,
     /// How often it was awake when someone came. Things pile up, wilt and grow only then.
     pub awake: i64,
@@ -322,7 +322,9 @@ impl Burrow {
         }
         let does = scene::does(self, tally, clock, southern);
         let is_first = self.did.insert(does.into(), self.earned) != Some(self.earned);
-        self.painted += usize::from(is_first && does == PAINTS);
+        if is_first && does == PAINTS && !self.is_making("paints") {
+            self.painted = self.painted.max(1) + 1;
+        }
         self.asleep += usize::from(!is_up);
         if let Some((_, out)) = self.spider.as_mut().filter(|_| does == scene::CARRIES_SPIDER) {
             *out = Some(self.earned);
@@ -346,7 +348,7 @@ impl Burrow {
         true
     }
 
-    /// How many paintings are finished. The one it is at is not, and there is one at least, as it keeps at it after it has got paint.
+    /// How many paintings are finished, which is also the number of the one it does next. The first takes it a few visits.
     pub fn paintings(&self) -> usize {
         if !self.has("paints") || self.is_making("paints") {
             return 0;
@@ -594,7 +596,7 @@ mod tests {
                 burrow.remember(&read(3), &clock, false);
             }
             let is_painting = scene::does(&burrow, &read(3), &clock, false) == PAINTS;
-            assert_eq!(burrow.paintings(), (burrow.painted - usize::from(is_painting)).max(1));
+            assert_eq!(burrow.paintings(), (burrow.painted - usize::from(is_painting && burrow.painted > 0)).max(1));
             shown.push(burrow.paintings());
         }
         assert!(shown.windows(2).all(|two| two[1] - two[0] <= 1) && *shown.last().unwrap() > 3, "{shown:?}");

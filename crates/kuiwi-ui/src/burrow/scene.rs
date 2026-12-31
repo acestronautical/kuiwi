@@ -898,6 +898,10 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     }
     if let Some(kiwi) = kiwi {
         p.put(kiwi);
+        if is("k-paints") {
+            // It works on what hangs on the wall next.
+            p.put(&PAINTINGS[painted % PAINTINGS.len()].replacen("p-", "e-", 1));
+        }
         if IN_CHAIR.contains(&kiwi) {
             p.put(arm);
             blanket.into_iter().filter(|blanket| *blanket == "chair-blanketarm").for_each(|blanket| p.put(blanket));
@@ -1020,6 +1024,30 @@ mod tests {
         assert_eq!([what(2026, 7, 10), what(2027, 6, 25), what(2028, 7, 14)], [Some("k-fire"); 3]);
         assert_eq!([what(2026, 5, 9), what(2027, 5, 9), what(2027, 5, 12)], [None, Some("k-birthday"), None]);
         assert_eq!([what(2027, 10, 31), what(2027, 11, 1), what(2027, 8, 1)], [Some("k-ghost"), None, None]);
+    }
+
+    #[test]
+    fn what_it_paints_hangs_on_the_wall_next() {
+        let clock = Clock { year: 2027, month: 6, day: 12, hour: 12, minute: 0 };
+        let tally = Tally { finished: 3, ..Tally::default() };
+        let mut burrow = Burrow { met: Some((2026, 5, 9)), seen: 3, ordered: Some(("paints".into(), 0)), ..Burrow::default() };
+        let (mut easel, mut done) = (None::<String>, 0);
+        for _ in 0..250 {
+            burrow.come_by();
+            burrow.visit(&tally);
+            burrow.remember(&tally, &clock, false);
+            let names = first(&burrow, &tally, &clock, true, false, true).1;
+            let now = names.iter().find(|name| name.starts_with("e-")).cloned();
+            assert_eq!(now.is_some(), names.iter().any(|name| name == "k-paints"));
+            if let Some(now) = &now {
+                assert!(!names.contains(&now.replacen("e-", "p-", 1)), "{now} hangs there already");
+            } else if let Some(before) = easel.take().filter(|_| !burrow.is_making("paints")) {
+                assert!(names.contains(&before.replacen("e-", "p-", 1)), "{before} is done, but only {names:?}");
+                done += 1;
+            }
+            easel = now.or(easel);
+        }
+        assert!(done > 5, "{done}");
     }
 
     #[test]

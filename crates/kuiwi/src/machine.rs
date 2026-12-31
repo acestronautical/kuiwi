@@ -599,6 +599,8 @@ mod tests {
         state::{Settings, Updates},
     };
 
+    use kuiwi_ui::burrow::Tally;
+
     use super::{Hardware, Machine, Places};
 
     /// Like a Kindle, where Kuiwi is closed before a computer gets at its files.
@@ -670,6 +672,36 @@ mod tests {
         settings.burrow.owned.push("fern".into());
         machine.shelf.store.save_settings(&settings).unwrap();
         assert_eq!(start().shelf.store.settings().burrow.owned, ["fern"], "this one stays");
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_kiwi_from_1_9_0_stays_and_keeps_all_it_has() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-stays-{}", std::process::id()));
+        let (data, none) = (folder.join("data"), folder.join("none"));
+        fs::create_dir_all(&data).unwrap();
+        let saved = r#"{"born":1,"owned":["rug","fern","paints","armchair","table"],"wish":["cushion",40],"spent":230,"walked":17,"earned":61,"ordered":null,"unpacked":52,"treats":3,"since":1,
+            "treated":49,"seen":26,"brought":58,"moved":null,"met":[2026,12,30],"planted":[12,5],"did":{"k-dances":40,"k-looks":60,"k-paints":55,"k-snail":31},"painted":4}"#;
+        fs::write(data.join("settings.json"), format!(r#"{{"burrow":{saved}}}"#)).unwrap();
+        let places = Places { books: vec![folder.join("documents")], data, extras: folder.clone(), home: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
+        let start = || Machine::new(Alone::default(), &places, PageStyle::new(600, 800, 150), None).unwrap();
+        let machine = start();
+        let mut settings = machine.shelf.store.settings();
+        let before = settings.burrow.clone();
+        let tally = Tally { finished: 26, ..Tally::default() };
+        assert_eq!((before.owned.len(), before.earned, before.paintings(), before.tree(&tally), before.points(&tally)), (5, 61, 4, Some(5), 30));
+
+        let clock = Clock { year: 2026, month: 12, day: 31, hour: 14, minute: 0 };
+        for _ in 0..20 {
+            settings.burrow.come_by();
+            settings.burrow.visit(&tally);
+            settings.burrow.remember(&tally, &clock, false);
+        }
+        machine.shelf.store.save_settings(&settings).unwrap();
+        let after = start().shelf.store.settings().burrow;
+        assert_eq!(after, settings.burrow, "what is new is kept too");
+        assert_eq!((&after.owned, &after.wish, after.spent, after.met, after.planted), (&before.owned, &before.wish, before.spent, before.met, before.planted));
+        assert!(after.earned == before.earned + 20 && after.paintings() >= 4);
         fs::remove_dir_all(&folder).unwrap();
     }
 
