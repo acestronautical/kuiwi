@@ -2,6 +2,10 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.9.6
+
+- No more traces of the last screen in the kiwi's burrow, and none of the burrow afterwards
+
 ## 1.9.5
 
 - The kiwi moves around in its sleep, and gets up at night once you have seen all the ways in which it sleeps. Parcels, new books and treats also show at night.

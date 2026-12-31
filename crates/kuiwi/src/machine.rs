@@ -599,7 +599,8 @@ mod tests {
         state::{Settings, Updates},
     };
 
-    use kuiwi_ui::burrow::Tally;
+    use kuiwi_ui::burrow::{Room, Tally};
+    use kuiwi_ui::{Canvas, Input, Place};
 
     use super::{Hardware, Machine, Places};
 
@@ -702,6 +703,27 @@ mod tests {
         assert_eq!(after, settings.burrow, "what is new is kept too");
         assert_eq!((&after.owned, &after.wish, after.spent, after.met, after.planted), (&before.owned, &before.wish, before.spent, before.met, before.planted));
         assert!(after.earned == before.earned + 20 && after.paintings() >= 4);
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_burrow_is_a_place_of_its_own() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-place-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let none = folder.join("none");
+        let places = Places { books: vec![folder.join("documents")], data: folder.join("data"), extras: folder.clone(), home: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
+        let machine = Machine::new(Alone::default(), &places, PageStyle::new(1264, 1680, 300), None).unwrap();
+        let mut c = Canvas::new(1264, 1680, 300);
+        let mut shell = Shell::new(machine, Settings::default());
+        let mut seen = Vec::new();
+        // The menu, settings, extras, the kiwi, and back.
+        for (x, y) in [(1205.0, 158.0), (900.0, 297.0), (600.0, 742.0), (600.0, 859.0), (58.0, 158.0)] {
+            shell.draw(&mut c).unwrap();
+            shell.input(&c, Input::Tap { x, y }).unwrap();
+            shell.draw(&mut c).unwrap();
+            seen.push(shell.place());
+        }
+        assert_eq!(seen, [Place::Library, Place::Library, Place::Library, Place::Burrow(Some(Room::First)), Place::Library]);
         fs::remove_dir_all(&folder).unwrap();
     }
 

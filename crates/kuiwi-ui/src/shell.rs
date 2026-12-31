@@ -27,6 +27,8 @@ pub enum Place {
     Library,
     Book,
     Web,
+    /// The kiwi's, whose large dark pictures leave traces. Nothing until it has been drawn.
+    Burrow(Option<crate::burrow::Room>),
 }
 
 /// How the battery is, when it is too warm.
@@ -359,7 +361,9 @@ impl<H: Host> Shell<H> {
     }
 
     pub fn place(&self) -> Place {
-        if self.web.is_some() {
+        if let Some(screen) = self.settings_screen.as_ref().filter(|screen| screen.is_burrow()) {
+            Place::Burrow(screen.room())
+        } else if self.web.is_some() {
             Place::Web
         } else if self.reader.is_some() || self.library.opening.is_some() && self.early.is_some() {
             Place::Book

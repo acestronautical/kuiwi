@@ -526,6 +526,11 @@ impl SettingsScreen {
         self.page() == Page::Backup
     }
 
+    /// The room of the burrow on show.
+    pub fn room(&self) -> Option<Room> {
+        self.room
+    }
+
     pub fn is_burrow(&self) -> bool {
         self.page() == Page::Burrow
     }
