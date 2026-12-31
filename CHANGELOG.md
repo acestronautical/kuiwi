@@ -4,7 +4,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 ## 1.8.0
 
-- Keep your place the same on all your devices with Kuiwi or KOReader, also when one has the book as EPUB and another as AZW3: Settings, Extras, Sync your place. Kuiwi asks before it goes anywhere. It uses KOReader's sync server or one of your own, which gets no titles.
+- Keep your place the same on all your devices with Kuiwi or KOReader, also when one has the book as EPUB and another as AZW3: Settings, Extras, Sync your place. Kuiwi asks before it goes anywhere. It uses KOReader's sync server or one of your own, which gets no titles. This is new and has had little testing.
 - The Kindle's own reading fonts can be used in Kuiwi: Bookerly, Baskerville, Caecilia, Futura, Helvetica, Palatino, Amazon Ember and OpenDyslexic. Nothing is copied, and those you do not want can be hidden.
 - OpenDyslexic no longer shows plain text in italics
 - Fewer fonts come with Kuiwi, which makes it smaller. Bitter, Charis, EB Garamond, Libre Baskerville, Source Serif and Vollkorn can be downloaded in Settings, Reading options.

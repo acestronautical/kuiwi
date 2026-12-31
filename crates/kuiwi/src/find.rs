@@ -93,8 +93,8 @@ fn read(message: &[u8]) -> Option<(u16, String)> {
 
 /// Where a Content server is unless someone changed that.
 const USUAL: u16 = 8080;
-/// Where people move it to.
-const OTHERS: [RangeInclusive<u16>; 8] = [8081..=8100, 8000..=8079, 80..=90, 8180..=8182, 8880..=8890, 9000..=9001, 9080..=9099, 8280..=8283];
+/// Where people move it to, after another try where it should be.
+const OTHERS: [RangeInclusive<u16>; 8] = [8080..=8100, 8000..=8079, 80..=90, 8180..=8182, 8880..=8890, 9000..=9001, 9080..=9099, 8280..=8283];
 
 /// The address of the first one that is found.
 pub fn calibre() -> Option<String> {
@@ -108,13 +108,14 @@ pub fn calibre() -> Option<String> {
 }
 
 /// Whether Calibre is what answers there, which it also says to those it does not let in.
-fn is_calibre(at: SocketAddr) -> bool {
+fn is_calibre(at: SocketAddr, patience: Duration) -> bool {
     let ask = || -> std::io::Result<String> {
-        let mut stream = TcpStream::connect_timeout(&at, Duration::from_millis(700))?;
+        let mut stream = TcpStream::connect_timeout(&at, patience)?;
         stream.set_read_timeout(Some(Duration::from_secs(3)))?;
         write!(stream, "GET /ajax/library-info HTTP/1.1\r\nHost: {at}\r\nConnection: close\r\n\r\n")?;
         let mut answer = Vec::new();
-        stream.take(2000).read_to_end(&mut answer)?;
+        // What has come counts, however it ended.
+        let _ = stream.take(2000).read_to_end(&mut answer);
         Ok(String::from_utf8_lossy(&answer).to_ascii_lowercase())
     };
     ask().is_ok_and(|answer| answer.starts_with("http/") && (answer.contains("calibre") || answer.contains("library_map")))
@@ -124,9 +125,10 @@ fn is_calibre(at: SocketAddr) -> bool {
 fn tried() -> Option<String> {
     let [a, b, c, _] = crate::receive::own_address().ok().filter(Ipv4Addr::is_private)?.octets();
     let all = (1..u8::MAX).map(move |last| SocketAddr::from(([a, b, c, last], USUAL)));
-    let at = first(all).or_else(|| {
+    // Whatever gets lost is sent again after a second.
+    let at = first(all, Duration::from_millis(2500)).or_else(|| {
         let there = neighbors(&fs::read_to_string("/proc/net/arp").ok()?);
-        first(OTHERS.into_iter().flatten().flat_map(move |port| there.clone().into_iter().map(move |host| SocketAddr::from((host, port)))))
+        first(OTHERS.into_iter().flatten().flat_map(move |port| there.clone().into_iter().map(move |host| SocketAddr::from((host, port)))), Duration::from_millis(1300))
     })?;
     Some(format!("http://{at}"))
 }
@@ -142,8 +144,8 @@ fn neighbors(list: &str) -> Vec<Ipv4Addr> {
 }
 
 /// The first of these where Calibre is.
-fn first(places: impl Iterator<Item = SocketAddr> + Send + 'static) -> Option<SocketAddr> {
-    const AT_ONCE: usize = 48;
+fn first(places: impl Iterator<Item = SocketAddr> + Send + 'static, patience: Duration) -> Option<SocketAddr> {
+    const AT_ONCE: usize = 128;
     let places = Arc::new(Mutex::new(places.fuse()));
     let done = Arc::new(AtomicBool::new(false));
     let (tell, found) = mpsc::channel();
@@ -152,12 +154,15 @@ fn first(places: impl Iterator<Item = SocketAddr> + Send + 'static) -> Option<So
         let look = move || {
             while !done.load(Ordering::Relaxed) {
                 let Some(at) = places.lock().ok().and_then(|mut places| places.next()) else { return };
-                if is_calibre(at) {
+                if is_calibre(at, patience) {
                     let _ = tell.send(at);
                 }
             }
         };
-        thread::Builder::new().stack_size(128 * 1024).spawn(look).ok()?;
+        // Fewer do as well, only slower.
+        if thread::Builder::new().stack_size(128 * 1024).spawn(look).is_err() {
+            break;
+        }
     }
     drop(tell);
     let at = found.recv().ok();
@@ -207,7 +212,7 @@ mod tests {
                 let _ = stream.read(&mut [0; 500]);
                 stream.write_all(answer.as_bytes()).unwrap();
             });
-            assert_eq!(is_calibre(at), expected, "{answer}");
+            assert_eq!(is_calibre(at, Duration::from_secs(1)), expected, "{answer}");
             served.join().unwrap();
         }
     }

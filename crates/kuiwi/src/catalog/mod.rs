@@ -116,7 +116,8 @@ fn list(client: &Client, search: Search, next: Option<&str>, home: &mut Option<S
             if let Some(first) = first.as_ref().filter(|first| first.sign_in) {
                 return Err(first.clone());
             }
-            *home = find::calibre();
+            // It may only have been gone for a moment.
+            *home = find::calibre().or(home.take());
             match (&*home, first) {
                 (Some(url), _) => ask(url).map_err(trouble),
                 (None, Some(first)) => Err(first),
