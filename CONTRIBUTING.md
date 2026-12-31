@@ -35,6 +35,10 @@ The web browser is a program of its own, and only shows up in the menus once it 
 The release workflow runs the whole workspace test suite without debug symbols or incremental build files.
 To use the same settings locally, run `CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 cargo test --locked --workspace`.
 
+Running **Release** by hand on `main` builds both readers without making a draft and warms the ARM dependency
+caches for tags. Kindle and Kobo share reader dependencies; the browser has its own workspace and cache.
+On a cache miss the same locked release build runs from scratch.
+
 ```sh
 cargo test --workspace                                       # needs no Kindle
 git config core.hooksPath tools/hooks                        # checks what GitHub would, before each push
