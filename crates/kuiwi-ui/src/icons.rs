@@ -43,6 +43,14 @@ pub fn terminal(c: &mut Canvas, x: f32, y: f32, ink: u8) {
     line_icon(c, lucide::SQUARE_TERMINAL, x, y, 46.0, ink);
 }
 
+pub fn clock(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    line_icon(c, lucide::CLOCK, x, y, 50.0, ink);
+}
+
+pub fn calendar(c: &mut Canvas, x: f32, y: f32, ink: u8) {
+    line_icon(c, lucide::CALENDAR, x, y, 48.0, ink);
+}
+
 /// Closes a whole screen, where `close` closes a window.
 pub fn cross(c: &mut Canvas, x: f32, y: f32) {
     line_icon(c, lucide::X, x, y, 62.0, BLACK);

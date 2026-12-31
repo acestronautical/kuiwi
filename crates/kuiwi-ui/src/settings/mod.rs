@@ -176,6 +176,12 @@ enum Action {
     OtherRoom,
     /// Shows or hides what the burrow has to say.
     Words,
+    /// The mailbox and the picture of the egg. Tapping one and then the other often enough starts a trial.
+    Mailbox,
+    Egg,
+    /// In a trial: a filled trail, or a whole book.
+    TryVisit,
+    TryBook,
     /// Signing in to sync, with a new name or one there is.
     SyncSignIn(bool),
     SyncSignOut,
@@ -321,6 +327,9 @@ fn minutes(minutes: u32) -> String {
     if minutes == 60 { "1 hour".into() } else { format!("{minutes} mins") }
 }
 
+/// How many taps it takes on each of two things to try out the burrow.
+const KNOCKS: u32 = 10;
+
 /// Everything that a picture of the burrow depends on.
 type Scene = (burrow::Burrow, Tally, i64, u32, Room, u32);
 
@@ -340,6 +349,10 @@ pub struct SettingsScreen {
     pub receiving: Receiving,
     pub past: Vec<Past>,
     pub tally: Tally,
+    /// A burrow to try things out in, which is gone once this page is left. For those who work on it.
+    trial: Option<(burrow::Burrow, Tally)>,
+    /// How often the mailbox and then the egg were tapped.
+    knocks: (u32, u32),
     /// Whether someone only looks at the burrow.
     pub peeking: bool,
     /// The one on show, or nothing until it has been drawn.
@@ -374,6 +387,8 @@ impl SettingsScreen {
             receiving: Receiving::Off,
             past: Vec::new(),
             tally: Tally::default(),
+            trial: None,
+            knocks: (0, 0),
             peeking: false,
             room: None,
             scene: None,
@@ -558,12 +573,47 @@ impl SettingsScreen {
             Action::AskPast(n) => self.asking = Some(Ask::Past(n)),
             Action::ExportPast => return Wish::ExportPast,
             Action::Gift => {
-                if !settings.burrow.give(&self.tally) {
+                let given = match &mut self.trial {
+                    Some((burrow, tally)) => burrow.give(tally),
+                    None => settings.burrow.give(&self.tally),
+                };
+                if !given {
                     return Wish::Nothing;
                 }
             }
+            Action::Mailbox => {
+                self.knocks = (self.knocks.0 + 1, 0);
+                if self.knocks.0 > 1 {
+                    return Wish::Nothing;
+                }
+                self.words = !self.words;
+            }
+            Action::Egg if self.knocks.0 >= KNOCKS && self.trial.is_none() => {
+                self.knocks.1 += 1;
+                if self.knocks.1 < KNOCKS {
+                    return Wish::Nothing;
+                }
+                self.trial = Some((settings.burrow.clone(), self.tally.clone()));
+                self.words = true;
+            }
+            Action::Egg => (self.knocks, self.words) = ((0, 0), !self.words),
+            Action::TryVisit | Action::TryBook => {
+                if let Some((burrow, tally)) = &mut self.trial {
+                    let is_book = action == Action::TryBook;
+                    // It comes by twice in a book, and then carries it home.
+                    for _ in 0..if is_book { 2 } else { 1 } {
+                        burrow.come_by();
+                        burrow.visit(tally);
+                    }
+                    if is_book {
+                        (tally.finished, tally.this_year, tally.lately) = (tally.finished + 1, tally.this_year + 1, tally.lately + 1);
+                        burrow.visit(tally);
+                    }
+                }
+                self.room = None;
+            }
             Action::OtherRoom => self.room = Some(if self.room == Some(Room::First) { Room::Library } else { Room::First }),
-            Action::Words => self.words = !self.words,
+            Action::Words => (self.knocks, self.words) = ((0, 0), !self.words),
             Action::SyncSignIn(is_new) => {
                 self.signing_in = (String::new(), is_new);
                 self.start_typing(Page::SyncName);
@@ -855,16 +905,17 @@ impl SettingsScreen {
 
     fn draw_burrow(&mut self, c: &mut Canvas, settings: &Settings, status: &Status) {
         let (w, h) = (c.width(), c.height());
-        let burrow = &settings.burrow;
+        let (burrow, tally) = self.trial.clone().unwrap_or_else(|| (settings.burrow.clone(), self.tally.clone()));
+        let burrow = &burrow;
         // Whoever looks in finds it, and can then look around.
         let room = match self.room {
-            Some(room) if Room::is_dug(&self.tally) => room,
-            _ => *self.room.insert(burrow::whereabouts(burrow, &self.tally, &status.clock)),
+            Some(room) if Room::is_dug(&tally) => room,
+            _ => *self.room.insert(burrow::whereabouts(burrow, &tally, &status.clock)),
         };
         let southern = settings.zone.as_deref().is_some_and(burrow::is_southern);
-        let now = (burrow.clone(), self.tally.clone(), burrow::day(&status.clock), status.clock.hour, room, c.size().0);
+        let now = (burrow.clone(), tally.clone(), burrow::day(&status.clock), status.clock.hour, room, c.size().0);
         if self.scene.as_ref().is_none_or(|(then, _)| *then != now) {
-            let picture = burrow::picture(burrow, &self.tally, &status.clock, room, southern, c.size().0 as usize);
+            let picture = burrow::picture(burrow, &tally, &status.clock, room, southern, c.size().0 as usize);
             self.scene = Some((now, picture));
         }
         let Some((_, picture)) = &self.scene else { return };
@@ -883,26 +934,39 @@ impl SettingsScreen {
         self.touch.push((Rect::new(0.0, 212.0, w, h - 212.0), Action::Words));
         let on_earth = |t: Type<'static>| Type { gray: light, ..t };
         let mut y = top + high - 36.0;
-        if Room::is_dug(&self.tally) {
+        if Room::is_dug(&tally) {
             let is_first = room == Room::First;
             let (x, tip) = if is_first { (w - 60.0, 10.0) } else { (60.0, -10.0) };
             c.lines(&[(x - tip, y - 30.0), (x + tip, y - 12.0), (x - tip, y + 6.0)], 4.0, light);
             self.touch.push((Rect::new(if is_first { w - 200.0 } else { 0.0 }, 212.0, 200.0, h - 212.0), Action::OtherRoom));
         }
-        let points = burrow.points(&self.tally);
+        let points = burrow.points(&tally);
         let wish = burrow.next().map(|(next, price)| (next.name.to_lowercase(), price));
         let is_full = wish.as_ref().is_some_and(|(_, price)| *price <= points);
         if room == Room::First && is_full && !self.peeking {
             let part = |x: f32| x * w / 1264.0;
             self.touch.push((Rect::new(part(420.0), top + high - part(543.0), part(210.0), part(190.0)), Action::Gift));
         }
+        if room == Room::First {
+            let part = |x: f32| x * w / 1264.0;
+            self.touch.push((Rect::new(part(930.0), top + part(250.0), part(120.0), part(110.0)), Action::Mailbox));
+            self.touch.push((Rect::new(part(775.0), top + part(805.0), part(110.0), part(120.0)), Action::Egg));
+        }
+        if self.trial.is_some() {
+            for (n, icon) in [icons::clock, icons::calendar].into_iter().enumerate() {
+                let x = w / 2.0 + if n == 0 { -70.0 } else { 70.0 };
+                c.panel(Rect::new(x - 48.0, 110.0, 96.0, 96.0), 48.0, 3.0, BLACK, WHITE);
+                icon(c, x, 158.0, BLACK);
+                self.touch.push((Rect::new(x - 68.0, 97.0, 136.0, 115.0), [Action::TryVisit, Action::TryBook][n]));
+            }
+        }
         // The first time it has to be said.
         let is_first_time = is_full && burrow.spent == 0 && !self.peeking;
-        if !self.words && self.tally.finished > 0 && !is_first_time {
+        if !self.words && tally.finished > 0 && !is_first_time {
             return;
         }
         let books = |n: usize| if n == 1 { "1 book".to_string() } else { format!("{n} books") };
-        let finished = match (self.tally.finished, self.tally.this_year) {
+        let finished = match (tally.finished, tally.this_year) {
             (0, _) => "Each book you finish gets added to the burrow.".into(),
             (all, year) if all == year || year == 0 => format!("{} finished", books(all)),
             (all, year) => format!("{} finished, {year} this year", books(all)),
@@ -927,6 +991,8 @@ impl SettingsScreen {
         let page = self.page();
         if page == Page::Burrow {
             self.draw_burrow(c, settings, status);
+        } else {
+            (self.trial, self.knocks) = (None, (0, 0));
         }
         let quick = widgets::status_bar(c, status);
         self.touch.push((quick, Action::Quick));

@@ -170,6 +170,11 @@ impl Burrow {
         (self.walked as f32 / WALK as f32).min(1.0)
     }
 
+    /// As if someone had read enough for it.
+    pub fn come_by(&mut self) {
+        self.walked = WALK;
+    }
+
     /// Whether it has come by.
     pub fn is_near(&self) -> bool {
         self.walked >= WALK
