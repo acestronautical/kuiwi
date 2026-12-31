@@ -201,7 +201,8 @@ fn easter(year: i32) -> i64 {
 /// How many books are in the picture of the kiwi itself. They are missing from the shelf or the piles meanwhile.
 fn held(part: &str) -> usize {
     match part {
-        "k-back" | "k-carries" | "k-carries-push" | "k-carries-hug" | "k-carries-home" | "k-chairreads" | "k-hero" | "k-reads" | "k-reads-belly" | "k-shelves" | "l-ladder" | "l-naps" | "l-reads" => 1,
+        _ if part.starts_with("k-carries") => 1,
+        "k-back" | "k-chairreads" | "k-hero" | "k-reads" | "k-reads-belly" | "k-shelves" | "l-ladder" | "l-naps" | "l-reads" => 1,
         "k-reads2" => 2,
         "k-reads3" => 3,
         "k-balances" => 4,
@@ -637,7 +638,7 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
     match () {
         // What is new comes first, also at night.
         () if burrow.is_carrying() => {
-            let ways = ["k-carries", "k-carries-push", "k-carries-home", "k-carries-hug"];
+            let ways = ["k-carries", "k-carries-push", "k-carries-beak", "k-carries-hug", "k-carries-tome", "k-carries-home", "k-carries-star", "k-carries-head"];
             let way = ways[books % ways.len()];
             if way == "k-carries-home" && above == "a-rain" || has_tree && meet(way, "w-tree") { "k-carries" } else { way }
         }
@@ -665,7 +666,7 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
         () if burrow.is_making("rug") && slot % 2 == 0 => "k-knits",
         () if burrow.is_making("paints") && slot % 2 == 0 => "k-paints",
         () if is_moving(burrow, tally) => {
-            let ways = ["k-balances", "k-carries-hug", "k-carries-push", "k-carries"];
+            let ways = ["k-balances", "k-carries-hug", "k-carries-tome", "k-carries-push", "k-carries-head", "k-carries-star", "k-carries"];
             let way = ways[(slot / 2) as usize % ways.len()];
             if has_tree && meet(way, "w-tree") { "k-carries" } else { way }
         }
