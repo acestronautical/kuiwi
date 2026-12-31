@@ -471,7 +471,8 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     let can_move = books <= parts::SHELF && !has_tree;
     let is_aside = can_move && (is("k-sweeps") || mix(slot, 14) % 3 == 0 && !on_stump && kiwi.is_none_or(|kiwi| !ON_STUMP.contains(&kiwi) && !meet(kiwi, "stumpside")) && !is("k-waters") && !is("k-letter"));
     match () {
-        () if is("k-eats") || is("k-standson") => {}
+        // These bring their own.
+        () if ["k-eats", "k-standson", "k-stumpcoffee", "k-tea"].iter().any(|name| is(name)) => {}
         () if is_aside => p.put("stumpside"),
         () if is("k-sweeps") => {}
         () => p.put("stump"),
