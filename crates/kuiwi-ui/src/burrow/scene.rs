@@ -104,7 +104,7 @@ const SNAILS: [&str; 6] = ["snail-floor", "snail-shelf", "snail-frame", "snail-c
 /// From how many books on one of the piles is as high as it gets, and good to sleep on.
 const HIGH_PILE: usize = 78;
 
-const IDEAS: [Pose; 50] = [
+const IDEAS: [Pose; 53] = [
     pose("k-looks", "", 0, ALWAYS, When::Any),
     pose("k-dances", "radio", 0, ALWAYS, When::Any),
     pose("k-dances-leap", "radio", 0, ALWAYS, When::Any),
@@ -155,6 +155,9 @@ const IDEAS: [Pose; 50] = [
     pose("k-slurps-worms", "", 0, ALWAYS, When::Any),
     pose("k-slurps-salad", "", 0, ALWAYS, When::Any),
     pose(POPCORN, "", 0, ALWAYS, When::Any),
+    pose("k-bubbles", "", 0, ALWAYS, When::Any),
+    pose("k-folds", "", 0, ALWAYS, When::Any),
+    pose("k-flower", "", 0, ALWAYS, When::Any),
 ];
 
 /// Where it sits in the chair, whose near arm is in front of it.
@@ -297,11 +300,15 @@ pub fn is_night(clock: &Clock) -> bool {
 
 /// In which room it is.
 pub fn whereabouts(burrow: &Burrow, tally: &Tally, clock: &Clock) -> Room {
+    // The jar can be tapped even while the kiwi is in the other room.
+    if burrow.just_ordered() || burrow.treat().is_some() {
+        return Room::First;
+    }
     // The first look at the new room.
     if burrow.moved == Some(burrow.earned) {
         return Room::Library;
     }
-    let is_busy = is_night(clock) && there(burrow, tally) < held("l-naps") || burrow.is_planting() || burrow.is_carrying() || burrow.is_unpacking() || burrow.treat().is_some();
+    let is_busy = is_night(clock) && there(burrow, tally) < held("l-naps") || burrow.is_planting() || burrow.is_carrying() || burrow.is_unpacking();
     // While it carries books over, it goes back and forth.
     let is_away = !is_busy && if is_moving(burrow, tally) { burrow.moved.is_some_and(|moved| (burrow.earned - moved) % 2 == 0) } else { mix(burrow.earned, 9) % 3 == 0 };
     if Room::is_dug(tally) && is_away { Room::Library } else { Room::First }
@@ -497,10 +504,24 @@ fn idea(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> Option
     let last = |pose: &Pose| burrow.did.get(pose.part).copied().unwrap_or(-1);
     let was_like = |pose: &Pose| burrow.did.iter().any(|(did, at)| family(did) == family(pose.part) && (1..8).contains(&(burrow.earned - at)));
     let is_late = is_night(clock);
+    if !is_late && !has_tree && let Some(play) = wrapping(burrow) {
+        return Some(play);
+    }
     // Now and then it has something at an odd hour, and at mealtimes it is hungrier.
     let is_lax = mix(burrow.earned, 20) % 4 == 0;
     let is_hungry = matches!(clock.hour, 7..=9 | 12..=13 | 18..=20) && mix(burrow.earned, 21) % 2 == 0;
     let mut can: Vec<_> = IDEAS.iter().enumerate().filter(|(_, pose)| fits(pose) && (!is_late || QUIET.contains(&pose.part)) && (is_usual(pose.part, clock.hour) || is_lax)).collect();
+    // Try out a new present while it is still new, even if the first visit was busy.
+    if let Some(opened) = burrow.unpacked.filter(|at| (1..=6).contains(&(burrow.earned - at)))
+        && let Some(gift) = burrow.owned.last()
+    {
+        let uses = |pose: &Pose| pose.needs == gift || gift == "tea" && pose.part == "k-tea-table";
+        if !IDEAS.iter().any(|pose| uses(pose) && last(pose) > opened)
+            && let Some((_, pose)) = can.iter().find(|(_, pose)| uses(pose))
+        {
+            return Some(pose.part);
+        }
+    }
     can.sort_by_key(|(n, pose)| (was_like(pose), !(is_hungry && is_meal(pose.part)), last(pose), mix(*n as i64, 4)));
     let few = can.len().div_ceil(3);
     can.get(mix(burrow.earned, 16) % few.max(1)).map(|(_, pose)| pose.part)
@@ -522,6 +543,38 @@ fn sees_to_guests(burrow: &Burrow, clock: &Clock, southern: bool, has_tree: bool
     }
 }
 
+/// The wrapping is a toy too, once per parcel, on a quiet visit.
+fn wrapping(burrow: &Burrow) -> Option<&'static str> {
+    let opened = burrow.unpacked?;
+    if !(1..=5).contains(&(burrow.earned - opened)) {
+        return None;
+    }
+    let play = match burrow.owned.last()?.as_str() {
+        "armchair" | "table" | "tub" | "gramophone" => "k-castle",
+        "tea" | "cushion" | "kite" | "flags" | "nest" => "k-bow",
+        "paints" | "umbrella" | "telescope" | "game" | "typewriter" => "k-sailor",
+        _ => "k-box",
+    };
+    burrow.did.get(play).is_none_or(|at| *at <= opened || *at == burrow.earned).then_some(play)
+}
+
+fn new_book(finished: usize) -> &'static str {
+    const MILESTONES: [&str; 4] = ["k-carries-jump", "k-carries-sprig", "k-carries-crown", "k-carries-gift"];
+    const WAYS: [&str; 14] = [
+        "k-carries", "k-carries-push", "k-carries-beak", "k-carries-heart", "k-carries-hug", "k-carries-tome", "k-carries-home", "k-carries-star", "k-carries-head",
+        "k-carries-ribbon", "k-carries-moon", "k-carries-daisy", "k-carries-stripes", "k-carries-music",
+    ];
+    // Neither a milestone nor moving books into the library skips a regular pose.
+    let fifths = finished / 5;
+    if finished == 0 {
+        WAYS[0]
+    } else if finished == 1 || finished.is_multiple_of(5) {
+        MILESTONES[fifths % MILESTONES.len()]
+    } else {
+        WAYS[(finished - fifths - 2) % WAYS.len()]
+    }
+}
+
 /// What the kiwi does.
 pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'static str {
     let (books, slot, is_night, has_table) = (here(burrow, tally), burrow.earned, is_night(clock), burrow.has("table"));
@@ -534,12 +587,7 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
     match () {
         // What is new comes first, also at night.
         () if burrow.is_carrying() => {
-            let ways = [
-                "k-carries", "k-carries-push", "k-carries-beak", "k-carries-heart", "k-carries-hug", "k-carries-tome", "k-carries-home", "k-carries-star", "k-carries-head",
-                "k-carries-ribbon", "k-carries-moon", "k-carries-daisy", "k-carries-stripes", "k-carries-music",
-            ];
-            // Once the library opens the number in the first room stops changing.
-            let way = ways[tally.finished % ways.len()];
+            let way = new_book(tally.finished);
             if way == "k-carries-home" && above == "a-rain" || has_tree && meet(way, "w-tree") { "k-carries" } else { way }
         }
         () if burrow.treat().is_some() => match burrow.treat().map(|treat| treat.id) {
@@ -550,6 +598,11 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
             _ if has_table => "k-eats-table",
             _ => "k-eats",
         },
+        () if burrow.just_ordered() => {
+            let thanks = ["k-thanks", "k-thanks-note", "k-thanks-flowers", "k-thanks-heart", "k-mail"];
+            let way = thanks[burrow.owned.len() % thanks.len()];
+            if has_tree || way == "k-mail" && (is_night || above == "a-rain") { "k-thanks-heart" } else { way }
+        }
         () if burrow.is_unpacking() => match burrow.owned.last().map(String::as_str) {
             Some("tea" | "flags" | "paints") => "k-unpacks-small",
             Some("telescope" | "umbrella" | "kite") => "k-unpacks-long",
@@ -571,8 +624,6 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
             if has_tree && meet(way, "w-tree") { "k-carries" } else { way }
         }
         () if is_digging(tally) && (burrow.brought == Some(slot - 1) || mix(slot, 15) % 6 == 0) => "k-digs",
-        // It looks whether something has come.
-        () if burrow.ordered.is_some() && above != "a-rain" => "k-mail",
         // Now and then it reads along.
         () if (1..=books).contains(&tally.reading.len().min(3)) && !has_tree && mix(slot, 3) % 9 == 0 && !has_just_read => match tally.reading.len() {
             1 => "k-reads",
@@ -949,6 +1000,39 @@ mod tests {
             }
         }
         assert_eq!(sights.len(), 4);
+    }
+
+    #[test]
+    fn milestones_leave_room_for_every_regular_book() {
+        let mut regular = std::collections::HashSet::new();
+        let mut special = std::collections::HashSet::new();
+        for finished in 1..=19 {
+            let pose = new_book(finished);
+            part(pose);
+            assert_eq!(held(pose), 1);
+            if finished == 1 || finished % 5 == 0 {
+                assert!(special.insert(pose));
+            } else {
+                regular.insert(pose);
+            }
+        }
+        assert!(special.is_disjoint(&regular));
+        assert_eq!(regular.len(), 14);
+    }
+
+    #[test]
+    fn a_new_book_can_interrupt_the_parcel_story() {
+        let clock = Clock { year: 2027, month: 6, day: 11, hour: 12, minute: 0 };
+        let mut burrow = Burrow { ordered: Some(("radio".into(), 0)), seen: 2, ..Burrow::default() };
+        for (finished, expected) in [(2, "k-unpacks"), (3, "k-carries-push"), (3, "k-box"), (3, "k-dances")] {
+            let tally = Tally { finished, ..Tally::default() };
+            burrow.come_by();
+            burrow.visit(&tally);
+            assert_eq!(does(&burrow, &tally, &clock, false), expected);
+            burrow.remember(&tally, &clock, false);
+            assert_eq!(does(&burrow, &tally, &clock, false), expected);
+        }
+        assert_eq!(wrapping(&burrow), None);
     }
 
     #[test]

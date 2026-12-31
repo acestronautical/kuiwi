@@ -6,7 +6,9 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 - No more traces of the last screen in the kiwi's burrow, and none of the burrow afterwards
 - The tree reaches behind the clock in dark mode too
-- Four more ways to bring a book home, four more ways to sleep and four new scenes in the library
+- Eight more ways to celebrate a finished book, four more ways to sleep and four new scenes in the library
+- The kiwi says thank you, plays with the wrapping and tries out its presents
+- Sometimes it blows bubbles, balances a flower or folds a paper crane
 - Look out for geese, a balloon, a rainbow after rain and an occasional shooting star
 - Kuiwi checks the fonts and styles in an EPUB without opening every file inside it
 

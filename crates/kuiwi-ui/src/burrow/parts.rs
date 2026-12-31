@@ -13,7 +13,7 @@ macro_rules! part {
     };
 }
 
-pub const PARTS: [Part; 290] = [
+pub const PARTS: [Part; 305] = [
     part!("a-autumn", 0, 0),
     part!("a-day", 0, 0),
     part!("a-forest-night", 0, 0),
@@ -70,6 +70,17 @@ pub const PARTS: [Part; 290] = [
     part!("k-eats", 494, 1012),
     part!("k-standson", 649, 892),
     part!("k-unpacks", 503, 1016),
+    part!("k-box", 588, 1013),
+    part!("k-thanks", 615, 987),
+    part!("k-thanks-note", 592, 1001),
+    part!("k-thanks-flowers", 601, 951),
+    part!("k-thanks-heart", 563, 994),
+    part!("k-bow", 567, 977),
+    part!("k-sailor", 576, 971),
+    part!("k-castle", 593, 952),
+    part!("k-bubbles", 583, 937),
+    part!("k-folds", 611, 1042),
+    part!("k-flower", 637, 905),
     part!("k-letter", 504, 1032),
     part!("k-reads2", 393, 1019),
     part!("k-reads3", 389, 1019),
@@ -210,6 +221,10 @@ pub const PARTS: [Part; 290] = [
     part!("k-carries-daisy", 573, 983),
     part!("k-carries-stripes", 584, 959),
     part!("k-carries-music", 568, 978),
+    part!("k-carries-crown", 574, 979),
+    part!("k-carries-jump", 587, 924),
+    part!("k-carries-gift", 578, 967),
+    part!("k-carries-sprig", 568, 956),
     part!("k-dines", 534, 1013),
     part!("k-slurps", 603, 1015),
     part!("k-slurps-worms", 603, 1016),
