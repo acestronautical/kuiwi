@@ -14,12 +14,11 @@ The kiwi without rough edges, books that open at once, and making sure that what
 All were lifted out of a drawing of the whole burrow by what differs from the empty one. Where the kiwi stood in front of something just as
 dark, pieces are missing, and where the room was drawn a little differently, bits of it came along.
 
-- [ ] A way to cut them out that keeps everything inside an outline and nothing outside it. Those that still do not come out clean are drawn
-      again, on their own.
-- [ ] Missing pieces: the hedgehog and the cups at tea, the edge of the board game, the takeout box, the kite's middle, the rim of the
-      umbrella, the arm of the chair when its cushion is on the floor
+- [ ] The other half: a new way to cut them out keeps everything inside an outline and nothing outside it. It works for all that were drawn
+      into the empty burrow. Those that were drawn into the furnished one or outside need another way, or are drawn again.
+- [ ] Missing pieces: the kite's middle, the rim of the umbrella, the arm of the chair when its cushion is on the floor
 - [ ] Bits of the old room: around the naps and the box of books in the library, under the kiwi hanging upside down, at the feet while
-      eating, below the snow kiwi, and the white patches behind the lamp it swings on and the coffee on the stump
+      eating, below the snow kiwi, and the white patches behind the lamp it swings on
 - [ ] Outlines that are too rough: sleeping in the chair, and digging
 - [ ] White slivers between toes, in corners and around the furniture, which show on the gray walls at night
 - [ ] Pieces of floor that belong to the rug and the chair, so that they fit wherever they stand
@@ -32,7 +31,6 @@ dark, pieces are missing, and where the room was drawn a little differently, bit
 It never gets sick, sad or hungry when you do not read, and says next to nothing.
 
 - [ ] More for it to do in its second room, which has four scenes, and the first has more than forty
-- [ ] A fort out of books as large as those on the shelf, with its blanket for a roof and the cushion from the chair on top
 - [ ] More days to celebrate than Christmas, each for a few days and with one thing in the burrow: New Year, Lunar New Year, Easter, Matariki,
       which is the new year where kiwis live, Halloween, and the day Kuiwi was first opened. They also show when there are many books.
 - [ ] Seeing how it feels over weeks of real reading: how often it comes by, what things cost, and whether anything repeats too soon

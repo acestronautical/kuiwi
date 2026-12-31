@@ -2,6 +2,11 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.9.0
+
+- The kiwi's pictures are cleaner, with nothing missing and no bits of other pictures around them
+- The kiwi builds a fort out of its books, its blanket and the cushion
+
 ## 1.8.0
 
 - Keep your place the same on all your devices with Kuiwi or KOReader, also when one has the book as EPUB and another as AZW3: Settings, Extras, Sync your place. Kuiwi asks before it goes anywhere. It uses KOReader's sync server or one of your own, which gets no titles. This is new and has had little testing.

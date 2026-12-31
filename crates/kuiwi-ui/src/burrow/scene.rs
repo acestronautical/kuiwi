@@ -91,7 +91,7 @@ const IDEAS: [Pose; 34] = [
     pose("k-straightens", "paints", 0, SEATED - 1, When::Any),
     pose("k-chases", "", 0, ALWAYS, When::Sun),
     pose("k-waters", "fern", 0, FIRST, When::Any),
-    pose("k-tent", "", 14, ALWAYS, When::Any),
+    pose("k-tent", "cushion", 15, ALWAYS, When::Any),
     pose("k-paints", "paints", 0, ALWAYS, When::Any),
     pose("k-snowkiwi", "", 0, ALWAYS, When::Snow),
     pose("k-tea", "tea", 0, ALWAYS, When::Any),
@@ -110,7 +110,7 @@ fn held(part: &str) -> usize {
         "k-reads2" | "l-naps" => 2,
         "k-reads3" => 3,
         "k-balances" => 4,
-        "k-tent" => 14,
+        "k-tent" => 15,
         _ => 0,
     }
 }
@@ -489,6 +489,8 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     let mess = mix(slot, 6) % 6;
     if burrow.has("cushion") {
         match mess {
+            // Both are on the fort.
+            _ if is("k-tent") => {}
             // It wears the blanket.
             _ if is("k-hero") => p.put("chair-blanketfloor"),
             0 if has_room && is_free("t-cushion") => {
