@@ -13,7 +13,7 @@ macro_rules! part {
     };
 }
 
-pub const PARTS: [Part; 274] = [
+pub const PARTS: [Part; 290] = [
     part!("a-autumn", 0, 0),
     part!("a-day", 0, 0),
     part!("a-forest-night", 0, 0),
@@ -158,6 +158,10 @@ pub const PARTS: [Part; 274] = [
     part!("g-6-winter-top", 53, 29),
     part!("k-sleeps-back", 574, 1026),
     part!("k-sleeps-ball", 643, 994),
+    part!("k-sleeps-standing", 629, 1012),
+    part!("k-sleeps-pillow", 570, 1064),
+    part!("k-sleeps-cap", 632, 1011),
+    part!("k-sleeps-sitting", 615, 982),
     part!("k-sleepwalks", 593, 979),
     part!("k-sleeps-melts", 873, 913),
     part!("flowers1", 462, 948),
@@ -202,6 +206,10 @@ pub const PARTS: [Part; 274] = [
     part!("e-splash", 523, 985),
     part!("k-carries-heart", 579, 950),
     part!("k-carries-ribbon", 556, 986),
+    part!("k-carries-moon", 563, 970),
+    part!("k-carries-daisy", 573, 983),
+    part!("k-carries-stripes", 584, 959),
+    part!("k-carries-music", 568, 978),
     part!("k-dines", 534, 1013),
     part!("k-slurps", 603, 1015),
     part!("k-slurps-worms", 603, 1016),
@@ -271,6 +279,10 @@ pub const PARTS: [Part; 274] = [
     part!("l-ladder", 793, 733),
     part!("l-naps", 501, 984),
     part!("l-packs", 515, 1062),
+    part!("l-turns", 506, 1062),
+    part!("l-dusts", 537, 1017),
+    part!("l-dozes", 496, 1061),
+    part!("l-bookmark", 557, 1000),
     part!("w-tree", 740, 926),
     part!("w-lights", 228, 810),
     part!("k-mail", 849, 247),
@@ -282,6 +294,10 @@ pub const PARTS: [Part; 274] = [
     part!("k-telescope", 312, 194),
     part!("k-kite", 394, 36),
     part!("s-sun", 605, 87),
+    part!("s-balloon", 1098, 100),
+    part!("s-geese", 978, 88),
+    part!("s-rainbow", 790, 100),
+    part!("s-meteor", 1003, 78),
     part!("s-moon1", 632, 109),
     part!("s-moon2", 630, 107),
     part!("s-moon3", 620, 108),

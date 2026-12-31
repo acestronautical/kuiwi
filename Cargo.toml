@@ -5,7 +5,7 @@ default-members = ["crates/kuiwi"]
 exclude = ["vendor"]
 
 [workspace.package]
-version = "1.9.5"
+version = "1.9.8"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 

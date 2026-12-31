@@ -618,14 +618,17 @@ mod tests {
         let night = Clock { year: 2027, month: 6, day: 11, hour: 23, minute: 30 };
         let mut burrow = Burrow { met: Some((2026, 5, 9)), seen: 3, ..Burrow::default() };
         let mut nights = Vec::new();
-        for _ in 0..10 {
+        let ways = scene::ways_to_sleep(&burrow, &read(3), &night);
+        let cycle = ways.len() + 1;
+        for _ in 0..2 * cycle {
             come(&mut burrow, &read(3));
             assert!(burrow.remember(&read(3), &night, false) && !burrow.remember(&read(3), &night, false));
             nights.push(scene::does(&burrow, &read(3), &night, false));
         }
-        let ways = scene::ways_to_sleep(&burrow, &read(3), &night);
-        assert!(ways.len() == 4 && ways.iter().all(|way| nights[..4].contains(way)), "{nights:?}");
-        assert!(nights.iter().enumerate().all(|(n, does)| ways.contains(does) == (n % 5 < 4)), "{nights:?}");
+        for visits in nights.chunks_exact(cycle) {
+            assert!(ways.iter().all(|way| visits[..ways.len()].contains(way)), "{visits:?}");
+            assert!(!ways.contains(&visits[ways.len()]));
+        }
         assert_eq!(burrow.awake, 2, "nothing piles up while it sleeps");
         burrow.visit(&read(4));
         burrow.remember(&read(4), &night, false);
@@ -657,13 +660,17 @@ mod tests {
             let clock = Clock { year: 2027, month: 6, day: 12, hour, minute: 30 };
             let mut burrow = Burrow { met: Some((2026, 5, 9)), seen: 3, owned: vec!["paints".into()], ..Burrow::default() };
             let mut story = vec![Snail::Away];
-            for _ in 0..500 {
+            let cycle = if hour == 23 { scene::ways_to_sleep(&burrow, &read(3), &clock).len() + 1 } else { 1 };
+            for _ in 0..100 * cycle {
                 come(&mut burrow, &read(3));
                 burrow.remember(&read(3), &clock, false);
                 let does = scene::does(&burrow, &read(3), &clock, false);
                 assert_eq!(does == scene::NOTICES_SNAIL, burrow.snail.0 == Snail::Noticed && story.last() == Some(&Snail::Inside));
                 if story.last() != Some(&burrow.snail.0) {
                     story.push(burrow.snail.0);
+                    if story.len() == 9 {
+                        break;
+                    }
                 }
             }
             assert!(story.len() > 8 && story.iter().zip([Snail::Away, Snail::Inside, Snail::Noticed, Snail::Outside].iter().cycle()).all(|(is, should)| is == should), "{story:?}");

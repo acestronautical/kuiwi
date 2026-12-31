@@ -43,7 +43,7 @@ impl SettingsScreen {
             Some(room) if Room::is_dug(&tally) => room,
             _ => *self.room.insert(burrow::whereabouts(burrow, &tally, &status.clock)),
         };
-        let now = (burrow.clone(), tally.clone(), burrow::day(&status.clock), status.clock.hour, room, c.size().0);
+        let now = (burrow.clone(), tally.clone(), burrow::day(&status.clock), status.clock.hour, room, c.size().0, southern);
         if self.scene.as_ref().is_none_or(|(then, _)| *then != now) {
             let picture = burrow::picture(burrow, &tally, &status.clock, room, southern, c.size().0 as usize);
             self.scene = Some((now, picture));
@@ -54,14 +54,10 @@ impl SettingsScreen {
         let high = picture.height as f32 / c.scale() - roof;
         // The sky goes up behind the title. Below the burrow all is earth.
         let top = 130.0;
-        let shown = |gray: u8| if c.dark { 255 - gray } else { gray };
-        let (sky, earth, light) = (shown(picture.gray[picture.width as usize / 2]), shown(BLACK), shown(WHITE));
+        let (sky, earth, light) = (picture.gray[picture.width as usize / 2], BLACK, WHITE);
         c.fill(Rect::new(0.0, 0.0, w, top), sky);
         c.fill(Rect::new(0.0, top + high - 2.0, w, h), earth);
-        c.picture(picture, 0.0, top - roof);
-        if c.dark {
-            c.fill(Rect::new(0.0, 0.0, w, 212.0), WHITE);
-        }
+        c.place(picture, 0.0, top - roof);
         // Behind everything else that can be tapped.
         self.touch.push((Rect::new(0.0, 212.0, w, h - 212.0), Action::Words));
         let on_earth = |t: Type<'static>| Type { gray: light, ..t };
@@ -110,6 +106,22 @@ impl SettingsScreen {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_tree_and_controls_keep_their_contrast_in_dark_mode() {
+        let mut screen = super::SettingsScreen::burrow();
+        screen.tally.finished = 40;
+        let mut settings = super::Settings::default();
+        settings.burrow.planted = Some((1, 5));
+        let clock = crate::Clock { year: 2027, month: 6, day: 11, hour: 12, minute: 0 };
+        let status = super::Status { clock, ..Default::default() };
+        let mut c = super::Canvas::new(1264, 1680, 300);
+        screen.draw(&mut c, &settings, &status);
+        let header = c.gray[..212 * 1264].to_vec();
+        c.dark = true;
+        screen.draw(&mut c, &settings, &status);
+        assert!(header.iter().zip(&c.gray).all(|(day, dark)| *day == 255 - *dark));
+    }
+
     #[test]
     fn the_words_are_about_the_parcel_it_opens() {
         let tally = |finished| crate::burrow::Tally { finished, ..Default::default() };

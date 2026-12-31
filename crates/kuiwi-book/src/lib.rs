@@ -69,12 +69,14 @@ pub struct Chapter {
 
 /// A number that changes with the style sheets and fonts in an EPUB. Nothing for other kinds of book.
 pub fn styles(path: &Path) -> Option<u64> {
-    let mut zip = zip::ZipArchive::new(std::io::BufReader::new(std::fs::File::open(path).ok()?)).ok()?;
+    let zip = zip::ZipArchive::new(std::io::BufReader::new(std::fs::File::open(path).ok()?)).ok()?;
     let mut sum = 0u64;
     for index in 0..zip.len() {
-        let file = zip.by_index_raw(index).ok()?;
-        let name = String::from_utf8_lossy(file.name_raw()).to_lowercase();
-        if [".css", ".ttf", ".otf", ".woff", ".woff2"].iter().any(|end| name.ends_with(end)) {
+        // The central directory has everything we need, without seeking to each file.
+        let file = zip.by_index_data(index).ok()?;
+        let name = file.name_raw();
+        let Some(dot) = name.iter().rposition(|byte| *byte == b'.') else { continue };
+        if [".css", ".ttf", ".otf", ".woff", ".woff2"].iter().any(|end| name[dot..].eq_ignore_ascii_case(end.as_bytes())) {
             sum = sum.rotate_left(7).wrapping_mul(31) ^ (u64::from(file.crc32()) << 32 | file.size() & 0xFFFF_FFFF);
         }
     }

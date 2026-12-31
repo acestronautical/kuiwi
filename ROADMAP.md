@@ -13,7 +13,6 @@ The kiwi without rough edges, books that open at once, and making sure that what
 
 It never gets sick, sad or hungry when you do not read, and says next to nothing.
 
-- [ ] More for it to do in its second room, which has four scenes, and the first has more than forty
 - [ ] Seeing how it feels over weeks of real reading: how often it comes by, what things cost, and whether anything repeats too soon
 
 - [ ] Going out now and then, to the forest or the library, and bringing something home

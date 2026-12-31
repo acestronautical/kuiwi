@@ -350,7 +350,7 @@ fn minutes(minutes: u32) -> String {
 const KNOCKS: u32 = 5;
 
 /// Everything that a picture of the burrow depends on.
-type Scene = (burrow::Burrow, Tally, i64, u32, Room, u32);
+type Scene = (burrow::Burrow, Tally, i64, u32, Room, u32, bool);
 
 /// How many pictures there are to try the screen with.
 const PATTERNS: usize = 5;
@@ -733,6 +733,10 @@ impl SettingsScreen {
         icons::cross(c, w - 57.0, 158.0);
         self.touch.push((Rect::new(w - 130.0, 97.0, 130.0, 115.0), Action::Close));
         if page == Page::Burrow {
+            // The header and tree are part of the same picture. Preserve both through the shell's inversion.
+            if c.dark {
+                c.invert(Rect::new(0.0, 0.0, w, h));
+            }
             return;
         }
         c.fill(Rect::new(0.0, 212.0, w, 4.0), LIGHT);

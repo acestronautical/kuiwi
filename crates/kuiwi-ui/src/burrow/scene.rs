@@ -167,6 +167,7 @@ pub fn ways_to_sleep(burrow: &Burrow, tally: &Tally, clock: &Clock) -> Vec<&'sta
     // Later the chair is full of books.
     let all = [
         ("k-sleeps", books < SEATED), ("k-sleeps-ball", true), ("k-sleeps-melts", books < SEATED), ("k-sleeps-back", true),
+        ("k-sleeps-standing", true), ("k-sleeps-pillow", true), ("k-sleeps-cap", true), ("k-sleeps-sitting", true),
         ("k-sleepwalks", burrow.has("cushion")), ("k-nest", burrow.has("nest")), ("k-pile", books >= HIGH_PILE),
     ];
     all.into_iter().filter(|(way, can)| *can && !(has_tree && meet(way, "w-tree"))).map(|(way, _)| way).collect()
@@ -249,6 +250,7 @@ fn easter(year: i32) -> i64 {
 fn held(part: &str) -> usize {
     match part {
         _ if part.starts_with("k-carries") => 1,
+        "l-turns" | "l-dusts" | "l-dozes" | "l-bookmark" => 1,
         "k-back" | "k-chairreads" | "k-hero" | "k-reads" | "k-reads-belly" | "k-shelves" | "l-ladder" | "l-naps" | "l-reads" => 1,
         "k-reads2" => 2,
         "k-reads3" => 3,
@@ -393,15 +395,14 @@ fn library(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool) -> Pict
     let kiwi = is_here.then(|| {
         // It packs those it gives away while there are few left.
         let has_given = tally.finished - here(burrow, tally) > parts::LIBRARY && books < parts::LIBRARY - 20;
-        match turn(burrow.earned, 3, 13) {
-            _ if burrow.moved == Some(burrow.earned) => "l-ladder",
-            _ if is_moving(burrow, tally) && !is_night(clock) => "l-ladder",
-            _ if is_night(clock) => "l-naps",
-            0 if has_given => "l-packs",
-            1 => "l-ladder",
-            2 if books >= held("l-naps") => "l-naps",
-            _ => "l-reads",
+        if burrow.moved == Some(burrow.earned) || is_moving(burrow, tally) && !is_night(clock) {
+            return "l-ladder";
         }
+        if is_night(clock) {
+            return ["l-naps", "l-dozes"][turn(burrow.earned, 2, 13)];
+        }
+        let ways = [if has_given { "l-packs" } else { "l-reads" }, "l-ladder", "l-naps", "l-turns", "l-dusts", "l-bookmark"];
+        ways[turn(burrow.earned, ways.len(), 13)]
     });
     p.shelve("library-books", books.saturating_sub(kiwi.map_or(0, held)));
     if burrow.has("fern") {
@@ -535,9 +536,10 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
         () if burrow.is_carrying() => {
             let ways = [
                 "k-carries", "k-carries-push", "k-carries-beak", "k-carries-heart", "k-carries-hug", "k-carries-tome", "k-carries-home", "k-carries-star", "k-carries-head",
-                "k-carries-ribbon",
+                "k-carries-ribbon", "k-carries-moon", "k-carries-daisy", "k-carries-stripes", "k-carries-music",
             ];
-            let way = ways[books % ways.len()];
+            // Once the library opens the number in the first room stops changing.
+            let way = ways[tally.finished % ways.len()];
             if way == "k-carries-home" && above == "a-rain" || has_tree && meet(way, "w-tree") { "k-carries" } else { way }
         }
         () if burrow.treat().is_some() => match burrow.treat().map(|treat| treat.id) {
@@ -607,6 +609,17 @@ fn hang(p: &mut Picture, burrow: &Burrow, tally: &Tally) {
     }
 }
 
+/// A passing sight stays put through redraws, but not until the next visit.
+fn passing(above: &str, visit: i64, today: i64) -> Option<&'static str> {
+    match (above, mix(visit, 41) % 24) {
+        ("a-night", 0..=2) => Some("s-meteor"),
+        ("a-day" | "a-spring", 0) => Some("s-balloon"),
+        ("a-day" | "a-spring", 1) => Some("s-geese"),
+        ("a-day" | "a-spring", 2) if mix(today - 1, 5) % 10 < 2 => Some("s-rainbow"),
+        _ => None,
+    }
+}
+
 fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern: bool, is_plan: bool) -> Picture {
     let (books, today, slot) = (here(burrow, tally), day(clock), burrow.earned);
     let is_night = is_night(clock);
@@ -619,29 +632,21 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     let has_table = burrow.has("table");
     let mess = burrow.awake.rem_euclid(MESSY);
     let kiwi = is_here.then(|| does(burrow, tally, clock, southern));
-    if books == DIGS && burrow.is_carrying() && burrow.treat().is_none() {
-        let mut p = Picture::open(if is_night { "sea-sleeps-dark" } else if is_dark { "sea-swims-dark" } else { "sea-swims" }, above, is_plan);
-        if let Some(stage) = burrow.tree(tally) {
-            p.grow(&format!("{stage}-{}", season(stage, month)), is_dark);
-        }
-        if is_dark {
-            p.put(moon(today));
-        } else if above == "a-day" || above == "a-spring" {
-            p.put("s-sun");
-        }
-        if burrow.ordered.is_some() {
-            p.put("a-flag");
-        }
-        hang(&mut p, burrow, tally);
-        return p;
-    }
+    let swims = books == DIGS && burrow.is_carrying() && burrow.treat().is_none();
     let is = |name: &str| kiwi == Some(name);
     // Where things are, from visit to visit.
     let roll = slot + burrow.dice * 7919;
     let is_outside = burrow.spider.is_some_and(|(_, out)| out.is_some_and(|out| out < slot));
     let is_free = |place: &str| kiwi.is_none_or(|kiwi| !meet(kiwi, place));
 
-    let mut p = Picture::open(if is_dark { "night" } else { "day" }, above, is_plan);
+    let room = match (swims, is_dark, is_night) {
+        (true, _, true) => "sea-sleeps-dark",
+        (true, true, _) => "sea-swims-dark",
+        (true, false, _) => "sea-swims",
+        (false, true, _) => "night",
+        (false, false, _) => "day",
+    };
+    let mut p = Picture::open(room, above, is_plan);
     if let Some(stage) = burrow.tree(tally).filter(|_| !is("k-plants")) {
         p.grow(&format!("{stage}-{}", season(stage, month)), is_dark);
     }
@@ -650,9 +655,18 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     } else if (above == "a-day" || above == "a-spring") && !is("k-kite") {
         p.put("s-sun");
     }
+    if let Some(sight) = passing(above, slot, today)
+        && is_free(sight)
+    {
+        p.put(sight);
+    }
     // The flag is up while something is on its way.
     if burrow.ordered.is_some() {
         p.put("a-flag");
+    }
+    if swims {
+        hang(&mut p, burrow, tally);
+        return p;
     }
     // In the evening it still has the light on.
     // Now and then it falls asleep with the light on, but nobody walks around in it.
@@ -915,6 +929,38 @@ mod tests {
         }
         for (high, (heights, _)) in high.into_iter().zip(parts::PILES) {
             assert_eq!(high, heights.len());
+        }
+    }
+
+    #[test]
+    fn passing_sights_wait_for_clear_skies() {
+        let today = (1..100).find(|day| mix(day - 1, 5) % 10 < 2).unwrap();
+        let mut sights = std::collections::HashSet::new();
+        for visit in 0..256 {
+            for sky in ["a-rain", "a-snow", "a-autumn"] {
+                assert_eq!(passing(sky, visit, today), None);
+            }
+            for sky in ["a-day", "a-night"] {
+                if let Some(sight) = passing(sky, visit, today) {
+                    assert_eq!(sky == "a-night", sight == "s-meteor");
+                    part(sight);
+                    sights.insert(sight);
+                }
+            }
+        }
+        assert_eq!(sights.len(), 4);
+    }
+
+    #[test]
+    fn new_books_still_arrive_in_different_ways_after_the_move() {
+        let burrow = Burrow { brought: Some(0), ..Burrow::default() };
+        let clock = Clock { year: 2027, month: 6, day: 11, hour: 12, minute: 0 };
+        let carry = |finished| does(&burrow, &Tally { finished, ..Tally::default() }, &clock, false);
+        assert_ne!(carry(OPENS + 1), carry(OPENS + 2));
+        for finished in OPENS..OPENS + 30 {
+            let pose = carry(finished);
+            assert_eq!(held(pose), 1);
+            part(pose);
         }
     }
 
