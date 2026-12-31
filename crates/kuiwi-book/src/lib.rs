@@ -91,11 +91,12 @@ mod tests {
 
     use super::{Book, PageStyle, families};
 
-    /// How words are broken is the same for every open book, so tests with different languages take turns.
+    /// Opening or restyling any flowing book sets the process-wide hyphenation language.
     static LANGUAGE: Mutex<()> = Mutex::new(());
 
     #[test]
     fn a_page_is_found_in_another_copy_of_the_book() {
+        let _turn = LANGUAGE.lock().unwrap_or_else(PoisonError::into_inner);
         let open = |name: &str, text: &str| {
             let path = std::env::temp_dir().join(format!("kuiwi-{name}-{}.md", std::process::id()));
             std::fs::write(&path, text).unwrap();
@@ -278,6 +279,7 @@ mod tests {
 
     #[test]
     fn a_share_of_the_text_leads_to_the_same_words_in_any_size() {
+        let _turn = LANGUAGE.lock().unwrap_or_else(PoisonError::into_inner);
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let fonts = families(&[folder.join("assets/fonts")]);
         let open = |size: u32| {
