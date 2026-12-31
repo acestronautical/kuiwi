@@ -466,12 +466,8 @@ impl Reader {
         self.jump(exact.unwrap_or(near))
     }
 
-    /// The page on the screen is about to be turned. Flicking past it is not reading it.
+    /// The page on the screen is about to be turned.
     fn count_page(&mut self) {
-        const LOOK: Duration = Duration::from_secs(2);
-        if self.turned.elapsed() < LOOK {
-            return;
-        }
         let pages = self.book.pages().max(1);
         let is_laid_out = self.book.is_laid_out();
         let begin = |page: usize| if is_laid_out { (page - 1) as f32 / pages as f32 } else { self.book.share(page) };

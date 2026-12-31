@@ -87,11 +87,11 @@ const IDEAS: [Pose; 34] = [
     pose("k-letter", "", 5, ALWAYS, When::Any),
     pose("k-swings", "", 0, ALWAYS, When::Day),
     pose("k-shelves", "", 3, EARLY, When::Any),
-    pose("k-hero", "cushion", 0, ALWAYS, When::Any),
+    pose("k-hero", "cushion", 1, ALWAYS, When::Any),
     pose("k-straightens", "paints", 0, SEATED - 1, When::Any),
     pose("k-chases", "", 0, ALWAYS, When::Sun),
     pose("k-waters", "fern", 0, FIRST, When::Any),
-    pose("k-tent", "", 12, ALWAYS, When::Any),
+    pose("k-tent", "", 14, ALWAYS, When::Any),
     pose("k-paints", "paints", 0, ALWAYS, When::Any),
     pose("k-snowkiwi", "", 0, ALWAYS, When::Snow),
     pose("k-tea", "tea", 0, ALWAYS, When::Any),
@@ -102,6 +102,18 @@ const IDEAS: [Pose; 34] = [
     pose("k-boardgame", "game", 0, ALWAYS, When::Any),
     pose("k-tunnel", "", FIRST + 1, ALWAYS, When::Any),
 ];
+
+/// How many books are in the picture of the kiwi itself. They are missing from the shelf or the piles meanwhile.
+fn held(part: &str) -> usize {
+    match part {
+        "k-back" | "k-carries" | "k-chairreads" | "k-hero" | "k-reads" | "l-ladder" | "l-reads" => 1,
+        "k-reads2" | "l-naps" => 2,
+        "k-reads3" => 3,
+        "k-balances" => 4,
+        "k-tent" => 14,
+        _ => 0,
+    }
+}
 
 fn part(name: &str) -> &'static parts::Part {
     parts::PARTS.iter().find(|part| part.name == name).expect("all parts are there")
@@ -269,7 +281,7 @@ pub fn whereabouts(burrow: &Burrow, tally: &Tally, clock: &Clock) -> Room {
         return Room::Library;
     }
     let is_busy = burrow.brought == Some(hours(clock)) || burrow.treat(clock).is_some() || burrow.unpacked == Some(day(clock));
-    let is_away = if is_night(clock) { mix(day(clock) - i64::from(clock.hour < 7), 12) % 3 == 0 } else { !is_busy && mix(hours(clock), 9) % 3 == 0 };
+    let is_away = if is_night(clock) { kept(tally.finished) >= held("l-naps") && mix(day(clock) - i64::from(clock.hour < 7), 12) % 3 == 0 } else { !is_busy && mix(hours(clock), 9) % 3 == 0 };
     if Room::is_dug(tally) && is_away { Room::Library } else { Room::First }
 }
 
@@ -315,21 +327,24 @@ fn library(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool) -> Pict
         }
     }
     let books = kept(tally.finished);
-    p.shelve("library-books", books);
-    if burrow.has("fern") {
-        p.put("fern-library");
-    }
-    if is_here {
+    let kiwi = is_here.then(|| {
         // It packs those it gives away while there are few left.
         let has_given = tally.finished > FIRST + parts::LIBRARY && books < parts::LIBRARY - 20;
-        p.put(match turn(hours(clock), 3, 13) {
+        match turn(hours(clock), 3, 13) {
             _ if burrow.moved == Some(hours(clock)) => "l-ladder",
             _ if is_night(clock) => "l-naps",
             0 if has_given => "l-packs",
             1 => "l-ladder",
-            2 => "l-naps",
+            2 if books >= held("l-naps") => "l-naps",
             _ => "l-reads",
-        });
+        }
+    });
+    p.shelve("library-books", books.saturating_sub(kiwi.map_or(0, held)));
+    if burrow.has("fern") {
+        p.put("fern-library");
+    }
+    if let Some(kiwi) = kiwi {
+        p.put(kiwi);
     }
     p
 }
@@ -391,7 +406,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         // It looks whether something has come.
         () if burrow.ordered.is_some() && above != "a-rain" => "k-mail",
         // Now and then it reads along.
-        () if !tally.reading.is_empty() && !has_tree && mix(slot, 3) % 7 == 0 => match tally.reading.len() {
+        () if (1..=books).contains(&tally.reading.len().min(3)) && !has_tree && mix(slot, 3) % 7 == 0 => match tally.reading.len() {
             1 => "k-reads",
             2 => "k-reads2",
             _ => "k-reads3",
@@ -470,7 +485,8 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     if on_stump || is("k-waters") {
         p.put("fern-stump");
     }
-    p.shelve("shelf", books);
+    let stored = books.min(FIRST).saturating_sub(kiwi.map_or(0, held));
+    p.shelve("shelf", stored);
     if is_holiday {
         p.put("w-lights");
     }
@@ -492,7 +508,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
             _ => p.put("chair"),
         }
     }
-    let piled = books.saturating_sub(parts::SHELF);
+    let piled = stored.saturating_sub(parts::SHELF);
     p.pile(piled, false);
     // Nothing stands where the kiwi does something.
     if has_tree {
@@ -573,6 +589,26 @@ mod tests {
         for (high, (heights, _)) in high.into_iter().zip(parts::PILES) {
             assert_eq!(high, heights.len());
         }
+    }
+
+    #[test]
+    fn a_book_it_carries_is_not_on_the_shelf_too() {
+        assert!(IDEAS.iter().all(|pose| held(pose.part) <= pose.books.0));
+        let clock = Clock { year: 2027, month: 6, day: 11, hour: 12, minute: 0 };
+        let shelf = Layer::open("shelf");
+        let at = part("shelf");
+        let is_there = |burrow: &Burrow, finished: usize, book: usize| {
+            let there = picture(burrow, &Tally { finished, ..Tally::default() }, &clock, Room::First, false, WIDE).gray;
+            let empty = picture(burrow, &Tally::default(), &clock, Room::First, false, WIDE).gray;
+            let mut places = shelf.pixels.as_chunks::<2>().0.iter().enumerate().filter(|(_, pixel)| usize::from(pixel[1]) == book);
+            places.any(|(n, _)| {
+                let n = (at.y + n / shelf.wide) * WIDE + at.x + n % shelf.wide;
+                there[n] != empty[n]
+            })
+        };
+        let carries = Burrow { brought: Some(hours(&clock)), ..Burrow::default() };
+        assert!(is_there(&carries, 5, 4) && !is_there(&carries, 5, 5), "the fifth is on its back");
+        assert!(is_there(&carries, 6, 5), "and later on the shelf");
     }
 
     #[test]
