@@ -29,6 +29,8 @@ dark, pieces are missing, and where the room was drawn a little differently, bit
 
 ### The kiwi's life
 
+It never gets sick, sad or hungry when you do not read, and says next to nothing.
+
 - [ ] More for it to do in its second room, which has four scenes, and the first has more than forty
 - [ ] Seeing how it feels over weeks of real reading: how often it comes by, what things cost, and whether anything repeats too soon
 
