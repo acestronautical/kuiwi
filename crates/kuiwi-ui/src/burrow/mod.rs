@@ -5,7 +5,7 @@ mod scene;
 
 use serde::{Deserialize, Serialize};
 
-pub use scene::{Room, hours, picture, whereabouts};
+pub use scene::{Room, picture, whereabouts};
 
 use crate::Clock;
 
@@ -82,23 +82,25 @@ pub struct Burrow {
     pub wish: Option<(String, usize)>,
     /// All the points that are gone.
     pub spent: usize,
-    /// What is in the mail, and the day it was ordered.
+    /// How much was read since it last came by, in any book, as `BookState` counts parts.
+    pub walked: u32,
+    /// How often it came by or got a new book, and someone went to see. Nothing changes in between, and all that follows is counted in
+    /// these.
+    pub earned: i64,
+    /// What is in the mail, and when it was ordered.
     pub ordered: Option<(String, i64)>,
-    /// The day the last parcel was unpacked, which takes until the next one.
+    /// When the last parcel was unpacked.
     pub unpacked: Option<i64>,
-    /// How many treats it has had, how many of them since the last parcel, and the day of the last one.
+    /// How many treats it has had, how many of them since the last parcel, and when the last one was.
     pub treats: usize,
     pub since: usize,
     pub treated: Option<i64>,
-    /// How many books were finished when someone last looked in, and the day of that.
+    /// How many books were finished when someone last looked in.
     pub seen: usize,
-    pub seen_on: i64,
-    /// The hours in which it carries a new book home.
+    /// When it carried a new book home.
     pub brought: Option<i64>,
-    /// The hours in which there is a new room.
+    /// When there was a new room.
     pub moved: Option<i64>,
-    /// How much was read since it last came by, in any book, as `BookState` counts parts.
-    pub walked: u32,
 }
 
 /// It comes by after a third of a book.
@@ -117,7 +119,7 @@ pub enum News {
     Hello,
 }
 
-/// How many days it knits or paints.
+/// How many visits long it knits or paints.
 const MAKING: i64 = 3;
 
 /// Days since some day long ago.
@@ -174,82 +176,85 @@ impl Burrow {
     }
 
     /// What it has with it when it comes by.
-    pub fn news(&self, tally: &Tally, clock: &Clock) -> News {
-        let made = self.unpacked.map(|unpacked| unpacked + MAKING - 1).filter(|made| (self.seen_on..day(clock)).contains(made));
+    pub fn news(&self, tally: &Tally) -> News {
+        let is_made = self.unpacked == Some(self.earned + 1 - MAKING);
         let is_maker = self.owned.last().is_some_and(|last| last == "rug" || last == "paints");
         match () {
-            () if self.has_mail(clock) => News::Parcel,
+            () if self.ordered.is_some() => News::Parcel,
             () if self.savings(tally) == 100 => News::Jar,
-            () if made.is_some() && is_maker => News::Made,
+            () if is_made && is_maker => News::Made,
             () if tally.finished / 10 > self.seen / 10 => News::Letter,
             () => News::Hello,
         }
     }
 
     /// The treat it is having.
-    pub fn treat(&self, clock: &Clock) -> Option<&'static Thing> {
-        let last = self.treats.checked_sub(1).filter(|_| self.treated == Some(day(clock)))?;
+    pub fn treat(&self) -> Option<&'static Thing> {
+        let last = self.treats.checked_sub(1).filter(|_| self.treated == Some(self.earned))?;
         Some(&TREATS[last % TREATS.len()])
     }
 
-    /// What it unpacked today.
-    pub fn new_today(&self, clock: &Clock) -> Option<&'static Thing> {
-        find(self.owned.last().filter(|_| self.unpacked == Some(day(clock)))?)
+    /// Whether it unpacks something.
+    pub fn is_unpacking(&self) -> bool {
+        self.unpacked == Some(self.earned)
+    }
+
+    /// Whether it carries a new book.
+    pub fn is_carrying(&self) -> bool {
+        self.brought == Some(self.earned)
     }
 
     /// Wool is not a rug yet, and paint is not a picture: whether it is still at work on what comes of the last parcel.
-    pub fn is_making(&self, id: &str, clock: &Clock) -> bool {
-        self.owned.last().is_some_and(|last| last == id) && self.unpacked.is_some_and(|unpacked| (0..MAKING).contains(&(day(clock) - unpacked)))
-    }
-
-    /// Whether a parcel waits to be unpacked.
-    pub fn has_mail(&self, clock: &Clock) -> bool {
-        // A clock that was wrong must not keep it away.
-        self.ordered.as_ref().is_some_and(|(_, ordered)| *ordered != day(clock))
+    pub fn is_making(&self, id: &str) -> bool {
+        self.owned.last().is_some_and(|last| last == id) && self.unpacked.is_some_and(|unpacked| (0..MAKING).contains(&(self.earned - unpacked)))
     }
 
     /// Someone buys what it wants. Returns whether there were enough points.
-    pub fn give(&mut self, tally: &Tally, clock: &Clock) -> bool {
+    pub fn give(&mut self, tally: &Tally) -> bool {
         let Some((next, price)) = self.next().filter(|(_, price)| *price <= self.points(tally)) else { return false };
         self.spent += price;
         self.wish = None;
+        // Whatever it carried is put away.
+        self.brought = None;
         if TREATS.iter().any(|treat| treat.id == next.id) {
             // It comes at once, while it is warm.
-            (self.treats, self.since, self.treated) = (self.treats + 1, self.since + 1, Some(day(clock)));
+            (self.treats, self.since, self.treated) = (self.treats + 1, self.since + 1, Some(self.earned));
             self.make_wish(tally);
         } else {
-            (self.ordered, self.since) = (Some((next.id.into(), day(clock))), 0);
+            (self.ordered, self.since) = (Some((next.id.into(), self.earned)), 0);
         }
         true
     }
 
-    /// Someone looks in, and what has come in the mail is unpacked. Returns whether anything is new.
-    pub fn visit(&mut self, tally: &Tally, clock: &Clock) -> bool {
-        let has_mail = self.has_mail(clock);
+    /// Someone looks in. Only after some reading is anything new. Returns whether it is.
+    pub fn visit(&mut self, tally: &Tally) -> bool {
+        let is_new = tally.finished > self.seen;
+        let is_near = self.is_near();
+        if is_near {
+            self.walked = 0;
+        }
+        if is_near || is_new {
+            self.earned += 1;
+        }
+        if is_new {
+            self.brought = Some(self.earned);
+            if Room::is_dug(tally) && !Room::is_dug(&Tally { finished: self.seen, ..tally.clone() }) {
+                self.moved = self.brought;
+            }
+        }
+        // A new book is carried home first.
+        let has_mail = !self.is_carrying() && self.ordered.as_ref().is_some_and(|(_, ordered)| *ordered != self.earned);
         if has_mail {
             self.owned.extend(self.ordered.take().map(|(id, _)| id));
-            self.unpacked = Some(day(clock));
+            self.unpacked = Some(self.earned);
         }
         let is_idle = self.ordered.is_none() && self.wish.is_none();
         if is_idle {
             self.make_wish(tally);
         }
-        // A new book is carried home first.
-        let is_new = tally.finished > self.seen;
-        if is_new {
-            self.brought = Some(scene::hours(clock));
-            if Room::is_dug(tally) && !Room::is_dug(&Tally { finished: self.seen, ..tally.clone() }) {
-                self.moved = self.brought;
-            }
-        }
-        let is_later = (self.seen, self.seen_on) != (tally.finished, day(clock));
-        (self.seen, self.seen_on) = (tally.finished, day(clock));
-        // Looking in early does not send it back to the start.
-        let is_near = self.is_near();
-        if is_near {
-            self.walked = 0;
-        }
-        has_mail || is_idle || is_new || is_later || is_near
+        let is_other = self.seen != tally.finished;
+        self.seen = tally.finished;
+        has_mail || is_idle || is_near || is_other
     }
 }
 
@@ -258,8 +263,10 @@ mod tests {
     use super::*;
     use crate::state::BookState;
 
-    fn on(day: u32) -> Clock {
-        Clock { year: 2027, month: 3, day, hour: 12, minute: 0 }
+    /// It has come by, and someone goes with it.
+    fn come(burrow: &mut Burrow, tally: &Tally) {
+        burrow.walked = WALK;
+        assert!(burrow.visit(tally));
     }
 
     fn read(finished: usize) -> Tally {
@@ -277,12 +284,12 @@ mod tests {
     #[test]
     fn every_book_brings_it_closer() {
         let (mut burrow, mut books, mut came) = (Burrow::default(), [BookState::default(), BookState::default()], Vec::new());
-        burrow.visit(&read(0), &on(1));
+        burrow.visit(&read(0));
         for page in 0..600 {
             let (book, page_there) = (page / 10 % 2, page / 20 * 10 + page % 10);
             burrow.walked += books[book].read_between(page_there as f32 / 300.0, (page_there + 1) as f32 / 300.0);
             let trail = burrow.trail();
-            burrow.visit(&read(0), &on(1));
+            burrow.visit(&read(0));
             if trail == 1.0 {
                 came.push(page / 100);
             }
@@ -293,32 +300,55 @@ mod tests {
     }
 
     #[test]
-    fn a_gift_takes_points_and_comes_the_next_day() {
+    fn it_does_something_else_once_someone_has_read_and_not_before() {
+        let look = |burrow: &Burrow, hour: u32| {
+            let clock = Clock { year: 2027, month: 6, day: 1, hour, minute: 0 };
+            picture(burrow, &read(2), &clock, whereabouts(burrow, &read(2), &clock), false, 1264).gray
+        };
         let mut burrow = Burrow::default();
-        assert!(burrow.visit(&read(1), &on(1)) && !burrow.visit(&read(1), &on(1)));
-        assert!(!burrow.give(&read(1), &on(1)), "not enough yet");
-        assert_eq!((burrow.savings(&read(1)), burrow.news(&read(1), &on(1))), (50, News::Hello));
-        assert_eq!(burrow.news(&read(2), &on(1)), News::Jar);
-        assert!(burrow.give(&read(2), &on(1)));
-        assert_eq!(burrow.points(&read(2)), 0);
-        burrow.visit(&read(50), &on(1));
-        assert_eq!((burrow.news(&read(50), &on(1)), burrow.news(&read(50), &on(2))), (News::Hello, News::Parcel));
-        assert!(!burrow.give(&read(50), &on(1)), "one parcel at a time");
-        assert!(burrow.visit(&read(2), &on(2)) && burrow.has("rug"));
-        assert_eq!(burrow.new_today(&on(2)).map(|thing| thing.id), Some("rug"));
-        assert!(burrow.new_today(&on(3)).is_none());
-        assert!(burrow.is_making("rug", &on(4)) && !burrow.is_making("rug", &on(5)));
+        burrow.visit(&read(2));
+        assert!(burrow.is_carrying() && burrow.give(&read(2)) && !burrow.is_carrying());
+        for _ in 0..8 {
+            let before = look(&burrow, 9);
+            burrow.visit(&read(2));
+            assert!(look(&burrow, 9) == before && look(&burrow, 17) == before, "time alone changes nothing");
+            come(&mut burrow, &read(2));
+            assert!(look(&burrow, 9) != before);
+        }
+        assert!(burrow.has("rug"));
+    }
+
+    #[test]
+    fn a_gift_takes_points_and_comes_with_the_next_visit() {
+        let mut burrow = Burrow::default();
+        assert!(burrow.visit(&read(1)) && !burrow.visit(&read(1)));
+        assert!(!burrow.give(&read(1)), "not enough yet");
+        assert_eq!((burrow.savings(&read(1)), burrow.news(&read(1))), (50, News::Hello));
+        assert_eq!(burrow.news(&read(2)), News::Jar);
+        assert!(burrow.give(&read(2)));
+        assert_eq!((burrow.points(&read(2)), burrow.news(&read(2))), (0, News::Parcel));
+        assert!(burrow.visit(&read(3)) && !burrow.visit(&read(3)) && burrow.ordered.is_some(), "it carries the third book home first");
+        assert!(!burrow.give(&read(50)), "one parcel at a time");
+        come(&mut burrow, &read(3));
+        assert!(burrow.has("rug") && burrow.is_unpacking());
+        come(&mut burrow, &read(3));
+        assert!(!burrow.is_unpacking() && burrow.is_making("rug") && burrow.news(&read(3)) == News::Hello);
+        come(&mut burrow, &read(3));
+        assert_eq!(burrow.news(&read(3)), News::Made);
+        come(&mut burrow, &read(3));
+        assert!(!burrow.is_making("rug"));
         assert_eq!(burrow.points(&read(1)), 0, "a book that is unread again takes nothing away");
     }
 
     #[test]
-    fn a_treat_comes_at_once_and_is_gone_the_next_day() {
+    fn a_treat_comes_at_once_and_is_gone_the_next_time() {
         let mut burrow = Burrow { owned: vec!["rug".into(), "fern".into()], ..Burrow::default() };
-        burrow.visit(&read(9), &on(1));
-        assert!(burrow.give(&read(9), &on(1)) && burrow.ordered.is_none());
-        assert_eq!(burrow.treat(&on(1)).map(|treat| treat.id), Some("takeout"));
+        burrow.visit(&read(9));
+        assert!(burrow.give(&read(9)) && burrow.ordered.is_none());
+        assert_eq!(burrow.treat().map(|treat| treat.id), Some("takeout"));
         assert_eq!(burrow.points(&read(9)), 80);
-        assert!(burrow.treat(&on(2)).is_none());
+        come(&mut burrow, &read(9));
+        assert!(burrow.treat().is_none());
         assert_eq!(burrow.next().map(|(next, price)| (next.id, price)), Some(("paints", 30)));
     }
 
@@ -326,30 +356,22 @@ mod tests {
     fn those_who_read_more_pay_more_and_get_more_treats_but_never_for_what_it_already_wants() {
         let much = Tally { finished: 90, lately: 40, ..Tally::default() };
         let mut burrow = Burrow::default();
-        burrow.visit(&read(1), &on(1));
-        burrow.visit(&much, &on(2));
+        burrow.visit(&read(1));
+        burrow.visit(&much);
         assert_eq!(burrow.next().map(|(_, price)| price), Some(20));
         let mut wishes = Vec::new();
-        for day in 2..12 {
-            burrow.visit(&much, &on(day));
+        for _ in 0..10 {
+            come(&mut burrow, &much);
             wishes.extend(burrow.next().map(|(next, price)| (next.id, price)));
-            assert!(burrow.give(&much, &on(day)));
+            assert!(burrow.give(&much));
         }
         assert_eq!(wishes[..7], [("rug", 20), ("takeout", 10), ("ice", 10), ("puzzle", 20), ("cake", 20), ("takeout", 10), ("fern", 100)]);
     }
 
     #[test]
-    fn it_brings_what_is_new() {
-        let mut burrow = Burrow::default();
-        let book = |finished| Tally { finished, ..Tally::default() };
-        burrow.visit(&book(0), &on(1));
-        assert_eq!(burrow.news(&book(0), &on(6)), News::Hello);
-        burrow = Burrow { wish: Some(("nest".into(), 900)), seen: 9, seen_on: day(&on(1)), ..Burrow::default() };
-        assert_eq!(burrow.news(&book(10), &on(2)), News::Letter);
-        assert!(burrow.visit(&book(10), &on(2)) && burrow.brought.is_some());
-        assert_eq!(burrow.news(&book(10), &on(3)), News::Hello);
-        burrow = Burrow { owned: vec!["rug".into()], unpacked: Some(day(&on(1))), seen_on: day(&on(2)), wish: Some(("nest".into(), 900)), ..Burrow::default() };
-        assert_eq!((burrow.news(&book(0), &on(3)), burrow.news(&book(0), &on(4))), (News::Hello, News::Made));
+    fn a_letter_comes_for_every_ten_books() {
+        let burrow = Burrow { wish: Some(("nest".into(), 900)), seen: 9, ..Burrow::default() };
+        assert_eq!((burrow.news(&read(9)), burrow.news(&read(10))), (News::Hello, News::Letter));
     }
 
     #[test]
@@ -358,10 +380,12 @@ mod tests {
             let (mut burrow, mut days) = (Burrow::default(), 0);
             while burrow.owned.len() < THINGS.len() {
                 days += 1;
-                let clock = Clock { year: 2027 + days / 360, month: (days / 30 % 12 + 1) as u32, day: (days % 30 + 1) as u32, hour: 12, minute: 0 };
                 let tally = Tally { finished: (days * a_year / 360) as usize, lately: (days.min(90) * a_year / 360) as usize, ..Tally::default() };
-                burrow.visit(&tally, &clock);
-                burrow.give(&tally, &clock);
+                burrow.walked += (days * a_year * 64 / 360 - (days - 1) * a_year * 64 / 360) as u32;
+                if burrow.is_near() || tally.finished > burrow.seen {
+                    burrow.visit(&tally);
+                    burrow.give(&tally);
+                }
             }
             let years = f64::from(days) / 360.0;
             let every = f64::from(days) / (burrow.owned.len() + burrow.treats) as f64;
@@ -375,7 +399,7 @@ mod tests {
         let burrow = Burrow { owned: THINGS.iter().map(|thing| thing.id.into()).collect(), ..Burrow::default() };
         for treats in 0..9 {
             let mut burrow = Burrow { treats, since: treats, ..burrow.clone() };
-            burrow.visit(&read(9), &on(1));
+            burrow.visit(&read(9));
             assert_eq!(burrow.next().map(|(next, _)| next.id), Some(TREATS[treats % TREATS.len()].id));
         }
     }

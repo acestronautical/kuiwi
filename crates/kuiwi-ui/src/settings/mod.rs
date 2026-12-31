@@ -558,7 +558,7 @@ impl SettingsScreen {
             Action::AskPast(n) => self.asking = Some(Ask::Past(n)),
             Action::ExportPast => return Wish::ExportPast,
             Action::Gift => {
-                if !settings.burrow.give(&self.tally, &self.clock) {
+                if !settings.burrow.give(&self.tally) {
                     return Wish::Nothing;
                 }
             }
@@ -862,7 +862,7 @@ impl SettingsScreen {
             _ => *self.room.insert(burrow::whereabouts(burrow, &self.tally, &status.clock)),
         };
         let southern = settings.zone.as_deref().is_some_and(burrow::is_southern);
-        let now = (burrow.clone(), self.tally.clone(), burrow::hours(&status.clock), status.clock.hour, room, c.size().0);
+        let now = (burrow.clone(), self.tally.clone(), burrow::day(&status.clock), status.clock.hour, room, c.size().0);
         if self.scene.as_ref().is_none_or(|(then, _)| *then != now) {
             let picture = burrow::picture(burrow, &self.tally, &status.clock, room, southern, c.size().0 as usize);
             self.scene = Some((now, picture));

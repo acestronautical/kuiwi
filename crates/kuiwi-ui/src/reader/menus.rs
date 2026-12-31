@@ -134,10 +134,7 @@ impl Reader {
             Some(News::Jar) => (kiwi::JAR, 128.0),
             Some(News::Made) => (kiwi::MADE, 140.0),
             Some(News::Letter) => (kiwi::LETTER, 130.0),
-            Some(News::Hello) => {
-                // It looks around the corner.
-                return kiwi::HELLO.draw(c, w - 41.0, 324.0, 82.0);
-            }
+            Some(News::Hello) => (kiwi::HELLO, 106.0),
             None => {
                 let made = (self.settings.burrow.trail() * TRACKS as f32) as usize;
                 for n in 0..TRACKS {

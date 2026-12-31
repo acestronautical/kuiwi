@@ -33,7 +33,7 @@ pub const PARCEL: Kiwi = news(include_bytes!("../../../assets/kiwi-parcel.png"),
 pub const JAR: Kiwi = news(include_bytes!("../../../assets/kiwi-jar.png"), 293.0, 214.0);
 pub const MADE: Kiwi = news(include_bytes!("../../../assets/kiwi-made.png"), 310.0, 205.0);
 pub const LETTER: Kiwi = news(include_bytes!("../../../assets/kiwi-letter.png"), 286.0, 205.0);
-pub const HELLO: Kiwi = news(include_bytes!("../../../assets/kiwi-room.png"), 185.0, 218.0);
+pub const HELLO: Kiwi = news(include_bytes!("../../../assets/kiwi-hello.png"), 243.0, 211.0);
 /// One of its tracks.
 pub const TRACK: Kiwi = news(include_bytes!("../../../assets/track.png"), 181.0, 135.0);
 /// At an empty nest.

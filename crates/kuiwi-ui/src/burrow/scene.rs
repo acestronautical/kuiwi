@@ -257,11 +257,6 @@ fn mix(seed: i64, salt: u64) -> usize {
     ((n ^ (n >> 31)) >> 1) as usize
 }
 
-/// It does something else every two hours by day, and counts these.
-pub fn hours(clock: &Clock) -> i64 {
-    day(clock) * 8 + i64::from(clock.hour.saturating_sub(7) / 2)
-}
-
 /// One of so many, and all of them before one comes again.
 fn turn(slot: i64, many: usize, salt: u64) -> usize {
     let round = slot.div_euclid(many as i64);
@@ -277,11 +272,11 @@ fn is_night(clock: &Clock) -> bool {
 /// In which room it is.
 pub fn whereabouts(burrow: &Burrow, tally: &Tally, clock: &Clock) -> Room {
     // The first look at the new room.
-    if burrow.moved == Some(hours(clock)) {
+    if burrow.moved == Some(burrow.earned) {
         return Room::Library;
     }
-    let is_busy = burrow.brought == Some(hours(clock)) || burrow.treat(clock).is_some() || burrow.unpacked == Some(day(clock));
-    let is_away = if is_night(clock) { kept(tally.finished) >= held("l-naps") && mix(day(clock) - i64::from(clock.hour < 7), 12) % 3 == 0 } else { !is_busy && mix(hours(clock), 9) % 3 == 0 };
+    let is_busy = if is_night(clock) { kept(tally.finished) < held("l-naps") } else { burrow.is_carrying() || burrow.is_unpacking() || burrow.treat().is_some() };
+    let is_away = !is_busy && mix(burrow.earned, 9) % 3 == 0;
     if Room::is_dug(tally) && is_away { Room::Library } else { Room::First }
 }
 
@@ -330,8 +325,8 @@ fn library(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool) -> Pict
     let kiwi = is_here.then(|| {
         // It packs those it gives away while there are few left.
         let has_given = tally.finished > FIRST + parts::LIBRARY && books < parts::LIBRARY - 20;
-        match turn(hours(clock), 3, 13) {
-            _ if burrow.moved == Some(hours(clock)) => "l-ladder",
+        match turn(burrow.earned, 3, 13) {
+            _ if burrow.moved == Some(burrow.earned) => "l-ladder",
             _ if is_night(clock) => "l-naps",
             0 if has_given => "l-packs",
             1 => "l-ladder",
@@ -350,7 +345,7 @@ fn library(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool) -> Pict
 }
 
 fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern: bool) -> Picture {
-    let (books, today, slot) = (tally.finished, day(clock), hours(clock));
+    let (books, today, slot) = (tally.finished, day(clock), burrow.earned);
     let is_night = is_night(clock);
     let is_dark = !(7..19).contains(&clock.hour);
     // It does not leave its tree up for long.
@@ -384,24 +379,23 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     let kiwi = is_here.then(|| match () {
         // Later the chair is full of books.
         () if is_night => {
-            let night = today - i64::from(clock.hour < 7);
             match () {
-                () if burrow.has("nest") && night % 2 == 0 => "k-nest",
-                () if books >= SEATED || books >= HIGH_PILE && night % 3 == 0 => "k-pile",
+                () if burrow.has("nest") && slot % 2 == 0 => "k-nest",
+                () if books >= SEATED || books >= HIGH_PILE && slot % 3 == 0 => "k-pile",
                 () => "k-sleeps",
             }
         }
-        () if burrow.brought == Some(slot) => "k-carries",
-        () if burrow.treat(clock).is_some() => match burrow.treat(clock).map(|treat| treat.id) {
+        () if burrow.is_carrying() => "k-carries",
+        () if burrow.treat().is_some() => match burrow.treat().map(|treat| treat.id) {
             Some("cake") => "k-cake",
             Some("puzzle") => "k-puzzle",
             Some("ice") => "k-ice",
             _ if on_stump => "k-takeout",
             _ => "k-eats",
         },
-        () if burrow.unpacked == Some(today) => "k-unpacks",
-        () if burrow.is_making("rug", clock) && slot % 2 == 0 => "k-knits",
-        () if burrow.is_making("paints", clock) && slot % 2 == 0 => "k-paints",
+        () if burrow.is_unpacking() => "k-unpacks",
+        () if burrow.is_making("rug") && slot % 2 == 0 => "k-knits",
+        () if burrow.is_making("paints") && slot % 2 == 0 => "k-paints",
         () if (DIGS..=FIRST).contains(&books) && mix(slot, 15) % 3 == 0 => "k-digs",
         // It looks whether something has come.
         () if burrow.ordered.is_some() && above != "a-rain" => "k-mail",
@@ -455,13 +449,13 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         _ if books >= DIGS => p.put_wall("tunnel1", is_dark),
         _ => {}
     }
-    if burrow.has("rug") && !burrow.is_making("rug", clock) {
+    if burrow.has("rug") && !burrow.is_making("rug") {
         p.put("rug");
     }
     if burrow.has("flags") {
         p.put("flags");
     }
-    if burrow.has("paints") && !burrow.is_making("paints", clock) {
+    if burrow.has("paints") && !burrow.is_making("paints") {
         // It takes a while to paint.
         for (painting, from) in [("p-sunny", 0), ("p-cup", 16), ("p-hill", 28)] {
             if books >= from {
@@ -475,7 +469,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     }
     // The stump is where it is needed, and out of the way when it sweeps.
     let can_move = books <= parts::SHELF && !has_tree;
-    let is_aside = can_move && (is("k-sweeps") || mix(today, 14) % 3 == 0 && !on_stump && kiwi.is_none_or(|kiwi| !ON_STUMP.contains(&kiwi) && !meet(kiwi, "stumpside")) && !is("k-waters") && !is("k-letter"));
+    let is_aside = can_move && (is("k-sweeps") || mix(slot, 14) % 3 == 0 && !on_stump && kiwi.is_none_or(|kiwi| !ON_STUMP.contains(&kiwi) && !meet(kiwi, "stumpside")) && !is("k-waters") && !is("k-letter"));
     match () {
         () if is("k-eats") || is("k-standson") => {}
         () if is_aside => p.put("stumpside"),
@@ -490,8 +484,8 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     if is_holiday {
         p.put("w-lights");
     }
-    // Where the cushion and the blanket are changes from day to day.
-    let mess = mix(today, 6) % 6;
+    // Where the cushion and the blanket are changes from time to time.
+    let mess = mix(slot, 6) % 6;
     if burrow.has("cushion") {
         match mess {
             // It wears the blanket.
@@ -513,10 +507,10 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     // Nothing stands where the kiwi does something.
     if has_tree {
         p.put("w-tree");
-    } else if has_room && burrow.has("weights") && is_free("t-barbell") && !is_aside && !is("k-lifts") && mix(today, 7) % 3 == 0 {
+    } else if has_room && burrow.has("weights") && is_free("t-barbell") && !is_aside && !is("k-lifts") && mix(slot, 7) % 3 == 0 {
         p.put("t-barbell");
     }
-    if burrow.has("music") && !is("k-music") && is_free("t-xylophone") && books <= parts::SHELF && mix(today, 8) % 3 == 0 {
+    if burrow.has("music") && !is("k-music") && is_free("t-xylophone") && books <= parts::SHELF && mix(slot, 8) % 3 == 0 {
         p.put("t-xylophone");
     }
     if (DIGS..=FIRST).contains(&books) && !is("k-digs") {
@@ -606,7 +600,7 @@ mod tests {
                 there[n] != empty[n]
             })
         };
-        let carries = Burrow { brought: Some(hours(&clock)), ..Burrow::default() };
+        let carries = Burrow { brought: Some(0), ..Burrow::default() };
         assert!(is_there(&carries, 5, 4) && !is_there(&carries, 5, 5), "the fifth is on its back");
         assert!(is_there(&carries, 6, 5), "and later on the shelf");
     }
