@@ -5,9 +5,48 @@ What is left to do for Kuiwi and [Unkindle](https://github.com/acestronautical/u
 The aim: turn on an e-reader and see your books. Pick one, and it opens where you left off, with sharp text and pages that turn at once.
 Nothing needs an account or talks to Amazon or Kobo. New things stay out of the way until someone wants them.
 
-## Next
+## 1.9
 
-- [ ] Opening a book for the first time without a wait, above all a very long one
+The kiwi without rough edges, books that open at once, and making sure that what is new in 1.8 works.
+
+### The kiwi's pictures
+
+All were lifted out of a drawing of the whole burrow by what differs from the empty one. Where the kiwi stood in front of something just as
+dark, pieces are missing, and where the room was drawn a little differently, bits of it came along.
+
+- [ ] A way to cut them out that keeps everything inside an outline and nothing outside it. Those that still do not come out clean are drawn
+      again, on their own.
+- [ ] Missing pieces: the hedgehog and the cups at tea, the edge of the board game, the takeout box, the kite's middle, the rim of the
+      umbrella, the arm of the chair when its cushion is on the floor
+- [ ] Bits of the old room: around the naps and the box of books in the library, under the kiwi hanging upside down, at the feet while
+      eating, below the snow kiwi, and the white patches behind the lamp it swings on and the coffee on the stump
+- [ ] Outlines that are too rough: sleeping in the chair, and digging
+- [ ] White slivers between toes, in corners and around the furniture, which show on the gray walls at night
+- [ ] Pieces of floor that belong to the rug and the chair, so that they fit wherever they stand
+- [ ] A check that finds straight cuts and holes in every picture, so that they do not come back
+- [ ] Looking at every scene once by day, in the evening and at night, with few books and with many
+- [ ] Taking out the pictures that are no longer used
+
+### The kiwi's life
+
+- [ ] More for it to do in its second room, which has four scenes, and the first has more than forty
+- [ ] Seeing how it feels over weeks of real reading: how often it comes by, what things cost, and whether anything repeats too soon
+
+### Opening books
+
+- [ ] The first page of a new book without a wait: only what it needs is laid out before it shows, and the rest while it is read
+- [ ] The same for going back into the middle of a long chapter
+- [ ] Every page exactly as before. That is compared on many books.
+
+### What 1.8 brought, on real devices
+
+- [ ] Syncing a place between two e-readers, through KOReader's server and one of your own
+- [ ] The reading list in StoryGraph and the others
+- [ ] A cloud drive on an e-reader, and not only on a computer
+- [ ] Finding Calibre in more homes, also where its port was changed
+
+## After that
+
 - [ ] Unkindle checks that the original software really came back, and restarts the Kindle if it did not
 - [ ] Titles in Chinese, Japanese and other scripts, which show as boxes in the library and menus. Kindles have fonts for
       these.
@@ -38,8 +77,6 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 
 It stays on your e-reader, and services only ever get a copy.
 
-- [ ] More for the kiwi to do, above all in its second room, and somewhere for its books to go once that is full: it could pack some
-      up for a library. It never gets sick, sad or hungry when you do not read, and stays in its burrow unless you visit.
 - [ ] Sending it to [BookWyrm](https://joinbookwyrm.com) directly, once that has an official way in for apps
 - [ ] Hardcover, if people ask for it. Off to begin with, and nothing depends on it.
 
