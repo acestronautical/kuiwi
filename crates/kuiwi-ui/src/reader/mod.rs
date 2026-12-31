@@ -349,7 +349,7 @@ impl Reader {
 
     /// Whether the menu is open and has the kiwi in it.
     pub fn has_visitor(&self) -> bool {
-        matches!(self.panel, Panel::Menu | Panel::More) && self.settings.kiwi && self.state.next_visit().is_none()
+        matches!(self.panel, Panel::Menu | Panel::More) && self.settings.kiwi && self.settings.burrow.is_near()
     }
 
     /// Whether what is there is only a part of the page, larger.
@@ -471,7 +471,7 @@ impl Reader {
         let is_laid_out = self.book.is_laid_out();
         let begin = |page: usize| if is_laid_out { (page - 1) as f32 / pages as f32 } else { self.book.share(page) };
         let (from, to) = (begin(self.page), if self.page < pages { begin(self.page + 1) } else { 1.0 });
-        self.state.read_between(from, to);
+        self.settings.burrow.walked += self.state.read_between(from, to);
     }
 
     /// Goes somewhere far, leaving a way back.
@@ -936,7 +936,6 @@ impl Reader {
                 return Ok(Outcome::Settings);
             }
             Action::Burrow => {
-                self.state.visit();
                 self.changed = true;
                 self.panel = Panel::None;
                 return Ok(Outcome::Burrow);

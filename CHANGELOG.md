@@ -9,7 +9,9 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - OpenDyslexic no longer shows plain text in italics
 - Fewer fonts come with Kuiwi, which makes it smaller. Bitter, Charis, EB Garamond, Libre Baskerville, Source Serif and Vollkorn can be downloaded in Settings, Reading options.
 - A list of what you have read, with when you began and finished each book: Settings, Extras, Reading list. It stays on your device, also after you delete a book. Save it as a file to take it to StoryGraph, BookWyrm, Hardcover and others.
-- A kiwi lives in Kuiwi, and its burrow fills up with the books you finish from now on. They also give points, to buy it things it is saving up for. Tap the kiwi in the menu while reading, or open Settings, Extras, Kiwi. Settings, Reading options hides it.
+- A kiwi lives in Kuiwi, and its burrow fills up with the books you finish from now on. Its tracks in the menu while reading show when it is close. It can also be found in Settings, Extras, Kiwi. Settings, Reading options hides it.
+- Finds Calibre's Content server on more networks, also when a firewall keeps it from answering or its port was changed
+- Shows which series a book is in while you browse your Calibre library
 - The web browser's newer first bookmarks also come to those who have had Kuiwi since 1.0, unless they changed them
 
 ## 1.7.0

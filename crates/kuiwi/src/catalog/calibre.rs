@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use anyhow::{Context, Result};
 use kuiwi_ui::{
     catalog::{Entry, Feed, Source},
+    related::read_number,
     state::CalibreSort,
 };
 use serde::{Deserialize, de::DeserializeOwned};
@@ -36,6 +37,8 @@ struct Found {
 struct Book {
     title: String,
     authors: Vec<String>,
+    series: Option<String>,
+    series_index: Option<f32>,
     comments: Option<String>,
     thumbnail: Option<String>,
     /// The path of each file, by its kind.
@@ -64,6 +67,9 @@ fn entry(book: Book, home: &Url) -> Entry {
     Entry {
         title: book.title,
         author: book.authors.join(" & "),
+        // Every book has a number, also those without a series.
+        number: book.series.as_ref().and(book.series_index).map_or(0, |number| read_number(&number.to_string())),
+        series: book.series.unwrap_or_default(),
         about: book.comments.map(|text| kuiwi_book::unmarked(&text)).unwrap_or_default(),
         cover: book.thumbnail.as_ref().and_then(there),
         more: None,
@@ -141,13 +147,16 @@ mod tests {
 
     #[test]
     fn a_book_has_its_files_the_best_first() {
-        let book = r#"{"title": "Moby Dick", "authors": ["Herman Melville", "Someone"], "comments": "<p>A <b>whale</b>.</p>", "series": null,
+        let book = r#"{"title": "Moby Dick", "authors": ["Herman Melville", "Someone"], "comments": "<p>A <b>whale</b>.</p>", "series": null, "series_index": 1.0,
             "thumbnail": "/get/thumb/7/My_Books", "main_format": {"docx": "/get/docx/7/My_Books"},
             "other_formats": {"mobi": "/get/mobi/7/My_Books", "epub": "/get/epub/7/My_Books"}, "format_metadata": {"epub": {"size": 5}}}"#;
         let book = entry(serde_json::from_str(book).unwrap(), &Url::parse("http://me:pw@192.168.0.5:8080/ajax/books/x").unwrap());
         assert_eq!((book.author.as_str(), book.about.as_str()), ("Herman Melville & Someone", "A whale ."));
         let files: Vec<_> = book.files.iter().map(|file| (file.kind.as_str(), file.url.as_str(), file.size)).collect();
         assert_eq!(files, [("epub", "http://me:pw@192.168.0.5:8080/get/epub/7/My_Books", Some(5)), ("mobi", "http://me:pw@192.168.0.5:8080/get/mobi/7/My_Books", None)]);
+        assert_eq!((book.series.as_str(), book.number), ("", 0));
+        let part = entry(serde_json::from_str(r#"{"title": "7th Circle", "series": "Hades", "series_index": 1.5}"#).unwrap(), &Url::parse("http://a").unwrap());
+        assert_eq!((part.series.as_str(), part.number), ("Hades", 150));
         assert_eq!(sized(book.cover.as_deref().unwrap(), 30, 40), "http://me:pw@192.168.0.5:8080/get/thumb/7/My_Books?sz=30x40");
         assert!(entry(serde_json::from_str(r#"{"title": "None", "main_format": null}"#).unwrap(), &Url::parse("http://a").unwrap()).files.is_empty());
     }

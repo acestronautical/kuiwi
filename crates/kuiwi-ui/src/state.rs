@@ -622,12 +622,7 @@ pub struct BookState {
     pub left: Option<Left>,
     /// Which parts of it someone has paged through, a bit for each. Nothing before anyone kept count.
     pub parts: Option<u64>,
-    /// How often someone went to see the kiwi while reading it.
-    pub visits: u32,
 }
-
-/// How often the kiwi comes by in a book. The last time is when it is finished.
-const VISITS: u32 = 3;
 
 impl BookState {
     /// The parts up to here, with a share of the book.
@@ -641,23 +636,14 @@ impl BookState {
         self.parts.unwrap_or_else(|| Self::up_to(self.percent as f32 / 100.0))
     }
 
-    /// Someone has read what is between two shares of the book.
-    pub fn read_between(&mut self, from: f32, to: f32) {
+    /// Someone has read what is between two shares of the book. Returns how many parts of it are new.
+    pub fn read_between(&mut self, from: f32, to: f32) -> u32 {
         let whole = |share: f32| (share * u64::BITS as f32).ceil() / u64::BITS as f32;
         let before = Self::up_to(from);
-        self.parts = Some(self.parts() | Self::up_to(whole(to)) & !before);
-    }
-
-    /// Whether the kiwi is there, and else how much has been read towards that, from 0 to 1.
-    pub fn next_visit(&self) -> Option<f32> {
-        let read = self.parts().count_ones() * VISITS;
-        let came = (read / u64::BITS).min(VISITS - 1);
-        (came <= self.visits).then(|| (read as f32 / u64::BITS as f32 - self.visits as f32).clamp(0.0, 1.0))
-    }
-
-    /// Someone went to see it.
-    pub fn visit(&mut self) {
-        self.visits = (self.parts().count_ones() * VISITS / u64::BITS).min(VISITS - 1);
+        let known = self.parts();
+        let parts = known | Self::up_to(whole(to)) & !before;
+        self.parts = Some(parts);
+        (parts & !known).count_ones()
     }
 
     /// Whether someone has paged through at least half of it, wherever they are now.
@@ -698,7 +684,6 @@ impl Default for BookState {
             backwards: None,
             left: None,
             parts: None,
-            visits: 0,
         }
     }
 }
@@ -706,22 +691,6 @@ impl Default for BookState {
 #[cfg(test)]
 mod tests {
     use super::{BookState, Look, Night, Settings, Theme};
-
-    #[test]
-    fn the_kiwi_comes_by_twice_before_the_end() {
-        let mut state = BookState::default();
-        let mut came = Vec::new();
-        for page in 0..300 {
-            state.read_between(page as f32 / 300.0, (page + 1) as f32 / 300.0);
-            if state.next_visit().is_none() {
-                came.push(page / 10);
-                state.visit();
-                assert!(state.next_visit().is_some_and(|share| share < 0.1));
-            }
-        }
-        assert_eq!(came, [9, 19], "at about a third and two thirds");
-        assert_eq!(state.next_visit(), Some(1.0), "then it carries the book home");
-    }
 
     #[test]
     fn half_a_book_has_to_be_paged_through() {
@@ -739,7 +708,9 @@ mod tests {
         assert!(!jumped.is_mostly_read());
         assert!(BookState { percent: 60, ..BookState::default() }.is_mostly_read(), "from before anyone kept count");
         let mut short = BookState::default();
-        (0..3).for_each(|page| short.read_between(page as f32 / 5.0, (page + 1) as f32 / 5.0));
+        for page in 0..3 {
+            short.read_between(page as f32 / 5.0, (page + 1) as f32 / 5.0);
+        }
         assert!(short.is_mostly_read());
     }
 

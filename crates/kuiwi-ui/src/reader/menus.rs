@@ -140,7 +140,7 @@ impl Reader {
                 return kiwi::HELLO.draw(c, w - 41.0, 324.0, 82.0);
             }
             None => {
-                let made = (self.state.next_visit().unwrap_or(1.0) * TRACKS as f32) as usize;
+                let made = (self.settings.burrow.trail() * TRACKS as f32) as usize;
                 for n in 0..TRACKS {
                     let (x, y) = (w - 40.0 - 29.0 * n as f32, if n % 2 == 0 { 270.0 } else { 296.0 });
                     kiwi::TRACK.draw_in(c, x, y, 26.0, if n < made { 0 } else { 190 });

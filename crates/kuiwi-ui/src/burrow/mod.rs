@@ -97,7 +97,12 @@ pub struct Burrow {
     pub brought: Option<i64>,
     /// The hours in which there is a new room.
     pub moved: Option<i64>,
+    /// How much was read since it last came by, in any book, as `BookState` counts parts.
+    pub walked: u32,
 }
+
+/// It comes by after a third of a book.
+const WALK: u32 = u64::BITS / 3;
 
 /// Why the kiwi comes by while someone reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,6 +161,16 @@ impl Burrow {
             None => (treat, treat.cost),
         };
         self.wish = Some((wish.0.id.into(), wish.1));
+    }
+
+    /// How far it has come towards whoever reads, from 0 to 1.
+    pub fn trail(&self) -> f32 {
+        (self.walked as f32 / WALK as f32).min(1.0)
+    }
+
+    /// Whether it has come by.
+    pub fn is_near(&self) -> bool {
+        self.walked >= WALK
     }
 
     /// What it has with it when it comes by.
@@ -229,13 +244,19 @@ impl Burrow {
         }
         let is_later = (self.seen, self.seen_on) != (tally.finished, day(clock));
         (self.seen, self.seen_on) = (tally.finished, day(clock));
-        has_mail || is_idle || is_new || is_later
+        // Looking in early does not send it back to the start.
+        let is_near = self.is_near();
+        if is_near {
+            self.walked = 0;
+        }
+        has_mail || is_idle || is_new || is_later || is_near
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::BookState;
 
     fn on(day: u32) -> Clock {
         Clock { year: 2027, month: 3, day, hour: 12, minute: 0 }
@@ -251,6 +272,24 @@ mod tests {
         assert_eq!(at(2027, 1, 1) - at(2026, 12, 31), 1);
         assert_eq!(at(2028, 3, 1) - at(2028, 2, 28), 2);
         assert_eq!(at(2028, 1, 1) - at(2027, 1, 1), 365);
+    }
+
+    #[test]
+    fn every_book_brings_it_closer() {
+        let (mut burrow, mut books, mut came) = (Burrow::default(), [BookState::default(), BookState::default()], Vec::new());
+        burrow.visit(&read(0), &on(1));
+        for page in 0..600 {
+            let (book, page_there) = (page / 10 % 2, page / 20 * 10 + page % 10);
+            burrow.walked += books[book].read_between(page_there as f32 / 300.0, (page_there + 1) as f32 / 300.0);
+            let trail = burrow.trail();
+            burrow.visit(&read(0), &on(1));
+            if trail == 1.0 {
+                came.push(page / 100);
+            }
+            assert_eq!(burrow.trail(), if trail == 1.0 { 0.0 } else { trail }, "only once it is there");
+        }
+        assert_eq!(came, [0, 1, 2, 3, 4, 5], "three times in every book");
+        assert_eq!(books[0].read_between(0.0, 1.0), 0, "the same pages do not count twice");
     }
 
     #[test]

@@ -7,6 +7,7 @@ use kuiwi_book::Page;
 
 use crate::canvas::{Align, BLACK, Canvas, GRAY, Rect, WHITE, bold, plain};
 use crate::keyboard::{Key, Keyboard};
+use crate::related::{Number, show_number};
 use crate::state::{CalibreSort, CloudDrive, CloudSort, FreeSort, Settings, View};
 use crate::widgets::{self, List, Scroll, Sign};
 use crate::{BookInfo, Input, Status, Way, icons};
@@ -88,6 +89,9 @@ pub struct Source {
 pub struct Entry {
     pub title: String,
     pub author: String,
+    /// Empty if it is not in one.
+    pub series: String,
+    pub number: Number,
     pub about: String,
     pub cover: Option<String>,
     /// Where its files and what it is about can be found, if they are not here yet.
@@ -854,27 +858,37 @@ impl Catalog {
             self.covers.retain(|url, _| keep.contains(url));
         }
         let s = c.scale();
+        let by_series = self.from == Origin::Calibre && settings.own_calibre.sort == CalibreSort::Series;
         for (n, place) in &places {
             let index = shown[*n];
             let entry = &self.entries[index];
             let picture = entry.cover.as_ref().and_then(|url| self.covers.get(url)?.as_ref());
             let info = BookInfo { title: entry.title.clone(), author: entry.author.clone(), ..BookInfo::default() };
+            let number = if entry.number > 0 { format!("#{}", show_number(entry.number)) } else { String::new() };
+            let series = format!("{} {number}", entry.series);
+            let series = series.trim();
             let is_here = self.owned[index].is_some();
             match view {
                 View::Grid => {
                     let r = widgets::cover(c, &info, picture, *place);
+                    // There is no room for both.
                     if is_here {
                         widgets::badge(c, r, "Downloaded", Sign::Tick);
+                    } else if by_series && !number.is_empty() {
+                        widgets::badge(c, r, &number, Sign::None);
                     }
                 }
                 View::List => {
                     widgets::book_row(c, &info, picture, *place);
-                    if is_here {
-                        c.text(208.0, place.y + 142.0, "Downloaded", plain(29.0), Align::Left);
+                    let series = c.fit(series, plain(29.0), place.w - 308.0);
+                    let below = [series.as_str(), if is_here { "Downloaded" } else { "" }];
+                    for (line, text) in below.into_iter().filter(|text| !text.is_empty()).enumerate() {
+                        c.text(208.0, place.y + 137.0 + 45.0 * line as f32, text, plain(29.0), Align::Left);
                     }
                 }
                 View::Compact => {
-                    widgets::slim_row(c, &info.title, &info.author, Sign::None, if is_here { "Downloaded" } else { "" }, place.w - 20.0, *place);
+                    let between = if series.is_empty() || info.author.is_empty() { "" } else { "  |  " };
+                    widgets::slim_row(c, &info.title, &format!("{}{between}{series}", info.author), Sign::None, if is_here { "Downloaded" } else { "" }, place.w - 20.0, *place);
                 }
             }
             self.touch.push((*place, Action::Entry(index)));
@@ -1021,7 +1035,7 @@ impl Catalog {
     fn draw_open(&mut self, c: &mut Canvas, books: &[BookInfo]) {
         let Some(open) = &self.open else { return };
         let entry = &open.entry;
-        let info = BookInfo { title: entry.title.clone(), author: entry.author.clone(), description: entry.about.clone(), ..BookInfo::default() };
+        let info = BookInfo { title: entry.title.clone(), author: entry.author.clone(), series: entry.series.clone(), number: entry.number, description: entry.about.clone(), ..BookInfo::default() };
         let is_here = compare(std::slice::from_ref(entry), books).iter().any(Option::is_some);
         let action = match &open.getting {
             Getting::Percent(percent) => format!("Downloading… {percent}%"),
