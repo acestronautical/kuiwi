@@ -130,6 +130,9 @@ pub struct Burrow {
     pub spider: Option<(i64, Option<i64>)>,
     /// Where the snail is, and since when, as `awake` counts.
     pub snail: (Snail, i64),
+    /// Its last meals at the table, and whether some of its popcorn is still on the floor.
+    pub ate: Vec<String>,
+    pub corn: bool,
     /// What the last scenes were made of, and what makes this one differ from them.
     pub scenes: Vec<u64>,
     pub dice: i64,
@@ -334,6 +337,14 @@ impl Burrow {
             scene::CARRIES_SNAIL => self.snail = (Snail::Outside, self.awake),
             _ => {}
         }
+        if does == scene::DINES && is_first {
+            // It has something else each time.
+            let dish = scene::dish(self, clock.hour);
+            self.ate.push(dish.into());
+            let old = self.ate.len().saturating_sub(4);
+            self.ate.drain(..old);
+        }
+        self.corn = does == scene::POPCORN || self.corn && !does.starts_with("k-sweeps") && does != "k-trash";
         // Where things are changes until it looks like none of the last scenes.
         for dice in 0..60 {
             self.dice = dice;

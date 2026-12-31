@@ -72,7 +72,14 @@ const EARLY: usize = parts::SHELF;
 /// What needs the top of the stump.
 const ON_STUMP: [&str; 6] = ["k-stumpcoffee", "k-eats", "k-standson", "k-shelves", "k-tea", "k-sweeps"];
 /// What stands on the table, or needs it free.
-const AT_TABLE: [&str; 3] = ["k-morning", "k-eats-table", "k-tea-table"];
+const AT_TABLE: [&str; 4] = ["k-morning", "k-eats-table", "k-tea-table", DINES];
+pub const DINES: &str = "k-dines";
+pub const POPCORN: &str = "k-popcorn";
+/// What it has at the table, and when that is usual: 1 in the morning, 2 at noon, 4 in the evening and 8 at night.
+const DISHES: [(&str, u8); 20] = [
+    ("toast", 1), ("pancakes", 1), ("croissant", 1), ("porridge", 1), ("berries", 1 | 8), ("kiwi", 1 | 8), ("sandwich", 2), ("sushi", 2 | 4), ("tacos", 2 | 4), ("burger", 2 | 4),
+    ("dumplings", 2 | 4), ("potato", 2 | 4), ("corn", 2), ("melon", 2), ("pizza", 4 | 8), ("spaghetti", 4), ("worms", 4), ("pie", 4 | 8), ("cheese", 8), ("doughnut", 1 | 8),
+];
 /// What it paints, one after the other, and the middle of each place on the walls. That there is no number that divides both lets
 /// each of them hang everywhere in time.
 const PAINTINGS: [&str; 11] = ["p-sunny", "p-cup", "p-hill", "p-portrait", "p-snail", "p-boat", "p-worm", "p-moon", "p-hedgehog", "p-fern", "p-splash"];
@@ -88,13 +95,13 @@ pub const CARRIES_SPIDER: &str = "k-spider";
 pub const NOTICES_SNAIL: &str = "k-snail";
 pub const CARRIES_SNAIL: &str = "k-snail-out";
 /// What it does at night, when it cannot sleep.
-const QUIET: [&str; 13] = ["k-chairreads", "k-reads-belly", "k-tea", "k-tea-table", "k-telescope", "k-coffee", "k-coffee-sits", "k-dreams", "k-sky", "k-paints", "k-types", "k-behind", "k-looks"];
+const QUIET: [&str; 16] = ["k-chairreads", "k-reads-belly", "k-tea", "k-tea-table", "k-telescope", "k-coffee", "k-coffee-sits", "k-dreams", "k-sky", "k-paints", "k-types", "k-behind", "k-looks", DINES, "k-slurps", POPCORN];
 /// Where the snail can be.
 const SNAILS: [&str; 6] = ["snail-floor", "snail-shelf", "snail-frame", "snail-chair", "snail-wall", "snail-lamp"];
 /// From how many books on one of the piles is as high as it gets, and good to sleep on.
 const HIGH_PILE: usize = 78;
 
-const IDEAS: [Pose; 45] = [
+const IDEAS: [Pose; 50] = [
     pose("k-looks", "", 0, ALWAYS, When::Any),
     pose("k-dances", "radio", 0, ALWAYS, When::Any),
     pose("k-dances-leap", "radio", 0, ALWAYS, When::Any),
@@ -140,6 +147,11 @@ const IDEAS: [Pose; 45] = [
     pose("k-types", "typewriter", 0, ALWAYS, When::Any),
     pose("k-bath", "tub", 0, ALWAYS, When::Any),
     pose("k-tunnel", "", 0, ALWAYS, When::Any),
+    pose(DINES, "table", 0, ALWAYS, When::Any),
+    pose("k-slurps", "", 0, ALWAYS, When::Any),
+    pose("k-slurps-worms", "", 0, ALWAYS, When::Any),
+    pose("k-slurps-salad", "", 0, ALWAYS, When::Any),
+    pose(POPCORN, "", 0, ALWAYS, When::Any),
 ];
 
 /// Where it sits in the chair, whose near arm is in front of it.
@@ -165,8 +177,39 @@ fn sleeps(burrow: &Burrow, tally: &Tally, clock: &Clock) -> &'static str {
     now.or_else(|| ways.iter().min_by_key(|way| last(way))).copied().unwrap_or("k-sleeps")
 }
 
+fn is_meal(part: &str) -> bool {
+    part == DINES || part == POPCORN || part.starts_with("k-slurps")
+}
+
+/// Whether it is the usual time for a meal. At the table there is something for every hour.
+fn is_usual(part: &str, hour: u32) -> bool {
+    match part {
+        "k-slurps" => !(4..11).contains(&hour),
+        "k-slurps-salad" => (11..16).contains(&hour),
+        "k-slurps-worms" => (17..22).contains(&hour),
+        POPCORN => !(3..19).contains(&hour),
+        _ => true,
+    }
+}
+
+/// What it has at the table: mostly what is usual at that hour, and never what it had the last times.
+pub fn dish(burrow: &Burrow, hour: u32) -> &'static str {
+    let now = match hour {
+        5..=10 => 1,
+        11..=16 => 2,
+        17..=21 => 4,
+        _ => 8,
+    };
+    let is_strict = mix(burrow.earned, 22) % 4 > 0;
+    let can: Vec<_> = DISHES.iter().filter(|(name, times)| (!is_strict || times & now > 0) && !burrow.ate.iter().any(|ate| ate == name)).collect();
+    can.get(mix(burrow.earned, 23) % can.len().max(1)).map_or("toast", |(name, _)| name)
+}
+
 /// Different ways to do the same do not follow each other.
 fn family(part: &str) -> &str {
+    if is_meal(part) {
+        return "meal";
+    }
     ["k-dances", "k-coffee", "k-yoga"].into_iter().find(|family| part.starts_with(family)).unwrap_or(part)
 }
 
@@ -622,8 +665,11 @@ fn idea(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> Option
     let last = |pose: &Pose| burrow.did.get(pose.part).copied().unwrap_or(-1);
     let was_like = |pose: &Pose| burrow.did.iter().any(|(did, at)| family(did) == family(pose.part) && (1..8).contains(&(burrow.earned - at)));
     let is_late = is_night(clock);
-    let mut can: Vec<_> = IDEAS.iter().enumerate().filter(|(_, pose)| fits(pose) && (!is_late || QUIET.contains(&pose.part))).collect();
-    can.sort_by_key(|(n, pose)| (was_like(pose), last(pose), mix(*n as i64, 4)));
+    // Now and then it has something at an odd hour, and at mealtimes it is hungrier.
+    let is_lax = mix(burrow.earned, 20) % 4 == 0;
+    let is_hungry = matches!(clock.hour, 7..=9 | 12..=13 | 18..=20) && mix(burrow.earned, 21) % 2 == 0;
+    let mut can: Vec<_> = IDEAS.iter().enumerate().filter(|(_, pose)| fits(pose) && (!is_late || QUIET.contains(&pose.part)) && (is_usual(pose.part, clock.hour) || is_lax)).collect();
+    can.sort_by_key(|(n, pose)| (was_like(pose), !(is_hungry && is_meal(pose.part)), last(pose), mix(*n as i64, 4)));
     let few = can.len().div_ceil(3);
     can.get(mix(burrow.earned, 16) % few.max(1)).map(|(_, pose)| pose.part)
 }
@@ -656,7 +702,10 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
     match () {
         // What is new comes first, also at night.
         () if burrow.is_carrying() => {
-            let ways = ["k-carries", "k-carries-push", "k-carries-beak", "k-carries-hug", "k-carries-tome", "k-carries-home", "k-carries-star", "k-carries-head"];
+            let ways = [
+                "k-carries", "k-carries-push", "k-carries-beak", "k-carries-heart", "k-carries-hug", "k-carries-tome", "k-carries-home", "k-carries-star", "k-carries-head",
+                "k-carries-ribbon",
+            ];
             let way = ways[books % ways.len()];
             if way == "k-carries-home" && above == "a-rain" || has_tree && meet(way, "w-tree") { "k-carries" } else { way }
         }
@@ -887,7 +936,12 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     }
     // What it leaves lying about.
     if has_room && !has_tree && mess < MESSY - 1 {
-        for (thing, from) in [("feather1", 8), ("m-paper1", 12), ("m-mugfell", 16), ("feather3", 20), ("m-paper3", 24), ("feather2", 27), ("m-paper2", 30)] {
+        // Another ball of paper each time, and later a second one.
+        let paper = |n: i64| ["m-paper1", "m-paper2", "m-paper3"][(burrow.awake.div_euclid(MESSY) + n).rem_euclid(3) as usize];
+        if burrow.corn && !is(POPCORN) {
+            ["m-corn1", "m-corn3", "m-corn4"].into_iter().filter(|corn| is_free(corn)).for_each(|corn| p.put(corn));
+        }
+        for (thing, from) in [("feather1", 8), (paper(0), 12), ("m-mugfell", 16), ("feather3", 20), ("feather2", 26), (paper(1), 30)] {
             if mess >= from && is_free(thing) {
                 p.put(thing);
             }
@@ -898,6 +952,12 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     }
     if let Some(kiwi) = kiwi {
         p.put(kiwi);
+        if is(DINES) {
+            p.put(&format!("d-{}", burrow.ate.last().map_or("toast", String::as_str)));
+        }
+        if is(POPCORN) {
+            ["m-corn1", "m-corn2", "m-corn3", "m-corn4"].into_iter().for_each(|corn| p.put(corn));
+        }
         if is("k-paints") {
             // It works on what hangs on the wall next.
             p.put(&PAINTINGS[painted % PAINTINGS.len()].replacen("p-", "e-", 1));
