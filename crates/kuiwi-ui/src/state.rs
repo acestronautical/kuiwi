@@ -627,6 +627,8 @@ pub struct BookState {
     pub left: Option<Left>,
     /// Which parts of it someone has paged through, a bit for each. Nothing before anyone kept count.
     pub parts: Option<u64>,
+    /// The same exactly, as shares of the book from and to, in order. For the kiwi, which counts pages.
+    pub paged: Vec<(f32, f32)>,
 }
 
 impl BookState {
@@ -649,6 +651,26 @@ impl BookState {
         let parts = known | Self::up_to(whole(to)) & !before;
         self.parts = Some(parts);
         (parts & !known).count_ones()
+    }
+
+    /// Someone turns a page that lies between two shares of the book. Returns whether most of it is new to them, also when the pages
+    /// were larger or smaller before.
+    pub fn turn_page(&mut self, from: f32, to: f32) -> bool {
+        // The ends of two pages may not quite meet.
+        let gap = (to - from) / 4.0;
+        let known: f32 = self.paged.iter().map(|(begin, end)| (end.min(to) - begin.max(from)).max(0.0)).sum();
+        let (mut all, mut whole) = (Vec::with_capacity(self.paged.len() + 1), (from, to));
+        for (begin, end) in self.paged.drain(..) {
+            if end + gap < whole.0 || begin > whole.1 + gap {
+                all.push((begin, end));
+            } else {
+                whole = (whole.0.min(begin), whole.1.max(end));
+            }
+        }
+        all.push(whole);
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        self.paged = all;
+        known < (to - from) / 2.0
     }
 
     /// Whether someone has paged through at least half of it, wherever they are now.
@@ -689,6 +711,7 @@ impl Default for BookState {
             backwards: None,
             left: None,
             parts: None,
+            paged: Vec::new(),
         }
     }
 }
@@ -709,6 +732,13 @@ mod tests {
         assert!(state.is_mostly_read());
         let mut jumped = BookState::default();
         jumped.read_between(0.0, 0.02);
+        for pages in [100, 10_000] {
+            let mut every_other = BookState::default();
+            let mut turn = |page: usize| every_other.turn_page(page as f32 / pages as f32, (page + 1) as f32 / pages as f32);
+            assert!((0..pages).step_by(2).all(&mut turn) && !(0..pages).step_by(2).any(&mut turn), "each once");
+            assert!((1..pages).step_by(2).all(&mut turn), "what was skipped is still new, of {pages}");
+            assert_eq!(every_other.paged.len(), 1);
+        }
         jumped.read_between(0.99, 1.0);
         assert!(!jumped.is_mostly_read());
         assert!(BookState { percent: 60, ..BookState::default() }.is_mostly_read(), "from before anyone kept count");

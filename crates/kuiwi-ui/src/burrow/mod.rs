@@ -91,7 +91,7 @@ pub struct Burrow {
     pub wish: Option<(String, usize)>,
     /// All the points that are gone.
     pub spent: usize,
-    /// How much was read since it last came by, in any book, as `BookState` counts parts.
+    /// How many pages were read since it last came by, in any book. The same page only counts once.
     pub walked: u32,
     /// How often it came by or got a new book, and someone went to see. Nothing changes in between, and all that follows is counted in
     /// these.
@@ -126,8 +126,10 @@ const PLANTS: usize = 5;
 /// After how many more of them the tree has grown again.
 const GROWN: [usize; 5] = [2, 6, 12, 20, 30];
 
-/// It comes by after a third of a book.
-const WALK: u32 = u64::BITS / 3;
+/// How many tracks it leaves on its way to whoever reads, and how many pages someone reads for each.
+pub const TRACKS: usize = 5;
+const PAGES: u32 = 5;
+const WALK: u32 = TRACKS as u32 * PAGES;
 
 /// Why the kiwi comes by while someone reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -363,16 +365,19 @@ mod tests {
         burrow.visit(&read(0));
         for page in 0..600 {
             let (book, page_there) = (page / 10 % 2, page / 20 * 10 + page % 10);
-            burrow.walked += books[book].read_between(page_there as f32 / 300.0, (page_there + 1) as f32 / 300.0);
+            burrow.walked += u32::from(books[book].turn_page(page_there as f32 / 300.0, (page_there + 1) as f32 / 300.0));
             let trail = burrow.trail();
             burrow.visit(&read(0));
             if trail == 1.0 {
-                came.push(page / 100);
+                came.push(page + 1);
             }
             assert_eq!(burrow.trail(), if trail == 1.0 { 0.0 } else { trail }, "only once it is there");
         }
-        assert_eq!(came, [0, 1, 2, 3, 4, 5], "three times in every book");
-        assert_eq!(books[0].read_between(0.0, 1.0), 0, "the same pages do not count twice");
+        assert!(came.iter().copied().eq((1..=24).map(|n| n * 25)), "every 25 pages, whichever book they are in: {came:?}");
+        assert_eq!(books[0].paged.len(), 1);
+        // The same pages again, and then in a larger font.
+        assert!((0..300).all(|page| !books[0].turn_page(page as f32 / 300.0, (page + 1) as f32 / 300.0)));
+        assert!((0..450).all(|page| !books[0].turn_page(page as f32 / 450.0, (page + 1) as f32 / 450.0)));
     }
 
     #[test]
@@ -492,7 +497,7 @@ mod tests {
             while burrow.owned.len() < THINGS.len() {
                 days += 1;
                 let tally = Tally { finished: (days * a_year / 360) as usize, lately: (days.min(90) * a_year / 360) as usize, ..Tally::default() };
-                burrow.walked += (days * a_year * 64 / 360 - (days - 1) * a_year * 64 / 360) as u32;
+                burrow.walked += (days * a_year * 300 / 360 - (days - 1) * a_year * 300 / 360) as u32;
                 if burrow.is_near() || tally.finished > burrow.seen {
                     burrow.visit(&tally);
                     burrow.give(&tally);

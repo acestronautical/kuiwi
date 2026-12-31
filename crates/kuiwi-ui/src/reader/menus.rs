@@ -4,6 +4,7 @@ use anyhow::Result;
 use kuiwi_book::{BOLD_STEPS, DARK_STEPS, FONT_SIZES, Margins, Spacing};
 
 use super::{Action, Only, Panel, Purpose, Reader, TURNS_TO_LEARN, Tab};
+use crate::burrow::TRACKS;
 use crate::canvas::{Align, BLACK, Canvas, GRAY, Rect, Type, WHITE, bold, plain};
 use crate::state::{Progress, Theme};
 use crate::widgets::Scroll;
@@ -128,7 +129,6 @@ impl Reader {
 
     /// The kiwi, with what is new. Until it is there, more and more of its tracks are.
     fn draw_kiwi(&self, c: &mut Canvas, w: f32) {
-        const TRACKS: usize = 5;
         let (kiwi, wide) = match self.news {
             Some(News::Parcel) => (kiwi::PARCEL, 146.0),
             Some(News::Jar) => (kiwi::JAR, 128.0),

@@ -472,7 +472,8 @@ impl Reader {
         let is_laid_out = self.book.is_laid_out();
         let begin = |page: usize| if is_laid_out { (page - 1) as f32 / pages as f32 } else { self.book.share(page) };
         let (from, to) = (begin(self.page), if self.page < pages { begin(self.page + 1) } else { 1.0 });
-        self.settings.burrow.walked += self.state.read_between(from, to);
+        self.state.read_between(from, to);
+        self.settings.burrow.walked += u32::from(self.state.turn_page(from, to));
     }
 
     /// Goes somewhere far, leaving a way back.

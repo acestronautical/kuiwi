@@ -68,7 +68,7 @@ const ON_STUMP: [&str; 6] = ["k-stumpcoffee", "k-eats", "k-standson", "k-shelves
 /// What stands on the table, or needs it free.
 const AT_TABLE: [&str; 3] = ["k-morning", "k-eats-table", "k-tea-table"];
 /// Things pile up for so many visits. Then it cleans, and takes it all out.
-const MESSY: i64 = 9;
+const MESSY: i64 = 18;
 /// From how many books on one of the piles is as high as it gets, and good to sleep on.
 const HIGH_PILE: usize = 78;
 /// From how many on there is no floor left, until there is a second room.
@@ -502,6 +502,7 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
     let (above, _) = above(clock, southern);
     let (has_tree, on_stump) = (has_tree(tally, clock), is_on_stump(burrow, books));
     let feast = celebrates(burrow, clock);
+    let has_just_read = ["k-reads", "k-reads2", "k-reads3"].iter().filter_map(|part| burrow.did.get(*part)).any(|did| (1..12).contains(&(slot - did)));
     let mess = slot.rem_euclid(MESSY);
     match () {
         // Later the chair is full of books.
@@ -541,7 +542,7 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
         // It looks whether something has come.
         () if burrow.ordered.is_some() && above != "a-rain" => "k-mail",
         // Now and then it reads along.
-        () if (1..=books).contains(&tally.reading.len().min(3)) && !has_tree && mix(slot, 3) % 9 == 0 => match tally.reading.len() {
+        () if (1..=books).contains(&tally.reading.len().min(3)) && !has_tree && mix(slot, 3) % 9 == 0 && !has_just_read => match tally.reading.len() {
             1 => "k-reads",
             2 => "k-reads2",
             _ => "k-reads3",
@@ -637,7 +638,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
             let is_middle = !on_stump && has_room && mix(slot, 17) % 3 == 0 && is_free("table-middle") && !has_tree;
             p.put(if is_middle { "table-middle" } else { "table" });
             if !is_middle && !on_stump && has_room && !kiwi.is_some_and(|kiwi| AT_TABLE.contains(&kiwi) || meet(kiwi, "m-box")) && mess < MESSY - 1 {
-                [("m-mug", 2), ("m-box", 5)].into_iter().filter(|(_, from)| mess >= *from).for_each(|(thing, _)| p.put(thing));
+                [("m-mug", 4), ("m-box", 10)].into_iter().filter(|(_, from)| mess >= *from).for_each(|(thing, _)| p.put(thing));
             }
         }
         () if is_aside => p.put("stumpside"),
@@ -686,7 +687,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     }
     // What it leaves lying about.
     if has_room && !has_tree && mess < MESSY - 1 {
-        for (thing, from) in [("m-paper1", 3), ("m-mugfell", 4), ("m-paper3", 6), ("m-paper2", 7)] {
+        for (thing, from) in [("m-paper1", 6), ("m-mugfell", 8), ("m-paper3", 12), ("m-paper2", 14)] {
             if mess >= from && is_free(thing) {
                 p.put(thing);
             }
