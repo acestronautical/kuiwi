@@ -349,6 +349,26 @@ const KNOCKS: u32 = 5;
 /// Everything that a picture of the burrow depends on.
 type Scene = (burrow::Burrow, Tally, i64, u32, Room, u32);
 
+/// What the kiwi has got and wants. What it unpacks comes first, as that is what the picture shows.
+fn wishes(burrow: &burrow::Burrow, points: usize, is_peek: bool) -> String {
+    let wish = burrow.next().map(|(next, price)| (next.name.to_lowercase(), price));
+    if let Some(arrived) = burrow.arrived() {
+        let arrived = format!("Just arrived: {}", arrived.name.to_lowercase());
+        return match (burrow.coming(), wish) {
+            (Some(coming), _) => format!("{arrived}. On its way: {}", coming.name.to_lowercase()),
+            (None, Some((wish, price))) if price <= points && !is_peek => format!("{arrived}. Tap the jar to buy {wish} next."),
+            _ => arrived,
+        };
+    }
+    match wish {
+        _ if burrow.ordered.is_some() => "A parcel is on its way".into(),
+        Some((wish, price)) if price <= points && is_peek => format!("Enough for {wish}"),
+        Some((wish, price)) if price <= points => format!("Enough for {wish}. Tap the jar to buy it."),
+        Some((wish, price)) => format!("Saving up for {wish}: {points} of {price} points"),
+        None => String::new(),
+    }
+}
+
 /// How many pictures there are to try the screen with.
 const PATTERNS: usize = 5;
 
@@ -1043,13 +1063,7 @@ impl SettingsScreen {
             (all, year) if all == year || year == 0 => format!("{} finished", books(all)),
             (all, year) => format!("{} finished, {year} this year", books(all)),
         };
-        let line = match wish {
-            _ if burrow.ordered.is_some() => "A parcel is on its way".to_string(),
-            Some((wish, _)) if is_full && is_peek => format!("Enough for {wish}"),
-            Some((wish, _)) if is_full => format!("Enough for {wish}. Tap the jar to buy it."),
-            Some((wish, price)) => format!("Saving up for {wish}: {points} of {price} points"),
-            None => String::new(),
-        };
+        let line = wishes(burrow, points, is_peek);
         c.text(w / 2.0, y, &finished, on_earth(bold(38.0)), Align::Center);
         y += 58.0;
         c.text(w / 2.0, y, &line, on_earth(plain(33.0)), Align::Center);
@@ -1575,6 +1589,20 @@ mod tests {
     use crate::canvas::Canvas;
     use crate::state::Settings;
     use crate::{Input, Status};
+
+    #[test]
+    fn the_words_are_about_the_parcel_it_opens() {
+        let tally = |finished| crate::burrow::Tally { finished, ..Default::default() };
+        let mut burrow = crate::burrow::Burrow::default();
+        burrow.visit(&tally(9));
+        assert_eq!(super::wishes(&burrow, burrow.points(&tally(9)), false), "Enough for a knitting set. Tap the jar to buy it.");
+        assert!(burrow.give(&tally(9)));
+        burrow.come_by();
+        burrow.visit(&tally(9));
+        assert_eq!(super::wishes(&burrow, burrow.points(&tally(9)), false), "Just arrived: a knitting set. Tap the jar to buy a fern next.");
+        assert!(burrow.give(&tally(9)));
+        assert_eq!(super::wishes(&burrow, burrow.points(&tally(9)), false), "Just arrived: a knitting set. On its way: a fern");
+    }
 
     #[test]
     fn going_back_leads_out_the_way_you_came() {

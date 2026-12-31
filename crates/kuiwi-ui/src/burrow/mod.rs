@@ -222,6 +222,16 @@ impl Burrow {
         self.unpacked == Some(self.earned)
     }
 
+    /// What it unpacks.
+    pub fn arrived(&self) -> Option<&'static Thing> {
+        find(self.owned.last().filter(|_| self.is_unpacking())?)
+    }
+
+    /// What is in the mail.
+    pub fn coming(&self) -> Option<&'static Thing> {
+        find(&self.ordered.as_ref()?.0)
+    }
+
     /// Whether it carries a new book.
     pub fn is_carrying(&self) -> bool {
         self.brought == Some(self.earned)
