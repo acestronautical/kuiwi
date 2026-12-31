@@ -907,7 +907,13 @@ impl<H: Host> Shell<H> {
             match reader.input(c, input)? {
                 Outcome::Nothing => return Ok(false),
                 Outcome::Redraw => {}
-                Outcome::Library => self.close_book()?,
+                Outcome::Library => {
+                    self.close_book()?;
+                    // It carries the finished book home.
+                    if self.settings.kiwi && self.host.tally().finished > self.settings.burrow.seen {
+                        self.settings_screen = Some(SettingsScreen::burrow());
+                    }
+                }
                 Outcome::Quick => self.quick = Some(Vec::new()),
                 Outcome::Settings => self.settings_screen = Some(SettingsScreen::new()),
                 Outcome::Burrow => self.settings_screen = Some(SettingsScreen::burrow()),
@@ -1031,8 +1037,9 @@ impl<H: Host> Shell<H> {
     /// When someone looks in on the kiwi, what has come in the mail is unpacked.
     fn visit_burrow(&mut self, clock: &crate::Clock) {
         if self.settings_screen.as_ref().is_some_and(SettingsScreen::is_burrow) {
+            let tally = self.host.tally();
             let mut burrow = self.settings().burrow.clone();
-            if burrow.visit(clock) {
+            if burrow.visit(&tally, clock) {
                 self.change(|_, settings| settings.burrow = burrow);
             }
         }
@@ -1081,6 +1088,9 @@ impl<H: Host> Shell<H> {
         } else if let Some(web) = &mut self.web {
             web.draw(c, &settings, &status);
         } else if let Some((_, reader)) = &mut self.reader {
+            if reader.is_in_menu() && settings.kiwi {
+                reader.news = settings.burrow.news(&self.host.tally(), &status.clock);
+            }
             reader.draw(c, &status)?;
         } else {
             self.library.upload = self.uploaded();

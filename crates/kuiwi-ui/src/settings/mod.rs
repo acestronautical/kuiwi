@@ -174,6 +174,8 @@ enum Action {
     Gift,
     /// Goes to the other room.
     OtherRoom,
+    /// Shows or hides what the burrow has to say.
+    Words,
     /// Signing in to sync, with a new name or one there is.
     SyncSignIn(bool),
     SyncSignOut,
@@ -315,6 +317,9 @@ fn minutes(minutes: u32) -> String {
     if minutes == 60 { "1 hour".into() } else { format!("{minutes} mins") }
 }
 
+/// Everything that a picture of the burrow depends on.
+type Scene = (burrow::Burrow, Tally, i64, u32, Room, u32);
+
 pub struct SettingsScreen {
     /// The page on show is last.
     pages: Vec<Page>,
@@ -331,7 +336,12 @@ pub struct SettingsScreen {
     pub receiving: Receiving,
     pub past: Vec<Past>,
     pub tally: Tally,
-    room: Room,
+    /// The one on show, or nothing until it has been drawn.
+    room: Option<Room>,
+    /// What the burrow is like, for which hour and so on.
+    scene: Option<(Scene, kuiwi_book::Page)>,
+    /// Whether it says in words what there is to see.
+    words: bool,
     pub syncing: Syncing,
     /// Who signs in, and whether that name is new.
     signing_in: (String, bool),
@@ -358,7 +368,9 @@ impl SettingsScreen {
             receiving: Receiving::Off,
             past: Vec::new(),
             tally: Tally::default(),
-            room: Room::First,
+            room: None,
+            scene: None,
+            words: false,
             syncing: Syncing::default(),
             signing_in: (String::new(), false),
             network: String::new(),
@@ -533,7 +545,8 @@ impl SettingsScreen {
                     return Wish::Nothing;
                 }
             }
-            Action::OtherRoom => self.room = if self.room == Room::First { Room::Library } else { Room::First },
+            Action::OtherRoom => self.room = Some(if self.room == Some(Room::First) { Room::Library } else { Room::First }),
+            Action::Words => self.words = !self.words,
             Action::SyncSignIn(is_new) => {
                 self.signing_in = (String::new(), is_new);
                 self.start_typing(Page::SyncName);
@@ -825,11 +838,19 @@ impl SettingsScreen {
 
     fn draw_burrow(&mut self, c: &mut Canvas, settings: &Settings, status: &Status) {
         let (w, h) = (c.width(), c.height());
+        let burrow = &settings.burrow;
+        // Whoever looks in finds it, and can then look around.
+        let room = match self.room {
+            Some(room) if Room::is_dug(&self.tally) => room,
+            _ => *self.room.insert(burrow::whereabouts(burrow, &self.tally, &status.clock)),
+        };
         let southern = settings.zone.as_deref().is_some_and(burrow::is_southern);
-        if !Room::is_dug(&self.tally) {
-            self.room = Room::First;
+        let now = (burrow.clone(), self.tally.clone(), burrow::hours(&status.clock), status.clock.hour, room, c.size().0);
+        if self.scene.as_ref().is_none_or(|(then, _)| *then != now) {
+            let picture = burrow::picture(burrow, &self.tally, &status.clock, room, southern, c.size().0 as usize);
+            self.scene = Some((now, picture));
         }
-        let picture = burrow::picture(&settings.burrow, &self.tally, &status.clock, self.room, southern, c.size().0 as usize);
+        let Some((_, picture)) = &self.scene else { return };
         let high = picture.height as f32 / c.scale();
         // The sky goes up behind the title. Below the burrow all is earth.
         let top = 130.0;
@@ -837,19 +858,31 @@ impl SettingsScreen {
         let (sky, earth, light) = (shown(picture.gray[picture.width as usize / 2]), shown(BLACK), shown(WHITE));
         c.fill(Rect::new(0.0, 0.0, w, top), sky);
         c.fill(Rect::new(0.0, top + high - 2.0, w, h), earth);
-        c.picture(&picture, 0.0, top);
+        c.picture(picture, 0.0, top);
         if c.dark {
             c.fill(Rect::new(0.0, 0.0, w, 212.0), WHITE);
         }
+        // Behind everything else that can be tapped.
+        self.touch.push((Rect::new(0.0, 212.0, w, h - 212.0), Action::Words));
         let on_earth = |t: Type<'static>| Type { gray: light, ..t };
         let mut y = top + high - 36.0;
         if Room::is_dug(&self.tally) {
-            let is_first = self.room == Room::First;
+            let is_first = room == Room::First;
             let (x, tip) = if is_first { (w - 60.0, 10.0) } else { (60.0, -10.0) };
             c.lines(&[(x - tip, y - 30.0), (x + tip, y - 12.0), (x - tip, y + 6.0)], 4.0, light);
-            let (name, align) = if is_first { ("Library", Align::Right) } else { ("Home", Align::Left) };
-            c.text(if is_first { x - 32.0 } else { x + 32.0 }, y, name, on_earth(plain(33.0)), align);
-            self.touch.push((Rect::new(if is_first { w - 330.0 } else { 0.0 }, 216.0, 330.0, y - 186.0), Action::OtherRoom));
+            self.touch.push((Rect::new(if is_first { w - 200.0 } else { 0.0 }, 212.0, 200.0, h - 212.0), Action::OtherRoom));
+        }
+        let points = burrow.points(&self.tally);
+        let wish = burrow.next().map(|(next, price)| (next.name.to_lowercase(), price));
+        let is_full = wish.as_ref().is_some_and(|(_, price)| *price <= points);
+        if room == Room::First && is_full {
+            let part = |x: f32| x * w / 1264.0;
+            self.touch.push((Rect::new(part(420.0), top + high - part(543.0), part(210.0), part(190.0)), Action::Gift));
+        }
+        // The first time it has to be said.
+        let is_first_time = is_full && burrow.spent == 0;
+        if !self.words && self.tally.finished > 0 && !is_first_time {
+            return;
         }
         let books = |n: usize| if n == 1 { "1 book".to_string() } else { format!("{n} books") };
         let finished = match (self.tally.finished, self.tally.this_year) {
@@ -857,24 +890,15 @@ impl SettingsScreen {
             (all, year) if all == year || year == 0 => format!("{} finished", books(all)),
             (all, year) => format!("{} finished, {year} this year", books(all)),
         };
-        c.text(w / 2.0, y, &finished, on_earth(bold(38.0)), Align::Center);
-        let burrow = &settings.burrow;
-        let points = burrow.points(&self.tally);
-        let line = match (burrow.new_today(&status.clock), burrow.next()) {
+        let line = match wish {
             _ if burrow.ordered.is_some() => "A parcel is on its way".to_string(),
-            (_, Some(next)) if next.cost <= points => format!("Kuiwi would like {}", next.name.to_lowercase()),
-            (Some(new), _) => format!("Just unpacked: {}", new.name.to_lowercase()),
-            (None, Some(next)) => format!("Saving up for {}: {points} of {} points", next.name.to_lowercase(), next.cost),
-            (None, None) => String::new(),
+            Some((wish, _)) if is_full => format!("Enough for {wish}. Tap the jar to buy it."),
+            Some((wish, price)) => format!("Saving up for {wish}: {points} of {price} points"),
+            None => String::new(),
         };
+        c.text(w / 2.0, y, &finished, on_earth(bold(38.0)), Align::Center);
         y += 58.0;
         c.text(w / 2.0, y, &line, on_earth(plain(33.0)), Align::Center);
-        if let Some(next) = burrow.next().filter(|next| next.cost <= points) {
-            let button = Rect::new(w / 2.0 - 260.0, y + 32.0, 520.0, 84.0);
-            c.panel(button, 12.0, 3.0, light, earth);
-            c.text(w / 2.0, y + 86.0, &format!("Buy for {} points", next.cost), on_earth(plain(34.0)), Align::Center);
-            self.touch.push((button, Action::Gift));
-        }
     }
 
     pub fn draw(&mut self, c: &mut Canvas, settings: &Settings, status: &Status) {
@@ -899,7 +923,10 @@ impl SettingsScreen {
             _ => self.wireless_title(page).unwrap_or_else(|| page.name().into()),
         };
         let title = c.fit(&title, bold(36.0), w - left - 150.0);
-        c.text(left, 169.0, &title, bold(36.0), Align::Left);
+        // The burrow speaks for itself.
+        if page != Page::Burrow {
+            c.text(left, 169.0, &title, bold(36.0), Align::Left);
+        }
         icons::cross(c, w - 57.0, 158.0);
         self.touch.push((Rect::new(w - 130.0, 97.0, 130.0, 115.0), Action::Close));
         if page == Page::Burrow {

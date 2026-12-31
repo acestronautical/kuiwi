@@ -620,6 +620,33 @@ pub struct BookState {
     pub backwards: Option<bool>,
     /// Where the maker's software left off. It is a place once the book has been opened.
     pub left: Option<Left>,
+    /// Which parts of it someone has paged through, a bit for each. Nothing before anyone kept count.
+    pub parts: Option<u64>,
+}
+
+impl BookState {
+    /// The parts up to here, with a share of the book.
+    fn up_to(share: f32) -> u64 {
+        let parts = (share.clamp(0.0, 1.0) * u64::BITS as f32) as u32;
+        u64::MAX.checked_shr(u64::BITS - parts).unwrap_or(0)
+    }
+
+    /// Before anyone kept count, whoever got this far has read it.
+    fn parts(&self) -> u64 {
+        self.parts.unwrap_or_else(|| Self::up_to(self.percent as f32 / 100.0))
+    }
+
+    /// Someone has read what is between two shares of the book.
+    pub fn read_between(&mut self, from: f32, to: f32) {
+        let whole = |share: f32| (share * u64::BITS as f32).ceil() / u64::BITS as f32;
+        let before = Self::up_to(from);
+        self.parts = Some(self.parts() | Self::up_to(whole(to)) & !before);
+    }
+
+    /// Whether someone has paged through at least half of it, wherever they are now.
+    pub fn is_mostly_read(&self) -> bool {
+        self.parts().count_ones() >= u64::BITS / 2
+    }
 }
 
 /// Where someone stopped reading in other software.
@@ -653,13 +680,34 @@ impl Default for BookState {
             columns: false,
             backwards: None,
             left: None,
+            parts: None,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Look, Night, Settings, Theme};
+    use super::{BookState, Look, Night, Settings, Theme};
+
+    #[test]
+    fn half_a_book_has_to_be_paged_through() {
+        let mut state = BookState::default();
+        for page in 0..300 {
+            // The start, and the end after a jump.
+            if !(100..230).contains(&page) {
+                state.read_between(page as f32 / 300.0, (page + 1) as f32 / 300.0);
+            }
+        }
+        assert!(state.is_mostly_read());
+        let mut jumped = BookState::default();
+        jumped.read_between(0.0, 0.02);
+        jumped.read_between(0.99, 1.0);
+        assert!(!jumped.is_mostly_read());
+        assert!(BookState { percent: 60, ..BookState::default() }.is_mostly_read(), "from before anyone kept count");
+        let mut short = BookState::default();
+        (0..3).for_each(|page| short.read_between(page as f32 / 5.0, (page + 1) as f32 / 5.0));
+        assert!(short.is_mostly_read());
+    }
 
     #[test]
     fn a_night_can_pass_midnight() {

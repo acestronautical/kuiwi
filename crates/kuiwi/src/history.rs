@@ -20,6 +20,8 @@ struct Entry {
     isbn: String,
     started: String,
     finished: Option<String>,
+    /// Most of it was not read here. The list has it all the same, but not the kiwi.
+    said: bool,
     /// Someone took it off the list. It is kept so that it does not come back.
     hidden: bool,
 }
@@ -41,7 +43,7 @@ fn date(text: &str) -> Option<String> {
 impl Entry {
     fn new(book: &BookInfo, started: String, finished: Option<String>) -> Self {
         let isbn = kuiwi_book::details(&book.path).ok().and_then(|details| details.isbn).unwrap_or_default();
-        Self { title: book.title.clone(), author: book.author.clone(), isbn, started, finished, hidden: false }
+        Self { title: book.title.clone(), author: book.author.clone(), isbn, started, finished, said: false, hidden: false }
     }
 
     /// In another format it is still the same book.
@@ -90,14 +92,21 @@ impl History {
         }
     }
 
-    /// Takes in how far someone is in a book, which was at `book` when it was opened. Returns whether anything is new.
-    pub fn follow(&mut self, book: &BookInfo, percent: usize, finished: bool, today: impl Fn() -> String) -> bool {
+    /// Takes in how far someone is in a book, which was at `book` when it was opened, and whether they have read most of it. Returns
+    /// whether anything is new.
+    pub fn follow(&mut self, book: &BookInfo, percent: usize, finished: bool, mostly: bool, today: impl Fn() -> String) -> bool {
         if book.document || percent < BEGUN && !finished {
             return false;
+        }
+        // One that was only marked as read, or looked into at the end, and now has been read.
+        if finished && mostly && let Some(said) = self.list.iter_mut().find(|entry| entry.said && entry.is(book)) {
+            (said.said, said.finished) = (false, Some(today()));
+            return true;
         }
         if let Some(open) = self.list.iter_mut().find(|entry| entry.finished.is_none() && entry.is(book)) {
             if finished {
                 open.finished = Some(today());
+                open.said = !mostly;
             }
             return finished;
         }
@@ -107,13 +116,14 @@ impl History {
         }
         let is_new = book.percent < BEGUN && !book.finished;
         let started = if is_new { today() } else { String::new() };
+        let said = finished && !book.finished && !mostly;
         let finished = if book.finished { Some(String::new()) } else { finished.then(&today) };
-        self.list.push(Entry::new(book, started, finished));
+        self.list.push(Entry { said, ..Entry::new(book, started, finished) });
         true
     }
 
-    /// Someone marked a book as read, or as unread.
-    pub fn mark(&mut self, book: &BookInfo, read: bool, today: &str) {
+    /// Someone marked a book as read, or as unread, having read most of it or not.
+    pub fn mark(&mut self, book: &BookInfo, read: bool, mostly: bool, today: &str) {
         if book.document {
             return;
         }
@@ -124,10 +134,14 @@ impl History {
             }
         } else if let Some(open) = self.list.iter_mut().find(|entry| entry.finished.is_none() && entry.is(book)) {
             open.finished = Some(today.into());
+            open.said = !mostly;
+        } else if mostly && let Some(said) = self.list.iter_mut().find(|entry| entry.said && entry.is(book)) {
+            // Another format of it, which is the one that was read.
+            (said.said, said.finished) = (false, Some(today.into()));
         } else if !self.list.iter().any(|entry| entry.is(book)) {
             // One that was never opened here was read elsewhere, at some other time.
             let day = if book.is_new() { "" } else { today };
-            self.list.push(Entry::new(book, String::new(), Some(day.into())));
+            self.list.push(Entry { said: !mostly, ..Entry::new(book, String::new(), Some(day.into())) });
         }
     }
 
@@ -166,13 +180,21 @@ impl History {
     }
 
     /// What was finished while there was a list, so not what came onto it later without a day.
-    pub fn tally(&self, year: i32) -> Tally {
+    pub fn tally(&self, today: &str) -> Tally {
+        /// Long enough to tell how much someone reads, and short enough to notice when that changes.
+        const LATELY: i64 = 90;
         let list = || self.list.iter().filter(|entry| !entry.hidden);
-        let days = || list().filter_map(|entry| entry.finished.as_deref()).filter(|day| !day.is_empty());
-        let year = format!("{year:04}-");
+        let days = || list().filter(|entry| !entry.said).filter_map(|entry| entry.finished.as_deref()).filter(|day| !day.is_empty());
+        let date = |day: &str| NaiveDate::parse_from_str(day, "%Y-%m-%d").ok();
+        let is_late = |day: &&str| date(today).zip(date(day)).is_some_and(|(now, then)| (now - then).num_days() < LATELY);
         let mut reading: Vec<_> = list().filter(|entry| entry.finished.is_none()).collect();
         reading.sort_by(|a, b| b.started.cmp(&a.started));
-        Tally { finished: days().count(), this_year: days().filter(|day| day.starts_with(&year)).count(), reading: reading.into_iter().map(|entry| entry.title.clone()).collect() }
+        Tally {
+            finished: days().count(),
+            this_year: days().filter(|day| day.get(..4) == today.get(..4)).count(),
+            lately: days().filter(is_late).count(),
+            reading: reading.into_iter().map(|entry| entry.title.clone()).collect(),
+        }
     }
 
     /// Takes one of `shown` off the list.
@@ -212,20 +234,20 @@ mod tests {
         let day = |day: &str| { let day = day.to_string(); move || day.clone() };
         let mut history = History { list: Vec::new() };
         let new = book("Emma", 0, false);
-        assert!(!history.follow(&new, 1, false, day("2026-12-01")), "only a look");
-        assert!(history.follow(&new, 2, false, day("2026-12-03")));
-        assert!(!history.follow(&new, 50, false, day("2026-12-10")));
+        assert!(!history.follow(&new, 1, false, false, day("2026-12-01")), "only a look");
+        assert!(history.follow(&new, 2, false, false, day("2026-12-03")));
+        assert!(!history.follow(&new, 50, false, true, day("2026-12-10")));
         assert_eq!(shown(&history, &[]), [is("Emma", "Reading since Dec 3, 2026")]);
-        assert!(history.follow(&book("Emma", 50, false), 100, true, day("2026-12-30")));
-        assert!(!history.follow(&book("Emma", 50, false), 100, true, day("2026-12-31")), "the last page again");
-        assert!(!history.follow(&book("Emma", 100, true), 40, true, day("2027-01-05")), "looking something up");
+        assert!(history.follow(&book("Emma", 50, false), 100, true, true, day("2026-12-30")));
+        assert!(!history.follow(&book("Emma", 50, false), 100, true, true, day("2026-12-31")), "the last page again");
+        assert!(!history.follow(&book("Emma", 100, true), 40, true, false, day("2027-01-05")), "looking something up");
         assert_eq!(shown(&history, &[]), [is("Emma", "Dec 3, 2026 to Dec 30, 2026")]);
 
-        history.mark(&book("Emma", 100, true), false, "2027-02-01");
-        assert!(history.follow(&new, 5, false, day("2027-02-02")));
+        history.mark(&book("Emma", 100, true), false, true, "2027-02-01");
+        assert!(history.follow(&new, 5, false, false, day("2027-02-02")));
         assert_eq!(shown(&history, &[]).len(), 2);
-        history.mark(&new, true, "2027-02-03");
-        history.mark(&new, false, "2027-02-03");
+        history.mark(&new, true, true, "2027-02-03");
+        history.mark(&new, false, true, "2027-02-03");
         assert_eq!(shown(&history, &[]).len(), 1, "a mistake that was put right at once");
     }
 
@@ -244,17 +266,36 @@ mod tests {
     fn the_kiwi_counts_only_what_was_finished_since_it_moved_in() {
         let mut history = History { list: Vec::new() };
         assert!(history.keep(&book("Before", 100, true)));
-        history.mark(&book("Elsewhere", 0, false), true, "2026-12-30");
-        assert_eq!(history.tally(2026), Tally::default());
-        history.follow(&book("Emma", 0, false), 5, false, || "2026-12-01".into());
-        assert_eq!(history.tally(2026).reading, ["Emma"]);
-        history.follow(&book("Emma", 5, false), 100, true, || "2026-12-31".into());
-        assert_eq!(history.tally(2027), Tally { finished: 1, this_year: 0, reading: Vec::new() });
+        history.mark(&book("Elsewhere", 0, false), true, false, "2026-12-30");
+        assert_eq!(history.tally("2026-12-31"), Tally::default());
+        history.follow(&book("Emma", 0, false), 5, false, false, || "2026-12-01".into());
+        assert_eq!(history.tally("2026-12-31").reading, ["Emma"]);
+        history.follow(&book("Emma", 5, false), 100, true, true, || "2026-12-31".into());
+        assert_eq!(history.tally("2027-01-05"), Tally { finished: 1, this_year: 0, lately: 1, reading: Vec::new() });
+    }
+
+    #[test]
+    fn marking_as_read_counts_for_the_kiwi_only_when_most_of_it_was() {
+        let mut history = History { list: Vec::new() };
+        for (title, percent) in [("Begun", 10), ("Nearly", 92)] {
+            history.follow(&book(title, 0, false), percent, false, percent >= 50, || "2026-12-01".into());
+            history.mark(&book(title, percent, false), true, percent >= 50, "2026-12-30");
+        }
+        assert_eq!((history.tally("2026-12-31").finished, shown(&history, &[]).len()), (1, 2));
+        assert!(!history.follow(&book("Begun", 10, true), 60, true, false, || "2026-12-31".into()));
+        assert!(history.follow(&book("Begun", 60, true), 100, true, true, || "2027-01-02".into()));
+        assert_eq!(history.tally("2027-01-05"), Tally { finished: 2, this_year: 1, lately: 2, reading: Vec::new() });
+        history.follow(&book("Jumped", 0, false), 3, false, false, || "2027-01-02".into());
+        assert!(history.follow(&book("Jumped", 3, false), 100, true, false, || "2027-01-02".into()));
+        assert_eq!((history.tally("2027-01-05").finished, shown(&history, &[]).len()), (2, 3), "only a look at the end");
+        history.mark(&book("Begun", 100, true), false, true, "2027-01-02");
+        assert_eq!(history.tally("2027-06-01").lately, 0);
+        assert_eq!(history.tally("2027-01-05").finished, 1, "marked as unread the same day");
     }
 
     #[test]
     fn the_file_is_like_that_of_goodreads() {
-        let entry = Entry { title: "Say \"Hi\", All".into(), author: "Ann".into(), isbn: "9780141439518".into(), started: "2026-12-03".into(), finished: Some("2026-12-30".into()), hidden: false };
+        let entry = Entry { title: "Say \"Hi\", All".into(), author: "Ann".into(), isbn: "9780141439518".into(), started: "2026-12-03".into(), finished: Some("2026-12-30".into()), said: false, hidden: false };
         let file = History { list: vec![entry] }.file(&[]).unwrap();
         let lines: Vec<&str> = file.lines().collect();
         let line = r#","Say ""Hi"", All","Ann",,,"=""""","=""9780141439518""",0,,,,,,,2026/12/30,2026/12/03,,,read,,,,1,0"#;

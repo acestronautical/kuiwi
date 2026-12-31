@@ -7,7 +7,7 @@ use super::{Action, Only, Panel, Purpose, Reader, TURNS_TO_LEARN, Tab};
 use crate::canvas::{Align, BLACK, Canvas, GRAY, Rect, Type, WHITE, bold, plain};
 use crate::state::{Progress, Theme};
 use crate::widgets::Scroll;
-use crate::{Status, icons, widgets};
+use crate::{Status, burrow::News, icons, kiwi, widgets};
 
 const TABS: [(Tab, &str); 4] = [(Tab::Themes, "Themes"), (Tab::Font, "Font"), (Tab::Layout, "Layout"), (Tab::More, "More")];
 const PROGRESS: [(Progress, &str); 4] = [
@@ -92,7 +92,7 @@ impl Reader {
         c.fill(Rect::new(0.0, 212.0, w, 4.0), GRAY + 40);
         let title = c.fit(&self.info.title.clone(), bold(32.0), if self.settings.kiwi { w - 220.0 } else { w - 74.0 });
         if self.settings.kiwi {
-            crate::kiwi::READER.draw(c, w - 88.0, 320.0, 134.0);
+            self.draw_kiwi(c, w);
             self.touch.push((Rect::new(w - 170.0, 216.0, 170.0, 122.0), Action::Burrow));
         }
         c.text(37.0, 288.0, &title, bold(32.0), Align::Left);
@@ -123,6 +123,30 @@ impl Reader {
             self.touch.push((Rect::new(0.0, h - 120.0, wide + 100.0, 120.0), Action::GoBack));
         }
         self.view_buttons(c, self.page);
+    }
+
+    /// The kiwi, when there is news. Until then its tracks come nearer as the book goes on.
+    fn draw_kiwi(&self, c: &mut Canvas, w: f32) {
+        const TRACKS: usize = 5;
+        let (kiwi, wide) = match self.news {
+            Some(News::Parcel) => (kiwi::PARCEL, 146.0),
+            Some(News::Jar) => (kiwi::JAR, 128.0),
+            Some(News::Made) => (kiwi::MADE, 140.0),
+            Some(News::Letter) => (kiwi::LETTER, 130.0),
+            Some(News::Hello) => {
+                // It looks around the corner.
+                return kiwi::HELLO.draw(c, w - 41.0, 324.0, 82.0);
+            }
+            None => {
+                let made = (self.percent(self.page) * TRACKS).div_ceil(100);
+                for n in 0..TRACKS {
+                    let (x, y) = (w - 40.0 - 29.0 * n as f32, if n % 2 == 0 { 270.0 } else { 296.0 });
+                    kiwi::TRACK.draw_in(c, x, y, 26.0, if n < made { 0 } else { 190 });
+                }
+                return;
+            }
+        };
+        kiwi.draw(c, w - 20.0 - wide / 2.0, 324.0, wide);
     }
 
     pub(super) fn draw_more_menu(&mut self, c: &mut Canvas, status: &Status) {

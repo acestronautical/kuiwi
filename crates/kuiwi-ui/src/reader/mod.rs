@@ -16,7 +16,7 @@ use crate::canvas::{Canvas, Rect};
 use crate::keyboard::{Key, Keyboard};
 use crate::state::{BookState, Look, Progress, Settings, Theme};
 use crate::widgets::{List, Scroll};
-use crate::{BookInfo, Elsewhere, Input, Outcome, Status, Way};
+use crate::{BookInfo, Elsewhere, Input, Outcome, Status, Way, burrow::News};
 use card::Card;
 use marks::Selected;
 
@@ -165,6 +165,8 @@ struct Marks {
 }
 
 pub struct Reader {
+    /// Why the kiwi comes by, which only the shell knows.
+    pub(crate) news: Option<News>,
     book: Book,
     info: BookInfo,
     /// A small one, for About This Book.
@@ -247,6 +249,7 @@ impl Reader {
         let page = state.place.as_ref().and_then(|place| book.page_of(place).ok()).unwrap_or(1);
         let shown = book.draw(page)?;
         let (parts, is_counted) = (book.laid_out().0, book.is_laid_out());
+        state.read_between(0.0, 0.0);
         // Opening a book starts it.
         state.percent = state.percent.max(1);
         Ok(Self {
@@ -258,6 +261,7 @@ impl Reader {
             families,
             page,
             shown,
+            news: None,
             ahead: None,
             behind: None,
             closer: false,
@@ -343,6 +347,10 @@ impl Reader {
         self.panel == Panel::None
     }
 
+    pub fn is_in_menu(&self) -> bool {
+        matches!(self.panel, Panel::Menu | Panel::More)
+    }
+
     /// Whether what is there is only a part of the page, larger.
     pub(crate) fn is_closer(&self) -> bool {
         self.closer
@@ -393,6 +401,7 @@ impl Reader {
         let page = self.book.page_like(text)?;
         self.go_to(page.unwrap_or(self.book.pages() * other.percent / 100))?;
         self.state.finished |= other.finished;
+        self.state.read_between(0.0, other.percent as f32 / 100.0);
         Ok(())
     }
 
@@ -446,7 +455,22 @@ impl Reader {
         // Other software may count in another way, so it has to be about as far.
         let most = self.book.pages() / 20 + 2;
         let exact = there.place.as_deref().and_then(|place| self.book.page_of(place).ok()).filter(|page| page.abs_diff(near) <= most);
+        // What comes before that was read there.
+        self.state.read_between(0.0, there.begin.unwrap_or(there.share));
         self.jump(exact.unwrap_or(near))
+    }
+
+    /// The page on the screen is about to be turned. Flicking past it is not reading it.
+    fn count_page(&mut self) {
+        const LOOK: Duration = Duration::from_secs(2);
+        if self.turned.elapsed() < LOOK {
+            return;
+        }
+        let pages = self.book.pages().max(1);
+        let is_laid_out = self.book.is_laid_out();
+        let begin = |page: usize| if is_laid_out { (page - 1) as f32 / pages as f32 } else { self.book.share(page) };
+        let (from, to) = (begin(self.page), if self.page < pages { begin(self.page + 1) } else { 1.0 });
+        self.state.read_between(from, to);
     }
 
     /// Goes somewhere far, leaving a way back.
@@ -638,6 +662,7 @@ impl Reader {
         if self.book.pan_on(self.page, forward) {
             return self.show_closer();
         }
+        self.count_page();
         let number = self.book.number(self.page);
         let number = if forward { number + 1 } else { number - 1 };
         if number == 0 {
@@ -662,6 +687,7 @@ impl Reader {
         if to < 1 {
             return Ok(Outcome::Nothing);
         }
+        self.count_page();
         // Even while pages are being counted, as the part on the screen always is already.
         if to > self.book.pages() {
             self.state.finished = true;
