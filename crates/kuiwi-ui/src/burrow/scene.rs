@@ -157,7 +157,7 @@ const IDEAS: [Pose; 53] = [
     pose(POPCORN, "", 0, ALWAYS, When::Any),
     pose("k-bubbles", "", 0, ALWAYS, When::Any),
     pose("k-folds", "", 0, ALWAYS, When::Any),
-    pose("k-flower", "", 0, ALWAYS, When::Any),
+    pose("k-mail", "", 0, ALWAYS, When::Dry),
 ];
 
 /// Where it sits in the chair, whose near arm is in front of it.
@@ -300,15 +300,11 @@ pub fn is_night(clock: &Clock) -> bool {
 
 /// In which room it is.
 pub fn whereabouts(burrow: &Burrow, tally: &Tally, clock: &Clock) -> Room {
-    // The jar can be tapped even while the kiwi is in the other room.
-    if burrow.just_ordered() || burrow.treat().is_some() {
-        return Room::First;
-    }
     // The first look at the new room.
     if burrow.moved == Some(burrow.earned) {
         return Room::Library;
     }
-    let is_busy = is_night(clock) && there(burrow, tally) < held("l-naps") || burrow.is_planting() || burrow.is_carrying() || burrow.is_unpacking();
+    let is_busy = is_night(clock) && there(burrow, tally) < held("l-naps") || burrow.is_planting() || burrow.is_carrying() || burrow.is_unpacking() || burrow.treat().is_some();
     // While it carries books over, it goes back and forth.
     let is_away = !is_busy && if is_moving(burrow, tally) { burrow.moved.is_some_and(|moved| (burrow.earned - moved) % 2 == 0) } else { mix(burrow.earned, 9) % 3 == 0 };
     if Room::is_dug(tally) && is_away { Room::Library } else { Room::First }
@@ -598,11 +594,6 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
             _ if has_table => "k-eats-table",
             _ => "k-eats",
         },
-        () if burrow.just_ordered() => {
-            let thanks = ["k-thanks", "k-thanks-note", "k-thanks-flowers", "k-thanks-heart", "k-mail"];
-            let way = thanks[burrow.owned.len() % thanks.len()];
-            if has_tree || way == "k-mail" && (is_night || above == "a-rain") { "k-thanks-heart" } else { way }
-        }
         () if burrow.is_unpacking() => match burrow.owned.last().map(String::as_str) {
             Some("tea" | "flags" | "paints") => "k-unpacks-small",
             Some("telescope" | "umbrella" | "kite") => "k-unpacks-long",

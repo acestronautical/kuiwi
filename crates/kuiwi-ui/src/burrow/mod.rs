@@ -283,10 +283,6 @@ impl Burrow {
         find(&self.ordered.as_ref()?.0)
     }
 
-    fn just_ordered(&self) -> bool {
-        self.ordered.as_ref().is_some_and(|(_, visit)| *visit == self.earned)
-    }
-
     /// Whether it carries a new book.
     pub fn is_carrying(&self) -> bool {
         self.brought == Some(self.earned)
@@ -397,10 +393,9 @@ impl Burrow {
         let Some((next, price)) = self.next().filter(|(_, price)| *price <= self.points(tally)) else { return false };
         self.spent += price;
         self.wish = None;
-        // Whatever it carried is put away.
-        self.brought = None;
         if TREATS.iter().any(|treat| treat.id == next.id) {
             // It comes at once, while it is warm.
+            self.brought = None;
             (self.treats, self.since, self.treated) = (self.treats + 1, self.since + 1, Some(self.earned));
             self.make_wish(tally);
         } else {
@@ -436,7 +431,7 @@ impl Burrow {
             }
         }
         // A new book is carried home first.
-        let has_mail = !self.is_carrying() && self.ordered.is_some() && !self.just_ordered();
+        let has_mail = !self.is_carrying() && self.ordered.as_ref().is_some_and(|(_, ordered)| *ordered != self.earned);
         if has_mail {
             self.owned.extend(self.ordered.take().map(|(id, _)| id));
             self.unpacked = Some(self.earned);
@@ -504,7 +499,9 @@ mod tests {
         let mut burrow = Burrow::default();
         let morning = Clock { year: 2027, month: 6, day: 1, hour: 9, minute: 0 };
         burrow.visit(&read(2));
-        assert!(burrow.is_carrying() && burrow.give(&read(2)) && !burrow.is_carrying());
+        let before = scene::does(&burrow, &read(2), &morning, false);
+        assert!(burrow.is_carrying() && burrow.give(&read(2)));
+        assert_eq!(scene::does(&burrow, &read(2), &morning, false), before, "ordering does not interrupt the new book");
         for _ in 0..8 {
             let before = look(&burrow, 9);
             burrow.visit(&read(2));
@@ -524,8 +521,6 @@ mod tests {
         assert_eq!((burrow.savings(&read(1)), burrow.news(&read(1))), (50, News::Hello));
         assert_eq!(burrow.news(&read(2)), News::Jar);
         assert!(burrow.give(&read(2)));
-        let night = Clock { year: 2027, month: 6, day: 11, hour: 23, minute: 0 };
-        assert_eq!(scene::does(&burrow, &read(2), &night, false), "k-thanks");
         assert_eq!((burrow.points(&read(2)), burrow.news(&read(2))), (0, News::Parcel));
         assert!(burrow.visit(&read(3)) && !burrow.visit(&read(3)) && burrow.ordered.is_some(), "it carries the third book home first");
         assert!(!burrow.give(&read(50)), "one parcel at a time");

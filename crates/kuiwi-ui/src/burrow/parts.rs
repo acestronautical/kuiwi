@@ -13,7 +13,7 @@ macro_rules! part {
     };
 }
 
-pub const PARTS: [Part; 305] = [
+pub const PARTS: [Part; 300] = [
     part!("a-autumn", 0, 0),
     part!("a-day", 0, 0),
     part!("a-forest-night", 0, 0),
@@ -71,16 +71,11 @@ pub const PARTS: [Part; 305] = [
     part!("k-standson", 649, 892),
     part!("k-unpacks", 503, 1016),
     part!("k-box", 588, 1013),
-    part!("k-thanks", 615, 987),
-    part!("k-thanks-note", 592, 1001),
-    part!("k-thanks-flowers", 601, 951),
-    part!("k-thanks-heart", 563, 994),
     part!("k-bow", 567, 977),
     part!("k-sailor", 576, 971),
     part!("k-castle", 593, 952),
     part!("k-bubbles", 583, 937),
     part!("k-folds", 611, 1042),
-    part!("k-flower", 637, 905),
     part!("k-letter", 504, 1032),
     part!("k-reads2", 393, 1019),
     part!("k-reads3", 389, 1019),
