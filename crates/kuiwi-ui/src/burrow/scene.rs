@@ -2,6 +2,8 @@
 
 use kuiwi_book::Page;
 
+use std::hash::{Hash, Hasher};
+
 use super::{Burrow, Tally, day, parts};
 use crate::Clock;
 
@@ -76,16 +78,31 @@ const AT_TABLE: [&str; 3] = ["k-morning", "k-eats-table", "k-tea-table"];
 const PAINTINGS: [&str; 11] = ["p-sunny", "p-cup", "p-hill", "p-portrait", "p-snail", "p-boat", "p-worm", "p-moon", "p-hedgehog", "p-fern", "p-splash"];
 const PLACES: [(usize, usize); 3] = [(980, 827), (751, 979), (687, 893)];
 /// Things pile up for so many visits. Then it cleans, and takes it all out.
-const MESSY: i64 = 18;
+const MESSY: i64 = 36;
+/// How often it brings flowers, how long they last, and how long they look the same.
+const FLOWERS: i64 = 26;
+const WILTS: i64 = 4;
+/// How many visits long the spider makes its web larger, before the kiwi takes it out.
+const WEB: i64 = 9;
+pub const CARRIES_SPIDER: &str = "k-spider";
+/// What it does at night, when it cannot sleep.
+const QUIET: [&str; 14] = ["k-chairreads", "k-reads-belly", "k-tea", "k-tea-table", "k-telescope", "k-coffee", "k-coffee-sits", "k-dreams", "k-sky", "k-paints", "k-types", "k-snail", "k-behind", "k-looks"];
+/// Where the snail can be.
+const SNAILS: [&str; 6] = ["snail-floor", "snail-shelf", "snail-frame", "snail-chair", "snail-wall", "snail-lamp"];
 /// From how many books on one of the piles is as high as it gets, and good to sleep on.
 const HIGH_PILE: usize = 78;
 
-const IDEAS: [Pose; 41] = [
+const IDEAS: [Pose; 46] = [
     pose("k-looks", "", 0, ALWAYS, When::Any),
-    pose("k-dances", "", 0, ALWAYS, When::Any),
+    pose("k-dances", "radio", 0, ALWAYS, When::Any),
+    pose("k-dances-leap", "radio", 0, ALWAYS, When::Any),
+    pose("k-dances-broom", "radio", 0, ALWAYS, When::Any),
     pose("k-coffee", "", 0, ALWAYS, When::Any),
+    pose("k-coffee-sits", "", 0, ALWAYS, When::Any),
+    pose("k-reads-belly", "", 1, ALWAYS, When::Any),
     pose("k-back", "", 1, ALWAYS, When::Any),
     pose("k-yoga", "", 0, ALWAYS, When::Any),
+    pose("k-yoga-head", "", 0, ALWAYS, When::Any),
     pose("k-chairreads", "", 1, SEATED - 1, When::Any),
     pose("k-behind", "", 0, ALWAYS, When::Any),
     pose("k-dreams", "", 0, EARLY, When::Any),
@@ -125,7 +142,32 @@ const IDEAS: [Pose; 41] = [
 ];
 
 /// Where it sits in the chair, whose near arm is in front of it.
-const IN_CHAIR: [&str; 3] = ["k-chairreads", "k-sleeps", "k-upside"];
+const IN_CHAIR: [&str; 4] = ["k-chairreads", "k-sleeps", "k-sleeps-melts", "k-upside"];
+
+/// All the ways in which it can sleep in the first room now.
+pub fn ways_to_sleep(burrow: &Burrow, tally: &Tally, clock: &Clock) -> Vec<&'static str> {
+    let books = here(burrow, tally);
+    let has_tree = has_tree(books, clock);
+    // Later the chair is full of books.
+    let all = [
+        ("k-sleeps", books < SEATED), ("k-sleeps-ball", true), ("k-sleeps-melts", books < SEATED), ("k-sleeps-back", true),
+        ("k-sleepwalks", burrow.has("cushion")), ("k-nest", burrow.has("nest")), ("k-pile", books >= HIGH_PILE),
+    ];
+    all.into_iter().filter(|(way, can)| *can && !(has_tree && meet(way, "w-tree"))).map(|(way, _)| way).collect()
+}
+
+/// The way in which it has not slept for the longest time.
+fn sleeps(burrow: &Burrow, tally: &Tally, clock: &Clock) -> &'static str {
+    let ways = ways_to_sleep(burrow, tally, clock);
+    let last = |way: &str| burrow.did.get(way).copied().unwrap_or(-1);
+    let now = ways.iter().find(|way| last(way) == burrow.earned);
+    now.or_else(|| ways.iter().min_by_key(|way| last(way))).copied().unwrap_or("k-sleeps")
+}
+
+/// Different ways to do the same do not follow each other.
+fn family(part: &str) -> &str {
+    ["k-dances", "k-coffee", "k-yoga"].into_iter().find(|family| part.starts_with(family)).unwrap_or(part)
+}
 
 /// What it does on some days of the year.
 fn celebrates(burrow: &Burrow, clock: &Clock) -> Option<&'static str> {
@@ -159,7 +201,7 @@ fn easter(year: i32) -> i64 {
 /// How many books are in the picture of the kiwi itself. They are missing from the shelf or the piles meanwhile.
 fn held(part: &str) -> usize {
     match part {
-        "k-back" | "k-carries" | "k-carries-push" | "k-carries-hug" | "k-carries-home" | "k-chairreads" | "k-hero" | "k-reads" | "k-shelves" | "l-ladder" | "l-naps" | "l-reads" => 1,
+        "k-back" | "k-carries" | "k-carries-push" | "k-carries-hug" | "k-carries-home" | "k-chairreads" | "k-hero" | "k-reads" | "k-reads-belly" | "k-shelves" | "l-ladder" | "l-naps" | "l-reads" => 1,
         "k-reads2" => 2,
         "k-reads3" => 3,
         "k-balances" => 4,
@@ -202,12 +244,17 @@ fn grays(name: &str) -> Vec<u8> {
     kuiwi_book::grays(part(name).file).expect("our own pictures can be read")
 }
 
-struct Picture(Vec<u8>);
+/// The pixels, and the names of what is in it. Without pixels it is only a plan.
+struct Picture(Vec<u8>, Vec<String>);
 
 impl Picture {
     /// A room, and what is above it.
-    fn open(room: &str, above: &str) -> Self {
-        let mut picture = Self(vec![0; WIDE * HIGH]);
+    fn open(room: &str, above: &str, is_plan: bool) -> Self {
+        let names = vec![room.into(), above.into()];
+        if is_plan {
+            return Self(Vec::new(), names);
+        }
+        let mut picture = Self(vec![0; WIDE * HIGH], names);
         for (name, y) in [(room, parts::BURROW), (above, 0)] {
             let grays = grays(name);
             picture.0[y * WIDE..][..grays.len()].copy_from_slice(&grays);
@@ -215,9 +262,18 @@ impl Picture {
         picture
     }
 
+    /// Writes down what comes next. Returns whether it is to be drawn.
+    fn draws(&mut self, name: &str) -> bool {
+        self.1.push(name.into());
+        !self.0.is_empty()
+    }
+
     /// The tree it planted, or its top, as it is in this season.
     fn grow(&mut self, which: &str, is_dark: bool) {
         let name = format!("g-{which}");
+        if !self.draws(&name) {
+            return;
+        }
         let mut layer = Layer::open(&name);
         if is_dark {
             layer.pixels.as_chunks_mut::<2>().0.iter_mut().for_each(|pixel| pixel[0] = (u32::from(pixel[0]) * 150 / 255) as u8);
@@ -225,24 +281,35 @@ impl Picture {
         self.put_layer(&name, layer);
     }
 
-    /// The table is lower than the stump, and further to the right.
-    fn put_moved(&mut self, name: &str, (right, down): (usize, usize)) {
-        let (at, layer) = (part(name), Layer::open(name));
-        self.copy(&layer, (0, 0, layer.wide, layer.pixels.len() / 2 / layer.wide), (at.x + right, at.y + down));
+    /// The same somewhere else, by so much to the right and down.
+    fn put_moved(&mut self, name: &str, (right, down): (isize, isize)) {
+        if self.draws(name) {
+            let (at, layer) = (part(name), Layer::open(name));
+            let to = (at.x.saturating_add_signed(right), at.y.saturating_add_signed(down));
+            self.copy(&layer, (0, 0, layer.wide, layer.pixels.len() / 2 / layer.wide), to);
+        }
     }
 
     fn put_around(&mut self, name: &str, (x, y): (usize, usize)) {
+        if !self.draws(name) {
+            return;
+        }
         let layer = Layer::open(name);
         let high = layer.pixels.len() / 2 / layer.wide;
         self.copy(&layer, (0, 0, layer.wide, high), (x - layer.wide / 2, y - high / 2));
     }
 
     fn put(&mut self, name: &str) {
-        self.put_layer(name, Layer::open(name));
+        if self.draws(name) {
+            self.put_layer(name, Layer::open(name));
+        }
     }
 
     /// The same with walls that are gray at night.
     fn put_wall(&mut self, name: &str, is_dark: bool) {
+        if !self.draws(name) {
+            return;
+        }
         let mut layer = Layer::open(name);
         if is_dark {
             layer.pixels.as_chunks_mut::<2>().0.iter_mut().filter(|pixel| pixel[0] > 235).for_each(|pixel| pixel[0] = 187);
@@ -270,6 +337,9 @@ impl Picture {
 
     /// Books on shelves, whose layer has the number of each instead of how solid it is.
     fn shelve(&mut self, name: &str, books: usize) {
+        if self.0.is_empty() {
+            return;
+        }
         let layer = Layer::open(name);
         let at = part(name);
         for (n, pixel) in layer.pixels.as_chunks::<2>().0.iter().enumerate() {
@@ -281,7 +351,7 @@ impl Picture {
 
     /// Books in piles, behind the kiwi or before it.
     fn pile(&mut self, books: usize, before: bool) {
-        if books == 0 {
+        if books == 0 || self.0.is_empty() {
             return;
         }
         let layer = Layer::open("piles");
@@ -319,6 +389,9 @@ impl Picture {
     fn shine(&mut self) {
         const TOP: usize = 334;
         const MIDDLE: usize = 643;
+        if self.0.is_empty() {
+            return;
+        }
         let wall = grays("wall");
         for y in TOP..HIGH - parts::BURROW {
             for x in 0..WIDE {
@@ -348,7 +421,7 @@ fn turn(slot: i64, many: usize, salt: u64) -> usize {
     order[slot.rem_euclid(many as i64) as usize]
 }
 
-fn is_night(clock: &Clock) -> bool {
+pub fn is_night(clock: &Clock) -> bool {
     !(7..23).contains(&clock.hour)
 }
 
@@ -358,7 +431,7 @@ pub fn whereabouts(burrow: &Burrow, tally: &Tally, clock: &Clock) -> Room {
     if burrow.moved == Some(burrow.earned) {
         return Room::Library;
     }
-    let is_busy = if is_night(clock) { there(burrow, tally) < held("l-naps") } else { burrow.is_planting() || burrow.is_carrying() || burrow.is_unpacking() || burrow.treat().is_some() };
+    let is_busy = is_night(clock) && there(burrow, tally) < held("l-naps") || burrow.is_planting() || burrow.is_carrying() || burrow.is_unpacking() || burrow.treat().is_some();
     // While it carries books over, it goes back and forth.
     let is_away = !is_busy && if is_moving(burrow, tally) { burrow.moved.is_some_and(|moved| (burrow.earned - moved) % 2 == 0) } else { mix(burrow.earned, 9) % 3 == 0 };
     if Room::is_dug(tally) && is_away { Room::Library } else { Room::First }
@@ -390,7 +463,7 @@ fn moon(day: i64) -> &'static str {
 /// The burrow as it is now, `wide` pixels wide.
 pub fn picture(burrow: &Burrow, tally: &Tally, clock: &Clock, room: Room, southern: bool, wide: usize) -> Page {
     let is_here = whereabouts(burrow, tally, clock) == room;
-    let mut p = if room == Room::Library { library(burrow, tally, clock, is_here) } else { first(burrow, tally, clock, is_here, southern) };
+    let mut p = if room == Room::Library { library(burrow, tally, clock, is_here) } else { first(burrow, tally, clock, is_here, southern, false) };
     // Sixteen grays are all there is.
     p.0.iter_mut().for_each(|gray| *gray = ((u16::from(*gray) + 8) / 17 * 17) as u8);
     let mut gray = vec![p.0[WIDE / 2]; WIDE * ROOF];
@@ -399,7 +472,7 @@ pub fn picture(burrow: &Burrow, tally: &Tally, clock: &Clock, room: Room, southe
         && stage == OLD
     {
         let (above, month) = above(clock, southern);
-        let mut top = Picture(gray);
+        let mut top = Picture(gray, Vec::new());
         top.grow(&format!("{stage}-{}-top", season(stage, month)), above == "a-night");
         gray = top.0;
         gray.iter_mut().for_each(|gray| *gray = ((u16::from(*gray) + 8) / 17 * 17) as u8);
@@ -440,7 +513,7 @@ fn kept(books: usize) -> usize {
 
 fn library(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool) -> Picture {
     let is_dark = !(7..19).contains(&clock.hour);
-    let mut p = Picture::open("library", if is_dark { "a-forest-night" } else { "a-forest" });
+    let mut p = Picture::open("library", if is_dark { "a-forest-night" } else { "a-forest" }, false);
     if is_dark {
         for (gray, wall) in p.0[parts::BURROW * WIDE..].iter_mut().zip(grays("library-wall")) {
             if wall > 127 {
@@ -545,8 +618,10 @@ fn idea(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> Option
         return Some(pose.part);
     }
     let last = |pose: &Pose| burrow.did.get(pose.part).copied().unwrap_or(-1);
-    let mut can: Vec<_> = IDEAS.iter().enumerate().filter(|(_, pose)| fits(pose)).collect();
-    can.sort_by_key(|(n, pose)| (last(pose), mix(*n as i64, 4)));
+    let was_like = |pose: &Pose| burrow.did.iter().any(|(did, at)| family(did) == family(pose.part) && (1..8).contains(&(burrow.earned - at)));
+    let is_late = is_night(clock);
+    let mut can: Vec<_> = IDEAS.iter().enumerate().filter(|(_, pose)| fits(pose) && (!is_late || QUIET.contains(&pose.part))).collect();
+    can.sort_by_key(|(n, pose)| (was_like(pose), last(pose), mix(*n as i64, 4)));
     let few = can.len().div_ceil(3);
     can.get(mix(burrow.earned, 16) % few.max(1)).map(|(_, pose)| pose.part)
 }
@@ -558,16 +633,9 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
     let (has_tree, on_stump) = (has_tree(books, clock), is_on_stump(burrow, books));
     let feast = celebrates(burrow, clock);
     let has_just_read = ["k-reads", "k-reads2", "k-reads3"].iter().filter_map(|part| burrow.did.get(*part)).any(|did| (1..12).contains(&(slot - did)));
-    let mess = slot.rem_euclid(MESSY);
+    let mess = burrow.awake.rem_euclid(MESSY);
     match () {
-        // Later the chair is full of books.
-        () if is_night => {
-            match () {
-                () if burrow.has("nest") && slot % 2 == 0 => "k-nest",
-                () if books >= SEATED || books >= HIGH_PILE && slot % 3 == 0 => "k-pile",
-                () => "k-sleeps",
-            }
-        }
+        // What is new comes first, also at night.
         () if burrow.is_carrying() => {
             let ways = ["k-carries", "k-carries-push", "k-carries-home", "k-carries-hug"];
             let way = ways[books % ways.len()];
@@ -587,9 +655,12 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
             Some("weights" | "nest" | "tub" | "gramophone" | "table" | "armchair") => "k-unpacks-big",
             _ => "k-unpacks",
         },
+        () if is_night && burrow.up != Some(slot) => sleeps(burrow, tally, clock),
+        () if is_night => idea(burrow, tally, clock, southern).unwrap_or("k-looks"),
         () if burrow.is_planting() && can_plant(clock, southern) => "k-plants",
+        () if burrow.spider.is_some_and(|(since, out)| out == Some(slot) || out.is_none() && burrow.awake - since >= WEB) && can_plant(clock, southern) => CARRIES_SPIDER,
         () if mess == MESSY - 1 && books < CORNERED && !has_tree => if has_table { "k-sweeps-table" } else { "k-sweeps" },
-        () if mess == 0 && slot > 0 && above != "a-rain" => "k-trash",
+        () if mess == 2 && burrow.awake > MESSY && above != "a-rain" => "k-trash",
         () if slot % 2 == 0 && feast.is_some_and(|feast| !(has_tree && meet(feast, "w-tree"))) => feast.unwrap_or("k-looks"),
         () if burrow.is_making("rug") && slot % 2 == 0 => "k-knits",
         () if burrow.is_making("paints") && slot % 2 == 0 => "k-paints",
@@ -611,7 +682,16 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
     }
 }
 
-fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern: bool) -> Picture {
+/// A number for all there is to see in the first room, but for what changes by itself, such as the moon and what is in the jar.
+pub fn made_of(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> u64 {
+    let plan = first(burrow, tally, clock, true, southern, true);
+    let mut hasher = std::hash::DefaultHasher::new();
+    let is_small = |name: &&String| ["jar", "s-", "n-", "g-", "a-flag"].iter().any(|start| name.starts_with(start));
+    plan.1.iter().filter(|name| !is_small(name)).for_each(|name| name.hash(&mut hasher));
+    hasher.finish()
+}
+
+fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern: bool, is_plan: bool) -> Picture {
     let (books, today, slot) = (here(burrow, tally), day(clock), burrow.earned);
     let is_night = is_night(clock);
     let is_dark = !(7..19).contains(&clock.hour);
@@ -621,10 +701,10 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     let (has_tree, on_stump) = (has_tree(books, clock), is_on_stump(burrow, books));
     let (above, month) = above(clock, southern);
     let has_table = burrow.has("table");
-    let mess = slot.rem_euclid(MESSY);
+    let mess = burrow.awake.rem_euclid(MESSY);
     let kiwi = is_here.then(|| does(burrow, tally, clock, southern));
     if books == DIGS && burrow.is_carrying() && burrow.treat().is_none() {
-        let mut p = Picture::open(if is_night { "sea-sleeps-dark" } else if is_dark { "sea-swims-dark" } else { "sea-swims" }, above);
+        let mut p = Picture::open(if is_night { "sea-sleeps-dark" } else if is_dark { "sea-swims-dark" } else { "sea-swims" }, above, is_plan);
         if let Some(stage) = burrow.tree(tally) {
             p.grow(&format!("{stage}-{}", season(stage, month)), is_dark);
         }
@@ -640,9 +720,12 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         return p;
     }
     let is = |name: &str| kiwi == Some(name);
+    // Where things are, from visit to visit.
+    let roll = slot + burrow.dice * 7919;
+    let is_outside = burrow.spider.is_some_and(|(_, out)| out.is_some_and(|out| out < slot));
     let is_free = |place: &str| kiwi.is_none_or(|kiwi| !meet(kiwi, place));
 
-    let mut p = Picture::open(if is_dark { "night" } else { "day" }, above);
+    let mut p = Picture::open(if is_dark { "night" } else { "day" }, above, is_plan);
     if let Some(stage) = burrow.tree(tally).filter(|_| !is("k-plants")) {
         p.grow(&format!("{stage}-{}", season(stage, month)), is_dark);
     }
@@ -656,8 +739,11 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         p.put("a-flag");
     }
     // In the evening it still has the light on.
-    if is_dark && !is_night {
+    if is_dark && (!is_night || kiwi.is_some_and(|kiwi| !ways_to_sleep(burrow, tally, clock).contains(&kiwi))) {
         p.shine();
+    }
+    if is_outside {
+        p.put("web-mail");
     }
 
     // It digs for a while before there is a way through.
@@ -677,7 +763,16 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     }
     // Once the walls are full, the newest hangs where the oldest was.
     let painted = burrow.paintings();
-    for n in painted.saturating_sub(PLACES.len())..painted {
+    let web = burrow.spider.filter(|(_, out)| out.is_none()).map(|(since, _)| burrow.awake - since);
+    if let Some(since) = web {
+        p.put(match since {
+            0..3 => "web1",
+            3..6 => "web2",
+            _ => "web",
+        });
+    }
+    // The first place is where the web is.
+    for n in (painted.saturating_sub(PLACES.len())..painted).filter(|n| web.is_none() || n % PLACES.len() > 0) {
         p.put_around(PAINTINGS[n % PAINTINGS.len()], PLACES[n % PLACES.len()]);
     }
     p.hang(burrow, tally);
@@ -686,16 +781,20 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     }
     // The stump is where it is needed, and out of the way when it sweeps.
     let can_move = books <= parts::SHELF && !has_tree;
-    let is_aside = can_move && (is("k-sweeps") || mix(slot, 14) % 3 == 0 && !on_stump && kiwi.is_none_or(|kiwi| !ON_STUMP.contains(&kiwi) && !meet(kiwi, "stumpside")) && !is("k-waters") && !is("k-letter"));
+    let is_aside = can_move && (is("k-sweeps") || mix(roll, 14) % 3 == 0 && !on_stump && kiwi.is_none_or(|kiwi| !ON_STUMP.contains(&kiwi) && !meet(kiwi, "stumpside")) && !is("k-waters") && !is("k-letter"));
     match () {
         // These bring their own.
         () if ["k-eats", "k-standson", "k-stumpcoffee", "k-tea"].iter().any(|name| is(name)) => {}
         () if has_table => {
             // Now and then it stands in the middle, while nobody needs that.
-            let is_middle = !on_stump && has_room && mix(slot, 17) % 3 == 0 && is_free("table-middle") && !has_tree;
+            let is_middle = !on_stump && has_room && mix(roll, 17) % 3 == 0 && is_free("table-middle") && !has_tree;
             p.put(if is_middle { "table-middle" } else { "table" });
-            if !is_middle && !on_stump && has_room && !kiwi.is_some_and(|kiwi| AT_TABLE.contains(&kiwi) || meet(kiwi, "m-box")) && mess < MESSY - 1 {
-                [("m-mug", 4), ("m-box", 10)].into_iter().filter(|(_, from)| mess >= *from).for_each(|(thing, _)| p.put(thing));
+            let bunch = burrow.awake.rem_euclid(FLOWERS) / WILTS;
+            let is_bare = !is_middle && !on_stump && has_room && !kiwi.is_some_and(|kiwi| AT_TABLE.contains(&kiwi) || meet(kiwi, "flowers1"));
+            if is_bare && burrow.awake >= FLOWERS && bunch < 3 {
+                p.put(["flowers1", "flowers2", "flowers3"][bunch as usize]);
+            } else if !is_middle && !on_stump && has_room && !kiwi.is_some_and(|kiwi| AT_TABLE.contains(&kiwi) || meet(kiwi, "m-box")) && mess < MESSY - 1 {
+                [("m-mug", 8), ("m-box", 20)].into_iter().filter(|(_, from)| mess >= *from).for_each(|(thing, _)| p.put(thing));
             }
         }
         () if is_aside => p.put("stumpside"),
@@ -714,13 +813,13 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     let (chair, arm) = if burrow.has("armchair") { ("chair", "chair-arm") } else { ("chair-old", "chair-old-arm") };
     p.put(chair);
     // Where the cushion and the blanket are changes from time to time.
-    let fell = mix(slot, 6) % 6;
+    let fell = mix(roll, 6) % 6;
     let mut blanket = None;
     if burrow.has("cushion") && !is("k-tent") {
-        let (cushion_fell, blanket_fell) = (fell == 0 && has_room && is_free("t-cushion"), fell == 1 && has_room && is_free("t-blanket"));
+        let (cushion_fell, blanket_fell) = (fell == 0 && has_room && is_free("t-cushion"), fell == 1 && has_room && is_free("t-blanket") && !is("k-hero") && !is("k-sleepwalks"));
         blanket = match fell {
             // It wears the blanket.
-            _ if is("k-hero") || blanket_fell => None,
+            _ if is("k-hero") || is("k-sleepwalks") || blanket_fell => None,
             2 | 3 => Some("chair-blanketback"),
             _ => Some("chair-blanketarm"),
         };
@@ -733,18 +832,39 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     }
     let piled = stored.saturating_sub(parts::SHELF);
     p.pile(piled, false);
+    if burrow.has("radio") && !(burrow.is_unpacking() && burrow.owned.last().is_some_and(|last| last == "radio")) {
+        // It stands on the books on top of the shelf, and makes room for whoever wants to sit there.
+        let high = parts::GROWS.iter().take(piled).filter(|pile| **pile == 1).count();
+        let under = high.checked_sub(1).map_or(0, |high| parts::PILES[1].0[high].3);
+        p.put_moved("radio", if is("k-perches") { (-102, 1) } else if under > 0 { (31, 2 - under as isize) } else { (0, 0) });
+    }
+    // The snail has lived there since they met.
+    if burrow.did.contains_key("k-snail") && !is("k-snail") {
+        let can = |place: &&&str| {
+            is_free(place) && match **place {
+                "snail-chair" => burrow.has("armchair") && books < SEATED && blanket != Some("chair-blanketback") && !kiwi.is_some_and(|kiwi| IN_CHAIR.contains(&kiwi)),
+                "snail-wall" => burrow.next().is_none() && painted < 3,
+                "snail-shelf" => !is("k-shelves"),
+                _ => true,
+            }
+        };
+        let places: Vec<_> = SNAILS.iter().filter(can).collect();
+        if let Some(place) = places.get(mix(roll, 18) % (places.len() + 1)) {
+            p.put(place);
+        }
+    }
     // Nothing stands where the kiwi does something.
     if has_tree {
         p.put("w-tree");
-    } else if has_room && burrow.has("weights") && is_free("t-barbell") && !is_aside && !is("k-lifts") && mix(slot, 7) % 3 == 0 {
+    } else if has_room && burrow.has("weights") && is_free("t-barbell") && !is_aside && !is("k-lifts") && mix(roll, 7) % 3 == 0 {
         p.put("t-barbell");
     }
-    if burrow.has("music") && !is("k-music") && is_free("t-xylophone") && books <= parts::SHELF && mix(slot, 8) % 3 == 0 {
+    if burrow.has("music") && !is("k-music") && is_free("t-xylophone") && books <= parts::SHELF && mix(roll, 8) % 3 == 0 {
         p.put("t-xylophone");
     }
     // What it leaves lying about.
     if has_room && !has_tree && mess < MESSY - 1 {
-        for (thing, from) in [("m-paper1", 6), ("m-mugfell", 8), ("m-paper3", 12), ("m-paper2", 14)] {
+        for (thing, from) in [("feather1", 8), ("m-paper1", 12), ("m-mugfell", 16), ("feather3", 20), ("m-paper3", 24), ("feather2", 27), ("m-paper2", 30)] {
             if mess >= from && is_free(thing) {
                 p.put(thing);
             }

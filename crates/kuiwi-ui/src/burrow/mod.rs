@@ -53,11 +53,12 @@ const fn thing(id: &'static str, name: &'static str, cost: usize) -> Thing {
 }
 
 /// In the order in which the kiwi wants them.
-pub const THINGS: [Thing; 18] = [
+pub const THINGS: [Thing; 19] = [
     thing("rug", "A knitting set", 40),
     thing("fern", "A fern", 30),
     thing("paints", "Paint", 40),
     thing("armchair", "A better armchair", 60),
+    thing("radio", "A radio", 50),
     thing("table", "A little table", 40),
     thing("cushion", "A cushion and a blanket", 40),
     thing("tea", "A tea set", 50),
@@ -118,12 +119,29 @@ pub struct Burrow {
     pub did: BTreeMap<String, i64>,
     /// How often it has painted.
     pub painted: usize,
+    /// How often it was awake when someone came. Things pile up, wilt and grow only then.
+    pub awake: i64,
+    /// How often it was asleep since it was last up at night, and when that was.
+    pub asleep: usize,
+    pub up: Option<i64>,
+    /// The visit that `remember` saw last, and whether that was at night.
+    pub noted: Option<(i64, bool)>,
+    /// When a spider moved in, as `awake` counts, and when the kiwi carried it outside.
+    pub spider: Option<(i64, Option<i64>)>,
+    /// What the last scenes were made of, and what makes this one differ from them.
+    pub scenes: Vec<u64>,
+    pub dice: i64,
 }
 
 /// The kiwi of 1.9 starts over, as so much is new for it.
 pub const BORN: u32 = 1;
 
 const PAINTS: &str = "k-paints";
+
+/// A spider moves in after so many visits, if nothing hangs in its corner yet.
+const SPIDER: i64 = 8;
+/// How many scenes it remembers, so that none comes again soon.
+const SCENES: usize = 40;
 
 /// It plants a tree once so many books are finished.
 const PLANTS: usize = 5;
@@ -253,13 +271,48 @@ impl Burrow {
         self.owned.last().is_some_and(|last| last == id) && self.unpacked.is_some_and(|unpacked| (0..MAKING).contains(&(self.earned - unpacked)))
     }
 
-    /// Remembers what it does, so that it does something else for a while.
-    pub fn remember(&mut self, tally: &Tally, clock: &Clock, southern: bool) {
-        if whereabouts(self, tally, clock) == Room::First {
-            let does = scene::does(self, tally, clock, southern);
-            let is_new = self.did.insert(does.into(), self.earned) != Some(self.earned);
-            self.painted += usize::from(is_new && does == PAINTS);
+    /// Remembers what it does, so that it does something else for a while. Returns whether that is new.
+    pub fn remember(&mut self, tally: &Tally, clock: &Clock, southern: bool) -> bool {
+        let is_night = scene::is_night(clock);
+        if self.noted == Some((self.earned, is_night)) {
+            return false;
         }
+        let is_new = self.noted.is_none_or(|(visit, _)| visit != self.earned);
+        self.noted = Some((self.earned, is_night));
+        if whereabouts(self, tally, clock) != Room::First {
+            return true;
+        }
+        let is_busy = self.is_carrying() || self.is_unpacking() || self.treat().is_some();
+        // It wakes up once someone has seen all the ways in which it sleeps.
+        if is_night && is_new && !is_busy && self.asleep >= scene::ways_to_sleep(self, tally, clock).len() {
+            (self.up, self.asleep) = (Some(self.earned), 0);
+        }
+        let is_up = !is_night || is_busy || self.up == Some(self.earned);
+        if is_up && is_new {
+            self.awake += 1;
+            if self.spider.is_none() && self.awake >= SPIDER && self.paintings() == 0 {
+                self.spider = Some((self.awake, None));
+            }
+        }
+        let does = scene::does(self, tally, clock, southern);
+        let is_first = self.did.insert(does.into(), self.earned) != Some(self.earned);
+        self.painted += usize::from(is_first && does == PAINTS);
+        self.asleep += usize::from(!is_up);
+        if let Some((_, out)) = self.spider.as_mut().filter(|_| does == scene::CARRIES_SPIDER) {
+            *out = Some(self.earned);
+        }
+        // Where things are changes until it looks like none of the last scenes.
+        for dice in 0..12 {
+            self.dice = dice;
+            let made_of = scene::made_of(self, tally, clock, southern);
+            if !self.scenes.contains(&made_of) {
+                self.scenes.push(made_of);
+                break;
+            }
+        }
+        let old = self.scenes.len().saturating_sub(SCENES);
+        self.scenes.drain(..old);
+        true
     }
 
     /// How many paintings are finished. The one it is at is not, and there is one at least, as it keeps at it after it has got paint.
@@ -514,6 +567,44 @@ mod tests {
             shown.push(burrow.paintings());
         }
         assert!(shown.windows(2).all(|two| two[1] - two[0] <= 1) && *shown.last().unwrap() > 3, "{shown:?}");
+    }
+
+    #[test]
+    fn at_night_it_sleeps_in_every_way_before_it_wakes_and_still_shows_what_is_new() {
+        let night = Clock { year: 2027, month: 6, day: 11, hour: 23, minute: 30 };
+        let mut burrow = Burrow { met: Some((2026, 5, 9)), seen: 3, ..Burrow::default() };
+        let mut nights = Vec::new();
+        for _ in 0..10 {
+            come(&mut burrow, &read(3));
+            assert!(burrow.remember(&read(3), &night, false) && !burrow.remember(&read(3), &night, false));
+            nights.push(scene::does(&burrow, &read(3), &night, false));
+        }
+        let ways = scene::ways_to_sleep(&burrow, &read(3), &night);
+        assert!(ways.len() == 4 && ways.iter().all(|way| nights[..4].contains(way)), "{nights:?}");
+        assert!(nights.iter().enumerate().all(|(n, does)| ways.contains(does) == (n % 5 < 4)), "{nights:?}");
+        assert_eq!(burrow.awake, 2, "nothing piles up while it sleeps");
+        burrow.visit(&read(4));
+        burrow.remember(&read(4), &night, false);
+        assert!(scene::does(&burrow, &read(4), &night, false).starts_with("k-carries"));
+    }
+
+    #[test]
+    fn a_spider_is_carried_out_once_and_no_scene_comes_twice() {
+        let noon = Clock { year: 2027, month: 6, day: 12, hour: 12, minute: 0 };
+        assert!(scene::can_plant(&noon, false));
+        let mut burrow = Burrow { met: Some((2026, 5, 9)), seen: 3, ..Burrow::default() };
+        let mut out = 0;
+        for _ in 0..120 {
+            come(&mut burrow, &read(3));
+            burrow.remember(&read(3), &noon, false);
+            out += usize::from(scene::does(&burrow, &read(3), &noon, false) == scene::CARRIES_SPIDER);
+            let mut scenes = burrow.scenes.clone();
+            scenes.sort_unstable();
+            scenes.dedup();
+            assert_eq!(scenes.len(), burrow.scenes.len());
+            assert!(burrow.scenes.contains(&scene::made_of(&burrow, &read(3), &noon, false)));
+        }
+        assert!(out == 1 && burrow.spider.is_some_and(|(_, out)| out.is_some()) && burrow.scenes.len() == SCENES);
     }
 
     #[test]

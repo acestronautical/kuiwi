@@ -1722,7 +1722,7 @@ dependencies = [
 
 [[package]]
 name = "kuiwi"
-version = "1.9.0"
+version = "1.9.5"
 dependencies = [
  "anyhow",
  "cc",
@@ -1753,7 +1753,7 @@ dependencies = [
 
 [[package]]
 name = "kuiwi-book"
-version = "1.9.0"
+version = "1.9.5"
 dependencies = [
  "anyhow",
  "cre-epub",
@@ -1774,7 +1774,7 @@ dependencies = [
 
 [[package]]
 name = "kuiwi-demo"
-version = "1.9.0"
+version = "1.9.5"
 dependencies = [
  "anyhow",
  "kuiwi-book",
@@ -1788,7 +1788,7 @@ dependencies = [
 
 [[package]]
 name = "kuiwi-dict"
-version = "1.9.0"
+version = "1.9.5"
 dependencies = [
  "anyhow",
  "flate2",
@@ -1797,7 +1797,7 @@ dependencies = [
 
 [[package]]
 name = "kuiwi-ui"
-version = "1.9.0"
+version = "1.9.5"
 dependencies = [
  "anyhow",
  "cosmic-text",

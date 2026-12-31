@@ -2,6 +2,14 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.9.5
+
+- The kiwi moves around in its sleep, and gets up at night once you have seen all the ways in which it sleeps. Parcels, new books and treats also show at night.
+- It saves up for a radio, and dances to it in three ways. It also has new ways to read, drink coffee and do yoga.
+- A snail moves in and turns up all over the burrow, flowers on the table wilt over time, and a spider finds a new home
+- The burrow hardly ever looks the same twice, and needs cleaning less often. Nothing piles up while the kiwi sleeps.
+- Small flaws in some of the kiwi's pictures are gone
+
 ## 1.9.0
 
 - The kiwi's pictures are cleaner, with nothing missing and no bits of other pictures around them, and many are drawn again
