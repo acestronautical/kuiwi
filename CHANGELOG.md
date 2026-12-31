@@ -2,7 +2,7 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
-## 1.9.0
+## 1.8.5
 
 - The kiwi's pictures are cleaner, with nothing missing and no bits of other pictures around them
 - The kiwi builds a fort out of its books, its blanket and the cushion

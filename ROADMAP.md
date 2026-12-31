@@ -5,7 +5,7 @@ What is left to do for Kuiwi and [Unkindle](https://github.com/acestronautical/u
 The aim: turn on an e-reader and see your books. Pick one, and it opens where you left off, with sharp text and pages that turn at once.
 Nothing needs an account or talks to Amazon or Kobo. New things stay out of the way until someone wants them.
 
-## 1.9
+## 1.8.5
 
 The kiwi without rough edges, books that open at once, and making sure that what is new in 1.8 works.
 

@@ -327,8 +327,8 @@ fn minutes(minutes: u32) -> String {
     if minutes == 60 { "1 hour".into() } else { format!("{minutes} mins") }
 }
 
-/// How many taps it takes on each of two things to try out the burrow.
-const KNOCKS: u32 = 10;
+/// How many taps it takes at least on each of two things to try out the burrow.
+const KNOCKS: u32 = 5;
 
 /// Everything that a picture of the burrow depends on.
 type Scene = (burrow::Burrow, Tally, i64, u32, Room, u32);
@@ -582,7 +582,7 @@ impl SettingsScreen {
                 }
             }
             Action::Mailbox => {
-                self.knocks = (self.knocks.0 + 1, 0);
+                self.knocks.0 += 1;
                 if self.knocks.0 > 1 {
                     return Wish::Nothing;
                 }
@@ -596,7 +596,7 @@ impl SettingsScreen {
                 self.trial = Some((settings.burrow.clone(), self.tally.clone()));
                 self.words = true;
             }
-            Action::Egg => (self.knocks, self.words) = ((0, 0), !self.words),
+            Action::Egg => self.words = !self.words,
             Action::TryVisit | Action::TryBook => {
                 if let Some((burrow, tally)) = &mut self.trial {
                     let is_book = action == Action::TryBook;
@@ -613,7 +613,7 @@ impl SettingsScreen {
                 self.room = None;
             }
             Action::OtherRoom => self.room = Some(if self.room == Some(Room::First) { Room::Library } else { Room::First }),
-            Action::Words => (self.knocks, self.words) = ((0, 0), !self.words),
+            Action::Words => self.words = !self.words,
             Action::SyncSignIn(is_new) => {
                 self.signing_in = (String::new(), is_new);
                 self.start_typing(Page::SyncName);
@@ -907,6 +907,8 @@ impl SettingsScreen {
         let (w, h) = (c.width(), c.height());
         let (burrow, tally) = self.trial.clone().unwrap_or_else(|| (settings.burrow.clone(), self.tally.clone()));
         let burrow = &burrow;
+        // What is tried out can be bought too.
+        let is_peek = self.peeking && self.trial.is_none();
         // Whoever looks in finds it, and can then look around.
         let room = match self.room {
             Some(room) if Room::is_dug(&tally) => room,
@@ -943,14 +945,14 @@ impl SettingsScreen {
         let points = burrow.points(&tally);
         let wish = burrow.next().map(|(next, price)| (next.name.to_lowercase(), price));
         let is_full = wish.as_ref().is_some_and(|(_, price)| *price <= points);
-        if room == Room::First && is_full && !self.peeking {
+        if room == Room::First && is_full && !is_peek {
             let part = |x: f32| x * w / 1264.0;
             self.touch.push((Rect::new(part(420.0), top + high - part(543.0), part(210.0), part(190.0)), Action::Gift));
         }
         if room == Room::First {
             let part = |x: f32| x * w / 1264.0;
-            self.touch.push((Rect::new(part(930.0), top + part(250.0), part(120.0), part(110.0)), Action::Mailbox));
-            self.touch.push((Rect::new(part(775.0), top + part(805.0), part(110.0), part(120.0)), Action::Egg));
+            self.touch.push((Rect::new(part(880.0), top + part(200.0), part(220.0), part(200.0)), Action::Mailbox));
+            self.touch.push((Rect::new(part(740.0), top + part(770.0), part(180.0), part(190.0)), Action::Egg));
         }
         if self.trial.is_some() {
             for (n, icon) in [icons::clock, icons::calendar].into_iter().enumerate() {
@@ -961,7 +963,7 @@ impl SettingsScreen {
             }
         }
         // The first time it has to be said.
-        let is_first_time = is_full && burrow.spent == 0 && !self.peeking;
+        let is_first_time = is_full && burrow.spent == 0 && !is_peek;
         if !self.words && tally.finished > 0 && !is_first_time {
             return;
         }
@@ -973,7 +975,7 @@ impl SettingsScreen {
         };
         let line = match wish {
             _ if burrow.ordered.is_some() => "A parcel is on its way".to_string(),
-            Some((wish, _)) if is_full && self.peeking => format!("Enough for {wish}"),
+            Some((wish, _)) if is_full && is_peek => format!("Enough for {wish}"),
             Some((wish, _)) if is_full => format!("Enough for {wish}. Tap the jar to buy it."),
             Some((wish, price)) => format!("Saving up for {wish}: {points} of {price} points"),
             None => String::new(),
