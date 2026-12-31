@@ -51,13 +51,15 @@ const fn thing(id: &'static str, name: &'static str, cost: usize) -> Thing {
 }
 
 /// In the order in which the kiwi wants them.
-pub const THINGS: [Thing; 16] = [
+pub const THINGS: [Thing; 18] = [
     thing("rug", "A knitting set", 40),
     thing("fern", "A fern", 40),
     thing("paints", "Paint", 50),
+    thing("table", "A little table", 60),
     thing("cushion", "A cushion and a blanket", 60),
     thing("tea", "A tea set", 80),
     thing("flags", "Paper flags", 40),
+    thing("armchair", "A better armchair", 120),
     thing("kite", "A kite", 70),
     thing("umbrella", "An umbrella", 60),
     thing("weights", "Weights", 100),
@@ -410,7 +412,7 @@ mod tests {
             let years = f64::from(days) / 360.0;
             let every = f64::from(days) / (burrow.owned.len() + burrow.treats) as f64;
             println!("{a_year} books a year: {years:.1} years, something new every {every:.0} days");
-            assert!((1.5..8.0).contains(&years) && every < 120.0, "{years} years, every {every} days, at {a_year} books a year");
+            assert!((1.5..10.0).contains(&years) && every < 120.0, "{years} years, every {every} days, at {a_year} books a year");
         }
     }
 

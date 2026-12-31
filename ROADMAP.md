@@ -33,6 +33,10 @@ It never gets sick, sad or hungry when you do not read, and says next to nothing
 - [ ] More for it to do in its second room, which has four scenes, and the first has more than forty
 - [ ] Seeing how it feels over weeks of real reading: how often it comes by, what things cost, and whether anything repeats too soon
 
+- [ ] A tree above the burrow that starts as a seedling and grows with the books, bare in winter, with blossoms in spring and leaves that turn
+- [ ] A worn rug to begin with
+- [ ] Going out now and then, to the forest or the library, and bringing something home
+
 ### Opening books
 
 - [ ] The first page of a new book without a wait: only what it needs is laid out before it shows, and the rest while it is read

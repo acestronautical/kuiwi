@@ -42,6 +42,9 @@ enum When {
     Snow,
     /// Outside, while leaves fall.
     Autumn,
+    Morning,
+    /// After getting up and before going to bed.
+    Washing,
 }
 
 /// Something the kiwi does.
@@ -63,12 +66,16 @@ const ALWAYS: usize = usize::MAX;
 const EARLY: usize = parts::SHELF;
 /// What needs the top of the stump.
 const ON_STUMP: [&str; 6] = ["k-stumpcoffee", "k-eats", "k-standson", "k-shelves", "k-tea", "k-sweeps"];
+/// What stands on the table, or needs it free.
+const AT_TABLE: [&str; 3] = ["k-morning", "k-eats-table", "k-tea-table"];
+/// Things pile up for so many visits. Then it cleans, and takes it all out.
+const MESSY: i64 = 9;
 /// From how many books on one of the piles is as high as it gets, and good to sleep on.
 const HIGH_PILE: usize = 78;
 /// From how many on there is no floor left, until there is a second room.
 const SEA: usize = FIRST - 2;
 
-const IDEAS: [Pose; 40] = [
+const IDEAS: [Pose; 42] = [
     pose("k-looks", "", 0, ALWAYS, When::Any),
     pose("k-dances", "", 0, ALWAYS, When::Any),
     pose("k-coffee", "", 0, ALWAYS, When::Any),
@@ -84,7 +91,6 @@ const IDEAS: [Pose; 40] = [
     pose("k-kite", "kite", 0, ALWAYS, When::Sun),
     pose("k-balances", "", 4, ALWAYS, When::Any),
     pose("k-standson", "", 0, EARLY, When::Any),
-    pose("k-sweeps", "", 0, CORNERED - 1, When::Any),
     pose("k-perches", "", 0, EARLY, When::Any),
     pose("k-letter", "", 5, ALWAYS, When::Any),
     pose("k-swings", "", 0, ALWAYS, When::Day),
@@ -102,6 +108,9 @@ const IDEAS: [Pose; 40] = [
     pose("k-telescope", "telescope", 0, ALWAYS, When::Stars),
     pose("k-music", "music", 0, ALWAYS, When::Any),
     pose("k-boardgame", "game", 0, ALWAYS, When::Any),
+    pose("k-morning", "table", 0, ALWAYS, When::Morning),
+    pose("k-tea-table", "table", 0, ALWAYS, When::Any),
+    pose("k-brushes", "", 0, ALWAYS, When::Washing),
     pose("k-worm", "", 0, ALWAYS, When::Dry),
     pose("k-leaves", "", 0, ALWAYS, When::Autumn),
     pose("k-snail", "", 0, ALWAYS, When::Any),
@@ -146,7 +155,7 @@ fn easter(year: i32) -> i64 {
 /// How many books are in the picture of the kiwi itself. They are missing from the shelf or the piles meanwhile.
 fn held(part: &str) -> usize {
     match part {
-        "k-back" | "k-carries" | "k-chairreads" | "k-hero" | "k-reads" | "k-shelves" | "l-ladder" | "l-reads" => 1,
+        "k-back" | "k-carries" | "k-carries-push" | "k-carries-hug" | "k-carries-home" | "k-chairreads" | "k-hero" | "k-reads" | "k-shelves" | "l-ladder" | "l-reads" => 1,
         "k-reads2" | "l-naps" => 2,
         "k-reads3" => 3,
         "k-balances" => 4,
@@ -194,6 +203,12 @@ impl Picture {
             }
         }
         picture
+    }
+
+    /// The table is higher than the stump.
+    fn put_moved(&mut self, name: &str, down: isize) {
+        let (at, layer) = (part(name), Layer::open(name));
+        self.copy(&layer, (0, 0, layer.wide, layer.pixels.len() / 2 / layer.wide), (at.x, at.y.saturating_add_signed(down)));
     }
 
     fn put(&mut self, name: &str) {
@@ -256,20 +271,22 @@ impl Picture {
     fn hang(&mut self, burrow: &Burrow, tally: &Tally) {
         self.save_up(burrow.savings(tally));
         if let Some((next, _)) = burrow.next() {
-            self.put(&format!("n-{}", next.id));
+            let note = format!("n-{}", next.id);
+            if parts::PARTS.iter().any(|part| part.name == note) {
+                self.put(&note);
+            }
         }
     }
 
     /// The jar with some coins in it, in percent.
     fn save_up(&mut self, percent: usize) {
-        if percent == 100 {
-            return self.put("jar");
-        }
-        self.put("jar-empty");
-        let (left, top, wide, high) = parts::COINS;
-        let some = high * percent / 100;
-        let at = part("jar");
-        self.copy(&Layer::open("jar"), (left, top + high - some, wide, some), (at.x + left, at.y + top + high - some));
+        self.put(match percent {
+            0..10 => "jar-empty",
+            10..40 => "jar-some",
+            40..70 => "jar-half",
+            70..100 => "jar-most",
+            _ => "jar",
+        });
     }
 
     /// A lamp shines down a wall, brighter in the middle.
@@ -414,6 +431,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         10 | 11 => "a-autumn",
         _ => "a-day",
     };
+    let has_table = burrow.has("table");
     let fits = |pose: &&Pose| {
         let is_time = match pose.when {
             When::Any => true,
@@ -424,10 +442,13 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
             When::Rain => above == "a-rain",
             When::Snow => above == "a-snow",
             When::Autumn => above == "a-autumn",
+            When::Morning => (7..11).contains(&clock.hour),
+            When::Washing => (7..10).contains(&clock.hour) || clock.hour >= 21,
         };
-        is_time && (pose.needs.is_empty() || burrow.has(pose.needs)) && (pose.books.0..=pose.books.1).contains(&books) && !(has_tree && meet(pose.part, "w-tree")) && !(on_stump && ON_STUMP.contains(&pose.part))
+        is_time && (pose.needs.is_empty() || burrow.has(pose.needs)) && (pose.books.0..=pose.books.1).contains(&books) && !(has_tree && meet(pose.part, "w-tree")) && !((on_stump || has_table) && ON_STUMP.contains(&pose.part)) && !(on_stump && AT_TABLE.contains(&pose.part)) && !(has_table && pose.part == "k-waters") && (pose.part != "k-tea-table" || burrow.has("tea"))
     };
     let feast = celebrates(burrow, clock);
+    let mess = slot.rem_euclid(MESSY);
     let kiwi = is_here.then(|| match () {
         // Later the chair is full of books.
         () if is_night => {
@@ -437,15 +458,27 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
                 () => "k-sleeps",
             }
         }
-        () if burrow.is_carrying() => "k-carries",
+        () if burrow.is_carrying() => {
+            let ways = ["k-carries", "k-carries-push", "k-carries-home", "k-carries-hug"];
+            let way = ways[books % ways.len()];
+            if way == "k-carries-home" && above == "a-rain" || has_tree && meet(way, "w-tree") { "k-carries" } else { way }
+        }
         () if burrow.treat().is_some() => match burrow.treat().map(|treat| treat.id) {
             Some("cake") => "k-cake",
             Some("puzzle") => "k-puzzle",
             Some("ice") => "k-ice",
             _ if on_stump => "k-takeout",
+            _ if has_table => "k-eats-table",
             _ => "k-eats",
         },
-        () if burrow.is_unpacking() => "k-unpacks",
+        () if burrow.is_unpacking() => match burrow.owned.last().map(String::as_str) {
+            Some("tea" | "flags" | "paints") => "k-unpacks-small",
+            Some("telescope" | "umbrella" | "kite") => "k-unpacks-long",
+            Some("weights" | "nest" | "tub" | "gramophone" | "table" | "armchair") => "k-unpacks-big",
+            _ => "k-unpacks",
+        },
+        () if mess == MESSY - 1 && !has_table && books < CORNERED && !has_tree => "k-sweeps",
+        () if mess == 0 && slot > 0 && above != "a-rain" => "k-trash",
         () if slot % 2 == 0 && feast.is_some_and(|feast| !(has_tree && meet(feast, "w-tree"))) => feast.unwrap_or("k-looks"),
         () if burrow.is_making("rug") && slot % 2 == 0 => "k-knits",
         () if burrow.is_making("paints") && slot % 2 == 0 => "k-paints",
@@ -525,25 +558,35 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     match () {
         // These bring their own.
         () if ["k-eats", "k-standson", "k-stumpcoffee", "k-tea"].iter().any(|name| is(name)) => {}
+        () if has_table => {
+            // Now and then it stands in the middle, while nobody needs that.
+            let is_middle = !on_stump && has_room && mix(slot, 17) % 3 == 0 && is_free("table-middle") && !has_tree;
+            p.put(if is_middle { "table-middle" } else { "table" });
+            if !is_middle && !on_stump && has_room && !kiwi.is_some_and(|kiwi| AT_TABLE.contains(&kiwi) || meet(kiwi, "m-box")) && mess < MESSY - 1 {
+                [("m-mug", 2), ("m-box", 5)].into_iter().filter(|(_, from)| mess >= *from).for_each(|(thing, _)| p.put(thing));
+            }
+        }
         () if is_aside => p.put("stumpside"),
         () if is("k-sweeps") => {}
         () => p.put("stump"),
     }
     if on_stump || is("k-waters") {
-        p.put("fern-stump");
+        p.put_moved("fern-stump", if has_table { -25 } else { 0 });
     }
     let stored = books.min(FIRST).saturating_sub(kiwi.map_or(0, held));
     p.shelve("shelf", stored);
     if is_holiday {
         p.put("w-lights");
     }
-    p.put("chair");
+    // It is content with an old one for a while.
+    let (chair, arm) = if burrow.has("armchair") { ("chair", "chair-arm") } else { ("chair-old", "chair-old-arm") };
+    p.put(chair);
     // Where the cushion and the blanket are changes from time to time.
-    let mess = mix(slot, 6) % 6;
+    let fell = mix(slot, 6) % 6;
     let mut blanket = None;
     if burrow.has("cushion") && !is("k-tent") {
-        let (cushion_fell, blanket_fell) = (mess == 0 && has_room && is_free("t-cushion"), mess == 1 && has_room && is_free("t-blanket"));
-        blanket = match mess {
+        let (cushion_fell, blanket_fell) = (fell == 0 && has_room && is_free("t-cushion"), fell == 1 && has_room && is_free("t-blanket"));
+        blanket = match fell {
             // It wears the blanket.
             _ if is("k-hero") || blanket_fell => None,
             2 | 3 => Some("chair-blanketback"),
@@ -566,13 +609,21 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     if burrow.has("music") && !is("k-music") && is_free("t-xylophone") && books <= parts::SHELF && mix(slot, 8) % 3 == 0 {
         p.put("t-xylophone");
     }
+    // What it leaves lying about.
+    if has_room && !has_tree && mess < MESSY - 1 {
+        for (thing, from) in [("m-paper1", 3), ("m-mugfell", 4), ("m-paper3", 6), ("m-paper2", 7)] {
+            if mess >= from && is_free(thing) {
+                p.put(thing);
+            }
+        }
+    }
     if (DIGS..=FIRST).contains(&books) {
         p.put("heap");
     }
     if let Some(kiwi) = kiwi {
         p.put(kiwi);
         if IN_CHAIR.contains(&kiwi) {
-            p.put("chair-arm");
+            p.put(arm);
             blanket.into_iter().filter(|blanket| *blanket == "chair-blanketarm").for_each(|blanket| p.put(blanket));
         }
     }

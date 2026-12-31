@@ -6,6 +6,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 - The kiwi's pictures are cleaner, with nothing missing and no bits of other pictures around them, and many are drawn again
 - New things for the kiwi to do, to wish for and to celebrate
+- The kiwi makes a mess, cleans it up and takes it out, and starts with an old armchair and a stump until it can afford better
 - The kiwi builds a fort out of its books, its blanket and the cushion
 
 ## 1.8.0
