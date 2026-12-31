@@ -26,6 +26,8 @@ struct Entry {
     hidden: bool,
 }
 
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct History {
     list: Vec<Entry>,
 }
@@ -36,7 +38,7 @@ fn words(text: &str) -> Vec<String> {
     words
 }
 
-fn date(text: &str) -> Option<String> {
+pub fn date(text: &str) -> Option<String> {
     Some(NaiveDate::parse_from_str(text, "%Y-%m-%d").ok()?.format("%b %-d, %Y").to_string())
 }
 
@@ -50,6 +52,10 @@ impl Entry {
     fn is(&self, book: &BookInfo) -> bool {
         let (ours, theirs) = (words(&self.author), words(&book.author));
         words(&self.title) == words(&book.title) && (ours.is_empty() || theirs.is_empty() || ours.iter().any(|word| word.len() > 2 && theirs.contains(word)))
+    }
+
+    fn is_same(&self, other: &Self) -> bool {
+        words(&self.title) == words(&other.title) && words(&self.author) == words(&other.author)
     }
 
     fn when(&self) -> String {
@@ -89,6 +95,28 @@ impl History {
     pub fn save(&self, store: &Store) {
         if let Err(e) = store.save_history(&self.list) {
             eprintln!("history: {e:#}");
+        }
+    }
+
+    /// Adds what was read on another device. Whatever is on both lists is there once.
+    pub fn join(&mut self, other: Self) {
+        for entry in other.list {
+            let mut ours = self.list.iter_mut().filter(|known| known.is_same(&entry));
+            if entry.finished.is_none() {
+                if ours.next().is_none() {
+                    self.list.push(entry);
+                }
+                continue;
+            }
+            let mut ours: Vec<_> = ours.collect();
+            if ours.iter().any(|known| known.finished == entry.finished && known.said == entry.said) {
+                continue;
+            }
+            // Here it was only marked as read, and there it was read.
+            match ours.iter_mut().find(|known| known.said || known.finished.as_deref() == Some("")) {
+                Some(known) => **known = entry,
+                None => self.list.push(entry),
+            }
         }
     }
 
@@ -249,6 +277,18 @@ mod tests {
         history.mark(&new, true, true, "2027-02-03");
         history.mark(&new, false, true, "2027-02-03");
         assert_eq!(shown(&history, &[]).len(), 1, "a mistake that was put right at once");
+    }
+
+    #[test]
+    fn lists_of_two_devices_join_without_counting_anything_twice() {
+        let entry = |title: &str, finished: Option<&str>, said| Entry { title: title.into(), author: "Jane Austen".into(), finished: finished.map(Into::into), said, ..Entry::default() };
+        let mut here = History { list: vec![entry("Emma", Some("2027-01-02"), true), entry("Persuasion", None, false), entry("New", Some("2027-01-03"), false)] };
+        let there = History { list: vec![entry("Emma", Some("2026-12-01"), false), entry("Persuasion", None, false), entry("Sanditon", None, false), entry("Old", Some("2026-11-01"), false)] };
+        here.join(there.clone());
+        here.join(there);
+        let all: Vec<_> = here.list.iter().map(|entry| (entry.title.as_str(), entry.finished.as_deref())).collect();
+        assert_eq!(all, [("Emma", Some("2026-12-01")), ("Persuasion", None), ("New", Some("2027-01-03")), ("Sanditon", None), ("Old", Some("2026-11-01"))]);
+        assert_eq!(here.tally("2027-01-05").finished, 3);
     }
 
     #[test]

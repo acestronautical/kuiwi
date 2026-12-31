@@ -31,10 +31,12 @@
 <ul id="list"></ul>
 <label id="drop"><input type="file" id="files" multiple><span>Choose files</span></label>
 <p id="past" hidden><a download="Reading list.csv">Save your reading list</a>, for StoryGraph, BookWyrm, Hardcover and others that take files from Goodreads.</p>
+<p id="kiwi" hidden><a download="Kiwi.json">Save the kiwi</a>, to take it along to another e-reader.</p>
 <script>
 const at = (id) => document.getElementById(id);
 const [list, files, drop, state] = ["list", "files", "drop", "state"].map(at);
 at("past").firstChild.href = location.pathname.replace(/\/$/, "") + "/reading-list.csv";
+at("kiwi").firstChild.href = location.pathname.replace(/\/$/, "") + "/kiwi.json";
 let line = Promise.resolve(), all = 0, sent = 0, failed = 0;
 
 function count() {

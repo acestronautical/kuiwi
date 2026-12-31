@@ -346,6 +346,18 @@ impl<H: Host> Shell<H> {
         self.reader.as_ref().and_then(|(_, reader)| reader.chapter_here())
     }
 
+    /// How to redraw next, where someone tries that out.
+    pub fn refresh(&mut self) -> Option<crate::Refresh> {
+        self.settings_screen.as_mut()?.lab.due.take()
+    }
+
+    /// How many milliseconds that took.
+    pub fn refreshed(&mut self, took: u128) {
+        if let Some(screen) = &mut self.settings_screen {
+            screen.lab.took = Some(took);
+        }
+    }
+
     pub fn place(&self) -> Place {
         if self.web.is_some() {
             Place::Web
@@ -847,6 +859,17 @@ impl<H: Host> Shell<H> {
                     Ok(name) => self.say("Your reading list is ready", format!("It is on the drive as {name}. To save it on a phone or a computer without a cable, open Extras, Send from phone.")),
                     Err(e) => self.say("The list could not be saved", format!("{e:#}.")),
                 },
+                settings::Wish::KeepKiwi => match self.host.keep_kiwi() {
+                    Ok(name) => self.say("The kiwi is saved", format!("It is on the drive as {name}. To save it on a phone or a computer without a cable, open Extras, Send from phone.")),
+                    Err(e) => self.say("The kiwi could not be saved", format!("{e:#}.")),
+                },
+                settings::Wish::BringKiwi => match self.host.bring_kiwi() {
+                    Ok(burrow) => {
+                        self.change(|_, settings| settings.burrow = burrow);
+                        self.say("The kiwi has moved in", "It has brought all its things and your books.".into());
+                    }
+                    Err(e) => self.say("The kiwi could not move in", format!("{e:#}.")),
+                },
                 settings::Wish::LibraryAddress => self.catalog = Some(Catalog::address(self.settings())),
                 settings::Wish::Web => {
                     self.open_web();
@@ -1052,8 +1075,11 @@ impl<H: Host> Shell<H> {
             if screen.is_past() {
                 screen.past = self.host.history();
             }
-            if screen.is_burrow() {
+            if screen.is_burrow() || screen.is_backup() {
                 screen.tally = self.host.tally();
+            }
+            if screen.is_backup() {
+                screen.kept = self.host.kept_kiwi();
             }
             screen.draw(c, &settings, &status);
         } else if let Some(web) = &mut self.web {

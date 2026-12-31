@@ -6,7 +6,7 @@ use std::{
     fs::{self, File},
     io::{BufRead, BufReader, ErrorKind, Read, Write},
     net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -19,7 +19,7 @@ use anyhow::{Context, Result, bail, ensure};
 use kuiwi_ui::{Arrival, Receiving};
 use ring::rand::{SecureRandom, SystemRandom};
 
-use crate::{door::Door, extras::Folders};
+use crate::{backup, door::Door, extras::Folders};
 
 const PAGE: &str = include_str!("receive.html");
 const PORTS: [u16; 3] = [8080, 8088, 8765];
@@ -79,8 +79,8 @@ impl Receiver {
         lock(&self.state).clone()
     }
 
-    /// `past` is a file with what someone has read, for whoever has the address.
-    pub fn start(&mut self, folders: Folders, past: Option<String>) {
+    /// `past` is a file with what someone has read and `kiwi` a backup of the kiwi, for whoever has the address.
+    pub fn start(&mut self, folders: Folders, drive: PathBuf, past: Option<String>, kiwi: Option<String>) {
         if matches!(self.state(), Receiving::On { .. }) {
             return;
         }
@@ -101,7 +101,7 @@ impl Receiver {
             }
         };
         *lock(&self.state) = Receiving::On { address, received: Vec::new(), now: None };
-        let desk = Arc::new(Desk { code, folders, past, state: self.state.clone(), stop: self.stop.clone(), open: AtomicUsize::new(0) });
+        let desk = Arc::new(Desk { code, folders, drive, past, kiwi, state: self.state.clone(), stop: self.stop.clone(), open: AtomicUsize::new(0) });
         thread::spawn(move || desk.serve(&listener));
     }
 
@@ -114,7 +114,10 @@ impl Receiver {
 struct Desk {
     code: String,
     past: Option<String>,
+    kiwi: Option<String>,
     folders: Folders,
+    /// Where a backup of the kiwi goes.
+    drive: PathBuf,
     state: Arc<Mutex<Receiving>>,
     stop: Arc<AtomicBool>,
     /// Connections there are now.
@@ -181,18 +184,27 @@ impl Desk {
         let mut words = first.split(' ');
         let (method, target) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
         let (path, name) = target.split_once("?name=").unwrap_or((target, ""));
-        if let Some(past) = &self.past
-            && method == "GET"
-            && path.trim_matches('/').strip_suffix("/reading-list.csv") == Some(&self.code)
-        {
-            return reply(stream, "200 OK", "text/csv", past);
+        for (file, name, kind) in [(&self.past, "/reading-list.csv", "text/csv"), (&self.kiwi, "/kiwi.json", "application/json")] {
+            if let Some(file) = file
+                && method == "GET"
+                && path.trim_matches('/').strip_suffix(name) == Some(&self.code)
+            {
+                return reply(stream, "200 OK", kind, file);
+            }
         }
         if path.trim_matches('/') != self.code {
             return reply(stream, "404 Not Found", "text/plain", "There is nothing here. Check the address Kuiwi shows.");
         }
         match method {
-            "GET" if self.past.is_some() => reply(stream, "200 OK", "text/html", &PAGE.replace("id=\"past\" hidden", "id=\"past\"")),
-            "GET" => reply(stream, "200 OK", "text/html", PAGE),
+            "GET" => {
+                let mut page = PAGE.to_string();
+                for (file, id) in [(&self.past, "past"), (&self.kiwi, "kiwi")] {
+                    if file.is_some() {
+                        page = page.replace(&format!("id=\"{id}\" hidden"), &format!("id=\"{id}\""));
+                    }
+                }
+                reply(stream, "200 OK", "text/html", &page)
+            }
             "POST" => match self.take(&decoded(name), length, &mut from) {
                 // Two lines for the page there.
                 Ok(file) => reply(stream, "200 OK", "text/plain", &format!("{}\n{}", file.name, file.about())),
@@ -214,8 +226,9 @@ impl Desk {
     /// Puts a file where it belongs.
     fn take(&self, name: &str, length: Option<u64>, from: &mut impl Read) -> Result<Arrival> {
         let length = length.context("the browser did not say how big it is")?;
-        let to = self.folders.place(name)?;
-        ensure!(!to.exists(), "there already is a file with this name");
+        let is_kiwi = backup::is_backup(name);
+        let to = if is_kiwi { self.drive.join(backup::NAME) } else { self.folders.place(name)? };
+        ensure!(is_kiwi || !to.exists(), "there already is a file with this name");
         let folder = to.parent().context("it has no folder")?;
         fs::create_dir_all(folder)?;
         ensure!(length + SPARE < free(folder), "there is not enough room");
@@ -228,7 +241,7 @@ impl Desk {
             let _ = fs::remove_file(&part);
         }
         copied?;
-        let file = self.folders.about(&to, name);
+        let file = if is_kiwi { Arrival { name: "The kiwi".into(), author: String::new(), kind: None, is_kiwi } } else { self.folders.about(&to, name) };
         self.show(|received, now| {
             received.push(file.clone());
             *now = None;
@@ -315,7 +328,7 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let state = Arc::new(Mutex::new(Receiving::On { address: "a".into(), received: Vec::new(), now: None }));
         let stop = Arc::new(AtomicBool::new(false));
-        let desk = Arc::new(Desk { code: "k7q2mm".into(), past: Some("Title\nEmma\n".into()), folders, state: state.clone(), stop: stop.clone(), open: AtomicUsize::new(0) });
+        let desk = Arc::new(Desk { code: "k7q2mm".into(), past: Some("Title\nEmma\n".into()), kiwi: Some("{}".into()), drive: folder.clone(), folders, state: state.clone(), stop: stop.clone(), open: AtomicUsize::new(0) });
         let served = thread::spawn(move || desk.serve(&listener));
 
         assert!(ask(port, "GET /", b"").starts_with("HTTP/1.1 404"));
@@ -323,6 +336,11 @@ mod tests {
         assert!(ask(port, "GET /k7q2mm", b"").contains("<html"));
         assert!(ask(port, "GET /k7q2mm/reading-list.csv", b"").ends_with("\r\n\r\nTitle\nEmma\n"));
         assert!(ask(port, "GET /wrong1/reading-list.csv", b"").starts_with("HTTP/1.1 404"));
+        assert!(ask(port, "GET /k7q2mm/kiwi.json", b"").ends_with("\r\n\r\n{}"));
+        for text in [&b"old"[..], b"new"] {
+            assert!(ask(port, "POST /k7q2mm?name=Kiwi%20(1).json", text).ends_with("The kiwi\nOpen Settings, Extras, Back up the kiwi to let it in"));
+            assert_eq!(fs::read(folder.join("Kiwi.json")).unwrap(), text);
+        }
         let book = vec![b'x'; 200_000];
         assert!(ask(port, "POST /k7q2mm?name=Moby%20Dick%20%C3%A9.epub", &book).starts_with("HTTP/1.1 200"));
         assert_eq!(fs::read(folder.join("documents/Moby Dick é.epub")).unwrap(), book);
@@ -332,7 +350,7 @@ mod tests {
         assert!(ask(port, "POST /k7q2mm?name=virus.exe", b"abc").starts_with("HTTP/1.1 400"));
         let Receiving::On { received, now: None, .. } = lock(&state).clone() else { panic!() };
         let names: Vec<_> = received.iter().map(|file| (file.name.as_str(), file.kind)).collect();
-        assert_eq!(names, [("Moby Dick é", None), ("a.ttf", Some(ExtraKind::Font))]);
+        assert_eq!(names, [("The kiwi", None), ("The kiwi", None), ("Moby Dick é", None), ("a.ttf", Some(ExtraKind::Font))]);
 
         stop.store(true, Ordering::Relaxed);
         served.join().unwrap();

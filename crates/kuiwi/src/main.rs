@@ -10,6 +10,7 @@
 //! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  move:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  size:N  wait:MS  shot:FILE.pgm
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod backup;
 mod before;
 mod calibre;
 mod catalog;

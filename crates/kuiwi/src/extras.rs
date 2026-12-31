@@ -275,15 +275,15 @@ impl Folders {
     pub fn about(&self, place: &Path, name: String) -> Arrival {
         let folder = place.parent();
         if folder == self.fonts.as_deref() {
-            return Arrival { name, author: String::new(), kind: Some(ExtraKind::Font) };
+            return Arrival { name, author: String::new(), kind: Some(ExtraKind::Font), is_kiwi: false };
         }
         if folder == Some(&self.dictionaries) {
-            return Arrival { name, author: String::new(), kind: Some(ExtraKind::Dictionary) };
+            return Arrival { name, author: String::new(), kind: Some(ExtraKind::Dictionary), is_kiwi: false };
         }
         let found = kuiwi_book::details(place).unwrap_or_default();
         let title = found.title.filter(|title| !title.is_empty());
         let title = title.or_else(|| Some(place.file_stem()?.to_string_lossy().into_owned())).unwrap_or(name);
-        Arrival { name: title, author: found.author.unwrap_or_default(), kind: None }
+        Arrival { name: title, author: found.author.unwrap_or_default(), kind: None, is_kiwi: false }
     }
 }
 

@@ -10,7 +10,7 @@ use crate::widgets::{self, List, Scroll};
 use crate::device::{Extra, ExtraKind, Fetch, Offered, Part};
 use crate::help::{self, TOPICS};
 use crate::keyboard::{Key, Keyboard};
-use crate::{burrow::{self, Room, Tally}, Arrival, Calibre, Clock, Input, Past, PowerChoice, Receiving, Status, Syncing, Update, Way, Wireless, developer, icons};
+use crate::{burrow::{self, Room, Tally}, Arrival, Calibre, Clock, Input, KeptKiwi, Past, PowerChoice, Receiving, Refresh, Status, Syncing, Update, Way, Wireless, developer, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
 const AIRPLANE: [Option<u32>; 7] = [Some(0), Some(5), Some(10), Some(20), Some(30), Some(60), None];
@@ -54,6 +54,8 @@ enum Page {
     Past,
     /// The kiwi's.
     Burrow,
+    /// Taking the kiwi along to another device.
+    Backup,
     /// Keeping places the same on all devices, and typing for that.
     Sync,
     SyncName,
@@ -65,6 +67,8 @@ enum Page {
     Topic(usize),
     /// For those who work on Kuiwi.
     Developer,
+    /// Trying out how the screen redraws.
+    Lab,
     About,
     News,
 }
@@ -102,12 +106,14 @@ impl Page {
             Page::Cloud => "Cloud drive",
             Page::Past => "Reading list",
             Page::Burrow => "Kiwi",
+            Page::Backup => "Back up the kiwi",
             Page::Sync | Page::SyncName | Page::SyncPassword => "Sync your place",
             Page::SyncServer => "Server",
             Page::Receive => "Send from phone",
             Page::Help => "Help",
             Page::Topic(topic) => TOPICS[topic].0,
             Page::Developer => "Developer",
+            Page::Lab => "Display lab",
             Page::About => "About Kuiwi",
             Page::News => "What’s new",
         }
@@ -170,6 +176,11 @@ enum Action {
     /// Asks before taking a book off the list of what was read.
     AskPast(usize),
     ExportPast,
+    KeepKiwi,
+    AskKiwi,
+    /// In the display lab: how to redraw, and the next picture.
+    LabWay(Refresh),
+    LabNext,
     /// For the kiwi, which chooses what.
     Gift,
     /// Goes to the other room.
@@ -198,6 +209,9 @@ enum Action {
 enum Ask {
     Extra(usize),
     Past(usize),
+    /// Saving over a kiwi that has read more.
+    KeepKiwi,
+    BringKiwi,
     Network(String),
     Device(String),
 }
@@ -233,6 +247,8 @@ pub enum Wish {
     /// One of the books that were read.
     ForgetPast(usize),
     ExportPast,
+    KeepKiwi,
+    BringKiwi,
     SyncSignIn { name: String, password: String, is_new: bool },
     SyncSignOut,
     SyncServer(String),
@@ -333,6 +349,19 @@ const KNOCKS: u32 = 5;
 /// Everything that a picture of the burrow depends on.
 type Scene = (burrow::Burrow, Tally, i64, u32, Room, u32);
 
+/// How many pictures there are to try the screen with.
+const PATTERNS: usize = 5;
+
+#[derive(Default)]
+pub struct Lab {
+    way: Refresh,
+    pattern: usize,
+    /// How to redraw next.
+    pub due: Option<Refresh>,
+    /// How long the last one took, in milliseconds.
+    pub took: Option<u128>,
+}
+
 pub struct SettingsScreen {
     /// The page on show is last.
     pages: Vec<Page>,
@@ -348,6 +377,8 @@ pub struct SettingsScreen {
     pub calibre: Calibre,
     pub receiving: Receiving,
     pub past: Vec<Past>,
+    pub kept: Option<KeptKiwi>,
+    pub lab: Lab,
     pub tally: Tally,
     /// A burrow to try things out in, which is gone once this page is left. For those who work on it.
     trial: Option<(burrow::Burrow, Tally)>,
@@ -386,6 +417,8 @@ impl SettingsScreen {
             calibre: Calibre::Off,
             receiving: Receiving::Off,
             past: Vec::new(),
+            kept: None,
+            lab: Lab::default(),
             tally: Tally::default(),
             trial: None,
             knocks: (0, 0),
@@ -467,6 +500,10 @@ impl SettingsScreen {
 
     pub fn is_past(&self) -> bool {
         self.page() == Page::Past
+    }
+
+    pub fn is_backup(&self) -> bool {
+        self.page() == Page::Backup
     }
 
     pub fn is_burrow(&self) -> bool {
@@ -572,6 +609,14 @@ impl SettingsScreen {
             Action::Ask(index) => self.asking = Some(Ask::Extra(index)),
             Action::AskPast(n) => self.asking = Some(Ask::Past(n)),
             Action::ExportPast => return Wish::ExportPast,
+            Action::KeepKiwi if self.kept.as_ref().is_some_and(|kept| kept.books > self.tally.finished) => self.asking = Some(Ask::KeepKiwi),
+            Action::KeepKiwi => return Wish::KeepKiwi,
+            Action::AskKiwi => self.asking = Some(Ask::BringKiwi),
+            Action::LabWay(way) => self.lab.way = way,
+            Action::LabNext => {
+                self.lab.pattern = (self.lab.pattern + 1) % PATTERNS;
+                self.lab.due = Some(self.lab.way);
+            }
             Action::Gift => {
                 let given = match &mut self.trial {
                     Some((burrow, tally)) => burrow.give(tally),
@@ -628,12 +673,14 @@ impl SettingsScreen {
             Action::Keep => self.asking = None,
             Action::Yes => {
                 let Some(asking) = self.asking.take() else { return Wish::Nothing };
-                if !matches!(asking, Ask::Extra(_) | Ask::Past(_)) {
+                if !matches!(asking, Ask::Extra(_) | Ask::Past(_) | Ask::KeepKiwi | Ask::BringKiwi) {
                     self.pages.pop();
                 }
                 return match asking {
                     Ask::Extra(index) => Wish::Delete(index),
                     Ask::Past(n) => Wish::ForgetPast(n),
+                    Ask::KeepKiwi => Wish::KeepKiwi,
+                    Ask::BringKiwi => Wish::BringKiwi,
                     Ask::Network(name) => Wish::ForgetNetwork(name),
                     Ask::Device(id) => Wish::ForgetDevice(id),
                 };
@@ -667,6 +714,7 @@ impl SettingsScreen {
                 let cloud = row(icons::cloud, "Cloud drive", "", Action::Open(Page::Cloud));
                 let sync = row(icons::sync, "Sync your place", "", Action::Open(Page::Sync));
                 let books = row(icons::library, "Project Gutenberg", "", Action::Gutenberg);
+                let backup = row(icons::download, "Back up the kiwi", "", Action::Open(Page::Backup));
                 let mut rows = vec![
                     if status.demo { missing(books) } else { books },
                     row(icons::shelf, "Calibre", "", Action::Open(Page::Calibre)),
@@ -674,9 +722,10 @@ impl SettingsScreen {
                     row(icons::send, "Send from phone", "", Action::Open(Page::Receive)),
                     row(icons::open_book, "Reading list", "", Action::Open(Page::Past)),
                     row(icons::egg, "Kiwi", "", Action::Open(Page::Burrow)),
+                    if status.demo { missing(backup) } else { backup },
                     if status.demo { missing(sync) } else { sync },
                 ];
-                rows.retain(|row| settings.kiwi || row.action != Action::Open(Page::Burrow));
+                rows.retain(|row| settings.kiwi || ![Action::Open(Page::Burrow), Action::Open(Page::Backup)].contains(&row.action));
                 let web = row(icons::globe, "Web browser", "", Action::Web);
                 if status.has_web {
                     rows.push(web);
@@ -721,6 +770,22 @@ impl SettingsScreen {
             Page::SyncName | Page::SyncPassword | Page::SyncServer => Vec::new(),
             Page::Past if self.past.is_empty() => Vec::new(),
             Page::Burrow => Vec::new(),
+            Page::Backup => {
+                let mut rows = vec![Row::more("Save a backup", "The kiwi, its things and your reading list", "", Action::KeepKiwi)];
+                if let Some(kept) = &self.kept {
+                    let books = if kept.books == 1 { "1 book".into() } else { format!("{} books", kept.books) };
+                    rows.push(Row { detail: format!("Saved {}, after {books}", kept.day).into(), ..Row::more("Bring it here", "", "", Action::AskKiwi) });
+                }
+                rows
+            }
+            Page::Lab => [
+                (Refresh::Quick, "Quick", "Black and white only, for things that move"),
+                (Refresh::Quiet, "Quiet", "Every gray, for menus"),
+                (Refresh::Page, "Page", "Takes traces away, for turning pages"),
+                (Refresh::Flash, "Flash", "Leaves nothing behind"),
+            ]
+            .map(|(way, name, detail)| Row { detail: detail.into(), ..Row::choice(name, self.lab.way == way, Action::LabWay(way)) })
+            .into(),
             Page::Past => {
                 let past = |(n, past): (usize, &Past)| Row {
                     icon: None,
@@ -763,7 +828,8 @@ impl SettingsScreen {
                     let now = on.map_or("", |on| if on { "On" } else { "Off" });
                     Row::more(name, "", now, Action::Power(choice))
                 };
-                developer(status).into_iter().map(row).collect()
+                let lab = Row::more(Page::Lab.name(), "", "", Action::Open(Page::Lab));
+                developer(status).into_iter().map(row).chain([lab]).collect()
             }
             Page::Storage => {
                 let fact = |name: &str, value: String| Row { icon: None, name: name.into(), look: "".into(), detail: "".into(), value: Value::Fact(value), action: Action::Nothing };
@@ -1119,6 +1185,12 @@ impl SettingsScreen {
             Page::Buttons => Self::draw_buttons(c, y + 90.0, settings.upper_goes_back),
             Page::FromCalibre => self.draw_calibre(c),
             Page::Receive => self.draw_receive(c),
+            Page::Lab => self.draw_lab(c, y + 30.0),
+            Page::Backup => {
+                let text = "For a new e-reader: save a backup here, and copy Kiwi.json to the new one, over a cable or with Send from phone. Then open this page there.";
+                icons::info(c, 86.0, h - 143.0, BLACK);
+                c.paragraph(137.0, h - 155.0, w - 200.0, 40.0, 4, text, plain(29.0), None);
+            }
             Page::Past if self.past.is_empty() => {
                 let text = "Books come here once you have read a little of them, with when you began and finished them. The list stays on this device.";
                 c.paragraph(65.0, 320.0, w - 130.0, 50.0, 4, text, plain(33.0), None);
@@ -1164,6 +1236,8 @@ impl SettingsScreen {
                 let Some(past) = self.past.get(*n) else { return };
                 (format!("Take off {}?", past.title), "The book itself stays, and so does your place in it.", "TAKE OFF")
             }
+            Some(Ask::KeepKiwi) => ("Save over the older backup?".into(), "The kiwi in it has more books than this one.", "SAVE"),
+            Some(Ask::BringKiwi) => ("Bring the kiwi here?".into(), "It takes the place of the one that lives here now. Books you have read on this device stay on the list.", "BRING"),
             Some(Ask::Network(name)) => (format!("Forget {name}?"), "You need its password to connect again.", "FORGET"),
             Some(Ask::Device(_)) => {
                 let name = self.device().map_or("this device", |device| &device.name);
@@ -1174,6 +1248,42 @@ impl SettingsScreen {
         self.touch.push((Rect::new(0.0, 0.0, w, h), Action::Keep));
         self.touch.push((r, Action::Nothing));
         self.touch.extend(places.into_iter().zip([Action::Keep, Action::Yes]));
+    }
+
+    /// Something to redraw, and how long that took.
+    fn draw_lab(&mut self, c: &mut Canvas, y: f32) {
+        let (left, wide) = (65.0, c.width() - 130.0);
+        let text = self.lab.took.map_or_else(|| "Tap the picture for the next one.".into(), |took| format!("The last one took {took} ms. Tap for the next."));
+        c.text(left, y + 34.0, &text, plain(31.0), Align::Left);
+        let at = Rect::new(left, y + 64.0, wide, (c.height() - y - 124.0).max(200.0));
+        c.panel(at, 0.0, 3.0, BLACK, if self.lab.pattern == 1 { BLACK } else { WHITE });
+        let inside = Rect::new(at.x + 12.0, at.y + 12.0, at.w - 24.0, at.h - 24.0);
+        match self.lab.pattern {
+            0 => {
+                let text = "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.";
+                let mut below = inside.y + 50.0;
+                for size in [24.0, 32.0, 44.0] {
+                    c.paragraph(inside.x + 20.0, below, inside.w - 40.0, size * 1.4, 4, text, plain(size), None);
+                    below += size * 1.4 * 4.0 + 20.0;
+                }
+            }
+            // As many grays as the screen has.
+            3 => {
+                for n in 0..16 {
+                    let step = inside.w / 16.0;
+                    c.fill(Rect::new(inside.x + n as f32 * step, inside.y, step + 1.0, inside.h), n * 17);
+                }
+            }
+            4 => {
+                let size = 16.0;
+                let (across, down) = ((inside.w / size) as usize, (inside.h / size) as usize);
+                for n in (0..across * down).filter(|n| (n % across + n / across) % 2 == 0) {
+                    c.fill(Rect::new(inside.x + (n % across) as f32 * size, inside.y + (n / across) as f32 * size, size, size), BLACK);
+                }
+            }
+            _ => {}
+        }
+        self.touch.push((at, Action::LabNext));
     }
 
     /// The time and the date, each part with an arrow above and below.

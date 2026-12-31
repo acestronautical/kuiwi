@@ -100,8 +100,13 @@ impl App {
         let place = self.shell.place();
         // Covers leave traces that only a flash takes away.
         let elsewhere = std::mem::replace(&mut self.place, place) != place;
+        let tried = self.shell.refresh();
         let (pages, due) = (&mut self.pages, &mut self.due);
+        let shown = Instant::now();
         let area = self.screen.show(&self.panel, self.foot, |area| {
+            if let Some(tried) = tried {
+                return tried.into();
+            }
             if elsewhere {
                 (*pages, *due) = (0, false);
                 return How::Flash;
@@ -134,6 +139,11 @@ impl App {
                 self.quick = (self.quick.0 + 1, Instant::now());
             }
             println!("drew {}x{} in {} + {} ms", area.w, area.h, drawn.as_millis(), (began.elapsed() - drawn).as_millis());
+        }
+        if tried.is_some() {
+            self.screen.wait();
+            self.shell.refreshed(shown.elapsed().as_millis());
+            return self.draw(false);
         }
         Ok(())
     }

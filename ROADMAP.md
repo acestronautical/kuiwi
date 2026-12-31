@@ -78,7 +78,6 @@ It stays on your e-reader, and services only ever get a copy.
 - [ ] A passcode
 - [ ] Web browser: sites that do not work or look right yet
 - [ ] Bluetooth page turners, and headphones for audiobooks, where the hardware can do it
-- [ ] A display lab, for trying the screen's ways of refreshing. It helps with other models too.
 - [ ] Plugins: features of your own without changing Kuiwi
 - [ ] For fun: a flipbook animation program, in the spirit of [Animanatee](https://www.gamebrew.org/wiki/Animanatee), and a few games
 

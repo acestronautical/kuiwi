@@ -13,7 +13,7 @@ macro_rules! part {
     };
 }
 
-pub const PARTS: [Part; 185] = [
+pub const PARTS: [Part; 187] = [
     part!("a-autumn", 0, 0),
     part!("a-day", 0, 0),
     part!("a-forest-night", 0, 0),
@@ -157,6 +157,8 @@ pub const PARTS: [Part; 185] = [
     part!("n-gramophone", 567, 840),
     part!("n-typewriter", 567, 840),
     part!("n-tub", 567, 840),
+    part!("n-table", 567, 842),
+    part!("n-armchair", 567, 842),
     part!("n-rug", 567, 840),
     part!("n-fern", 567, 840),
     part!("n-paints", 567, 838),

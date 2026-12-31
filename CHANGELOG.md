@@ -9,6 +9,8 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - The kiwi makes a mess, cleans it up and takes it out, and starts with an old armchair and a stump until it can afford better
 - The kiwi plants a tree, which grows with the books you finish and changes with the seasons
 - The kiwi does not repeat itself as soon, and what it wishes for costs less
+- Take the kiwi and your reading list along to a new e-reader: Settings, Extras, Back up the kiwi
+- A display lab in Settings, Developer, to try out the ways the screen can redraw
 - The kiwi builds a fort out of its books, its blanket and the cushion
 
 ## 1.8.0

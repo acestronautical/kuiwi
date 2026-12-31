@@ -306,12 +306,15 @@ pub struct Arrival {
     pub author: String,
     /// Nothing for a book.
     pub kind: Option<ExtraKind>,
+    /// A backup of the kiwi, and nothing else.
+    pub is_kiwi: bool,
 }
 
 impl Arrival {
     /// Whose it is, and where it can be found now.
     pub fn about(&self) -> String {
         match self.kind {
+            _ if self.is_kiwi => "Open Settings, Extras, Back up the kiwi to let it in".into(),
             None if self.author.is_empty() => "In your library".into(),
             None => format!("{} · In your library", self.author),
             Some(ExtraKind::Font) => "Added to your fonts".into(),
@@ -486,6 +489,25 @@ impl Default for Syncing {
     fn default() -> Self {
         Self::Off { server: String::new(), failed: None }
     }
+}
+
+/// A backup of the kiwi that is on the drive.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeptKiwi {
+    /// In words.
+    pub day: String,
+    /// How many books were finished by then.
+    pub books: usize,
+}
+
+/// The ways an e-ink screen can redraw, from the fastest to the cleanest.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Refresh {
+    Quick,
+    #[default]
+    Quiet,
+    Page,
+    Flash,
 }
 
 /// A book that someone has read or is reading, which may be gone by now.
@@ -671,6 +693,19 @@ pub trait Host {
     /// Saves the list as a file for other services. Returns its name on the drive.
     fn export_history(&mut self) -> Result<String> {
         Ok(String::new())
+    }
+
+    /// The backup of the kiwi on the drive, if there is one.
+    fn kept_kiwi(&mut self) -> Option<KeptKiwi> {
+        None
+    }
+    /// Saves the kiwi and what was read as a file. Returns its name on the drive.
+    fn keep_kiwi(&mut self) -> Result<String> {
+        Ok(String::new())
+    }
+    /// Adds what was read by then to the list, and returns the kiwi's burrow from that file.
+    fn bring_kiwi(&mut self) -> Result<crate::burrow::Burrow> {
+        Ok(crate::burrow::Burrow::default())
     }
 
     /// Saves someone's notes as a file they can take with them. Returns where it is, in words.

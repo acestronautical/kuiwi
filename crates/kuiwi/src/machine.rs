@@ -10,9 +10,9 @@ use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_dict::Dictionaries;
 use kuiwi_ui::state::{BookState, CloudDrive, Settings};
 use kuiwi_ui::web::{Ask, News};
-use kuiwi_ui::{Blocked, BookInfo, Calibre, Clock, Elsewhere, Extra, Fetch, Host, ExtraKind, Lights, Offer, Offered, Past, Reader, Receiving, Status, Syncing, Update, Upload, Wireless};
+use kuiwi_ui::{Blocked, BookInfo, Calibre, Clock, Elsewhere, Extra, Fetch, Host, ExtraKind, KeptKiwi, Lights, Offer, Offered, Past, Reader, Receiving, Status, Syncing, Update, Upload, Wireless};
 
-use crate::{calibre::Link, catalog::{Catalog, cloud::Uploads}, extras::Extras, fetch::Fetcher, history::History, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, sync::Sync, update::Updater, web::Web};
+use crate::{backup::{self, Backup}, calibre::Link, catalog::{Catalog, cloud::Uploads}, extras::Extras, fetch::Fetcher, history::History, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, sync::Sync, update::Updater, web::Web};
 
 pub trait Hardware {
     /// Without the storage.
@@ -117,6 +117,10 @@ pub struct Machine<D> {
 }
 
 impl<D: Hardware> Machine<D> {
+    fn backup(&self) -> Backup {
+        Backup::new(today(&self.device.status().clock), self.shelf.store.settings().burrow, self.history.clone())
+    }
+
     pub fn new(device: D, places: &Places, style: PageStyle, font: Option<String>) -> Result<Self> {
         if places.home != places.extras {
             crate::extras::bring_up(&places.home, &places.extras);
@@ -202,7 +206,9 @@ impl<D: Hardware> Host for Machine<D> {
     fn receive(&mut self, on: bool) {
         if on {
             let past = self.history.file(&self.shelf.known());
-            self.receiver.start(self.extras.folders(self.shelf.folder()), past);
+            let backup = self.backup();
+            let kiwi = if backup.kiwi == kuiwi_ui::burrow::Burrow::default() { None } else { backup.text().ok() };
+            self.receiver.start(self.extras.folders(self.shelf.folder()), self.drive.clone(), past, kiwi);
         } else {
             self.receiver.stop();
         }
@@ -543,6 +549,22 @@ impl<D: Hardware> Host for Machine<D> {
         let text = self.history.file(&self.shelf.known()).context("there is nothing on the list yet")?;
         std::fs::write(self.drive.join(LIST), text)?;
         Ok(LIST.into())
+    }
+
+    fn kept_kiwi(&mut self) -> Option<KeptKiwi> {
+        Backup::open(&self.drive).ok().map(|backup| backup.about())
+    }
+
+    fn keep_kiwi(&mut self) -> Result<String> {
+        self.backup().save(&self.drive)?;
+        Ok(backup::NAME.into())
+    }
+
+    fn bring_kiwi(&mut self) -> Result<kuiwi_ui::burrow::Burrow> {
+        let backup = Backup::open(&self.drive)?;
+        self.history.join(backup.read);
+        self.history.save(&self.shelf.store);
+        Ok(backup.kiwi)
     }
 
     fn save_settings(&mut self, settings: &Settings) -> Result<()> {

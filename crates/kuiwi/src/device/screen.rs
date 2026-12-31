@@ -24,6 +24,17 @@ pub enum How {
     Flash,
 }
 
+impl From<kuiwi_ui::Refresh> for How {
+    fn from(way: kuiwi_ui::Refresh) -> Self {
+        match way {
+            kuiwi_ui::Refresh::Quick => Self::Quick,
+            kuiwi_ui::Refresh::Quiet => Self::Quiet,
+            kuiwi_ui::Refresh::Page => Self::Page,
+            kuiwi_ui::Refresh::Flash => Self::Flash,
+        }
+    }
+}
+
 /// What FBInk knows of the device. `fbink.c` has the same.
 #[derive(Clone, Copy, Default)]
 #[repr(C)]
