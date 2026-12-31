@@ -112,7 +112,8 @@ fn is_calibre(at: SocketAddr, patience: Duration) -> bool {
     let ask = || -> std::io::Result<String> {
         let mut stream = TcpStream::connect_timeout(&at, patience)?;
         stream.set_read_timeout(Some(Duration::from_secs(3)))?;
-        write!(stream, "GET /ajax/library-info HTTP/1.1\r\nHost: {at}\r\nConnection: close\r\n\r\n")?;
+        // In one piece, as an answer to the first of several would be lost with the connection.
+        stream.write_all(format!("GET /ajax/library-info HTTP/1.1\r\nHost: {at}\r\nConnection: close\r\n\r\n").as_bytes())?;
         let mut answer = Vec::new();
         // What has come counts, however it ended.
         let _ = stream.take(2000).read_to_end(&mut answer);
