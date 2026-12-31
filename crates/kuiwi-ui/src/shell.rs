@@ -1088,9 +1088,7 @@ impl<H: Host> Shell<H> {
         } else if let Some(web) = &mut self.web {
             web.draw(c, &settings, &status);
         } else if let Some((_, reader)) = &mut self.reader {
-            if reader.is_in_menu() && settings.kiwi {
-                reader.news = settings.burrow.news(&self.host.tally(), &status.clock);
-            }
+            reader.news = reader.has_visitor().then(|| settings.burrow.news(&self.host.tally(), &status.clock));
             reader.draw(c, &status)?;
         } else {
             self.library.upload = self.uploaded();

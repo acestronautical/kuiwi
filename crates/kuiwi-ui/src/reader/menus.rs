@@ -93,7 +93,9 @@ impl Reader {
         let title = c.fit(&self.info.title.clone(), bold(32.0), if self.settings.kiwi { w - 220.0 } else { w - 74.0 });
         if self.settings.kiwi {
             self.draw_kiwi(c, w);
-            self.touch.push((Rect::new(w - 170.0, 216.0, 170.0, 122.0), Action::Burrow));
+            if self.news.is_some() {
+                self.touch.push((Rect::new(w - 170.0, 216.0, 170.0, 122.0), Action::Burrow));
+            }
         }
         c.text(37.0, 288.0, &title, bold(32.0), Align::Left);
         c.fill(Rect::new(0.0, 338.0, w, 4.0), BLACK);
@@ -125,7 +127,7 @@ impl Reader {
         self.view_buttons(c, self.page);
     }
 
-    /// The kiwi, when there is news. Until then its tracks come nearer as the book goes on.
+    /// The kiwi, with what is new. Until it is there, more and more of its tracks are.
     fn draw_kiwi(&self, c: &mut Canvas, w: f32) {
         const TRACKS: usize = 5;
         let (kiwi, wide) = match self.news {
@@ -138,7 +140,7 @@ impl Reader {
                 return kiwi::HELLO.draw(c, w - 41.0, 324.0, 82.0);
             }
             None => {
-                let made = (self.percent(self.page) * TRACKS).div_ceil(100);
+                let made = (self.state.next_visit().unwrap_or(1.0) * TRACKS as f32) as usize;
                 for n in 0..TRACKS {
                     let (x, y) = (w - 40.0 - 29.0 * n as f32, if n % 2 == 0 { 270.0 } else { 296.0 });
                     kiwi::TRACK.draw_in(c, x, y, 26.0, if n < made { 0 } else { 190 });

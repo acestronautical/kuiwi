@@ -519,7 +519,7 @@ impl<D: Hardware> Host for Machine<D> {
         let mut state = BookState { finished, ..self.shelf.state(&book.path)? };
         // It starts over, and is no longer the book being read. Highlights and notes stay.
         if !finished {
-            (state.percent, state.place, state.opened, state.parts) = (0, None, 0, Some(0));
+            (state.percent, state.place, state.opened, state.parts, state.visits) = (0, None, 0, Some(0), 0);
         }
         self.history.mark(book, finished, state.is_mostly_read(), &today(&self.device.status().clock));
         self.history.save(&self.shelf.store);

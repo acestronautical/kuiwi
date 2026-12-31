@@ -108,7 +108,7 @@ pub enum News {
     /// It has made something.
     Made,
     Letter,
-    /// There is another room, or nobody has looked in for days.
+    /// Nothing but itself.
     Hello,
 }
 
@@ -158,21 +158,16 @@ impl Burrow {
         self.wish = Some((wish.0.id.into(), wish.1));
     }
 
-    /// What there is to see that nobody has seen yet.
-    pub fn news(&self, tally: &Tally, clock: &Clock) -> Option<News> {
-        /// After this many days it looks where everyone is.
-        const LONG: i64 = 4;
-        let today = day(clock);
-        let made = self.unpacked.map(|unpacked| unpacked + MAKING).filter(|made| (self.seen_on..today).contains(&(made - 1)));
+    /// What it has with it when it comes by.
+    pub fn news(&self, tally: &Tally, clock: &Clock) -> News {
+        let made = self.unpacked.map(|unpacked| unpacked + MAKING - 1).filter(|made| (self.seen_on..day(clock)).contains(made));
         let is_maker = self.owned.last().is_some_and(|last| last == "rug" || last == "paints");
         match () {
-            () if self.has_mail(clock) => Some(News::Parcel),
-            () if self.savings(tally) == 100 => Some(News::Jar),
-            () if made.is_some() && is_maker => Some(News::Made),
-            () if tally.finished / 10 > self.seen / 10 => Some(News::Letter),
-            () if Room::is_dug(tally) && self.seen < tally.finished && !Room::is_dug(&Tally { finished: self.seen, ..tally.clone() }) => Some(News::Hello),
-            () if self.seen_on > 0 && !(0..LONG).contains(&(today - self.seen_on)) => Some(News::Hello),
-            () => None,
+            () if self.has_mail(clock) => News::Parcel,
+            () if self.savings(tally) == 100 => News::Jar,
+            () if made.is_some() && is_maker => News::Made,
+            () if tally.finished / 10 > self.seen / 10 => News::Letter,
+            () => News::Hello,
         }
     }
 
@@ -263,12 +258,12 @@ mod tests {
         let mut burrow = Burrow::default();
         assert!(burrow.visit(&read(1), &on(1)) && !burrow.visit(&read(1), &on(1)));
         assert!(!burrow.give(&read(1), &on(1)), "not enough yet");
-        assert_eq!((burrow.savings(&read(1)), burrow.news(&read(1), &on(1))), (50, None));
-        assert_eq!(burrow.news(&read(2), &on(1)), Some(News::Jar));
+        assert_eq!((burrow.savings(&read(1)), burrow.news(&read(1), &on(1))), (50, News::Hello));
+        assert_eq!(burrow.news(&read(2), &on(1)), News::Jar);
         assert!(burrow.give(&read(2), &on(1)));
         assert_eq!(burrow.points(&read(2)), 0);
         burrow.visit(&read(50), &on(1));
-        assert_eq!((burrow.news(&read(50), &on(1)), burrow.news(&read(50), &on(2))), (None, Some(News::Parcel)));
+        assert_eq!((burrow.news(&read(50), &on(1)), burrow.news(&read(50), &on(2))), (News::Hello, News::Parcel));
         assert!(!burrow.give(&read(50), &on(1)), "one parcel at a time");
         assert!(burrow.visit(&read(2), &on(2)) && burrow.has("rug"));
         assert_eq!(burrow.new_today(&on(2)).map(|thing| thing.id), Some("rug"));
@@ -305,18 +300,17 @@ mod tests {
     }
 
     #[test]
-    fn it_comes_by_when_there_is_news() {
+    fn it_brings_what_is_new() {
         let mut burrow = Burrow::default();
         let book = |finished| Tally { finished, ..Tally::default() };
         burrow.visit(&book(0), &on(1));
-        assert_eq!(burrow.news(&book(0), &on(2)), None);
-        assert_eq!(burrow.news(&book(0), &on(6)), Some(News::Hello));
+        assert_eq!(burrow.news(&book(0), &on(6)), News::Hello);
         burrow = Burrow { wish: Some(("nest".into(), 900)), seen: 9, seen_on: day(&on(1)), ..Burrow::default() };
-        assert_eq!(burrow.news(&book(10), &on(2)), Some(News::Letter));
+        assert_eq!(burrow.news(&book(10), &on(2)), News::Letter);
         assert!(burrow.visit(&book(10), &on(2)) && burrow.brought.is_some());
-        assert_eq!(burrow.news(&book(10), &on(3)), None);
+        assert_eq!(burrow.news(&book(10), &on(3)), News::Hello);
         burrow = Burrow { owned: vec!["rug".into()], unpacked: Some(day(&on(1))), seen_on: day(&on(2)), wish: Some(("nest".into(), 900)), ..Burrow::default() };
-        assert_eq!((burrow.news(&book(0), &on(3)), burrow.news(&book(0), &on(4))), (None, Some(News::Made)));
+        assert_eq!((burrow.news(&book(0), &on(3)), burrow.news(&book(0), &on(4))), (News::Hello, News::Made));
     }
 
     #[test]

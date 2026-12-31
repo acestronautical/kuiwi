@@ -347,8 +347,9 @@ impl Reader {
         self.panel == Panel::None
     }
 
-    pub fn is_in_menu(&self) -> bool {
-        matches!(self.panel, Panel::Menu | Panel::More)
+    /// Whether the menu is open and has the kiwi in it.
+    pub fn has_visitor(&self) -> bool {
+        matches!(self.panel, Panel::Menu | Panel::More) && self.settings.kiwi && self.state.next_visit().is_none()
     }
 
     /// Whether what is there is only a part of the page, larger.
@@ -935,6 +936,8 @@ impl Reader {
                 return Ok(Outcome::Settings);
             }
             Action::Burrow => {
+                self.state.visit();
+                self.changed = true;
                 self.panel = Panel::None;
                 return Ok(Outcome::Burrow);
             }
