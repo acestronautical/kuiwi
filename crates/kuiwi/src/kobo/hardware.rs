@@ -12,7 +12,7 @@ use kuiwi_ui::{BRIGHTEST, Blocked, Brand, Clock, Lights, Status, Wireless, state
 
 use super::{checks, shares_drive, wifi::Wifi};
 use crate::{
-    device::{Heat, Time, address, ssh, supply},
+    device::{Lately, Heat, Time, address, ssh, supply},
     machine::Hardware,
 };
 
@@ -120,6 +120,8 @@ pub struct Kobo {
     battery: Option<PathBuf>,
     heat: Heat,
     cable: Option<PathBuf>,
+    plugged: Lately<bool>,
+    ssh: Lately<bool>,
     signal: Signal,
     level: (u8, bool),
     online: bool,
@@ -146,11 +148,13 @@ impl Kobo {
         println!("battery: {battery:?}, cable: {cable:?}");
         let wifi = Wifi::new(data);
         let ssh_home = data.parent().filter(|home| ssh::program(home).is_file()).map(Path::to_path_buf);
-        Self { rest: Rest::Awake, wifi, lamps, lights, lights_file, lights_kept: lights, buttons, battery, cable, signal: Signal::find(), level: (100, false), heat: Heat::default(), online: false, time: Time::default(), ssh_home, say, started: Instant::now() }
+        Self { rest: Rest::Awake, wifi, lamps, lights, lights_file, lights_kept: lights, buttons, battery, cable, plugged: Lately::new(), ssh: Lately::new(), signal: Signal::find(), level: (100, false), heat: Heat::default(), online: false, time: Time::default(), ssh_home, say, started: Instant::now() }
     }
 
     /// Reads what changes by itself.
     pub fn refresh(&mut self) {
+        self.plugged.forget();
+        self.ssh.forget();
         // Not for every step along a slider.
         if self.lights != self.lights_kept {
             self.lights_kept = self.lights;
@@ -246,9 +250,9 @@ impl Hardware for Kobo {
             battery: self.level.0,
             charging: self.level.1,
             warmth_of_battery: self.heat.degrees,
-            plugged: shares_drive() && self.has_cable(),
+            plugged: shares_drive() && self.plugged.get(|| self.has_cable()),
             airplane: self.wifi.is_airplane(),
-            ssh: self.ssh_home.as_ref().map(|_| ssh::is_on()),
+            ssh: self.ssh_home.as_ref().map(|_| self.ssh.get(ssh::is_on)),
             online: self.online,
             lights: self.lights,
             buttons: self.buttons,
@@ -287,10 +291,12 @@ impl Hardware for Kobo {
     }
 
     fn start_ssh(&mut self) -> Result<()> {
+        self.ssh.forget();
         ssh::start(self.ssh_home.as_deref().context("the SSH server is not here")?)
     }
 
     fn stop_ssh(&mut self) {
+        self.ssh.forget();
         ssh::stop();
     }
 

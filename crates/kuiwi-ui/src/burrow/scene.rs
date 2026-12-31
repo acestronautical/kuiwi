@@ -169,8 +169,10 @@ fn part(name: &str) -> &'static parts::Part {
 /// Whether two parts are in the same place. They may just touch.
 fn meet(a: &str, b: &str) -> bool {
     let place = |name: &str| {
-        let (part, layer) = (part(name), Layer::open(name));
-        (part.x, part.y, part.x + layer.wide, part.y + layer.pixels.len() / 2 / layer.wide)
+        let part = part(name);
+        // Every PNG begins with its size, and unpacking one takes a while.
+        let number = |at: usize| u32::from_be_bytes([part.file[at], part.file[at + 1], part.file[at + 2], part.file[at + 3]]) as usize;
+        (part.x, part.y, part.x + number(16), part.y + number(20))
     };
     let (a, b) = (place(a), place(b));
     a.0 + 10 < b.2 && b.0 + 10 < a.2 && a.1 + 10 < b.3 && b.1 + 10 < a.3
@@ -189,6 +191,11 @@ impl Layer {
     }
 }
 
+/// A picture that is as wide as the burrow, with nothing see-through.
+fn grays(name: &str) -> Vec<u8> {
+    kuiwi_book::grays(part(name).file).expect("our own pictures can be read")
+}
+
 struct Picture(Vec<u8>);
 
 impl Picture {
@@ -196,9 +203,8 @@ impl Picture {
     fn open(room: &str, above: &str) -> Self {
         let mut picture = Self(vec![0; WIDE * HIGH]);
         for (name, y) in [(room, parts::BURROW), (above, 0)] {
-            for (gray, pixel) in picture.0[y * WIDE..].iter_mut().zip(Layer::open(name).pixels.as_chunks::<2>().0) {
-                *gray = pixel[0];
-            }
+            let grays = grays(name);
+            picture.0[y * WIDE..][..grays.len()].copy_from_slice(&grays);
         }
         picture
     }
@@ -308,12 +314,12 @@ impl Picture {
     fn shine(&mut self) {
         const TOP: usize = 334;
         const MIDDLE: usize = 643;
-        let wall = Layer::open("wall");
+        let wall = grays("wall");
         for y in TOP..HIGH - parts::BURROW {
             for x in 0..WIDE {
                 let (n, at, away) = (y * WIDE + x, (parts::BURROW + y) * WIDE + x, x.abs_diff(MIDDLE));
                 let reach = |hundredths: usize| 46 + (y - TOP) * hundredths / 100;
-                if wall.pixels[2 * n] > 127 && self.0[at] > 150 && away < reach(62) {
+                if wall[n] > 127 && self.0[at] > 150 && away < reach(62) {
                     self.0[at] = if away < reach(42) { 0xff } else { 0xdd };
                 }
             }
@@ -396,9 +402,8 @@ fn library(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool) -> Pict
     let is_dark = !(7..19).contains(&clock.hour);
     let mut p = Picture::open("library", if is_dark { "a-forest-night" } else { "a-forest" });
     if is_dark {
-        let wall = Layer::open("library-wall");
-        for (gray, wall) in p.0[parts::BURROW * WIDE..].iter_mut().zip(wall.pixels.as_chunks::<2>().0) {
-            if wall[0] > 127 {
+        for (gray, wall) in p.0[parts::BURROW * WIDE..].iter_mut().zip(grays("library-wall")) {
+            if wall > 127 {
                 *gray = (u32::from(*gray) * 187 / 255) as u8;
             }
         }

@@ -84,6 +84,8 @@ fn find(id: &str) -> Option<&'static Thing> {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Burrow {
+    /// Which kiwi it is. Those from before `BORN` have moved out.
+    pub born: u32,
     pub owned: Vec<String>,
     /// What it wants next, and what that costs. It stays that way until it is bought.
     pub wish: Option<(String, usize)>,
@@ -115,6 +117,9 @@ pub struct Burrow {
     /// When it last did what it does when nothing else is going on.
     pub did: BTreeMap<String, i64>,
 }
+
+/// The kiwi of 1.8.5 starts over, as so much is new for it.
+pub const BORN: u32 = 1;
 
 /// It plants a tree once so many books are finished.
 const PLANTS: usize = 5;

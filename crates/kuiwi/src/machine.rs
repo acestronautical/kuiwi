@@ -9,6 +9,7 @@ use anyhow::{Context, Result};
 use kuiwi_book::{Book, Family, Page, PageStyle};
 use kuiwi_dict::Dictionaries;
 use kuiwi_ui::state::{BookState, CloudDrive, Settings};
+use kuiwi_ui::burrow::{BORN, Burrow};
 use kuiwi_ui::web::{Ask, News};
 use kuiwi_ui::{Blocked, BookInfo, Calibre, Clock, Elsewhere, Extra, Fetch, Host, ExtraKind, KeptKiwi, Lights, Offer, Offered, Past, Reader, Receiving, Status, Syncing, Update, Upload, Wireless};
 
@@ -127,7 +128,14 @@ impl<D: Hardware> Machine<D> {
         }
         let extras = Extras::new(places.fonts.clone(), places.dictionary.clone(), &places.extras, &places.data)?;
         let mut shelf = Shelf::new(places.books.clone(), Store::open(&places.data)?);
-        let history = History::open(&shelf.store);
+        let mut history = History::open(&shelf.store);
+        let mut settings = shelf.store.settings();
+        if settings.burrow.born < BORN {
+            history.start_over();
+            history.save(&shelf.store);
+            settings.burrow = Burrow { born: BORN, ..Burrow::default() };
+            shelf.store.save_settings(&settings)?;
+        }
         let sync = Sync::open(&places.data, device.status().brand.name());
         let calibre = Link::new(shelf.folder(), &places.data);
         let web = places.fonts.first().and_then(|fonts| Web::find(&places.web, &places.data.join("web"), &shelf.folder().join("Downloads"), fonts));
@@ -207,7 +215,7 @@ impl<D: Hardware> Host for Machine<D> {
         if on {
             let past = self.history.file(&self.shelf.known());
             let backup = self.backup();
-            let kiwi = if backup.kiwi == kuiwi_ui::burrow::Burrow::default() { None } else { backup.text().ok() };
+            let kiwi = if backup.kiwi.earned == 0 { None } else { backup.text().ok() };
             self.receiver.start(self.extras.folders(self.shelf.folder()), self.drive.clone(), past, kiwi);
         } else {
             self.receiver.stop();
@@ -560,7 +568,7 @@ impl<D: Hardware> Host for Machine<D> {
         Ok(backup::NAME.into())
     }
 
-    fn bring_kiwi(&mut self) -> Result<kuiwi_ui::burrow::Burrow> {
+    fn bring_kiwi(&mut self) -> Result<Burrow> {
         let backup = Backup::open(&self.drive)?;
         self.history.join(backup.read);
         self.history.save(&self.shelf.store);
@@ -641,6 +649,27 @@ mod tests {
         assert!(machine.has_news(), "it came just before the end");
         machine.books();
         assert!(!machine.has_news());
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_first_kiwi_moves_out_once_and_what_was_read_stays() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-born-{}", std::process::id()));
+        let (data, none) = (folder.join("data"), folder.join("none"));
+        fs::create_dir_all(&data).unwrap();
+        fs::write(data.join("settings.json"), r#"{"serif":true,"flash_every":3,"burrow":{"owned":["rug"],"spent":20,"earned":9,"seen":4}}"#).unwrap();
+        fs::write(data.join("read.json"), r#"[{"title":"Emma","author":"Jane Austen","started":"2026-12-01","finished":"2026-12-30"},{"title":"Persuasion","author":"Jane Austen","started":"2026-12-30"}]"#).unwrap();
+        let places = Places { books: vec![folder.join("documents")], data: data.clone(), extras: folder.clone(), home: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
+        let start = || Machine::new(Alone::default(), &places, PageStyle::new(600, 800, 150), None).unwrap();
+        let mut machine = start();
+        let mut settings = machine.shelf.store.settings();
+        assert_eq!((settings.burrow.owned.len(), settings.burrow.earned, settings.flash_every, machine.tally().finished), (0, 0, 3, 0));
+        let past: Vec<_> = machine.history().into_iter().map(|past| (past.title, past.when)).collect();
+        assert_eq!(past, [("Persuasion".into(), "Reading since Dec 30, 2026".into()), ("Emma".to_string(), "Dec 1, 2026 to Dec 30, 2026".to_string())]);
+
+        settings.burrow.owned.push("fern".into());
+        machine.shelf.store.save_settings(&settings).unwrap();
+        assert_eq!(start().shelf.store.settings().burrow.owned, ["fern"], "this one stays");
         fs::remove_dir_all(&folder).unwrap();
     }
 

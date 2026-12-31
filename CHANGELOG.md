@@ -9,7 +9,10 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - The kiwi makes a mess, cleans it up and takes it out, and starts with an old armchair and a stump until it can afford better
 - The kiwi plants a tree, which grows with the books you finish and changes with the seasons
 - The kiwi does not repeat itself as soon, and what it wishes for costs less
+- The kiwi starts over with an empty burrow, as so much is new. Your reading list, places and highlights stay as they are.
 - Take the kiwi and your reading list along to a new e-reader: Settings, Extras, Back up the kiwi
+- Uses far less of the processor while it gets a book ready, which also saves battery, and the kiwi's burrow opens several times faster
+- Covers kept by older versions take less room
 - A display lab in Settings, Developer, to try out the ways the screen can redraw
 - The kiwi builds a fort out of its books, its blanket and the cushion
 

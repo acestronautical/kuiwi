@@ -211,7 +211,11 @@ impl Store {
         let (width, height) = (number(0)?, number(4)?);
         let gray = bytes.split_off(8);
         // Anything else is damaged, and is made again.
-        (gray.len() == width as usize * height as usize).then_some(Some(Page { width, height, gray, cover: true }))
+        let cover = (gray.len() == width as usize * height as usize).then_some(Page { width, height, gray, cover: true })?;
+        if let Err(e) = self.save_cover(name, Some(&cover)) {
+            eprintln!("cover: {e:#}");
+        }
+        Some(Some(cover))
     }
 
     pub fn save_cover(&self, name: &str, cover: Option<&Page>) -> Result<()> {

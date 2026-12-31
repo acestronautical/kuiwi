@@ -13,7 +13,7 @@ macro_rules! part {
     };
 }
 
-pub const PARTS: [Part; 187] = [
+pub const PARTS: [Part; 186] = [
     part!("a-autumn", 0, 0),
     part!("a-day", 0, 0),
     part!("a-forest-night", 0, 0),
@@ -26,7 +26,6 @@ pub const PARTS: [Part; 187] = [
     part!("library-wall", 0, 0),
     part!("library", 0, 0),
     part!("night", 0, 0),
-    part!("nostump", 0, 0),
     part!("piles", 0, 0),
     part!("sea-sleeps-dark", 0, 0),
     part!("sea-swims-dark", 0, 0),

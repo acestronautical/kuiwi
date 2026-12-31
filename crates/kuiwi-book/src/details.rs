@@ -290,6 +290,11 @@ pub fn layer(file: &[u8]) -> Option<(usize, Vec<u8>)> {
     Some((picture.width() as usize, picture.into_raw()))
 }
 
+/// The grays of one of our own pictures that has nothing see-through. Without colors in the file, that takes far less time.
+pub fn grays(file: &[u8]) -> Option<Vec<u8>> {
+    Some(image::load_from_memory(file).ok()?.into_luma8().into_raw())
+}
+
 /// A picture file as a cover, in exactly this many pixels.
 pub fn fit_cover(file: &[u8], width: u32, height: u32) -> Option<Page> {
     let picture = if is_svg(file) { drawing(file, width, height)? } else { image::load_from_memory(file).ok()?.to_luma8() };

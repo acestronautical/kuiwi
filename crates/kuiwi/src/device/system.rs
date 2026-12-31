@@ -1,12 +1,39 @@
 //! What Kuiwi asks of the system, on any device.
 
 use std::{
+    cell::Cell,
     fs,
     io::Write,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{Mutex, MutexGuard},
+    time::{Duration, Instant},
 };
+
+/// Something that takes a while to find out, and is asked for all the time.
+pub struct Lately<T>(Cell<Option<(Instant, T)>>);
+
+impl<T: Copy> Lately<T> {
+    pub fn new() -> Self {
+        Self(Cell::new(None))
+    }
+
+    pub fn get(&self, look: impl FnOnce() -> T) -> T {
+        if let Some((at, value)) = self.0.get()
+            && at.elapsed() < Duration::from_secs(1)
+        {
+            return value;
+        }
+        let value = look();
+        self.0.set(Some((Instant::now(), value)));
+        value
+    }
+
+    /// It may have changed.
+    pub fn forget(&self) {
+        self.0.set(None);
+    }
+}
 
 const SUPPLIES: &str = "/sys/class/power_supply";
 

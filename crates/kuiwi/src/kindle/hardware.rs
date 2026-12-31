@@ -17,7 +17,7 @@ use kuiwi_ui::{Blocked, Clock, Lights, Link, Status, Wireless, state::Settings};
 
 use super::{cable, checks, hash};
 use crate::{
-    device::{Heat, Joining, Time, address, key, lock, run, settle, ssh, supply},
+    device::{Lately, Heat, Joining, Time, address, key, lock, run, settle, ssh, supply},
     machine::Hardware,
 };
 
@@ -237,6 +237,8 @@ pub struct Kindle {
     battery: Option<PathBuf>,
     heat: Heat,
     cable: Option<PathBuf>,
+    plugged: Lately<bool>,
+    ssh: Lately<bool>,
     /// Remembers auto brightness, which Unkindle turns off when it starts.
     auto_file: PathBuf,
     /// When someone last looked at Wi-Fi or the lights.
@@ -271,6 +273,8 @@ impl Kindle {
             battery: supply(&["Battery"], "capacity"),
             heat: Heat::default(),
             cable: supply(&["Mains", "USB", "USB_DCP", "USB_CDP"], "online"),
+            plugged: Lately::new(),
+            ssh: Lately::new(),
             auto_file,
             looked: Instant::now(),
             online: false,
@@ -299,6 +303,8 @@ impl Kindle {
 
     /// Reads what changes by itself.
     pub fn refresh(&mut self) {
+        self.plugged.forget();
+        self.ssh.forget();
         self.online = address().is_some();
         self.time.refresh(self.online);
         if let Some(battery) = &self.battery {
@@ -353,8 +359,8 @@ impl Hardware for Kindle {
             battery: self.level.0,
             charging: self.level.1,
             warmth_of_battery: self.heat.degrees,
-            plugged: self.has_cable(),
-            ssh: self.has_ssh.then(ssh::is_on),
+            plugged: self.plugged.get(|| self.has_cable()),
+            ssh: self.has_ssh.then(|| self.ssh.get(ssh::is_on)),
             ssh_cable: cable::has_cable_network(),
             unkindle: self.has_unkindle,
             airplane: notes.wireless.airplane,
@@ -429,10 +435,12 @@ impl Hardware for Kindle {
     }
 
     fn start_ssh(&mut self) -> Result<()> {
+        self.ssh.forget();
         ssh::start(&home()?)
     }
 
     fn stop_ssh(&mut self) {
+        self.ssh.forget();
         ssh::stop();
     }
 

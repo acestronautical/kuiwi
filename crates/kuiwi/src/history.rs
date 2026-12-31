@@ -22,6 +22,8 @@ struct Entry {
     finished: Option<String>,
     /// Most of it was not read here. The list has it all the same, but not the kiwi.
     said: bool,
+    /// The kiwi of that time has moved out. The list has it all the same.
+    before: bool,
     /// Someone took it off the list. It is kept so that it does not come back.
     hidden: bool,
 }
@@ -45,7 +47,7 @@ pub fn date(text: &str) -> Option<String> {
 impl Entry {
     fn new(book: &BookInfo, started: String, finished: Option<String>) -> Self {
         let isbn = kuiwi_book::details(&book.path).ok().and_then(|details| details.isbn).unwrap_or_default();
-        Self { title: book.title.clone(), author: book.author.clone(), isbn, started, finished, said: false, hidden: false }
+        Self { title: book.title.clone(), author: book.author.clone(), isbn, started, finished, said: false, before: false, hidden: false }
     }
 
     /// In another format it is still the same book.
@@ -96,6 +98,11 @@ impl History {
         if let Err(e) = store.save_history(&self.list) {
             eprintln!("history: {e:#}");
         }
+    }
+
+    /// A new kiwi moves in, and starts with nothing.
+    pub fn start_over(&mut self) {
+        self.list.iter_mut().filter(|entry| entry.finished.is_some()).for_each(|entry| entry.before = true);
     }
 
     /// Adds what was read on another device. Whatever is on both lists is there once.
@@ -212,7 +219,7 @@ impl History {
         /// Long enough to tell how much someone reads, and short enough to notice when that changes.
         const LATELY: i64 = 90;
         let list = || self.list.iter().filter(|entry| !entry.hidden);
-        let days = || list().filter(|entry| !entry.said).filter_map(|entry| entry.finished.as_deref()).filter(|day| !day.is_empty());
+        let days = || list().filter(|entry| !entry.said && !entry.before).filter_map(|entry| entry.finished.as_deref()).filter(|day| !day.is_empty());
         let date = |day: &str| NaiveDate::parse_from_str(day, "%Y-%m-%d").ok();
         let is_late = |day: &&str| date(today).zip(date(day)).is_some_and(|(now, then)| (now - then).num_days() < LATELY);
         let mut reading: Vec<_> = list().filter(|entry| entry.finished.is_none()).collect();
@@ -335,7 +342,7 @@ mod tests {
 
     #[test]
     fn the_file_is_like_that_of_goodreads() {
-        let entry = Entry { title: "Say \"Hi\", All".into(), author: "Ann".into(), isbn: "9780141439518".into(), started: "2026-12-03".into(), finished: Some("2026-12-30".into()), said: false, hidden: false };
+        let entry = Entry { title: "Say \"Hi\", All".into(), author: "Ann".into(), isbn: "9780141439518".into(), started: "2026-12-03".into(), finished: Some("2026-12-30".into()), said: false, before: false, hidden: false };
         let file = History { list: vec![entry] }.file(&[]).unwrap();
         let lines: Vec<&str> = file.lines().collect();
         let line = r#","Say ""Hi"", All","Ann",,,"=""""","=""9780141439518""",0,,,,,,,2026/12/30,2026/12/03,,,read,,,,1,0"#;
