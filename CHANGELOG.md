@@ -9,6 +9,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Eight more ways to celebrate a finished book, four more ways to sleep and four new scenes in the library
 - The kiwi makes toys out of the wrapping and tries out its new things
 - Sometimes it blows bubbles, checks the mail or folds a paper crane
+- The kiwi remembers what it did in the library too, so visits repeat less often
 - Look out for geese, a balloon, a rainbow after rain and an occasional shooting star
 - Kuiwi checks the fonts and styles in an EPUB without opening every file inside it
 

@@ -302,6 +302,8 @@ impl Burrow {
         let is_new = self.noted.is_none_or(|(visit, _)| visit != self.earned);
         self.noted = Some((self.earned, is_night));
         if whereabouts(self, tally, clock) != Room::First {
+            let pose = scene::in_library(self, tally, clock);
+            self.did.insert(pose.into(), self.earned);
             return true;
         }
         let is_busy = self.is_carrying() || self.is_unpacking() || self.treat().is_some();
