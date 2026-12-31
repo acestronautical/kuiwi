@@ -6,7 +6,7 @@ use super::{Burrow, Tally, day, parts};
 use crate::Clock;
 
 const WIDE: usize = 1264;
-const HIGH: usize = 843;
+const HIGH: usize = parts::BURROW + 843;
 /// From how many books on the kiwi digs, before the first room is full.
 const DIGS: usize = 115;
 const FIRST: usize = parts::SHELF + parts::PILES.len();
@@ -41,14 +41,15 @@ const ALWAYS: usize = usize::MAX;
 /// Once the shelf is full, books lie on the stump.
 const STUMP: usize = parts::SHELF;
 
-const BY_DAY: [Pose; 19] = [
+const BY_DAY: [Pose; 20] = [
     pose("k-looks", "", 0, ALWAYS),
     pose("k-coffee", "", 0, ALWAYS),
     pose("k-yoga", "", 0, ALWAYS),
     pose("k-takeout", "", 0, ALWAYS),
     pose("k-chairreads", "", 1, FIRST - 7),
     pose("k-dreams", "", 0, STUMP),
-    pose("k-peeks", "", 0, ALWAYS),
+    pose("k-mail", "", 0, ALWAYS),
+    pose("k-sky", "", 0, ALWAYS),
     pose("k-stumpcoffee", "", 0, STUMP),
     pose("k-eats", "", 0, STUMP),
     pose("k-standson", "", 0, STUMP),
@@ -71,7 +72,7 @@ fn part(name: &str) -> &'static parts::Part {
 fn is_at_tree(name: &str) -> bool {
     let (kiwi, tree) = (part(name), part("w-tree"));
     let (right, tree_right) = (kiwi.x + Layer::open(name).wide, tree.x + Layer::open("w-tree").wide);
-    right > tree.x && kiwi.x + 20 < tree_right && kiwi.y > 100
+    right > tree.x && kiwi.x + 20 < tree_right && kiwi.y > parts::BURROW
 }
 
 /// Gray and how solid it is, for each pixel.
@@ -90,6 +91,17 @@ impl Layer {
 struct Picture(Vec<u8>);
 
 impl Picture {
+    /// A room, and what is above it.
+    fn open(room: &str, above: &str) -> Self {
+        let mut picture = Self(vec![0; WIDE * HIGH]);
+        for (name, y) in [(room, parts::BURROW), (above, 0)] {
+            for (gray, pixel) in picture.0[y * WIDE..].iter_mut().zip(Layer::open(name).pixels.as_chunks::<2>().0) {
+                *gray = pixel[0];
+            }
+        }
+        picture
+    }
+
     fn put(&mut self, name: &str) {
         self.put_layer(name, Layer::open(name));
     }
@@ -150,12 +162,12 @@ impl Picture {
         const TOP: usize = 334;
         const MIDDLE: usize = 643;
         let wall = Layer::open("wall");
-        for y in TOP..HIGH {
+        for y in TOP..HIGH - parts::BURROW {
             for x in 0..WIDE {
-                let (n, away) = (y * WIDE + x, x.abs_diff(MIDDLE));
+                let (n, at, away) = (y * WIDE + x, (parts::BURROW + y) * WIDE + x, x.abs_diff(MIDDLE));
                 let reach = |hundredths: usize| 46 + (y - TOP) * hundredths / 100;
-                if wall.pixels[2 * n] > 127 && self.0[n] > 150 && away < reach(62) {
-                    self.0[n] = if away < reach(42) { 0xff } else { 0xdd };
+                if wall.pixels[2 * n] > 127 && self.0[at] > 150 && away < reach(62) {
+                    self.0[at] = if away < reach(42) { 0xff } else { 0xdd };
                 }
             }
         }
@@ -200,10 +212,10 @@ pub fn picture(burrow: &Burrow, tally: &Tally, clock: &Clock, room: Room, southe
 }
 
 fn library(books: usize, is_dark: bool, is_in: bool) -> Picture {
-    let mut p = Picture(Layer::open("library").pixels.as_chunks::<2>().0.iter().map(|pixel| pixel[0]).collect());
+    let mut p = Picture::open("library", if is_dark { "a-forest-night" } else { "a-forest" });
     if is_dark {
         let wall = Layer::open("library-wall");
-        for (gray, wall) in p.0.iter_mut().zip(wall.pixels.as_chunks::<2>().0) {
+        for (gray, wall) in p.0[parts::BURROW * WIDE..].iter_mut().zip(wall.pixels.as_chunks::<2>().0) {
             if wall[0] > 127 {
                 *gray = (u32::from(*gray) * 187 / 255) as u8;
             }
@@ -219,10 +231,22 @@ fn library(books: usize, is_dark: bool, is_in: bool) -> Picture {
 #[expect(clippy::too_many_arguments)]
 fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, today: i64, seed: i64, is_night: bool, is_dark: bool, southern: bool) -> Picture {
     let books = tally.finished;
-    let is_holiday = clock.month == 12 && clock.day >= 10 || clock.month == 1 && clock.day <= 6;
+    // It does not leave its tree up for long.
+    let is_holiday = clock.month == 12 && (10..=26).contains(&clock.day);
     let has_room = books < parts::SHELF + 10;
     let has_tree = is_holiday && has_room;
     let is_unpacking = burrow.unpacked == Some(today) && !is_night;
+    let month = if southern { (clock.month + 5) % 12 + 1 } else { clock.month };
+    let weather = mix(today, 5) % 10;
+    let above = match month {
+        _ if is_dark => "a-night",
+        12 if weather < 3 => "a-snow",
+        1 | 2 if weather < 4 => "a-snow",
+        3..=11 if weather < 2 => "a-rain",
+        3..=5 => "a-spring",
+        10 | 11 => "a-autumn",
+        _ => "a-day",
+    };
     let kiwi = if Room::is_dug(tally) && mix(seed, 9) % 3 == 0 && !is_night {
         // It is in the other room.
         None
@@ -232,8 +256,10 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, today: i64, seed: i64, i
             () if is_night && burrow.has("nest") && (mix(seed, 1) % 2 == 0 || books > FIRST - 7) => "k-nest",
             () if is_night => "k-sleeps",
             () if is_unpacking && !has_tree => "k-unpacks",
-            // Until the wool is a rug.
-            () if !burrow.has("rug") && burrow.ordered.is_some() && !has_tree => "k-knits",
+            () if burrow.is_making("rug", clock) && !has_tree => "k-knits",
+            () if burrow.is_making("paints", clock) && !has_tree => "k-paints",
+            // It looks whether something has come.
+            () if burrow.ordered.is_some() && mix(seed, 11) % 2 == 0 => "k-mail",
             () if Room::is_dug(tally) && mix(seed, 10) % 4 == 0 => "k-tunnel",
             () if (DIGS..=FIRST).contains(&books) && mix(seed, 2) % 2 == 0 => "k-digs",
             // Half of the time it reads along.
@@ -243,46 +269,34 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, today: i64, seed: i64, i
                 _ => "k-reads3",
             },
             () => {
-                let can: Vec<_> = BY_DAY.iter().filter(|pose| (pose.needs.is_empty() || burrow.has(pose.needs)) && (pose.books.0..=pose.books.1).contains(&books) && !(has_tree && is_at_tree(pose.part))).collect();
+                let can: Vec<_> = BY_DAY.iter().filter(|pose| (pose.needs.is_empty() || burrow.has(pose.needs)) && (pose.books.0..=pose.books.1).contains(&books) && !(has_tree && is_at_tree(pose.part)) && !(above == "a-rain" && ["k-sky", "k-mail"].contains(&pose.part))).collect();
                 can[mix(seed, 4) % can.len()].part
             }
         })
     };
     let is = |name: &str| kiwi == Some(name);
 
-    let mut p = Picture(Layer::open(if is_dark { "night" } else { "day" }).pixels.as_chunks::<2>().0.iter().map(|pixel| pixel[0]).collect());
+    let mut p = Picture::open(if is_dark { "night" } else { "day" }, above);
+    if is_dark {
+        p.put(moon(today));
+    } else if above == "a-day" || above == "a-spring" {
+        p.put("s-sun");
+    }
     // In the evening it still has the light on.
     if is_dark && !is_night {
         p.shine();
     }
 
-    let month = if southern { (clock.month + 5) % 12 + 1 } else { clock.month };
-    let weather = mix(today, 5) % 10;
-    if is_dark {
-        p.put(moon(today));
-    } else if weather < 3 && month == 12 || weather < 4 && month <= 2 {
-        p.put("s-snow");
-    } else if weather < 2 && month > 2 {
-        p.put("s-rain");
-    } else {
-        p.put("s-sun");
-        match month {
-            3..=5 => p.put("s-spring"),
-            10..=11 => p.put("s-autumn"),
-            _ => {}
-        }
-    }
-
     if Room::is_dug(tally) {
         p.put_wall("tunnel", is_dark);
     }
-    if burrow.has("rug") {
+    if burrow.has("rug") && !burrow.is_making("rug", clock) {
         p.put("rug");
     }
     if burrow.has("flags") {
         p.put("flags");
     }
-    if burrow.has("paints") {
+    if burrow.has("paints") && !burrow.is_making("paints", clock) {
         // It takes a while to paint.
         for (painting, from) in [("p-sunny", 0), ("p-cup", 16), ("p-hill", 28)] {
             if books >= from {
@@ -319,7 +333,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, today: i64, seed: i64, i
     let piled = books.saturating_sub(parts::SHELF);
     p.pile(piled, false);
     // Nothing stands where the kiwi does something.
-    let is_on_rug = !kiwi.is_none_or(|kiwi| ["k-sleeps", "k-chairreads", "k-peeks", "k-digs", "k-straightens", "k-shelves", "k-dreams"].contains(&kiwi));
+    let is_on_rug = !kiwi.is_none_or(|kiwi| ["k-sleeps", "k-chairreads", "k-mail", "k-sky", "k-digs", "k-straightens", "k-shelves", "k-dreams"].contains(&kiwi));
     if has_room {
         if has_tree {
             p.put("w-tree");
@@ -354,7 +368,7 @@ mod tests {
             for hour in [3, 9, 12, 20, 22] {
                 let clock = Clock { year: 2027, month: n as u32 + 1, day: 11, hour, minute: 0 };
                 for burrow in [&all, &Burrow::default()] {
-                    assert_eq!(picture(burrow, &tally, &clock, Room::First, false, 600).height, 400);
+                    assert_eq!(picture(burrow, &tally, &clock, Room::First, false, 600).height, (600 * HIGH / WIDE) as u32);
                 }
                 picture(&all, &tally, &clock, Room::Library, true, 1072);
             }
@@ -365,7 +379,7 @@ mod tests {
     fn walls_are_white_by_day_and_gray_at_night() {
         let at = |hour| {
             let clock = Clock { year: 2027, month: 6, day: 11, hour, minute: 0 };
-            picture(&Burrow::default(), &Tally::default(), &clock, Room::First, false, WIDE).gray[500 * WIDE + 380 + 60]
+            picture(&Burrow::default(), &Tally::default(), &clock, Room::First, false, WIDE).gray[(parts::BURROW + 500) * WIDE + 440]
         };
         assert_eq!((at(12), at(2)), (255, 187));
     }

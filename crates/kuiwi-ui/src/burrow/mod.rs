@@ -35,9 +35,9 @@ const fn thing(id: &'static str, name: &'static str, cost: usize) -> Thing {
 
 /// In the order in which the kiwi wants them.
 pub const THINGS: [Thing; 10] = [
-    thing("rug", "A striped rug", 20),
+    thing("rug", "Yarn", 20),
     thing("fern", "A fern", 30),
-    thing("paints", "Paints and an easel", 30),
+    thing("paints", "Paint", 30),
     thing("cushion", "A cushion and a blanket", 40),
     thing("tea", "A tea set", 40),
     thing("flags", "Paper flags", 30),
@@ -90,6 +90,12 @@ impl Burrow {
     pub fn new_today(&self, clock: &Clock) -> Option<&'static Thing> {
         let last = self.owned.last().filter(|_| self.unpacked == Some(day(clock)))?;
         THINGS.iter().find(|thing| thing.id == last)
+    }
+
+    /// Yarn is not a rug yet, and paint is not a picture: whether it is still at work on what comes of the last parcel.
+    pub fn is_making(&self, id: &str, clock: &Clock) -> bool {
+        const DAYS: i64 = 3;
+        self.owned.last().is_some_and(|last| last == id) && self.unpacked.is_some_and(|unpacked| (0..DAYS).contains(&(day(clock) - unpacked)))
     }
 
     /// Whether a parcel waits to be unpacked.
@@ -147,6 +153,7 @@ mod tests {
         assert!(burrow.visit(&on(2)) && burrow.has("rug"));
         assert_eq!(burrow.new_today(&on(2)).map(|thing| thing.id), Some("rug"));
         assert!(burrow.new_today(&on(3)).is_none());
+        assert!(burrow.is_making("rug", &on(4)) && !burrow.is_making("rug", &on(5)));
         assert_eq!(burrow.points(&read(1)), 0, "a book that is unread again takes nothing away");
     }
 

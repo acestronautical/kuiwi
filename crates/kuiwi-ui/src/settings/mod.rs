@@ -831,25 +831,33 @@ impl SettingsScreen {
         }
         let picture = burrow::picture(&settings.burrow, &self.tally, &status.clock, self.room, southern, c.size().0 as usize);
         let high = picture.height as f32 / c.scale();
-        let top = 216.0 + ((h - 216.0 - high - 420.0) / 2.0).max(0.0);
+        // The sky goes up behind the title. Below the burrow all is earth.
+        let top = 130.0;
+        let shown = |gray: u8| if c.dark { 255 - gray } else { gray };
+        let (sky, earth, light) = (shown(picture.gray[picture.width as usize / 2]), shown(BLACK), shown(WHITE));
+        c.fill(Rect::new(0.0, 0.0, w, top), sky);
+        c.fill(Rect::new(0.0, top + high - 2.0, w, h), earth);
         c.picture(&picture, 0.0, top);
+        if c.dark {
+            c.fill(Rect::new(0.0, 0.0, w, 212.0), WHITE);
+        }
+        let on_earth = |t: Type<'static>| Type { gray: light, ..t };
+        let mut y = top + high - 36.0;
         if Room::is_dug(&self.tally) {
             let is_first = self.room == Room::First;
-            let x = if is_first { w - 46.0 } else { 46.0 };
-            let y = top + high + 50.0;
-            icons::chevron(c, x, y, if is_first { 20.0 } else { -20.0 });
-            let (name, align) = if is_first { ("Library", Align::Right) } else { ("Living room", Align::Left) };
-            c.text(if is_first { x - 40.0 } else { x + 40.0 }, y + 12.0, name, plain(33.0), align);
-            self.touch.push((Rect::new(if is_first { w / 2.0 } else { 0.0 }, top, w / 2.0, high + 110.0), Action::OtherRoom));
+            let (x, tip) = if is_first { (w - 60.0, 10.0) } else { (60.0, -10.0) };
+            c.lines(&[(x - tip, y - 30.0), (x + tip, y - 12.0), (x - tip, y + 6.0)], 4.0, light);
+            let (name, align) = if is_first { ("Library", Align::Right) } else { ("Home", Align::Left) };
+            c.text(if is_first { x - 32.0 } else { x + 32.0 }, y, name, on_earth(plain(33.0)), align);
+            self.touch.push((Rect::new(if is_first { w - 330.0 } else { 0.0 }, 216.0, 330.0, y - 186.0), Action::OtherRoom));
         }
         let books = |n: usize| if n == 1 { "1 book".to_string() } else { format!("{n} books") };
-        let mut y = top + high + 150.0;
         let finished = match (self.tally.finished, self.tally.this_year) {
-            (0, _) => "Each book you finish comes onto its shelf.".into(),
+            (0, _) => "Each book you finish gets added to the burrow.".into(),
             (all, year) if all == year || year == 0 => format!("{} finished", books(all)),
             (all, year) => format!("{} finished, {year} this year", books(all)),
         };
-        c.text(w / 2.0, y, &finished, bold(38.0), Align::Center);
+        c.text(w / 2.0, y, &finished, on_earth(bold(38.0)), Align::Center);
         let burrow = &settings.burrow;
         let points = burrow.points(&self.tally);
         let line = match (burrow.new_today(&status.clock), burrow.next()) {
@@ -859,12 +867,12 @@ impl SettingsScreen {
             (None, Some(next)) => format!("Saving up for {}: {points} of {} points", next.name.to_lowercase(), next.cost),
             (None, None) => String::new(),
         };
-        y += 62.0;
-        c.text(w / 2.0, y, &line, plain(33.0), Align::Center);
+        y += 58.0;
+        c.text(w / 2.0, y, &line, on_earth(plain(33.0)), Align::Center);
         if let Some(next) = burrow.next().filter(|next| next.cost <= points) {
-            let button = Rect::new(w / 2.0 - 260.0, y + 40.0, 520.0, 92.0);
-            c.panel(button, 12.0, 3.0, BLACK, WHITE);
-            c.text(w / 2.0, y + 98.0, &format!("Buy for {} points", next.cost), plain(34.0), Align::Center);
+            let button = Rect::new(w / 2.0 - 260.0, y + 32.0, 520.0, 84.0);
+            c.panel(button, 12.0, 3.0, light, earth);
+            c.text(w / 2.0, y + 86.0, &format!("Buy for {} points", next.cost), on_earth(plain(34.0)), Align::Center);
             self.touch.push((button, Action::Gift));
         }
     }
@@ -874,9 +882,12 @@ impl SettingsScreen {
         self.touch.clear();
         self.clock = status.clock;
         c.fill(Rect::new(0.0, 0.0, w, h), WHITE);
+        let page = self.page();
+        if page == Page::Burrow {
+            self.draw_burrow(c, settings, status);
+        }
         let quick = widgets::status_bar(c, status);
         self.touch.push((quick, Action::Quick));
-        let page = self.page();
         let mut left = 65.0;
         if self.pages.len() > 1 {
             icons::back(c, 58.0, 158.0);
@@ -891,6 +902,9 @@ impl SettingsScreen {
         c.text(left, 169.0, &title, bold(36.0), Align::Left);
         icons::cross(c, w - 57.0, 158.0);
         self.touch.push((Rect::new(w - 130.0, 97.0, 130.0, 115.0), Action::Close));
+        if page == Page::Burrow {
+            return;
+        }
         c.fill(Rect::new(0.0, 212.0, w, 4.0), LIGHT);
 
         if page == Page::News {
@@ -993,7 +1007,6 @@ impl SettingsScreen {
                 c.paragraph(65.0, 320.0, w - 130.0, 50.0, 4, text, plain(33.0), None);
             }
             Page::About => self.draw_about(c),
-            Page::Burrow => self.draw_burrow(c, settings, status),
             Page::Topic(topic) => help::draw(c, topic, 216.0),
             Page::OfferedIn(ExtraKind::Dictionary, _) => {
                 let text = "Free dictionaries, made by volunteers. Those with more words find more, and take more room.";
