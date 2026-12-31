@@ -51,7 +51,7 @@ const fn thing(id: &'static str, name: &'static str, cost: usize) -> Thing {
 }
 
 /// In the order in which the kiwi wants them.
-pub const THINGS: [Thing; 13] = [
+pub const THINGS: [Thing; 16] = [
     thing("rug", "A knitting set", 40),
     thing("fern", "A fern", 40),
     thing("paints", "Paint", 50),
@@ -65,6 +65,9 @@ pub const THINGS: [Thing; 13] = [
     thing("music", "A xylophone", 150),
     thing("game", "A board game", 120),
     thing("nest", "A soft nest", 150),
+    thing("tub", "A wash tub", 100),
+    thing("gramophone", "A gramophone", 150),
+    thing("typewriter", "A typewriter", 120),
 ];
 
 /// What is gone the day after. These take turns, so there is always another one to look forward to.
@@ -101,6 +104,8 @@ pub struct Burrow {
     pub brought: Option<i64>,
     /// When there was a new room.
     pub moved: Option<i64>,
+    /// The day someone first came: the year, the month and the day.
+    pub met: Option<(i32, u32, u32)>,
 }
 
 /// It comes by after a third of a book.
@@ -229,6 +234,16 @@ impl Burrow {
             (self.ordered, self.since) = (Some((next.id.into(), self.earned)), 0);
         }
         true
+    }
+
+    /// The first visit is something to remember. Returns whether this is it.
+    pub fn meet(&mut self, clock: &Clock) -> bool {
+        // Not while the clock is wrong.
+        let is_first = self.met.is_none() && clock.year >= 2026;
+        if is_first {
+            self.met = Some((clock.year, clock.month, clock.day));
+        }
+        is_first
     }
 
     /// Someone looks in. Only after some reading is anything new. Returns whether it is.

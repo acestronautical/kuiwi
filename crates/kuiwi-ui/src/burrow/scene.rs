@@ -40,6 +40,8 @@ enum When {
     Stars,
     Rain,
     Snow,
+    /// Outside, while leaves fall.
+    Autumn,
 }
 
 /// Something the kiwi does.
@@ -66,7 +68,7 @@ const HIGH_PILE: usize = 78;
 /// From how many on there is no floor left, until there is a second room.
 const SEA: usize = FIRST - 2;
 
-const IDEAS: [Pose; 34] = [
+const IDEAS: [Pose; 40] = [
     pose("k-looks", "", 0, ALWAYS, When::Any),
     pose("k-dances", "", 0, ALWAYS, When::Any),
     pose("k-coffee", "", 0, ALWAYS, When::Any),
@@ -100,13 +102,51 @@ const IDEAS: [Pose; 34] = [
     pose("k-telescope", "telescope", 0, ALWAYS, When::Stars),
     pose("k-music", "music", 0, ALWAYS, When::Any),
     pose("k-boardgame", "game", 0, ALWAYS, When::Any),
+    pose("k-worm", "", 0, ALWAYS, When::Dry),
+    pose("k-leaves", "", 0, ALWAYS, When::Autumn),
+    pose("k-snail", "", 0, ALWAYS, When::Any),
+    pose("k-records", "gramophone", 0, ALWAYS, When::Any),
+    pose("k-types", "typewriter", 0, ALWAYS, When::Any),
+    pose("k-bath", "tub", 0, ALWAYS, When::Any),
     pose("k-tunnel", "", FIRST + 1, ALWAYS, When::Any),
 ];
+
+/// Where it sits in the chair, whose near arm is in front of it.
+const IN_CHAIR: [&str; 3] = ["k-chairreads", "k-sleeps", "k-upside"];
+
+/// What it does on some days of the year.
+fn celebrates(burrow: &Burrow, clock: &Clock) -> Option<&'static str> {
+    let today = day(clock);
+    let easter = easter(clock.year);
+    match (clock.month, clock.day) {
+        (12, 31) | (1, 1..=3) => Some("k-newyear"),
+        (10, 29..=31) => Some("k-ghost"),
+        // The day someone first came to see it, from the next year on.
+        _ if burrow.met.is_some_and(|(year, month, day)| year < clock.year && month == clock.month && (day..day + 3).contains(&clock.day)) => Some("k-birthday"),
+        // The second new moon of the year, more or less.
+        _ if (0..8).contains(&moon_age(today + 1)) && matches!(day_of_new_moon(clock), (1, 21..) | (2, ..=20)) => Some("k-lantern"),
+        _ if (easter - 7..=easter + 1).contains(&today) => Some("k-eggs"),
+        // Matariki, the new year where kiwis live, comes with the last quarter of the moon in the middle of their winter.
+        (6, 19..) | (7, ..=16) if (20..26).contains(&moon_age(today)) => Some("k-fire"),
+        _ => None,
+    }
+}
+
+/// The day of Easter Sunday.
+fn easter(year: i32) -> i64 {
+    let (golden, century) = (year % 19, year / 100);
+    let epact = (century - century / 4 - (8 * century + 13) / 25 + 19 * golden + 15) % 30;
+    let full = epact - epact / 28 * (1 - 29 / (epact + 1) * ((21 - golden) / 11));
+    let weekday = (year + year / 4 + full + 2 - century + century / 4) % 7;
+    let from = full - weekday;
+    let month = 3 + (from + 40) / 44;
+    day(&Clock { year, month: month as u32, day: (from + 28 - 31 * (month / 4)) as u32, hour: 0, minute: 0 })
+}
 
 /// How many books are in the picture of the kiwi itself. They are missing from the shelf or the piles meanwhile.
 fn held(part: &str) -> usize {
     match part {
-        "k-back" | "k-carries" | "k-chairreads" | "k-hero" | "k-reads" | "l-ladder" | "l-reads" => 1,
+        "k-back" | "k-carries" | "k-chairreads" | "k-hero" | "k-reads" | "k-shelves" | "l-ladder" | "l-reads" => 1,
         "k-reads2" | "l-naps" => 2,
         "k-reads3" => 3,
         "k-balances" => 4,
@@ -280,11 +320,21 @@ pub fn whereabouts(burrow: &Burrow, tally: &Tally, clock: &Clock) -> Room {
     if Room::is_dug(tally) && is_away { Room::Library } else { Room::First }
 }
 
-fn moon(day: i64) -> &'static str {
+/// Days since the last new moon.
+fn moon_age(day: i64) -> i64 {
     // January 7, 2000 was a new moon.
     const NEW: i64 = 730_432;
-    let age = ((day - NEW) * 10_000).rem_euclid(295_306) / 10_000;
-    match age {
+    ((day - NEW) * 10_000).rem_euclid(295_306) / 10_000
+}
+
+/// The month and the day of the last new moon, which can be tomorrow, as this is not exact.
+fn day_of_new_moon(clock: &Clock) -> (u32, i64) {
+    let there = i64::from(clock.day) + 1 - moon_age(day(clock) + 1);
+    if there > 0 { (clock.month, there) } else { ((clock.month + 10) % 12 + 1, there + 31) }
+}
+
+fn moon(day: i64) -> &'static str {
+    match moon_age(day) {
         0..=5 => "s-moon1",
         6..=11 => "s-moon2",
         12..=17 => "s-moon3",
@@ -373,9 +423,11 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
             When::Stars => is_dark,
             When::Rain => above == "a-rain",
             When::Snow => above == "a-snow",
+            When::Autumn => above == "a-autumn",
         };
         is_time && (pose.needs.is_empty() || burrow.has(pose.needs)) && (pose.books.0..=pose.books.1).contains(&books) && !(has_tree && meet(pose.part, "w-tree")) && !(on_stump && ON_STUMP.contains(&pose.part))
     };
+    let feast = celebrates(burrow, clock);
     let kiwi = is_here.then(|| match () {
         // Later the chair is full of books.
         () if is_night => {
@@ -394,6 +446,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
             _ => "k-eats",
         },
         () if burrow.is_unpacking() => "k-unpacks",
+        () if slot % 2 == 0 && feast.is_some_and(|feast| !(has_tree && meet(feast, "w-tree"))) => feast.unwrap_or("k-looks"),
         () if burrow.is_making("rug") && slot % 2 == 0 => "k-knits",
         () if burrow.is_making("paints") && slot % 2 == 0 => "k-paints",
         () if (DIGS..=FIRST).contains(&books) && mix(slot, 15) % 3 == 0 => "k-digs",
@@ -443,7 +496,6 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
 
     // It digs for a while before there is a way through.
     match books {
-        _ if is("k-digs") => {}
         _ if books > FIRST => p.put_wall("tunnel", is_dark),
         _ if books >= (DIGS + FIRST) / 2 => p.put_wall("tunnel2", is_dark),
         _ if books >= DIGS => p.put_wall("tunnel1", is_dark),
@@ -485,24 +537,22 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     if is_holiday {
         p.put("w-lights");
     }
+    p.put("chair");
     // Where the cushion and the blanket are changes from time to time.
     let mess = mix(slot, 6) % 6;
-    if burrow.has("cushion") {
-        match mess {
-            // Both are on the fort.
-            _ if is("k-tent") => {}
+    let mut blanket = None;
+    if burrow.has("cushion") && !is("k-tent") {
+        let (cushion_fell, blanket_fell) = (mess == 0 && has_room && is_free("t-cushion"), mess == 1 && has_room && is_free("t-blanket"));
+        blanket = match mess {
             // It wears the blanket.
-            _ if is("k-hero") => p.put("chair-blanketfloor"),
-            0 if has_room && is_free("t-cushion") => {
-                p.put("chair-cushionfloor");
-                p.put("t-cushion");
-            }
-            1 if has_room && is_free("t-blanket") => {
-                p.put("chair-blanketfloor");
-                p.put("t-blanket");
-            }
-            2 | 3 => p.put("chair-blanketback"),
-            _ => p.put("chair"),
+            _ if is("k-hero") || blanket_fell => None,
+            2 | 3 => Some("chair-blanketback"),
+            _ => Some("chair-blanketarm"),
+        };
+        blanket.into_iter().for_each(|blanket| p.put(blanket));
+        p.put(if cushion_fell { "t-cushion" } else { "chair-cushion" });
+        if blanket_fell {
+            p.put("t-blanket");
         }
     }
     let piled = stored.saturating_sub(parts::SHELF);
@@ -516,13 +566,15 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     if burrow.has("music") && !is("k-music") && is_free("t-xylophone") && books <= parts::SHELF && mix(slot, 8) % 3 == 0 {
         p.put("t-xylophone");
     }
-    if (DIGS..=FIRST).contains(&books) && !is("k-digs") {
+    if (DIGS..=FIRST).contains(&books) {
         p.put("heap");
     }
-    match kiwi {
-        Some("k-digs") => p.put_wall("k-digs", is_dark),
-        Some(kiwi) => p.put(kiwi),
-        None => {}
+    if let Some(kiwi) = kiwi {
+        p.put(kiwi);
+        if IN_CHAIR.contains(&kiwi) {
+            p.put("chair-arm");
+            blanket.into_iter().filter(|blanket| *blanket == "chair-blanketarm").for_each(|blanket| p.put(blanket));
+        }
     }
     p.pile(piled, true);
     p
@@ -606,6 +658,21 @@ mod tests {
         let carries = Burrow { brought: Some(0), ..Burrow::default() };
         assert!(is_there(&carries, 5, 4) && !is_there(&carries, 5, 5), "the fifth is on its back");
         assert!(is_there(&carries, 6, 5), "and later on the shelf");
+    }
+
+    #[test]
+    fn it_celebrates_on_the_right_days() {
+        let on = |year, month, day| Clock { year, month, day, hour: 12, minute: 0 };
+        for (year, month, d) in [(2026, 4, 5), (2027, 3, 28), (2028, 4, 16), (2029, 4, 1), (2030, 4, 21), (2038, 4, 25)] {
+            assert_eq!(easter(year), day(&on(year, month, d)), "{year}");
+        }
+        let burrow = Burrow { met: Some((2026, 5, 9)), ..Burrow::default() };
+        let what = |year, month, day| celebrates(&burrow, &on(year, month, day));
+        assert_eq!([what(2026, 12, 31), what(2027, 1, 3), what(2027, 1, 4)], [Some("k-newyear"), Some("k-newyear"), None]);
+        assert_eq!([what(2027, 2, 8), what(2028, 1, 28), what(2029, 2, 14)], [Some("k-lantern"); 3], "February 6, January 26 and February 13");
+        assert_eq!([what(2026, 7, 10), what(2027, 6, 25), what(2028, 7, 14)], [Some("k-fire"); 3]);
+        assert_eq!([what(2026, 5, 9), what(2027, 5, 9), what(2027, 5, 12)], [None, Some("k-birthday"), None]);
+        assert_eq!([what(2027, 10, 31), what(2027, 11, 1), what(2027, 8, 1)], [Some("k-ghost"), None, None]);
     }
 
     #[test]

@@ -1002,11 +1002,12 @@ impl<H: Host> Shell<H> {
     }
 
     /// When someone looks in on the kiwi, what has come in the mail is unpacked.
-    fn visit_burrow(&mut self) {
+    fn visit_burrow(&mut self, clock: &crate::Clock) {
         if self.settings_screen.as_ref().is_some_and(|screen| screen.is_burrow() && !screen.peeking) {
             let tally = self.host.tally();
             let mut burrow = self.settings().burrow.clone();
-            if burrow.visit(&tally) {
+            let is_first = burrow.meet(clock);
+            if burrow.visit(&tally) || is_first {
                 self.change(|_, settings| settings.burrow = burrow);
             }
         }
@@ -1014,7 +1015,7 @@ impl<H: Host> Shell<H> {
 
     pub fn draw(&mut self, c: &mut Canvas) -> Result<()> {
         let status = self.status();
-        self.visit_burrow();
+        self.visit_burrow(&status.clock);
         self.time.clone_from(&status.time);
         (self.online, self.lights) = (status.online, status.lights);
         let settings = self.settings().clone();

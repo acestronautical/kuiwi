@@ -31,8 +31,6 @@ dark, pieces are missing, and where the room was drawn a little differently, bit
 It never gets sick, sad or hungry when you do not read, and says next to nothing.
 
 - [ ] More for it to do in its second room, which has four scenes, and the first has more than forty
-- [ ] More days to celebrate than Christmas, each for a few days and with one thing in the burrow: New Year, Lunar New Year, Easter, Matariki,
-      which is the new year where kiwis live, Halloween, and the day Kuiwi was first opened. They also show when there are many books.
 - [ ] Seeing how it feels over weeks of real reading: how often it comes by, what things cost, and whether anything repeats too soon
 
 ### Opening books
