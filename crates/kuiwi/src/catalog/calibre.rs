@@ -92,6 +92,18 @@ fn at(url: &str, offset: usize) -> Result<Url> {
     Ok(url)
 }
 
+const SERIES: &str = " series:true";
+
+/// The same search for books that are in no series, after a search for those that are.
+fn without_series(url: &str) -> Result<Option<Url>> {
+    let mut url = at(url, 0)?;
+    let query = url.query_pairs().find_map(|(name, text)| (name == "query").then(|| text.strip_suffix(SERIES).map(str::to_string))?);
+    let Some(text) = query else { return Ok(None) };
+    let kept: Vec<(String, String)> = url.query_pairs().into_owned().filter(|(name, _)| name != "query").collect();
+    url.query_pairs_mut().clear().append_pair("query", &format!("{text} series:false")).extend_pairs(kept);
+    Ok(Some(url))
+}
+
 /// The start of a list.
 pub fn list(client: &Client, address: &str, text: &str, sort: CalibreSort, descending: bool, library: Option<&str>) -> Result<Feed> {
     let home = home(address);
@@ -104,10 +116,12 @@ pub fn list(client: &Client, address: &str, text: &str, sort: CalibreSort, desce
         CalibreSort::Series => "series",
         CalibreSort::Published => "pubdate",
     };
+    // Calibre begins with those that are in none.
+    let text = if sort == "series" { format!("{}{SERIES}", if text.is_empty() { String::new() } else { format!("({text})") }) } else { text.into() };
     let mut url = Url::parse(&format!("{home}/ajax/search"))?;
     url.path_segments_mut().ok().context("this is not an address")?.push(library);
     url.query_pairs_mut()
-        .append_pair("query", text)
+        .append_pair("query", &text)
         .append_pair("sort", sort)
         .append_pair("sort_order", if descending { "desc" } else { "asc" })
         .append_pair("num", &COUNT.to_string())
@@ -119,8 +133,9 @@ pub fn list(client: &Client, address: &str, text: &str, sort: CalibreSort, desce
 /// A part of a list.
 pub fn page(client: &Client, url: &str) -> Result<Feed> {
     let found: Found = json(client, url)?;
+    let rest = without_series(url)?.map(String::from);
     if found.book_ids.is_empty() {
-        return Ok(Feed::default());
+        return rest.map_or(Ok(Feed::default()), |rest| page(client, &rest));
     }
     let (home, _) = url.split_once("/ajax/").context("this is not an address")?;
     let mut books = Url::parse(&format!("{home}/ajax/books"))?;
@@ -131,7 +146,7 @@ pub fn page(client: &Client, url: &str) -> Result<Feed> {
     let end = found.offset + ids.len();
     Ok(Feed {
         entries: ids.iter().filter_map(|id| Some(entry(about.remove(id)??, &books))).collect(),
-        next: if end < found.total_num { Some(at(url, end)?.into()) } else { None },
+        next: if end < found.total_num { Some(at(url, end)?.into()) } else { rest },
         ..Feed::default()
     })
 }
@@ -165,5 +180,12 @@ mod tests {
     fn addresses_lead_to_the_same_calibre() {
         assert_eq!([home("http://a:8080/opds"), home("http://a:8080/"), home("https://b/calibre")], ["http://a:8080", "http://a:8080", "https://b/calibre"]);
         assert_eq!(at("http://a/ajax/search/x?query=a+b&offset=0", 30).unwrap().as_str(), "http://a/ajax/search/x?query=a+b&offset=30");
+    }
+
+    #[test]
+    fn books_in_no_series_come_after_the_others() {
+        let after = without_series("http://a/ajax/search/x?query=%28whale%29+series%3Atrue&sort=series&offset=30").unwrap().unwrap();
+        assert_eq!(after.query_pairs().map(|(_, value)| value.into_owned()).collect::<Vec<_>>(), ["(whale) series:false", "series", "0"]);
+        assert_eq!(without_series(after.as_str()).unwrap(), None);
     }
 }

@@ -12,6 +12,8 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - A kiwi lives in Kuiwi, and its burrow fills up with the books you finish from now on. Its tracks in the menu while reading show when it is close. It can also be found in Settings, Extras, Kiwi. Settings, Reading options hides it.
 - Finds Calibre's Content server on more networks, also when a firewall keeps it from answering or its port was changed
 - Shows which series a book is in while you browse your Calibre library
+- Offers to turn off airplane mode for everything that needs Wi-Fi, and goes on once it is connected
+- Automatic airplane mode can be set to Always, which keeps Wi-Fi off until you change it
 - The web browser's newer first bookmarks also come to those who have had Kuiwi since 1.0, unless they changed them
 
 ## 1.7.0

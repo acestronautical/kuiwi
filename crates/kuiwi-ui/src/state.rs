@@ -149,7 +149,7 @@ pub struct Settings {
     pub cover_when_asleep: bool,
     /// Minutes without a touch.
     pub sleep_after: u32,
-    /// Minutes in which nothing used Wi-Fi, or nothing for never.
+    /// Minutes in which nothing used Wi-Fi, or nothing for never. With 0, airplane mode is always on.
     pub airplane_after: Option<u32>,
     pub searches: Vec<String>,
     pub shelf: Shelf,
@@ -173,6 +173,11 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// Whether airplane mode stays on, whatever happens.
+    pub fn is_always_offline(&self) -> bool {
+        self.airplane_after == Some(0)
+    }
+
     /// Whether people can highlight words and bookmark pages, and see where they have. Many never do, or only by accident.
     pub fn marks(&self) -> bool {
         self.marks.unwrap_or(false)

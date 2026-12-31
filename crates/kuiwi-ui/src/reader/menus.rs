@@ -93,9 +93,8 @@ impl Reader {
         let title = c.fit(&self.info.title.clone(), bold(32.0), if self.settings.kiwi { w - 220.0 } else { w - 74.0 });
         if self.settings.kiwi {
             self.draw_kiwi(c, w);
-            if self.news.is_some() {
-                self.touch.push((Rect::new(w - 170.0, 216.0, 170.0, 122.0), Action::Burrow));
-            }
+            let action = if self.news.is_some() { Action::Burrow } else { Action::Tracks };
+            self.touch.push((Rect::new(w - 170.0, 216.0, 170.0, 122.0), action));
         }
         c.text(37.0, 288.0, &title, bold(32.0), Align::Left);
         c.fill(Rect::new(0.0, 338.0, w, 4.0), BLACK);

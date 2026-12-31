@@ -98,6 +98,8 @@ enum Action {
     Quick,
     Settings,
     Burrow,
+    /// Three quick taps are a look at the kiwi before it is there. Nothing says so.
+    Tracks,
     TouchOff,
     Export,
     Hyphenate,
@@ -167,6 +169,8 @@ struct Marks {
 pub struct Reader {
     /// Why the kiwi comes by, which only the shell knows.
     pub(crate) news: Option<News>,
+    /// How often its tracks were tapped in a row, and when that was.
+    tapped: (u32, Instant),
     book: Book,
     info: BookInfo,
     /// A small one, for About This Book.
@@ -262,6 +266,7 @@ impl Reader {
             page,
             shown,
             news: None,
+            tapped: (0, Instant::now()),
             ahead: None,
             behind: None,
             closer: false,
@@ -934,6 +939,17 @@ impl Reader {
             Action::Settings => {
                 self.panel = Panel::None;
                 return Ok(Outcome::Settings);
+            }
+            Action::Tracks => {
+                const QUICK: Duration = Duration::from_millis(900);
+                let (count, last) = self.tapped;
+                self.tapped = (if last.elapsed() < QUICK { count + 1 } else { 1 }, Instant::now());
+                if self.tapped.0 < 3 {
+                    return Ok(Outcome::Nothing);
+                }
+                self.tapped.0 = 0;
+                self.panel = Panel::None;
+                return Ok(Outcome::Peek);
             }
             Action::Burrow => {
                 self.changed = true;

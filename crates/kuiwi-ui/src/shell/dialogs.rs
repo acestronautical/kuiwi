@@ -1,10 +1,10 @@
 //! What appears over a screen: messages, questions, and the power menu with what it leads to.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Instant};
 
 use anyhow::Result;
 
-use super::Shell;
+use super::{Shell, online::Later};
 use crate::canvas::{Canvas, Rect};
 use crate::kiwi::{self, Kiwi};
 use crate::{Blocked, Brand, Elsewhere, Host, Input, Key, Six, Status, widgets};
@@ -25,6 +25,8 @@ enum Kind {
     /// The same, with a kiwi that feels it too.
     Kiwi(Kiwi),
     Question(Question),
+    /// Until there is a network. Closing it gives up.
+    Waiting(Later, Instant),
     Menu(Menu),
 }
 
@@ -51,6 +53,10 @@ pub(super) enum Question {
     Ssh,
     /// The same for a cable, which takes the USB drive away.
     SshCable,
+    /// Whether to turn off airplane mode, and what for.
+    Online(Later),
+    /// Whether to change that airplane mode is always on.
+    Lock(Option<Later>),
 }
 
 impl Question {
@@ -63,6 +69,8 @@ impl Question {
             Self::Restart => ["CANCEL", "RESTART"],
             Self::Stock => ["CANCEL", "GO BACK"],
             Self::Ssh | Self::SshCable => ["CANCEL", "TURN ON"],
+            Self::Online(_) => ["CANCEL", "TURN OFF"],
+            Self::Lock(_) => ["CLOSE", "CHANGE"],
         }
     }
 }
@@ -292,9 +300,24 @@ impl<H: Host> Shell<H> {
             (Answer::Agree, Some(Kind::Question(question))) => self.agree(question)?,
             (Answer::Choose(choice), _) => self.choose(choice),
             (Answer::Newer(answer), Some(Kind::Menu(Menu::Newer(version, _)))) => self.answer_newer(answer, version),
+            (_, Some(Kind::Question(Question::Online(then) | Question::Lock(Some(then))) | Kind::Waiting(then, _))) => self.stay_offline(then),
             _ => {}
         }
         Ok(true)
+    }
+
+    pub(super) fn waiting_since(&self) -> Option<Instant> {
+        match self.message.as_ref()?.kind {
+            Kind::Waiting(_, since) => Some(since),
+            _ => None,
+        }
+    }
+
+    pub(super) fn stop_waiting(&mut self) -> Option<Later> {
+        match self.message.take_if(|message| matches!(message.kind, Kind::Waiting(..)))?.kind {
+            Kind::Waiting(then, _) => Some(then),
+            _ => None,
+        }
     }
 
     fn agree(&mut self, question: Question) -> Result<()> {
@@ -305,6 +328,14 @@ impl<H: Host> Shell<H> {
                 if let Some((_, reader)) = &mut self.reader {
                     reader.go_elsewhere(&there)?;
                 }
+            }
+            Question::Online(then) => {
+                self.host.set_airplane(false);
+                self.show("Connecting to Wi-Fi…", String::new(), Kind::Waiting(then, Instant::now()));
+            }
+            Question::Lock(then) => {
+                self.show_lock();
+                then.into_iter().for_each(|then| self.stay_offline(then));
             }
             Question::Restart => self.power = Some(PowerChoice::Restart),
             Question::Stock => self.power = Some(PowerChoice::Stock),
@@ -337,6 +368,11 @@ impl<H: Host> Shell<H> {
         }
     }
 
+    pub(super) fn ask_about_ssh(&mut self) {
+        let text = "Anyone with the password can change everything on this device. Only use it on a network you trust. Wi-Fi stays on until you turn SSH off, so airplane mode does not turn on by itself.";
+        self.ask("Turn on SSH?", text.into(), Question::Ssh);
+    }
+
     fn choose(&mut self, choice: PowerChoice) {
         let status = self.host.status();
         match choice {
@@ -347,12 +383,7 @@ impl<H: Host> Shell<H> {
             PowerChoice::Connect => self.leaving = true,
             PowerChoice::Advanced => self.show_menu("Advanced", Menu::Advanced),
             PowerChoice::Ssh if status.ssh == Some(true) => self.show_menu("SSH is on", Menu::Ssh),
-            PowerChoice::Ssh => {
-                if self.has_network() {
-                    let text = "Anyone with the password can change everything on this device. Only use it on a network you trust. Wi-Fi stays on until you turn SSH off, so airplane mode does not turn on by itself.";
-                    self.ask("Turn on SSH?", text.into(), Question::Ssh);
-                }
-            }
+            PowerChoice::Ssh => self.online(Later::Ssh),
             PowerChoice::SshCable if status.ssh_cable => {
                 let login = self.cable_login();
                 self.say("SSH over the cable is on", format!("{login} Restart to get the USB drive back."));
@@ -386,7 +417,11 @@ impl<H: Host> Shell<H> {
         let menu = match &message.kind {
             Kind::Menu(menu) => menu,
             kind => {
-                let buttons = if let Kind::Question(question) = kind { &question.buttons()[..] } else { &["OK"] };
+                let buttons = match kind {
+                    Kind::Question(question) => &question.buttons()[..],
+                    Kind::Waiting(..) => &["CANCEL"],
+                    _ => &["OK"],
+                };
                 let room = if matches!(kind, Kind::Kiwi(_)) { 430.0 } else { 0.0 };
                 let (r, places) = widgets::dialog_below(c, room, &message.title, &message.text, buttons);
                 if let Kind::Kiwi(kiwi) = kind {

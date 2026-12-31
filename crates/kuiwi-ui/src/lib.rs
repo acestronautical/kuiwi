@@ -69,6 +69,8 @@ pub enum Outcome {
     Quick,
     Settings,
     Burrow,
+    /// The same, but only to look: nothing new happens there.
+    Peek,
     /// Ignore the screen until the power button is pressed.
     TouchOff,
     /// Save the notes as a file.

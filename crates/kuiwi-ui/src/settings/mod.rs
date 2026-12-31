@@ -13,7 +13,7 @@ use crate::keyboard::{Key, Keyboard};
 use crate::{burrow::{self, Room, Tally}, Arrival, Calibre, Clock, Input, Past, PowerChoice, Receiving, Status, Syncing, Update, Way, Wireless, developer, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
-const AIRPLANE: [Option<u32>; 6] = [Some(5), Some(10), Some(20), Some(30), Some(60), None];
+const AIRPLANE: [Option<u32>; 7] = [Some(0), Some(5), Some(10), Some(20), Some(30), Some(60), None];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
@@ -310,7 +310,11 @@ fn flashes(every: u32) -> String {
 }
 
 fn airplane_after(after: Option<u32>) -> String {
-    after.map_or("Never".into(), minutes)
+    match after {
+        None => "Never".into(),
+        Some(0) => "Always".into(),
+        Some(after) => minutes(after),
+    }
 }
 
 fn minutes(minutes: u32) -> String {
@@ -336,6 +340,8 @@ pub struct SettingsScreen {
     pub receiving: Receiving,
     pub past: Vec<Past>,
     pub tally: Tally,
+    /// Whether someone only looks at the burrow.
+    pub peeking: bool,
     /// The one on show, or nothing until it has been drawn.
     room: Option<Room>,
     /// What the burrow is like, for which hour and so on.
@@ -368,6 +374,7 @@ impl SettingsScreen {
             receiving: Receiving::Off,
             past: Vec::new(),
             tally: Tally::default(),
+            peeking: false,
             room: None,
             scene: None,
             words: false,
@@ -394,9 +401,19 @@ impl SettingsScreen {
         Self { pages: vec![Page::Night], ..Self::new() }
     }
 
+    /// Opens where it says when airplane mode turns on. Going back leaves settings.
+    pub fn airplane() -> Self {
+        Self { pages: vec![Page::AirplaneAfter], ..Self::new() }
+    }
+
     /// Opens at the kiwi's burrow. Going back leaves settings.
     pub fn burrow() -> Self {
         Self { pages: vec![Page::Burrow], ..Self::new() }
+    }
+
+    /// The same, without anything new.
+    pub fn peek() -> Self {
+        Self { peeking: true, ..Self::burrow() }
     }
 
     fn page(&self) -> Page {
@@ -832,7 +849,7 @@ impl SettingsScreen {
                 Row::choice("Top goes forward", !settings.upper_goes_back, Action::UpperBack(false)),
             ],
             Page::About | Page::News => Vec::new(),
-            page => self.wireless_rows(page, &airplane_after(settings.airplane_after)),
+            page => self.wireless_rows(page, settings),
         }
     }
 
@@ -875,12 +892,12 @@ impl SettingsScreen {
         let points = burrow.points(&self.tally);
         let wish = burrow.next().map(|(next, price)| (next.name.to_lowercase(), price));
         let is_full = wish.as_ref().is_some_and(|(_, price)| *price <= points);
-        if room == Room::First && is_full {
+        if room == Room::First && is_full && !self.peeking {
             let part = |x: f32| x * w / 1264.0;
             self.touch.push((Rect::new(part(420.0), top + high - part(543.0), part(210.0), part(190.0)), Action::Gift));
         }
         // The first time it has to be said.
-        let is_first_time = is_full && burrow.spent == 0;
+        let is_first_time = is_full && burrow.spent == 0 && !self.peeking;
         if !self.words && self.tally.finished > 0 && !is_first_time {
             return;
         }
@@ -892,6 +909,7 @@ impl SettingsScreen {
         };
         let line = match wish {
             _ if burrow.ordered.is_some() => "A parcel is on its way".to_string(),
+            Some((wish, _)) if is_full && self.peeking => format!("Enough for {wish}"),
             Some((wish, _)) if is_full => format!("Enough for {wish}. Tap the jar to buy it."),
             Some((wish, price)) => format!("Saving up for {wish}: {points} of {price} points"),
             None => String::new(),

@@ -2,6 +2,7 @@
 
 mod dialogs;
 mod notices;
+mod online;
 
 use std::time::{Duration, Instant};
 
@@ -9,7 +10,7 @@ use anyhow::Result;
 use kuiwi_book::Page;
 
 use crate::canvas::{Canvas, Rect};
-use crate::catalog::{self, Catalog, Origin};
+use crate::catalog::{self, Catalog};
 use crate::library::{self, Library};
 use crate::quick;
 use crate::settings::{self, SettingsScreen};
@@ -17,6 +18,7 @@ use crate::state::Settings;
 use crate::web::{self, Browser};
 use crate::{BookInfo, Host, Input, Lights, Outcome, Reader, Receiving, Status, Syncing, Update, Upload, Way, widgets};
 use dialogs::{Message, Question};
+use online::Later;
 
 pub use dialogs::{OWN_PASSWORD, PowerChoice, developer};
 
@@ -115,7 +117,9 @@ fn seconds() -> u64 {
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, catalog: None, settings_screen: None, quick: None, message: None, updates_looked: None, looks_itself: false, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), wifi_unused: Duration::ZERO, wifi_looked: Instant::now(), drawn: None, early: None, early_place: None, hot: None }
+        let mut shell = Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, catalog: None, settings_screen: None, quick: None, message: None, updates_looked: None, looks_itself: false, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), wifi_unused: Duration::ZERO, wifi_looked: Instant::now(), drawn: None, early: None, early_place: None, hot: None };
+        shell.stay_locked();
+        shell
     }
 
     /// Opens a book straight away. Does nothing if it is not in the library.
@@ -305,16 +309,6 @@ impl<H: Host> Shell<H> {
         }
     }
 
-    /// Says so if there is no network.
-    fn has_network(&mut self) -> bool {
-        let status = self.host.status();
-        if !status.online {
-            let first = if status.airplane { "Turn off airplane mode" } else { "Connect to Wi-Fi" };
-            self.say("There is no network", format!("{first} in Settings first."));
-        }
-        status.online
-    }
-
     /// Whether there is only a page of a book on the screen.
     pub fn shows_page(&self) -> bool {
         let covered = self.quick.is_some() || self.settings_screen.is_some() || self.message.is_some();
@@ -394,25 +388,21 @@ impl<H: Host> Shell<H> {
                 self.look_again();
                 self.say(title, text);
             }
-            web::Wish::Ask(ask) => {
-                let status = self.host.status();
-                let opening = matches!(ask, web::Ask::Open { .. });
-                let problem = if opening && !status.online {
-                    let first = if status.airplane { "Turn off airplane mode" } else { "Connect to Wi-Fi" };
-                    Some(format!("{first} in Settings first."))
-                } else {
-                    self.host.ask_web(&ask).err().map(|e| format!("{e:#}."))
-                };
-                match (problem, &mut self.web) {
-                    (Some(why), Some(web)) => {
-                        let wish = web.hear(web::News::Failed { why });
-                        return self.do_for_web(wish);
-                    }
-                    _ => return opening,
-                }
-            }
+            web::Wish::Ask(ask @ web::Ask::Open { .. }) => self.online(Later::Web(ask)),
+            web::Wish::Ask(ask) => return self.ask_web(&ask),
         }
         true
+    }
+
+    /// Returns whether the screen should be drawn again.
+    fn ask_web(&mut self, ask: &web::Ask) -> bool {
+        match (self.host.ask_web(ask), &mut self.web) {
+            (Err(e), Some(web)) => {
+                let wish = web.hear(web::News::Failed { why: format!("{e:#}.") });
+                self.do_for_web(wish)
+            }
+            _ => matches!(ask, web::Ask::Open { .. }),
+        }
     }
 
     /// Leaves the web browser for a book that it downloaded.
@@ -454,8 +444,12 @@ impl<H: Host> Shell<H> {
     }
 
     fn ask_for_catalog(&mut self) {
-        for ask in self.catalog.as_mut().map(Catalog::asks).unwrap_or_default() {
-            self.host.ask_catalog(ask);
+        let asks = self.catalog.as_mut().map(Catalog::asks).unwrap_or_default();
+        // Covers can be missing.
+        if asks.iter().all(|ask| matches!(ask, catalog::Ask::Cover { .. })) || !self.host.status().airplane {
+            asks.into_iter().for_each(|ask| self.host.ask_catalog(ask));
+        } else {
+            self.online(Later::Catalog(asks));
         }
     }
 
@@ -543,6 +537,7 @@ impl<H: Host> Shell<H> {
     fn wifi_unused_for(&mut self, time: Duration) {
         self.wifi_looked = Instant::now();
         self.wifi_unused += time;
+        self.stay_locked();
         let online = self.web.is_some() || self.catalog.is_some() || self.settings_screen.as_ref().is_some_and(SettingsScreen::is_online);
         if online || self.host.status().airplane || self.host.needs_wifi() {
             self.wifi_unused = Duration::ZERO;
@@ -638,8 +633,8 @@ impl<H: Host> Shell<H> {
     fn answer_newer(&mut self, answer: dialogs::Newer, version: String) {
         match answer {
             dialogs::Newer::Get => {
-                self.host.get_update();
                 self.settings_screen = Some(SettingsScreen::about());
+                self.online(Later::Settings(settings::Wish::GetUpdate));
             }
             dialogs::Newer::Show => self.settings_screen = Some(SettingsScreen::about()),
             dialogs::Newer::InAWeek => self.updates_mut().quiet_until = seconds() + 7 * 24 * 60 * 60,
@@ -667,6 +662,9 @@ impl<H: Host> Shell<H> {
             self.keep_page();
         }
         self.follow_the_night();
+        if self.follow_waiting() {
+            return Ok(true);
+        }
         if self.message.is_none() && self.follow_heat() {
             return Ok(true);
         }
@@ -820,10 +818,11 @@ impl<H: Host> Shell<H> {
         }
         if let Some(mut screen) = self.settings_screen.take() {
             let wish = self.change(|_, settings| screen.input(c, settings, input));
+            self.stay_locked();
             let (closed, moved) = (wish == settings::Wish::Close, wish != settings::Wish::Nothing);
             match wish {
                 settings::Wish::AutoBrightness => self.switch_auto(),
-                settings::Wish::Airplane => self.host.set_airplane(!self.host.status().airplane),
+                settings::Wish::Airplane => self.switch_airplane(),
                 settings::Wish::Scan => self.host.scan(),
                 settings::Wish::Join { name, password } => self.host.join(&name, password.as_deref()),
                 settings::Wish::ForgetNetwork(name) => self.host.forget_network(&name),
@@ -832,24 +831,15 @@ impl<H: Host> Shell<H> {
                 settings::Wish::DeviceLink { id, on } => self.host.link_device(&id, on),
                 settings::Wish::ForgetDevice(id) => self.host.forget_device(&id),
                 settings::Wish::Quick => self.quick = Some(Vec::new()),
-                settings::Wish::Calibre(on) if !on || self.has_network() => self.host.connect_calibre(on),
-                settings::Wish::Receive if self.has_network() => self.host.receive(true),
-                settings::Wish::Fetch(index) => {
-                    if let Some(wanted) = self.host.offered().get(index)
-                        && (wanted.size == 0 || self.has_network())
-                    {
-                        self.host.fetch(wanted.kind, &wanted.name);
-                    }
+                settings::Wish::Calibre(false) => self.host.connect_calibre(false),
+                settings::Wish::Fetch(index) if self.host.offered().get(index).is_some_and(|wanted| wanted.size == 0) => {
+                    let wanted = self.host.offered().swap_remove(index);
+                    self.host.fetch(wanted.kind, &wanted.name);
                 }
-                settings::Wish::Calibre(_) | settings::Wish::Receive => {}
+                settings::Wish::Calibre(_) | settings::Wish::Receive | settings::Wish::Fetch(_) | settings::Wish::LookForUpdate | settings::Wish::GetUpdate | settings::Wish::SyncSignIn { .. } | settings::Wish::Cloud | settings::Wish::CloudAddress | settings::Wish::Gutenberg | settings::Wish::Library => {
+                    self.online(Later::Settings(wish));
+                }
                 settings::Wish::Power(choice) => self.choose_in_settings(choice),
-                settings::Wish::LookForUpdate => self.host.look_for_update(),
-                settings::Wish::GetUpdate => self.host.get_update(),
-                settings::Wish::SyncSignIn { name, password, is_new } => {
-                    if self.has_network() {
-                        self.host.sync_sign_in(&name, &password, is_new);
-                    }
-                }
                 settings::Wish::SyncSignOut => self.host.sync_sign_out(),
                 settings::Wish::SyncServer(address) => self.host.set_sync_server(&address),
                 settings::Wish::ForgetPast(n) => self.host.forget_past(n),
@@ -858,20 +848,6 @@ impl<H: Host> Shell<H> {
                     Err(e) => self.say("The list could not be saved", format!("{e:#}.")),
                 },
                 settings::Wish::LibraryAddress => self.catalog = Some(Catalog::address(self.settings())),
-                settings::Wish::Cloud | settings::Wish::CloudAddress => {
-                    if self.has_network() {
-                        let settings = self.settings();
-                        self.catalog = Some(if wish == settings::Wish::Cloud { Catalog::new(Origin::Cloud, settings) } else { Catalog::drive(settings) });
-                        self.ask_for_catalog();
-                    }
-                }
-                settings::Wish::Gutenberg | settings::Wish::Library => {
-                    if self.has_network() {
-                        let is_library = wish == settings::Wish::Library;
-                        self.catalog = Some(Catalog::new(if is_library { Origin::Calibre } else { Origin::Gutenberg }, self.settings()));
-                        self.ask_for_catalog();
-                    }
-                }
                 settings::Wish::Web => {
                     self.open_web();
                     return Ok(true);
@@ -917,6 +893,7 @@ impl<H: Host> Shell<H> {
                 Outcome::Quick => self.quick = Some(Vec::new()),
                 Outcome::Settings => self.settings_screen = Some(SettingsScreen::new()),
                 Outcome::Burrow => self.settings_screen = Some(SettingsScreen::burrow()),
+                Outcome::Peek => self.settings_screen = Some(SettingsScreen::peek()),
                 Outcome::Export => {
                     let text = reader.notes_as_markdown();
                     match self.host.export(&book.title, &text) {
@@ -944,20 +921,10 @@ impl<H: Host> Shell<H> {
                 }
             }
             library::Wish::Upload(index) => {
-                if self.has_network() {
-                    let drive = self.settings().cloud.drive.clone();
-                    self.host.upload(&self.library.books[index], &drive);
-                }
+                self.online(Later::Upload(self.library.books[index].path.clone()));
             }
-            library::Wish::FindDetails(index, online) => {
-                let status = self.host.status();
-                if online && !status.online {
-                    let first = if status.airplane { "Turn off airplane mode" } else { "Connect to Wi-Fi" };
-                    self.library.show_offers(Err(anyhow::anyhow!("{first} in Settings to search online")));
-                } else {
-                    self.host.find_details(&self.library.books[index], online);
-                }
-            }
+            library::Wish::FindDetails(index, true) => self.online(Later::Details(self.library.books[index].path.clone())),
+            library::Wish::FindDetails(index, false) => self.host.find_details(&self.library.books[index], false),
             library::Wish::ChangeDetails(index, new) => {
                 // Copies are told by their title and author, so those must stay the same.
                 for index in self.library.with_copies(index) {
@@ -1012,7 +979,7 @@ impl<H: Host> Shell<H> {
         match action.unwrap_or(quick::Action::Nothing) {
             quick::Action::Nothing => return false,
             quick::Action::Close => self.quick = None,
-            quick::Action::Airplane => self.host.set_airplane(!self.host.status().airplane),
+            quick::Action::Airplane => self.switch_airplane(),
             quick::Action::Dark => self.change(|_, settings| settings.dark = !settings.dark),
             quick::Action::Settings => {
                 self.quick = None;
@@ -1036,7 +1003,7 @@ impl<H: Host> Shell<H> {
 
     /// When someone looks in on the kiwi, what has come in the mail is unpacked.
     fn visit_burrow(&mut self, clock: &crate::Clock) {
-        if self.settings_screen.as_ref().is_some_and(SettingsScreen::is_burrow) {
+        if self.settings_screen.as_ref().is_some_and(|screen| screen.is_burrow() && !screen.peeking) {
             let tally = self.host.tally();
             let mut burrow = self.settings().burrow.clone();
             if burrow.visit(&tally, clock) {

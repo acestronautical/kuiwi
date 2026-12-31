@@ -1,9 +1,10 @@
 //! Wi-Fi and Bluetooth: finding networks and devices, and typing passwords.
 
-use super::{Action, Ask, Page, Row, SettingsScreen, Value, Wish};
+use super::{Action, Ask, Page, Row, SettingsScreen, Value, Wish, airplane_after};
 use crate::canvas::{Align, BLACK, Canvas, GRAY, Rect, Type, WHITE, bold, plain};
 use crate::device::{Link, Radio};
 use crate::keyboard::{Key, Keyboard};
+use crate::state::Settings;
 use crate::{Network, icons, widgets};
 
 /// The shortest password Wi-Fi allows.
@@ -18,15 +19,16 @@ impl SettingsScreen {
         self.wireless.networks.iter().find(|network| network.name == self.network)
     }
 
-    pub(super) fn wireless_rows(&self, page: Page, airplane_after: &str) -> Vec<Row> {
+    pub(super) fn wireless_rows(&self, page: Page, settings: &Settings) -> Vec<Row> {
         let wireless = &self.wireless;
         let fact = |name: &str, value: &str| Row { icon: None, name: name.into(), look: "".into(), detail: "".into(), value: Value::Fact(value.into()), action: Action::Nothing };
         let button = |name: &str, action: Action| Row { action, ..fact(name, "") };
         match page {
             Page::Wireless => {
+                let why = if settings.is_always_offline() { "Wi-Fi and Bluetooth stay off" } else { "Turns on when nothing uses Wi-Fi for a while" };
                 let mut rows = vec![
                     Row::switch("Airplane mode", "", wireless.airplane, Action::Airplane),
-                    Row::more("Automatic airplane mode", "Turns on when nothing uses Wi-Fi for a while", airplane_after, Action::Open(Page::AirplaneAfter)),
+                    Row::more("Automatic airplane mode", why, &airplane_after(settings.airplane_after), Action::Open(Page::AirplaneAfter)),
                 ];
                 if !wireless.airplane {
                     let now = match &wireless.link {

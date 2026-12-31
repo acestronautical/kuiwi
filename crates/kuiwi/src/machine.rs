@@ -640,6 +640,7 @@ mod tests {
         assert!(!turns_on(Some(30), false, &[20]));
         assert!(!turns_on(Some(30), true, &[20, 10]), "a phone may be sending books");
         assert!(!turns_on(None, false, &[600]));
+        assert!(turns_on(Some(0), true, &[]), "always, whatever happens");
         fs::remove_dir_all(&folder).unwrap();
     }
 
