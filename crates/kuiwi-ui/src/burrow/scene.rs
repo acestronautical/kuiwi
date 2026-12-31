@@ -4,7 +4,7 @@ use kuiwi_book::Page;
 
 use std::hash::{Hash, Hasher};
 
-use super::{Burrow, Tally, day, parts};
+use super::{Burrow, SNAIL_INSIDE, Snail, Tally, day, parts};
 use crate::Clock;
 
 const WIDE: usize = 1264;
@@ -85,14 +85,16 @@ const WILTS: i64 = 4;
 /// How many visits long the spider makes its web larger, before the kiwi takes it out.
 const WEB: i64 = 9;
 pub const CARRIES_SPIDER: &str = "k-spider";
+pub const NOTICES_SNAIL: &str = "k-snail";
+pub const CARRIES_SNAIL: &str = "k-snail-out";
 /// What it does at night, when it cannot sleep.
-const QUIET: [&str; 14] = ["k-chairreads", "k-reads-belly", "k-tea", "k-tea-table", "k-telescope", "k-coffee", "k-coffee-sits", "k-dreams", "k-sky", "k-paints", "k-types", "k-snail", "k-behind", "k-looks"];
+const QUIET: [&str; 13] = ["k-chairreads", "k-reads-belly", "k-tea", "k-tea-table", "k-telescope", "k-coffee", "k-coffee-sits", "k-dreams", "k-sky", "k-paints", "k-types", "k-behind", "k-looks"];
 /// Where the snail can be.
 const SNAILS: [&str; 6] = ["snail-floor", "snail-shelf", "snail-frame", "snail-chair", "snail-wall", "snail-lamp"];
 /// From how many books on one of the piles is as high as it gets, and good to sleep on.
 const HIGH_PILE: usize = 78;
 
-const IDEAS: [Pose; 46] = [
+const IDEAS: [Pose; 45] = [
     pose("k-looks", "", 0, ALWAYS, When::Any),
     pose("k-dances", "radio", 0, ALWAYS, When::Any),
     pose("k-dances-leap", "radio", 0, ALWAYS, When::Any),
@@ -134,7 +136,6 @@ const IDEAS: [Pose; 46] = [
     pose("k-brushes", "", 0, ALWAYS, When::Washing),
     pose("k-worm", "", 0, ALWAYS, When::Dry),
     pose("k-leaves", "", 0, ALWAYS, When::Autumn),
-    pose("k-snail", "", 0, ALWAYS, When::Any),
     pose("k-records", "gramophone", 0, ALWAYS, When::Any),
     pose("k-types", "typewriter", 0, ALWAYS, When::Any),
     pose("k-bath", "tub", 0, ALWAYS, When::Any),
@@ -627,12 +628,29 @@ fn idea(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> Option
     can.get(mix(burrow.earned, 16) % few.max(1)).map(|(_, pose)| pose.part)
 }
 
+/// What it does about its guests, unless it is asleep or has something else to do.
+fn sees_to_guests(burrow: &Burrow, clock: &Clock, southern: bool, has_tree: bool) -> Option<&'static str> {
+    let (above, _) = above(clock, southern);
+    let is_dry = !["a-rain", "a-snow"].contains(&above);
+    let is_now = |part: &str| burrow.did.get(part) == Some(&burrow.earned);
+    let (snail, since) = burrow.snail;
+    let does_spider = burrow.spider.is_some_and(|(since, out)| out.is_none() && burrow.awake - since >= WEB && is_dry);
+    match () {
+        () if does_spider || is_now(CARRIES_SPIDER) => Some(CARRIES_SPIDER),
+        () if is_now(NOTICES_SNAIL) => Some(NOTICES_SNAIL),
+        () if is_now(CARRIES_SNAIL) || snail == Snail::Noticed && is_dry => Some(CARRIES_SNAIL),
+        () if snail == Snail::Inside && burrow.awake - since >= SNAIL_INSIDE && !(has_tree && meet(NOTICES_SNAIL, "w-tree")) => Some(NOTICES_SNAIL),
+        () => None,
+    }
+}
+
 /// What the kiwi does.
 pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'static str {
     let (books, slot, is_night, has_table) = (here(burrow, tally), burrow.earned, is_night(clock), burrow.has("table"));
     let (above, _) = above(clock, southern);
     let (has_tree, on_stump) = (has_tree(books, clock), is_on_stump(burrow, books));
     let feast = celebrates(burrow, clock);
+    let guests = sees_to_guests(burrow, clock, southern, has_tree);
     let has_just_read = ["k-reads", "k-reads2", "k-reads3"].iter().filter_map(|part| burrow.did.get(*part)).any(|did| (1..12).contains(&(slot - did)));
     let mess = burrow.awake.rem_euclid(MESSY);
     match () {
@@ -657,12 +675,12 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
             _ => "k-unpacks",
         },
         () if is_night && burrow.up != Some(slot) => sleeps(burrow, tally, clock),
-        () if is_night => idea(burrow, tally, clock, southern).unwrap_or("k-looks"),
+        () if is_night => guests.or_else(|| idea(burrow, tally, clock, southern)).unwrap_or("k-looks"),
         () if burrow.is_planting() && can_plant(clock, southern) => "k-plants",
-        () if burrow.spider.is_some_and(|(since, out)| out == Some(slot) || out.is_none() && burrow.awake - since >= WEB) && can_plant(clock, southern) => CARRIES_SPIDER,
+        () if guests.is_some() => guests.unwrap_or("k-looks"),
         () if mess == MESSY - 1 && books < CORNERED && !has_tree => if has_table { "k-sweeps-table" } else { "k-sweeps" },
         () if mess == 2 && burrow.awake > MESSY && above != "a-rain" => "k-trash",
-        () if slot % 2 == 0 && feast.is_some_and(|feast| !(has_tree && meet(feast, "w-tree"))) => feast.unwrap_or("k-looks"),
+        () if slot % 3 == 0 && feast.is_some_and(|feast| !(has_tree && meet(feast, "w-tree"))) => feast.unwrap_or("k-looks"),
         () if burrow.is_making("rug") && slot % 2 == 0 => "k-knits",
         () if burrow.is_making("paints") && slot % 2 == 0 => "k-paints",
         () if is_moving(burrow, tally) => {
@@ -740,11 +758,16 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         p.put("a-flag");
     }
     // In the evening it still has the light on.
-    if is_dark && (!is_night || kiwi.is_some_and(|kiwi| !ways_to_sleep(burrow, tally, clock).contains(&kiwi))) {
+    // Now and then it falls asleep with the light on, but nobody walks around in it.
+    let has_light = !is_night || kiwi.is_some_and(|kiwi| !ways_to_sleep(burrow, tally, clock).contains(&kiwi)) || mix(roll, 19) % 4 == 0 && !is("k-sleepwalks");
+    if is_dark && has_light && p.draws("light") {
         p.shine();
     }
     if is_outside {
         p.put("web-mail");
+    }
+    if burrow.snail.0 == Snail::Outside && !is(CARRIES_SNAIL) {
+        p.put("snail-mail");
     }
 
     // It digs for a while before there is a way through.
@@ -839,8 +862,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         let under = high.checked_sub(1).map_or(0, |high| parts::PILES[1].0[high].3);
         p.put_moved("radio", if is("k-perches") { (-102, 1) } else if under > 0 { (31, 2 - under as isize) } else { (0, 0) });
     }
-    // The snail has lived there since they met.
-    if burrow.did.contains_key("k-snail") && !is("k-snail") {
+    if matches!(burrow.snail.0, Snail::Inside | Snail::Noticed) && !is(NOTICES_SNAIL) {
         let can = |place: &&&str| {
             is_free(place) && match **place {
                 "snail-chair" => burrow.has("armchair") && books < SEATED && blanket != Some("chair-blanketback") && !kiwi.is_some_and(|kiwi| IN_CHAIR.contains(&kiwi)),
@@ -850,7 +872,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
             }
         };
         let places: Vec<_> = SNAILS.iter().filter(can).collect();
-        if let Some(place) = places.get(mix(roll, 18) % (places.len() + 1)) {
+        if let Some(place) = places.get(mix(roll, 18) % places.len().max(1)) {
             p.put(place);
         }
     }

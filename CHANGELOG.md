@@ -7,7 +7,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - The kiwi moves around in its sleep, and gets up at night once you have seen all the ways in which it sleeps. Parcels, new books and treats also show at night.
 - It saves up for a radio, and dances to it in three ways. It also has new ways to read, drink coffee and do yoga.
 - It brings home different books in different ways
-- A snail moves in and turns up all over the burrow, flowers on the table wilt over time, and a spider finds a new home
+- A snail sneaks in now and then, until the kiwi notices it and carries it out. Flowers on the table wilt over time, and a spider finds a new home.
 - The burrow hardly ever looks the same twice, and needs cleaning less often. Nothing piles up while the kiwi sleeps.
 - Small flaws in some of the kiwi's pictures are gone
 

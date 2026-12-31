@@ -128,6 +128,8 @@ pub struct Burrow {
     pub noted: Option<(i64, bool)>,
     /// When a spider moved in, as `awake` counts, and when the kiwi carried it outside.
     pub spider: Option<(i64, Option<i64>)>,
+    /// Where the snail is, and since when, as `awake` counts.
+    pub snail: (Snail, i64),
     /// What the last scenes were made of, and what makes this one differ from them.
     pub scenes: Vec<u64>,
     pub dice: i64,
@@ -137,6 +139,23 @@ pub struct Burrow {
 pub const BORN: u32 = 1;
 
 const PAINTS: &str = "k-paints";
+
+/// It comes and goes, so that it stays something special.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Snail {
+    #[default]
+    Away,
+    Inside,
+    /// The kiwi has seen it, and takes it out once it is dry outside.
+    Noticed,
+    /// On the mailbox.
+    Outside,
+}
+
+/// How many visits long the snail is away, inside without being noticed, and on the mailbox.
+const SNAIL_AWAY: i64 = 24;
+pub const SNAIL_INSIDE: i64 = 8;
+const SNAIL_OUTSIDE: i64 = 4;
 
 /// A spider moves in after so many visits, if nothing hangs in its corner yet.
 const SPIDER: i64 = 8;
@@ -293,6 +312,13 @@ impl Burrow {
             if self.spider.is_none() && self.awake >= SPIDER && self.paintings() == 0 {
                 self.spider = Some((self.awake, None));
             }
+            let since = self.awake - self.snail.1;
+            match self.snail.0 {
+                // One guest at a time.
+                Snail::Away if since >= SNAIL_AWAY && self.spider.is_none_or(|(_, out)| out.is_some()) => self.snail = (Snail::Inside, self.awake),
+                Snail::Outside if since >= SNAIL_OUTSIDE => self.snail = (Snail::Away, self.awake),
+                _ => {}
+            }
         }
         let does = scene::does(self, tally, clock, southern);
         let is_first = self.did.insert(does.into(), self.earned) != Some(self.earned);
@@ -301,8 +327,13 @@ impl Burrow {
         if let Some((_, out)) = self.spider.as_mut().filter(|_| does == scene::CARRIES_SPIDER) {
             *out = Some(self.earned);
         }
+        match does {
+            scene::NOTICES_SNAIL => self.snail = (Snail::Noticed, self.awake),
+            scene::CARRIES_SNAIL => self.snail = (Snail::Outside, self.awake),
+            _ => {}
+        }
         // Where things are changes until it looks like none of the last scenes.
-        for dice in 0..12 {
+        for dice in 0..60 {
             self.dice = dice;
             let made_of = scene::made_of(self, tally, clock, southern);
             if !self.scenes.contains(&made_of) {
@@ -605,6 +636,25 @@ mod tests {
             assert!(burrow.scenes.contains(&scene::made_of(&burrow, &read(3), &noon, false)));
         }
         assert!(out == 1 && burrow.spider.is_some_and(|(_, out)| out.is_some()) && burrow.scenes.len() == SCENES);
+    }
+
+    #[test]
+    fn the_snail_comes_is_noticed_carried_out_and_comes_again_later() {
+        for hour in [12, 23] {
+            let clock = Clock { year: 2027, month: 6, day: 12, hour, minute: 30 };
+            let mut burrow = Burrow { met: Some((2026, 5, 9)), seen: 3, owned: vec!["paints".into()], ..Burrow::default() };
+            let mut story = vec![Snail::Away];
+            for _ in 0..500 {
+                come(&mut burrow, &read(3));
+                burrow.remember(&read(3), &clock, false);
+                let does = scene::does(&burrow, &read(3), &clock, false);
+                assert_eq!(does == scene::NOTICES_SNAIL, burrow.snail.0 == Snail::Noticed && story.last() == Some(&Snail::Inside));
+                if story.last() != Some(&burrow.snail.0) {
+                    story.push(burrow.snail.0);
+                }
+            }
+            assert!(story.len() > 8 && story.iter().zip([Snail::Away, Snail::Inside, Snail::Noticed, Snail::Outside].iter().cycle()).all(|(is, should)| is == should), "{story:?}");
+        }
     }
 
     #[test]
