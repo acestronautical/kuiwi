@@ -3,6 +3,8 @@
 mod parts;
 mod scene;
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 pub use scene::{Room, picture, whereabouts};
@@ -53,23 +55,23 @@ const fn thing(id: &'static str, name: &'static str, cost: usize) -> Thing {
 /// In the order in which the kiwi wants them.
 pub const THINGS: [Thing; 18] = [
     thing("rug", "A knitting set", 40),
-    thing("fern", "A fern", 40),
-    thing("paints", "Paint", 50),
-    thing("table", "A little table", 60),
-    thing("cushion", "A cushion and a blanket", 60),
-    thing("tea", "A tea set", 80),
-    thing("flags", "Paper flags", 40),
-    thing("armchair", "A better armchair", 120),
-    thing("kite", "A kite", 70),
-    thing("umbrella", "An umbrella", 60),
-    thing("weights", "Weights", 100),
-    thing("telescope", "A telescope", 150),
-    thing("music", "A xylophone", 150),
-    thing("game", "A board game", 120),
-    thing("nest", "A soft nest", 150),
-    thing("tub", "A wash tub", 100),
-    thing("gramophone", "A gramophone", 150),
-    thing("typewriter", "A typewriter", 120),
+    thing("fern", "A fern", 30),
+    thing("paints", "Paint", 40),
+    thing("table", "A little table", 40),
+    thing("cushion", "A cushion and a blanket", 40),
+    thing("tea", "A tea set", 50),
+    thing("flags", "Paper flags", 30),
+    thing("armchair", "A better armchair", 80),
+    thing("kite", "A kite", 40),
+    thing("umbrella", "An umbrella", 40),
+    thing("weights", "Weights", 60),
+    thing("telescope", "A telescope", 80),
+    thing("music", "A xylophone", 70),
+    thing("game", "A board game", 60),
+    thing("nest", "A soft nest", 80),
+    thing("tub", "A wash tub", 60),
+    thing("gramophone", "A gramophone", 80),
+    thing("typewriter", "A typewriter", 70),
 ];
 
 /// What is gone the day after. These take turns, so there is always another one to look forward to.
@@ -108,7 +110,16 @@ pub struct Burrow {
     pub moved: Option<i64>,
     /// The day someone first came: the year, the month and the day.
     pub met: Option<(i32, u32, u32)>,
+    /// When it planted its tree, and how many books were finished by then.
+    pub planted: Option<(i64, usize)>,
+    /// When it last did what it does when nothing else is going on.
+    pub did: BTreeMap<String, i64>,
 }
+
+/// It plants a tree once so many books are finished.
+const PLANTS: usize = 5;
+/// After how many more of them the tree has grown again.
+const GROWN: [usize; 5] = [2, 6, 12, 20, 30];
 
 /// It comes by after a third of a book.
 const WALK: u32 = u64::BITS / 3;
@@ -221,6 +232,34 @@ impl Burrow {
         self.owned.last().is_some_and(|last| last == id) && self.unpacked.is_some_and(|unpacked| (0..MAKING).contains(&(self.earned - unpacked)))
     }
 
+    /// Remembers what it does, so that it does something else for a while.
+    pub fn remember(&mut self, tally: &Tally, clock: &Clock, southern: bool) {
+        if whereabouts(self, tally, clock) == Room::First {
+            self.did.insert(scene::does(self, tally, clock, southern).into(), self.earned);
+        }
+    }
+
+    /// When it is dry it plants a tree, if there is nothing else to do. Returns whether it does.
+    pub fn plant(&mut self, tally: &Tally, clock: &Clock, southern: bool) -> bool {
+        let is_busy = self.is_carrying() || self.is_unpacking() || self.treat().is_some();
+        let plants = self.planted.is_none() && tally.finished >= PLANTS && !is_busy && scene::can_plant(clock, southern);
+        if plants {
+            self.planted = Some((self.earned, tally.finished));
+        }
+        plants
+    }
+
+    /// Whether it plants its tree just now.
+    pub fn is_planting(&self) -> bool {
+        self.planted.is_some_and(|(planted, _)| planted == self.earned)
+    }
+
+    /// How big the tree is, from 1 to 6.
+    pub fn tree(&self, tally: &Tally) -> Option<usize> {
+        let (_, books) = self.planted?;
+        Some(1 + GROWN.iter().filter(|grown| tally.finished >= books + **grown).count())
+    }
+
     /// Someone buys what it wants. Returns whether there were enough points.
     pub fn give(&mut self, tally: &Tally) -> bool {
         let Some((next, price)) = self.next().filter(|(_, price)| *price <= self.points(tally)) else { return false };
@@ -328,6 +367,7 @@ mod tests {
             picture(burrow, &read(2), &clock, whereabouts(burrow, &read(2), &clock), false, 1264).gray
         };
         let mut burrow = Burrow::default();
+        let morning = Clock { year: 2027, month: 6, day: 1, hour: 9, minute: 0 };
         burrow.visit(&read(2));
         assert!(burrow.is_carrying() && burrow.give(&read(2)) && !burrow.is_carrying());
         for _ in 0..8 {
@@ -335,6 +375,7 @@ mod tests {
             burrow.visit(&read(2));
             assert!(look(&burrow, 9) == before && look(&burrow, 17) == before, "time alone changes nothing");
             come(&mut burrow, &read(2));
+            burrow.remember(&read(2), &morning, false);
             assert!(look(&burrow, 9) != before);
         }
         assert!(burrow.has("rug"));
@@ -371,7 +412,7 @@ mod tests {
         assert_eq!(burrow.points(&read(9)), 80);
         come(&mut burrow, &read(9));
         assert!(burrow.treat().is_none());
-        assert_eq!(burrow.next().map(|(next, price)| (next.id, price)), Some(("paints", 30)));
+        assert_eq!(burrow.next().map(|(next, price)| (next.id, price)), Some(("paints", 20)));
     }
 
     #[test]
@@ -387,7 +428,40 @@ mod tests {
             wishes.extend(burrow.next().map(|(next, price)| (next.id, price)));
             assert!(burrow.give(&much));
         }
-        assert_eq!(wishes[..7], [("rug", 20), ("takeout", 10), ("ice", 10), ("puzzle", 20), ("cake", 20), ("takeout", 10), ("fern", 100)]);
+        assert_eq!(wishes[..7], [("rug", 20), ("takeout", 10), ("ice", 10), ("puzzle", 20), ("cake", 20), ("takeout", 10), ("fern", 80)]);
+    }
+
+    #[test]
+    fn it_plants_a_tree_that_grows_with_every_few_books() {
+        let at = |month, hour| Clock { year: 2027, month, day: 11, hour, minute: 0 };
+        let mut burrow = Burrow { met: Some((2026, 5, 9)), ..Burrow::default() };
+        burrow.visit(&read(5));
+        assert!(!burrow.plant(&read(5), &at(6, 12), false), "it carries a book");
+        come(&mut burrow, &read(5));
+        assert!(!burrow.plant(&read(4), &at(6, 12), false) && !burrow.plant(&read(5), &at(6, 23), false) && burrow.tree(&read(5)).is_none());
+        assert!(burrow.plant(&read(5), &at(6, 12), false) && burrow.is_planting() && !burrow.plant(&read(5), &at(6, 12), false));
+        come(&mut burrow, &read(5));
+        assert!(!burrow.is_planting());
+        assert_eq!([0, 5, 7, 11, 17, 25, 35, 900].map(|books| burrow.tree(&read(books))), [1, 1, 2, 3, 4, 5, 6, 6].map(Some));
+        let all: Vec<_> = [1, 4, 6, 10].map(|month| picture(&burrow, &read(35), &at(month, 12), Room::First, false, 1264).gray).into();
+        assert!((1..4).all(|n| all[n] != all[n - 1]));
+    }
+
+    #[test]
+    fn it_does_not_repeat_itself_soon_and_goes_on_while_nobody_reads() {
+        let at = |month, hour| Clock { year: 2027, month, day: 11, hour, minute: 0 };
+        let (mut burrow, mut before) = (Burrow { met: Some((2026, 5, 9)), ..Burrow::default() }, Vec::new());
+        burrow.visit(&read(3));
+        for n in 0..60 {
+            come(&mut burrow, &read(3));
+            let clock = at(n % 12 + 1, [9, 13, 20][n as usize % 3]);
+            burrow.remember(&read(3), &clock, false);
+            let does = scene::does(&burrow, &read(3), &clock, false);
+            burrow.remember(&read(3), &clock, false);
+            assert_eq!(scene::does(&burrow, &read(3), &clock, false), does);
+            assert!(!before.iter().rev().take(7).any(|did| *did == does), "{does} again, visit {n}");
+            before.push(does);
+        }
     }
 
     #[test]

@@ -36,7 +36,6 @@ enum When {
     Dry,
     /// While the sun shines, outside or not.
     Sun,
-    Day,
     Stars,
     Rain,
     Snow,
@@ -75,7 +74,7 @@ const HIGH_PILE: usize = 78;
 /// From how many on there is no floor left, until there is a second room.
 const SEA: usize = FIRST - 2;
 
-const IDEAS: [Pose; 42] = [
+const IDEAS: [Pose; 41] = [
     pose("k-looks", "", 0, ALWAYS, When::Any),
     pose("k-dances", "", 0, ALWAYS, When::Any),
     pose("k-coffee", "", 0, ALWAYS, When::Any),
@@ -93,7 +92,6 @@ const IDEAS: [Pose; 42] = [
     pose("k-standson", "", 0, EARLY, When::Any),
     pose("k-perches", "", 0, EARLY, When::Any),
     pose("k-letter", "", 5, ALWAYS, When::Any),
-    pose("k-swings", "", 0, ALWAYS, When::Day),
     pose("k-shelves", "", 3, EARLY, When::Any),
     pose("k-hero", "cushion", 1, ALWAYS, When::Any),
     pose("k-straightens", "paints", 0, SEATED - 1, When::Any),
@@ -155,8 +153,8 @@ fn easter(year: i32) -> i64 {
 /// How many books are in the picture of the kiwi itself. They are missing from the shelf or the piles meanwhile.
 fn held(part: &str) -> usize {
     match part {
-        "k-back" | "k-carries" | "k-carries-push" | "k-carries-hug" | "k-carries-home" | "k-chairreads" | "k-hero" | "k-reads" | "k-shelves" | "l-ladder" | "l-reads" => 1,
-        "k-reads2" | "l-naps" => 2,
+        "k-back" | "k-carries" | "k-carries-push" | "k-carries-hug" | "k-carries-home" | "k-chairreads" | "k-hero" | "k-reads" | "k-shelves" | "l-ladder" | "l-naps" | "l-reads" => 1,
+        "k-reads2" => 2,
         "k-reads3" => 3,
         "k-balances" => 4,
         "k-tent" => 15,
@@ -203,6 +201,23 @@ impl Picture {
             }
         }
         picture
+    }
+
+    /// The tree it planted, as it is in this season.
+    fn grow(&mut self, stage: usize, month: u32, is_dark: bool) {
+        let season = match month {
+            _ if stage < 3 => "summer",
+            3..=5 => "spring",
+            10 | 11 => "autumn",
+            12 | 1 | 2 => "winter",
+            _ => "summer",
+        };
+        let name = format!("g-{stage}-{season}");
+        let mut layer = Layer::open(&name);
+        if is_dark {
+            layer.pixels.as_chunks_mut::<2>().0.iter_mut().for_each(|pixel| pixel[0] = (u32::from(pixel[0]) * 150 / 255) as u8);
+        }
+        self.put_layer(&name, layer);
     }
 
     /// The table is higher than the stump.
@@ -332,7 +347,7 @@ pub fn whereabouts(burrow: &Burrow, tally: &Tally, clock: &Clock) -> Room {
     if burrow.moved == Some(burrow.earned) {
         return Room::Library;
     }
-    let is_busy = if is_night(clock) { kept(tally.finished) < held("l-naps") } else { burrow.is_carrying() || burrow.is_unpacking() || burrow.treat().is_some() };
+    let is_busy = if is_night(clock) { kept(tally.finished) < held("l-naps") } else { burrow.is_planting() || burrow.is_carrying() || burrow.is_unpacking() || burrow.treat().is_some() };
     let is_away = !is_busy && mix(burrow.earned, 9) % 3 == 0;
     if Room::is_dug(tally) && is_away { Room::Library } else { Room::First }
 }
@@ -411,19 +426,12 @@ fn library(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool) -> Pict
     p
 }
 
-fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern: bool) -> Picture {
-    let (books, today, slot) = (tally.finished, day(clock), burrow.earned);
-    let is_night = is_night(clock);
-    let is_dark = !(7..19).contains(&clock.hour);
-    // It does not leave its tree up for long.
-    let is_holiday = clock.month == 12 && (10..=26).contains(&clock.day);
-    let has_room = books < parts::SHELF + 10;
-    let has_tree = is_holiday && has_room;
-    let on_stump = burrow.has("fern") && (CORNERED..=FIRST).contains(&books);
+/// What it is like outside, and the month as it is in the north.
+fn above(clock: &Clock, southern: bool) -> (&'static str, u32) {
     let month = if southern { (clock.month + 5) % 12 + 1 } else { clock.month };
-    let weather = mix(today, 5) % 10;
+    let weather = mix(day(clock), 5) % 10;
     let above = match month {
-        _ if is_dark => "a-night",
+        _ if !(7..19).contains(&clock.hour) => "a-night",
         12 if weather < 3 => "a-snow",
         1 | 2 if weather < 4 => "a-snow",
         3..=11 if weather < 2 => "a-rain",
@@ -431,25 +439,66 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         10 | 11 => "a-autumn",
         _ => "a-day",
     };
-    let has_table = burrow.has("table");
-    let fits = |pose: &&Pose| {
+    (above, month)
+}
+
+/// Whether it is light and dry.
+fn is_fine(clock: &Clock, southern: bool) -> bool {
+    !["a-rain", "a-snow", "a-night"].contains(&above(clock, southern).0)
+}
+
+/// It is up in the evening too.
+pub fn can_plant(clock: &Clock, southern: bool) -> bool {
+    !is_night(clock) && !["a-rain", "a-snow"].contains(&above(clock, southern).0)
+}
+
+fn has_tree(tally: &Tally, clock: &Clock) -> bool {
+    clock.month == 12 && (10..=26).contains(&clock.day) && tally.finished < parts::SHELF + 10
+}
+
+fn is_on_stump(burrow: &Burrow, books: usize) -> bool {
+    burrow.has("fern") && (CORNERED..=FIRST).contains(&books)
+}
+
+/// What it does when nothing else is going on: one of those it has not done for the longest time.
+fn idea(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> Option<&'static str> {
+    let (books, is_dark, has_table) = (tally.finished, !(7..19).contains(&clock.hour), burrow.has("table"));
+    let (above, _) = above(clock, southern);
+    let (has_tree, on_stump) = (has_tree(tally, clock), is_on_stump(burrow, books));
+    let goes_on = |pose: &Pose| burrow.did.get(pose.part) == Some(&burrow.earned);
+    let fits = |pose: &Pose| {
         let is_time = match pose.when {
             When::Any => true,
             When::Dry => above != "a-rain",
-            When::Sun => !["a-rain", "a-snow", "a-night"].contains(&above),
-            When::Day => !is_dark,
+            When::Sun => is_fine(clock, southern),
             When::Stars => is_dark,
             When::Rain => above == "a-rain",
             When::Snow => above == "a-snow",
             When::Autumn => above == "a-autumn",
-            When::Morning => (7..11).contains(&clock.hour),
-            When::Washing => (7..10).contains(&clock.hour) || clock.hour >= 21,
+            When::Morning => goes_on(pose) || (7..11).contains(&clock.hour),
+            When::Washing => goes_on(pose) || (7..10).contains(&clock.hour) || clock.hour >= 21,
         };
         is_time && (pose.needs.is_empty() || burrow.has(pose.needs)) && (pose.books.0..=pose.books.1).contains(&books) && !(has_tree && meet(pose.part, "w-tree")) && !((on_stump || has_table) && ON_STUMP.contains(&pose.part)) && !(on_stump && AT_TABLE.contains(&pose.part)) && !(has_table && pose.part == "k-waters") && (pose.part != "k-tea-table" || burrow.has("tea"))
     };
+    // It goes on until someone has read again.
+    if let Some(pose) = IDEAS.iter().find(|pose| goes_on(pose) && fits(pose)) {
+        return Some(pose.part);
+    }
+    let last = |pose: &Pose| burrow.did.get(pose.part).copied().unwrap_or(-1);
+    let mut can: Vec<_> = IDEAS.iter().enumerate().filter(|(_, pose)| fits(pose)).collect();
+    can.sort_by_key(|(n, pose)| (last(pose), mix(*n as i64, 4)));
+    let few = can.len().div_ceil(3);
+    can.get(mix(burrow.earned, 16) % few.max(1)).map(|(_, pose)| pose.part)
+}
+
+/// What the kiwi does.
+pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'static str {
+    let (books, slot, is_night, has_table) = (tally.finished, burrow.earned, is_night(clock), burrow.has("table"));
+    let (above, _) = above(clock, southern);
+    let (has_tree, on_stump) = (has_tree(tally, clock), is_on_stump(burrow, books));
     let feast = celebrates(burrow, clock);
     let mess = slot.rem_euclid(MESSY);
-    let kiwi = is_here.then(|| match () {
+    match () {
         // Later the chair is full of books.
         () if is_night => {
             match () {
@@ -477,27 +526,42 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
             Some("weights" | "nest" | "tub" | "gramophone" | "table" | "armchair") => "k-unpacks-big",
             _ => "k-unpacks",
         },
-        () if mess == MESSY - 1 && !has_table && books < CORNERED && !has_tree => "k-sweeps",
+        () if burrow.is_planting() && can_plant(clock, southern) => "k-plants",
+        () if mess == MESSY - 1 && books < CORNERED && !has_tree => if has_table { "k-sweeps-table" } else { "k-sweeps" },
         () if mess == 0 && slot > 0 && above != "a-rain" => "k-trash",
         () if slot % 2 == 0 && feast.is_some_and(|feast| !(has_tree && meet(feast, "w-tree"))) => feast.unwrap_or("k-looks"),
         () if burrow.is_making("rug") && slot % 2 == 0 => "k-knits",
         () if burrow.is_making("paints") && slot % 2 == 0 => "k-paints",
-        () if (DIGS..=FIRST).contains(&books) && mix(slot, 15) % 3 == 0 => "k-digs",
+        () if (DIGS..=FIRST).contains(&books) && mix(slot, 15) % 5 == 0 => "k-digs",
         // It looks whether something has come.
         () if burrow.ordered.is_some() && above != "a-rain" => "k-mail",
         // Now and then it reads along.
-        () if (1..=books).contains(&tally.reading.len().min(3)) && !has_tree && mix(slot, 3) % 7 == 0 => match tally.reading.len() {
+        () if (1..=books).contains(&tally.reading.len().min(3)) && !has_tree && mix(slot, 3) % 9 == 0 => match tally.reading.len() {
             1 => "k-reads",
             2 => "k-reads2",
             _ => "k-reads3",
         },
-        () => {
-            let can: Vec<_> = IDEAS.iter().filter(fits).collect();
-            can[turn(slot, can.len(), 4)].part
-        }
-    });
+        () => idea(burrow, tally, clock, southern).unwrap_or("k-looks"),
+    }
+}
+
+fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern: bool) -> Picture {
+    let (books, today, slot) = (tally.finished, day(clock), burrow.earned);
+    let is_night = is_night(clock);
+    let is_dark = !(7..19).contains(&clock.hour);
+    // It does not leave its tree up for long.
+    let is_holiday = clock.month == 12 && (10..=26).contains(&clock.day);
+    let has_room = books < parts::SHELF + 10;
+    let (has_tree, on_stump) = (has_tree(tally, clock), is_on_stump(burrow, books));
+    let (above, month) = above(clock, southern);
+    let has_table = burrow.has("table");
+    let mess = slot.rem_euclid(MESSY);
+    let kiwi = is_here.then(|| does(burrow, tally, clock, southern));
     if (SEA..=FIRST).contains(&books) {
         let mut p = Picture::open(if is_night { "sea-sleeps-dark" } else if is_dark { "sea-swims-dark" } else { "sea-swims" }, above);
+        if let Some(stage) = burrow.tree(tally) {
+            p.grow(stage, month, is_dark);
+        }
         if is_dark {
             p.put(moon(today));
         } else if above == "a-day" || above == "a-spring" {
@@ -513,6 +577,9 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     let is_free = |place: &str| kiwi.is_none_or(|kiwi| !meet(kiwi, place));
 
     let mut p = Picture::open(if is_dark { "night" } else { "day" }, above);
+    if let Some(stage) = burrow.tree(tally).filter(|_| !is("k-plants")) {
+        p.grow(stage, month, is_dark);
+    }
     if is_dark {
         p.put(moon(today));
     } else if (above == "a-day" || above == "a-spring") && !is("k-kite") {
@@ -536,6 +603,8 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     }
     if burrow.has("rug") && !burrow.is_making("rug") {
         p.put("rug");
+    } else {
+        p.put("rug-old");
     }
     if burrow.has("flags") {
         p.put("flags");
@@ -592,8 +661,9 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
             2 | 3 => Some("chair-blanketback"),
             _ => Some("chair-blanketarm"),
         };
-        blanket.into_iter().for_each(|blanket| p.put(blanket));
         p.put(if cushion_fell { "t-cushion" } else { "chair-cushion" });
+        p.put(arm);
+        blanket.into_iter().for_each(|blanket| p.put(blanket));
         if blanket_fell {
             p.put("t-blanket");
         }

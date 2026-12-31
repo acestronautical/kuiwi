@@ -1007,7 +1007,10 @@ impl<H: Host> Shell<H> {
             let tally = self.host.tally();
             let mut burrow = self.settings().burrow.clone();
             let is_first = burrow.meet(clock);
+            let southern = self.settings().zone.as_deref().is_some_and(crate::burrow::is_southern);
             if burrow.visit(&tally) || is_first {
+                burrow.plant(&tally, clock, southern);
+                burrow.remember(&tally, clock, southern);
                 self.change(|_, settings| settings.burrow = burrow);
             }
         }

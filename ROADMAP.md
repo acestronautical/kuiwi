@@ -9,23 +9,6 @@ Nothing needs an account or talks to Amazon or Kobo. New things stay out of the 
 
 The kiwi without rough edges, books that open at once, and making sure that what is new in 1.8 works.
 
-### The kiwi's pictures
-
-All were lifted out of a drawing of the whole burrow by what differs from the empty one. Where the kiwi stood in front of something just as
-dark, pieces are missing, and where the room was drawn a little differently, bits of it came along.
-
-- [ ] The other half: a new way to cut them out keeps everything inside an outline and nothing outside it. It works for all that were drawn
-      into the empty burrow. Those that were drawn into the furnished one or outside need another way, or are drawn again.
-- [ ] Missing pieces: the kite's middle, the rim of the umbrella, the arm of the chair when its cushion is on the floor
-- [ ] Bits of the old room: around the naps and the box of books in the library, under the kiwi hanging upside down, at the feet while
-      eating, below the snow kiwi, and the white patches behind the lamp it swings on
-- [ ] Outlines that are too rough: sleeping in the chair, and digging
-- [ ] White slivers between toes, in corners and around the furniture, which show on the gray walls at night
-- [ ] Pieces of floor that belong to the rug and the chair, so that they fit wherever they stand
-- [ ] A check that finds straight cuts and holes in every picture, so that they do not come back
-- [ ] Looking at every scene once by day, in the evening and at night, with few books and with many
-- [ ] Taking out the pictures that are no longer used
-
 ### The kiwi's life
 
 It never gets sick, sad or hungry when you do not read, and says next to nothing.
@@ -33,8 +16,6 @@ It never gets sick, sad or hungry when you do not read, and says next to nothing
 - [ ] More for it to do in its second room, which has four scenes, and the first has more than forty
 - [ ] Seeing how it feels over weeks of real reading: how often it comes by, what things cost, and whether anything repeats too soon
 
-- [ ] A tree above the burrow that starts as a seedling and grows with the books, bare in winter, with blossoms in spring and leaves that turn
-- [ ] A worn rug to begin with
 - [ ] Going out now and then, to the forest or the library, and bringing something home
 
 ### Opening books

@@ -905,6 +905,11 @@ impl SettingsScreen {
 
     fn draw_burrow(&mut self, c: &mut Canvas, settings: &Settings, status: &Status) {
         let (w, h) = (c.width(), c.height());
+        let southern = settings.zone.as_deref().is_some_and(burrow::is_southern);
+        if let Some((burrow, tally)) = &mut self.trial {
+            burrow.plant(tally, &status.clock, southern);
+            burrow.remember(tally, &status.clock, southern);
+        }
         let (burrow, tally) = self.trial.clone().unwrap_or_else(|| (settings.burrow.clone(), self.tally.clone()));
         let burrow = &burrow;
         // What is tried out can be bought too.
@@ -914,7 +919,6 @@ impl SettingsScreen {
             Some(room) if Room::is_dug(&tally) => room,
             _ => *self.room.insert(burrow::whereabouts(burrow, &tally, &status.clock)),
         };
-        let southern = settings.zone.as_deref().is_some_and(burrow::is_southern);
         let now = (burrow.clone(), tally.clone(), burrow::day(&status.clock), status.clock.hour, room, c.size().0);
         if self.scene.as_ref().is_none_or(|(then, _)| *then != now) {
             let picture = burrow::picture(burrow, &tally, &status.clock, room, southern, c.size().0 as usize);
