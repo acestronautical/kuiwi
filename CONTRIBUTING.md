@@ -32,6 +32,9 @@ The web browser is a program of its own, and only shows up in the menus once it 
 
 ## Working on it
 
+The release workflow runs the whole workspace test suite without debug symbols or incremental build files.
+To use the same settings locally, run `CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 cargo test --locked --workspace`.
+
 ```sh
 cargo test --workspace                                       # needs no Kindle
 git config core.hooksPath tools/hooks                        # checks what GitHub would, before each push

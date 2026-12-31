@@ -179,9 +179,11 @@ mod tests {
                 list(&|n| format!(r#"<itemref idref="c{n}"/>"#)),
             ));
             add("t.ncx", &format!(r#"<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>{}</navMap></ncx>"#, list(&|n| format!(r#"<navPoint id="p{n}"><navLabel><text>Chapter {n}</text></navLabel><content src="c{n}.xhtml"/></navPoint>"#))));
+            // Keep two chapters above the 32 KiB packing limit without laying out thousands of lines.
+            let padding = "x".repeat(17 * 1024);
             for n in 1..=chapters {
-                let days = (0..150 + n * 7).map(|day| format!("<p>On day {day} of week {n} the crew saw <i>whales</i> and nothing else.</p>")).collect::<String>();
-                add(&format!("c{n}.xhtml"), &format!(r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{n}</title></head><body><h1>Chapter {n}</h1>{days}</body></html>"#));
+                let days = (0..12 + n).map(|day| format!("<p>On day {day} of week {n} the crew saw <i>whales</i> and nothing else.</p>")).collect::<String>();
+                add(&format!("c{n}.xhtml"), &format!(r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{n}</title></head><body><h1 data-note="{padding}">Chapter {n}</h1>{days}</body></html>"#));
             }
             zip.finish().unwrap();
         };
@@ -194,7 +196,7 @@ mod tests {
             (book.pages(), chapters, (1..=book.pages()).step_by(17).map(|page| book.text(page).unwrap()).collect::<Vec<_>>())
         };
 
-        write(20);
+        write(8);
         let mut first = open(style.clone(), None, None);
         let counted = all(&mut first);
         let (parts, kept) = (first.laid_out().0, first.layouts());
@@ -205,7 +207,8 @@ mod tests {
         assert_eq!((again.is_laid_out(), again.laid_out()), (true, (parts, 1.0)));
         assert_eq!(again.page_of(&place).unwrap(), counted.0 / 2);
         assert_eq!(all(&mut again), counted);
-        assert_eq!(again.search("On day 5 of").unwrap().len(), first.search("On day 5 of").unwrap().len());
+        assert_eq!(first.search("On day 5 of").unwrap().len(), 8);
+        assert_eq!(again.search("On day 5 of").unwrap().len(), 8);
 
         // Another size, damage, and half a file are of no use, and do no harm.
         let large = PageStyle { size: 9, ..style.clone() };
@@ -217,7 +220,7 @@ mod tests {
         }
 
         // More chapters, of which only those are counted.
-        write(24);
+        write(10);
         let mut longer = open(style.clone(), None, Some(&kept));
         assert!((parts - 1..=parts).contains(&longer.laid_out().0) && !longer.is_laid_out(), "{:?} of {parts}", longer.laid_out());
         assert_eq!(all(&mut longer), all(&mut open(style.clone(), None, None)));

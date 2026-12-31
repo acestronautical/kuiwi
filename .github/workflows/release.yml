@@ -22,6 +22,9 @@ jobs:
       - name: Get Rust
         run: rustup toolchain install 1.99.1 --profile minimal && rustup default 1.99.1
       - name: Test
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
         run: cargo test --locked --workspace
 
   # At the same time, as each takes minutes.
@@ -41,7 +44,10 @@ jobs:
           mkdir "$RUNNER_TEMP/zig" && tar -xJf zig.tar.xz -C "$RUNNER_TEMP/zig" --strip-components 1 && rm zig.tar.xz
           echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
       - name: Get cargo-zigbuild
-        run: cargo install cargo-zigbuild --version 0.20.1 --locked
+        run: |
+          curl -fsSL -o cargo-zigbuild.tar.gz https://github.com/rust-cross/cargo-zigbuild/releases/download/v0.20.1/cargo-zigbuild-v0.20.1.x86_64-unknown-linux-musl.tar.gz
+          echo "742ed281f15fef6eaf49535ac10ffe98fb57913d0c4c88d6888d794043c05618  cargo-zigbuild.tar.gz" | sha256sum -c
+          tar -xzf cargo-zigbuild.tar.gz -C "$RUNNER_TEMP/zig" cargo-zigbuild
       - name: Compile
         run: tools/device.sh ${{ matrix.part }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -977,16 +977,34 @@ mod tests {
     use crate::burrow::THINGS;
 
     #[test]
-    fn every_hour_with_any_number_of_books_has_a_picture() {
+    fn every_hour_has_the_parts_for_its_picture() {
         let all = Burrow { owned: THINGS.iter().map(|thing| thing.id.into()).collect(), ..Burrow::default() };
-        for (n, books) in [0, 1, 39, 40, 41, 78, 79, 95, 97, 99, 100, 900].into_iter().enumerate() {
+        let empty = Burrow::default();
+        let shelf = parts::SHELF;
+        for (n, books) in [0, 1, shelf - 1, shelf, shelf + 1, DIGS - 1, DIGS, DIGS + 1, OPENS - 1, OPENS, OPENS + 1, 900].into_iter().enumerate() {
             let tally = Tally { finished: books, this_year: books, lately: books, reading: vec!["Emma".into(); n % 4] };
             for hour in 0..24 {
                 let clock = Clock { year: 2027, month: n as u32 + 1, day: 11, hour, minute: 0 };
-                for burrow in [&all, &Burrow::default()] {
-                    assert_eq!(picture(burrow, &tally, &clock, Room::First, false, 600).height, (600 * (HIGH + ROOF) / WIDE) as u32);
+                for burrow in [&all, &empty] {
+                    let is_here = whereabouts(burrow, &tally, &clock) == Room::First;
+                    for name in first(burrow, &tally, &clock, is_here, false, true).1 {
+                        // The lamp lights the wall rather than adding a layer.
+                        part(if name == "light" { "wall" } else { &name });
+                    }
                 }
-                picture(&all, &tally, &clock, Room::Library, true, 1072);
+            }
+        }
+    }
+
+    #[test]
+    fn both_rooms_fit_the_screen_by_day_and_night() {
+        let burrow = Burrow { owned: THINGS.iter().map(|thing| thing.id.into()).collect(), ..Burrow::default() };
+        for (room, wide, finished) in [(Room::First, 600, DIGS), (Room::Library, 1072, 900)] {
+            for hour in [2, 12] {
+                let clock = Clock { year: 2027, month: 6, day: 11, hour, minute: 0 };
+                let page = picture(&burrow, &Tally { finished, ..Tally::default() }, &clock, room, true, wide);
+                let high = wide * (HIGH + ROOF) / WIDE;
+                assert_eq!((page.width, page.height, page.gray.len()), (wide as u32, high as u32, wide * high));
             }
         }
     }
@@ -1057,18 +1075,19 @@ mod tests {
         let clock = Clock { year: 2027, month: 6, day: 11, hour: 12, minute: 0 };
         let shelf = Layer::open("shelf");
         let at = part("shelf");
-        let is_there = |burrow: &Burrow, finished: usize, book: usize| {
-            let there = picture(burrow, &Tally { finished, ..Tally::default() }, &clock, Room::First, false, WIDE).gray;
-            let empty = picture(burrow, &Tally::default(), &clock, Room::First, false, WIDE).gray;
+        let carries = Burrow { brought: Some(0), ..Burrow::default() };
+        let draw = |finished| picture(&carries, &Tally { finished, ..Tally::default() }, &clock, Room::First, false, WIDE).gray;
+        let empty = draw(0);
+        let is_there = |there: &[u8], book: usize| {
             let mut places = shelf.pixels.as_chunks::<2>().0.iter().enumerate().filter(|(_, pixel)| usize::from(pixel[1]) == book);
             places.any(|(n, _)| {
                 let n = (ROOF + at.y + n / shelf.wide) * WIDE + at.x + n % shelf.wide;
                 there[n] != empty[n]
             })
         };
-        let carries = Burrow { brought: Some(0), ..Burrow::default() };
-        assert!(is_there(&carries, 5, 4) && !is_there(&carries, 5, 5), "the fifth is on its back");
-        assert!(is_there(&carries, 6, 5), "and later on the shelf");
+        let five = draw(5);
+        assert!(is_there(&five, 4) && !is_there(&five, 5), "the fifth is on its back");
+        assert!(is_there(&draw(6), 5), "and later on the shelf");
     }
 
     #[test]
