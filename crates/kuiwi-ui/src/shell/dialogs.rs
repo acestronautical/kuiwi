@@ -201,7 +201,7 @@ fn blocked_rows(found: &Blocked, maker: &str, ssh: bool) -> Vec<Row> {
     const AGAIN: &str = "Restart, and look here again.";
     const NO_OTHER: &str = "There is no other way around the block.";
     let row = |name: &str, about: String| (name.to_string(), about, None);
-    let size = if found.sent < 1_000_000 { format!("{} KB", found.sent.div_ceil(1000)) } else { format!("{:.1} MB", found.sent as f64 / 1e6) };
+    let size = widgets::file_size(found.sent);
     let offline = format!("{maker}’s software is offline");
     let mut rows = vec![
         match (&found.running, found.offline, found.stopped) {

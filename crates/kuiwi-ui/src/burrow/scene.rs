@@ -1,6 +1,9 @@
 //! What there is to see in the burrow at some hour, put together from its parts.
 
+mod layers;
+
 use kuiwi_book::Page;
+use layers::{Picture, grays};
 
 use std::hash::{Hash, Hasher};
 
@@ -271,186 +274,6 @@ fn meet(a: &str, b: &str) -> bool {
     a.0 + 10 < b.2 && b.0 + 10 < a.2 && a.1 + 10 < b.3 && b.1 + 10 < a.3
 }
 
-/// Gray and how solid it is, for each pixel.
-struct Layer {
-    wide: usize,
-    pixels: Vec<u8>,
-}
-
-impl Layer {
-    fn open(name: &str) -> Self {
-        let (wide, pixels) = kuiwi_book::layer(part(name).file).expect("our own pictures can be read");
-        Self { wide, pixels }
-    }
-}
-
-/// A picture that is as wide as the burrow, with nothing see-through.
-fn grays(name: &str) -> Vec<u8> {
-    kuiwi_book::grays(part(name).file).expect("our own pictures can be read")
-}
-
-/// The pixels, and the names of what is in it. Without pixels it is only a plan.
-struct Picture(Vec<u8>, Vec<String>);
-
-impl Picture {
-    /// A room, and what is above it.
-    fn open(room: &str, above: &str, is_plan: bool) -> Self {
-        let names = vec![room.into(), above.into()];
-        if is_plan {
-            return Self(Vec::new(), names);
-        }
-        let mut picture = Self(vec![0; WIDE * HIGH], names);
-        for (name, y) in [(room, parts::BURROW), (above, 0)] {
-            let grays = grays(name);
-            picture.0[y * WIDE..][..grays.len()].copy_from_slice(&grays);
-        }
-        picture
-    }
-
-    /// Writes down what comes next. Returns whether it is to be drawn.
-    fn draws(&mut self, name: &str) -> bool {
-        self.1.push(name.into());
-        !self.0.is_empty()
-    }
-
-    /// The tree it planted, or its top, as it is in this season.
-    fn grow(&mut self, which: &str, is_dark: bool) {
-        let name = format!("g-{which}");
-        if !self.draws(&name) {
-            return;
-        }
-        let mut layer = Layer::open(&name);
-        if is_dark {
-            layer.pixels.as_chunks_mut::<2>().0.iter_mut().for_each(|pixel| pixel[0] = (u32::from(pixel[0]) * 150 / 255) as u8);
-        }
-        self.put_layer(&name, layer);
-    }
-
-    /// The same somewhere else, by so much to the right and down.
-    fn put_moved(&mut self, name: &str, (right, down): (isize, isize)) {
-        if self.draws(name) {
-            let (at, layer) = (part(name), Layer::open(name));
-            let to = (at.x.saturating_add_signed(right), at.y.saturating_add_signed(down));
-            self.copy(&layer, (0, 0, layer.wide, layer.pixels.len() / 2 / layer.wide), to);
-        }
-    }
-
-    fn put_around(&mut self, name: &str, (x, y): (usize, usize)) {
-        if !self.draws(name) {
-            return;
-        }
-        let layer = Layer::open(name);
-        let high = layer.pixels.len() / 2 / layer.wide;
-        self.copy(&layer, (0, 0, layer.wide, high), (x - layer.wide / 2, y - high / 2));
-    }
-
-    fn put(&mut self, name: &str) {
-        if self.draws(name) {
-            self.put_layer(name, Layer::open(name));
-        }
-    }
-
-    /// The same with walls that are gray at night.
-    fn put_wall(&mut self, name: &str, is_dark: bool) {
-        if !self.draws(name) {
-            return;
-        }
-        let mut layer = Layer::open(name);
-        if is_dark {
-            layer.pixels.as_chunks_mut::<2>().0.iter_mut().filter(|pixel| pixel[0] > 235).for_each(|pixel| pixel[0] = 187);
-        }
-        self.put_layer(name, layer);
-    }
-
-    fn put_layer(&mut self, name: &str, layer: Layer) {
-        let at = part(name);
-        let high = layer.pixels.len() / 2 / layer.wide;
-        self.copy(&layer, (0, 0, layer.wide, high), (at.x, at.y));
-    }
-
-    /// Puts a piece of a layer somewhere.
-    fn copy(&mut self, layer: &Layer, (left, top, wide, high): (usize, usize, usize, usize), (x, y): (usize, usize)) {
-        for row in 0..high.min((self.0.len() / WIDE).saturating_sub(y)) {
-            for column in 0..wide.min(WIDE.saturating_sub(x)) {
-                let from = 2 * ((top + row) * layer.wide + left + column);
-                let (gray, cover) = (u32::from(layer.pixels[from]), u32::from(layer.pixels[from + 1]));
-                let under = &mut self.0[(y + row) * WIDE + x + column];
-                *under = ((gray * cover + u32::from(*under) * (255 - cover) + 127) / 255) as u8;
-            }
-        }
-    }
-
-    /// Books on shelves, whose layer has the number of each instead of how solid it is.
-    fn shelve(&mut self, name: &str, books: usize) {
-        if self.0.is_empty() {
-            return;
-        }
-        let layer = Layer::open(name);
-        let at = part(name);
-        for (n, pixel) in layer.pixels.as_chunks::<2>().0.iter().enumerate() {
-            if pixel[1] > 0 && usize::from(pixel[1]) <= books {
-                self.0[(at.y + n / layer.wide) * WIDE + at.x + n % layer.wide] = pixel[0];
-            }
-        }
-    }
-
-    /// Books in piles, behind the kiwi or before it.
-    fn pile(&mut self, books: usize, before: bool) {
-        if books == 0 || self.0.is_empty() {
-            return;
-        }
-        let layer = Layer::open("piles");
-        for (n, (heights, _)) in parts::PILES.iter().enumerate().filter(|(_, (_, is_before))| *is_before == before) {
-            let high = parts::GROWS.iter().take(books).filter(|pile| **pile == n).count();
-            if let Some((left, top, wide, tall, x, y)) = high.checked_sub(1).map(|high| heights[high]) {
-                self.copy(&layer, (left, top, wide, tall), (x, y));
-            }
-        }
-    }
-
-    /// The jar on the wall, and what it wishes for.
-    fn hang(&mut self, burrow: &Burrow, tally: &Tally) {
-        self.save_up(burrow.savings(tally));
-        if let Some((next, _)) = burrow.next() {
-            let note = format!("n-{}", next.id);
-            if parts::PARTS.iter().any(|part| part.name == note) {
-                self.put(&note);
-            }
-        }
-    }
-
-    /// The jar with some coins in it, in percent.
-    fn save_up(&mut self, percent: usize) {
-        self.put(match percent {
-            0..10 => "jar-empty",
-            10..40 => "jar-some",
-            40..70 => "jar-half",
-            70..100 => "jar-most",
-            _ => "jar",
-        });
-    }
-
-    /// A lamp shines down a wall, brighter in the middle.
-    fn shine(&mut self) {
-        const TOP: usize = 334;
-        const MIDDLE: usize = 643;
-        if self.0.is_empty() {
-            return;
-        }
-        let wall = grays("wall");
-        for y in TOP..HIGH - parts::BURROW {
-            for x in 0..WIDE {
-                let (n, at, away) = (y * WIDE + x, (parts::BURROW + y) * WIDE + x, x.abs_diff(MIDDLE));
-                let reach = |hundredths: usize| 46 + (y - TOP) * hundredths / 100;
-                if wall[n] > 127 && self.0[at] > 150 && away < reach(62) {
-                    self.0[at] = if away < reach(42) { 0xff } else { 0xdd };
-                }
-            }
-        }
-        self.put("bulb");
-    }
-}
-
 /// Chooses the same all the time for the same number, but without a pattern.
 fn mix(seed: i64, salt: u64) -> usize {
     let mut n = (seed as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ salt.wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -510,19 +333,19 @@ pub fn picture(burrow: &Burrow, tally: &Tally, clock: &Clock, room: Room, southe
     let is_here = whereabouts(burrow, tally, clock) == room;
     let mut p = if room == Room::Library { library(burrow, tally, clock, is_here) } else { first(burrow, tally, clock, is_here, southern, false) };
     // Sixteen grays are all there is.
-    p.0.iter_mut().for_each(|gray| *gray = ((u16::from(*gray) + 8) / 17 * 17) as u8);
-    let mut gray = vec![p.0[WIDE / 2]; WIDE * ROOF];
+    p.pixels.iter_mut().for_each(|gray| *gray = ((u16::from(*gray) + 8) / 17 * 17) as u8);
+    let mut gray = vec![p.pixels[WIDE / 2]; WIDE * ROOF];
     if room == Room::First
         && let Some(stage) = burrow.tree(tally)
         && stage == OLD
     {
         let (above, month) = above(clock, southern);
-        let mut top = Picture(gray, Vec::new());
+        let mut top = Picture { pixels: gray, names: Vec::new() };
         top.grow(&format!("{stage}-{}-top", season(stage, month)), above == "a-night");
-        gray = top.0;
+        gray = top.pixels;
         gray.iter_mut().for_each(|gray| *gray = ((u16::from(*gray) + 8) / 17 * 17) as u8);
     }
-    gray.append(&mut p.0);
+    gray.append(&mut p.pixels);
     let high = HIGH + ROOF;
     let whole = Page { width: WIDE as u32, height: high as u32, gray, cover: true };
     if wide == WIDE { whole } else { crate::Canvas::shrink(&whole, wide, wide * high / WIDE) }
@@ -560,7 +383,7 @@ fn library(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool) -> Pict
     let is_dark = !(7..19).contains(&clock.hour);
     let mut p = Picture::open("library", if is_dark { "a-forest-night" } else { "a-forest" }, false);
     if is_dark {
-        for (gray, wall) in p.0[parts::BURROW * WIDE..].iter_mut().zip(grays("library-wall")) {
+        for (gray, wall) in p.pixels[parts::BURROW * WIDE..].iter_mut().zip(grays("library-wall")) {
             if wall > 127 {
                 *gray = (u32::from(*gray) * 187 / 255) as u8;
             }
@@ -656,7 +479,15 @@ fn idea(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> Option
             When::Morning => goes_on(pose) || (7..11).contains(&clock.hour),
             When::Washing => goes_on(pose) || (7..10).contains(&clock.hour) || clock.hour >= 21,
         };
-        is_time && (pose.needs.is_empty() || burrow.has(pose.needs)) && (pose.books.0..=pose.books.1).contains(&books) && !(has_tree && meet(pose.part, "w-tree")) && !((on_stump || has_table) && ON_STUMP.contains(&pose.part)) && !(on_stump && AT_TABLE.contains(&pose.part)) && !(has_table && pose.part == "k-waters") && (pose.part != "k-tunnel" || Room::is_dug(tally)) && (pose.part != "k-tea-table" || burrow.has("tea"))
+        is_time
+            && (pose.needs.is_empty() || burrow.has(pose.needs))
+            && (pose.books.0..=pose.books.1).contains(&books)
+            && !(has_tree && meet(pose.part, "w-tree"))
+            && !((on_stump || has_table) && ON_STUMP.contains(&pose.part))
+            && !(on_stump && AT_TABLE.contains(&pose.part))
+            && !(has_table && pose.part == "k-waters")
+            && (pose.part != "k-tunnel" || Room::is_dug(tally))
+            && (pose.part != "k-tea-table" || burrow.has("tea"))
     };
     // It goes on until someone has read again.
     if let Some(pose) = IDEAS.iter().find(|pose| goes_on(pose) && fits(pose)) {
@@ -755,8 +586,25 @@ pub fn made_of(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) ->
     let plan = first(burrow, tally, clock, true, southern, true);
     let mut hasher = std::hash::DefaultHasher::new();
     let is_small = |name: &&String| ["jar", "s-", "n-", "g-", "a-flag"].iter().any(|start| name.starts_with(start));
-    plan.1.iter().filter(|name| !is_small(name)).for_each(|name| name.hash(&mut hasher));
+    plan.names.iter().filter(|name| !is_small(name)).for_each(|name| name.hash(&mut hasher));
     hasher.finish()
+}
+
+/// The jar on the wall, and what the kiwi wishes for.
+fn hang(p: &mut Picture, burrow: &Burrow, tally: &Tally) {
+    p.put(match burrow.savings(tally) {
+        0..10 => "jar-empty",
+        10..40 => "jar-some",
+        40..70 => "jar-half",
+        70..100 => "jar-most",
+        _ => "jar",
+    });
+    if let Some((next, _)) = burrow.next() {
+        let note = format!("n-{}", next.id);
+        if parts::PARTS.iter().any(|part| part.name == note) {
+            p.put(&note);
+        }
+    }
 }
 
 fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern: bool, is_plan: bool) -> Picture {
@@ -784,7 +632,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         if burrow.ordered.is_some() {
             p.put("a-flag");
         }
-        p.hang(burrow, tally);
+        hang(&mut p, burrow, tally);
         return p;
     }
     let is = |name: &str| kiwi == Some(name);
@@ -809,7 +657,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     // In the evening it still has the light on.
     // Now and then it falls asleep with the light on, but nobody walks around in it.
     let has_light = !is_night || kiwi.is_some_and(|kiwi| !ways_to_sleep(burrow, tally, clock).contains(&kiwi)) || mix(roll, 19) % 4 == 0 && !is("k-sleepwalks");
-    if is_dark && has_light && p.draws("light") {
+    if is_dark && has_light {
         p.shine();
     }
     if is_outside {
@@ -848,7 +696,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     for n in (painted.saturating_sub(PLACES.len())..painted).filter(|n| web.is_none() || n % PLACES.len() > 0) {
         p.put_around(PAINTINGS[n % PAINTINGS.len()], PLACES[n % PLACES.len()]);
     }
-    p.hang(burrow, tally);
+    hang(&mut p, burrow, tally);
     if burrow.has("fern") && books < CORNERED && !is("k-waters") {
         p.put("fern");
     }
@@ -974,6 +822,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use layers::Layer;
     use crate::burrow::THINGS;
 
     #[test]
@@ -987,7 +836,7 @@ mod tests {
                 let clock = Clock { year: 2027, month: n as u32 + 1, day: 11, hour, minute: 0 };
                 for burrow in [&all, &empty] {
                     let is_here = whereabouts(burrow, &tally, &clock) == Room::First;
-                    for name in first(burrow, &tally, &clock, is_here, false, true).1 {
+                    for name in first(burrow, &tally, &clock, is_here, false, true).names {
                         // The lamp lights the wall rather than adding a layer.
                         part(if name == "light" { "wall" } else { &name });
                     }
@@ -1115,7 +964,7 @@ mod tests {
             burrow.come_by();
             burrow.visit(&tally);
             burrow.remember(&tally, &clock, false);
-            let names = first(&burrow, &tally, &clock, true, false, true).1;
+            let names = first(&burrow, &tally, &clock, true, false, true).names;
             let now = names.iter().find(|name| name.starts_with("e-")).cloned();
             assert_eq!(now.is_some(), names.iter().any(|name| name == "k-paints"));
             if let Some(now) = &now {

@@ -7,6 +7,10 @@ use crate::related::show_number;
 use crate::state::View;
 use crate::{BookInfo, Status, icons};
 
+pub fn file_size(bytes: u64) -> String {
+    if bytes < 1_000_000 { format!("{} KB", bytes.div_ceil(1000)) } else { format!("{:.1} MB", bytes as f64 / 1e6) }
+}
+
 /// The action under a finger. Later areas lie on top of earlier ones.
 pub fn hit<A: Copy>(touch: &[(Rect, A)], x: f32, y: f32) -> Option<A> {
     touch.iter().rev().find(|(area, _)| area.contains(x, y)).map(|(_, action)| *action)

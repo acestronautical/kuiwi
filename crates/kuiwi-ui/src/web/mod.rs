@@ -110,10 +110,6 @@ pub struct Browser {
     asked: bool,
 }
 
-fn bytes(size: u64) -> String {
-    if size < 1_000_000 { format!("{} KB", size.div_ceil(1000)) } else { format!("{:.1} MB", size as f64 / 1e6) }
-}
-
 /// The part of an address that says whose site it is.
 fn site(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
@@ -465,7 +461,7 @@ impl Browser {
             Panel::Choices { .. } => self.draw_choices(c),
             Panel::Offer => {
                 let (name, size) = &self.offer;
-                let size = size.map(|size| format!(" ({})", bytes(size))).unwrap_or_default();
+                let size = size.map(|size| format!(" ({})", widgets::file_size(size))).unwrap_or_default();
                 let text = format!("{name}{size} will be added to your library.");
                 let (r, places) = widgets::dialog(c, "Download this book?", &text, &["CANCEL", "DOWNLOAD"]);
                 self.cover(c, r, Action::Show(Panel::None));

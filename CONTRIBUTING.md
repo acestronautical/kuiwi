@@ -61,3 +61,10 @@ public key in `kuiwi/ssh/authorized_keys` on the Kindle's drive first.
 | [crates/kuiwi-demo](crates/kuiwi-demo), [demo](demo) | The demo |
 | [web](web) | The web browser, a program of its own |
 | [vendor](vendor) | Libraries with [changes of ours](vendor/CHANGES.md) |
+
+Keep device access behind the UI's `Host` interface. The library and catalog each own their state and input,
+with layout and touch targets in their respective `draw.rs` modules. Shared screen components go in `widgets`.
+The shell coordinates screens; it does not install or start the device environment.
+
+Kuiwi builds a `kuiwi/` folder with `kuiwi-start` and `assets/version`. Unkindle installs that folder and
+manages device startup and recovery. Neither project needs a checkout of the other to build.
