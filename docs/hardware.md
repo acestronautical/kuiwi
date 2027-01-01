@@ -65,13 +65,14 @@ Those tests do not verify power control, connection or suspend on those readers.
 ## Kindle
 
 Names follow FBInk's generation numbering, not Amazon's store generations.
-Unkindle requires an already jailbroken device and firmware 5.12.2.2 or later.
+Unkindle requires an already jailbroken device. Setup checks the processor, USB mode
+and startup tools rather than rejecting a model or firmware version by age.
 Identifying a USB device or drawing at its resolution does not establish support.
 
 | Family | Status or integration notes |
 |---|---|
 | Kindle 1, 2, DX/DX Graphite, 3 (Keyboard), 4/4 Black | Outside the current installer and touchscreen architecture |
-| Touch and Paperwhite 1 | Outside the firmware floor |
+| Touch and Paperwhite 1 | Untested; run setup’s checks and report the result |
 | Paperwhite 2, Basic 1 | Recognized; verify CPU features and firmware before use |
 | Voyage | Tested |
 | Paperwhite 3, Paperwhite 4, Oasis 2 | Similar to tested models; not verified |

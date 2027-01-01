@@ -40,7 +40,7 @@ It can't open KFX or remove DRM.
 your reader. The original software stays installed. **Setup is experimental.** Back up your files
 and read the [setup and recovery guide](https://acestronautical.github.io/unkindle/guide.html) first.
 
-- **Kindle:** already jailbroken, firmware 5.12.2.2 or later, passcode off.
+- **Kindle:** already jailbroken, touchscreen, passcode off. Untested models are welcome.
 - **Kobo:** no jailbreak needed.
 - **Both:** use Chrome or Edge on a computer. The reader must appear as a writable USB drive.
 
@@ -61,8 +61,8 @@ If you use two readers, see [what sync shares](https://acestronautical.github.io
 I started Kuiwi because I liked the screen and buttons on my 2019 Kindle Oasis, but I didn't want a storefront on it.
 
 A good screen can outlast the store behind it. In May 2026, [Amazon ended downloads and registration](https://www.amazon.com/gp/help/customer/display.html?nodeId=TRXsYxKJr4WTdsVs2P)
-for Kindles released in 2012 or earlier. Kuiwi can't run on those models. On supported readers,
-you can keep adding and reading your own books without depending on a store.
+for Kindles released in 2012 or earlier. That's why it matters to me that you can add books offline.
+The Kindle Touch and first Paperwhite are untested. If you try setup, please report how it goes.
 
 <img src="docs/workbench.jpg" width="78%" alt="Readers and cables on the desk where Kuiwi is tested">
 
