@@ -36,9 +36,9 @@ mod here {
     /// Where Unkindle keeps notes while it runs.
     pub const RUN: &str = "/var/tmp/unkindle";
 
-    pub fn open(buttons: bool, data: &Path) -> Result<(Device, Power)> {
+    pub fn open(buttons: bool, data: &Path, model: &str) -> Result<(Device, Power)> {
         let power = Power::listen()?;
-        Ok((Device::new(buttons, data), power))
+        Ok((Device::new(buttons, data, model), power))
     }
 
     /// How far each book was read in Amazon's software.

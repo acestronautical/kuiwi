@@ -73,16 +73,16 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 10] = [
     (
         "Kiwi",
         &[
-            ("The burrow", "Look in under Settings, Extras, Kiwi. Tap the scene to see what Kiwi is up to. Tap three times quickly for pages tracked, daily average and books finished this week and month."),
-            ("Books", "When you finish reading a book here, Kiwi takes a copy home. Kiwi chooses what to read and sometimes goes back to an old favourite."),
-            ("Footprints", "After 25 new pages, even across books, Kiwi comes by in the reading menu. You can visit then or keep reading."),
-            ("The jar", "Kiwi saves a coin for every 25 new pages. Rereading a page does not count twice. Kiwi buys things without help. Tap the jar or wish note to check savings."),
+            ("The burrow", "Look in under Settings, Extras, Kiwi. Tap the scene to see what he's up to. Tap three times quickly for pages tracked, daily average and books finished this week and month."),
+            ("Books", "When you finish a book, he takes a copy home. He chooses what to read and sometimes goes back to an old favourite."),
+            ("Footprints", "After 25 new pages, even across books, he comes by in the reading menu. You can visit then or keep reading."),
+            ("The jar", "He saves a coin for every 25 new pages. Rereading a page does not count twice. His wish stays on the wall until he buys it. Tap the jar or note to check savings."),
         ],
     ),
     (
         "If something goes wrong",
         &[
-            ("Going back to the stock interface", "Press the power button seven times quickly. This works even if Kuiwi is stuck. Kuiwi comes back at the next restart."),
+            ("Using the original software", "Press the power button seven times quickly to switch to Amazon’s or Kobo’s software. This works even if Kuiwi is stuck. Restart to open Kuiwi again unless you chose to try it just once."),
             ("Restarting", "Hold the power button and tap Restart, or open Settings, Device options. If nothing responds, hold the button for about 40 seconds."),
             ("Updating Kuiwi", "Open Settings, About Kuiwi, and tap Check for Updates."),
             ("A book will not open", "It may be damaged or locked with DRM."),

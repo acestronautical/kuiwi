@@ -12,7 +12,7 @@ use std::{
 
 use anyhow::{Context, Result};
 
-use super::screen::About;
+use super::{frame::Viewport, screen::About};
 
 const EV_SYN: u16 = 0;
 const EV_KEY: u16 = 1;
@@ -28,15 +28,17 @@ const Y: u16 = 0x36;
 const TRACKING_ID: u16 = 0x39;
 /// Where the motion sensor's chip puts which way is up, on Kindles.
 const WAY_UP: u16 = PRESSURE;
-/// The same on Kobos, where it comes with the page buttons.
+/// Kobo's main controls report rotation even on models without page buttons.
 const RAW: u16 = 3;
 /// The upper and the lower page button.
 const PAGE_UP: u16 = if cfg!(feature = "kobo") { 193 } else { 104 };
 const PAGE_DOWN: u16 = if cfg!(feature = "kobo") { 194 } else { 109 };
 const POWER: u16 = 116;
+const BTN_TOOL_PEN: u16 = 0x140;
 const BTN_TOUCH: u16 = 0x14a;
-/// The cover, on Kobos.
+/// The cover on Kobos shares its code with F1 on a keyboard.
 const COVER: u16 = 59;
+const KEY_A: u16 = 30;
 
 /// `struct input_event` on a 32-bit device.
 #[repr(C)]
@@ -182,6 +184,8 @@ pub enum Hand {
     Apart,
     /// The upper page button, when it is held upright, or the lower one.
     Button { upper: bool },
+    Pad { dx: i8, dy: i8 },
+    Select(bool),
     /// The power button, going down or up. A Kindle hears it too, and sleeps or wakes.
     Power { down: bool },
     /// The power button has been down for a while.
@@ -197,8 +201,15 @@ enum Protocol {
     #[default]
     Slots,
     Single,
+    Button { legacy_axes: bool },
     Snow,
     Phoenix,
+}
+
+impl Protocol {
+    fn legacy_axes(&self) -> bool {
+        matches!(self, Self::Single | Self::Button { legacy_axes: true })
+    }
 }
 
 fn slotless_protocol(product: &str, major: bool, button: bool) -> Protocol {
@@ -233,17 +244,21 @@ struct Touch {
 
 impl Touch {
     fn take(&mut self, mut event: Event, scale: impl Fn(i32, i32) -> (f32, f32), is_beside: impl Fn((f32, f32)) -> bool, hands: &mut Vec<Hand>) {
-        // The Mini reports pressure instead of a tracking ID. Treat it as one slot.
-        if self.protocol == Protocol::Single && event.kind == EV_ABS {
-            event.code = match event.code {
-                ABS_X => X,
-                ABS_Y => Y,
-                PRESSURE => {
-                    event.value = if event.value == 0 { -1 } else { 0 };
-                    TRACKING_ID
+        // Panels without tracking IDs report one contact through pressure or BTN_TOUCH.
+        if matches!(self.protocol, Protocol::Single | Protocol::Button { .. }) {
+            match (&self.protocol, event.kind, event.code) {
+                (_, EV_ABS, ABS_X | ABS_Y) if self.protocol.legacy_axes() => {
+                    event.code = if event.code == ABS_X { X } else { Y };
                 }
+                (Protocol::Button { legacy_axes: false }, EV_ABS, X | Y) => {}
+                (Protocol::Single, EV_ABS, PRESSURE) | (Protocol::Button { .. }, EV_KEY, BTN_TOUCH) => {
+                    event.kind = EV_ABS;
+                    event.code = TRACKING_ID;
+                    event.value = if event.value == 0 { -1 } else { 0 };
+                }
+                (_, EV_SYN, _) => {}
                 _ => return,
-            };
+            }
         }
         // Slotless panels report contact IDs, then either individual or collective lifts.
         if matches!(self.protocol, Protocol::Snow | Protocol::Phoenix) {
@@ -337,22 +352,23 @@ fn touch_range(name: &str, protocol: &Protocol, swapped: bool, size: (usize, usi
 }
 
 pub struct Hands {
-    screen: Device,
+    screen: Option<Device>,
     buttons: Option<Device>,
     motion: Option<Device>,
-    power: Vec<Device>,
+    controls: Vec<Device>,
     news: Option<News>,
     touch: Touch,
     /// The least and most of each axis.
     range: Range,
-    size: (usize, usize),
+    view: Viewport,
     about: About,
 }
 
 impl Hands {
-    pub fn open(size: (usize, usize), about: About) -> Result<Self> {
+    pub fn open(view: Viewport, about: About) -> Result<Self> {
         let (mut screen, mut buttons, mut motion) = (None, None, None);
-        let (mut power, mut names) = (Vec::new(), Vec::new());
+        let (mut controls, mut names) = (Vec::new(), Vec::new());
+        let mut pad = false;
         for entry in read_dir("/dev/input").context("cannot look for the touchscreen")?.flatten() {
             if !entry.file_name().to_string_lossy().starts_with("event") {
                 continue;
@@ -360,79 +376,102 @@ impl Hands {
             let file = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC).open(entry.path());
             let Ok(file) = file else { continue };
             let device = Device { file };
+            if about.five_way() && (device.has(EV_KEY, 194) || device.has(EV_KEY, 191) || device.has(EV_KEY, PAGE_UP)) {
+                pad |= [103, 105, 106, 108, 194].iter().all(|&code| device.has(EV_KEY, code));
+                controls.push(device);
+                continue;
+            }
             if device.has(EV_ABS, X) && device.has(EV_ABS, Y) {
-                let protocol = if !device.has(EV_ABS, SLOT) && (cfg!(feature = "kobo") || about.name.starts_with(b"Basic 3\0")) {
+                let protocol = if !device.has(EV_ABS, TRACKING_ID) && device.has(EV_KEY, BTN_TOUCH) {
+                    Protocol::Button { legacy_axes: false }
+                } else if !device.has(EV_ABS, SLOT) && (cfg!(feature = "kobo") || about.name.starts_with(b"Basic 3\0")) {
                     let product = std::env::var("PRODUCT").unwrap_or_default();
                     slotless_protocol(&product, device.has(EV_ABS, TOUCH_MAJOR), device.has(EV_KEY, BTN_TOUCH))
                 } else {
                     Protocol::Slots
                 };
                 screen = Some((device, protocol));
-            } else if cfg!(feature = "kobo") && screen.is_none() && device.has(EV_ABS, ABS_X) && device.has(EV_ABS, ABS_Y) && device.has(EV_ABS, PRESSURE) {
-                screen = Some((device, Protocol::Single));
+            } else if screen.is_none() && device.has(EV_ABS, ABS_X) && device.has(EV_ABS, ABS_Y) && !device.has(EV_KEY, BTN_TOOL_PEN)
+                && (device.has(EV_KEY, BTN_TOUCH) || cfg!(feature = "kobo") && device.has(EV_ABS, PRESSURE))
+            {
+                let protocol = if device.has(EV_ABS, PRESSURE) { Protocol::Single } else { Protocol::Button { legacy_axes: true } };
+                screen = Some((device, protocol));
             } else if device.has(EV_KEY, PAGE_UP) && device.has(EV_KEY, PAGE_DOWN) {
                 buttons = Some(device);
-            } else if device.has(EV_ABS, WAY_UP) && device.name() == "bma_interrupt" {
+            } else if !cfg!(feature = "kobo") && kindle_motion(&about.name, &device.name(), |kind, code| device.has(kind, code)) {
+                println!("orientation sensor: {}", device.name());
                 motion = Some(device);
+            } else if cfg!(feature = "kobo") && device.has(EV_KEY, KEY_A) {
+                continue;
             } else if device.has(EV_KEY, POWER) {
                 // Never grabbed: a Kindle and Unkindle need it as well.
-                power.push(device);
+                controls.push(device);
                 let behind = canonicalize(Path::new("/sys/class/input").join(entry.file_name()).join("device/device"));
                 names.extend(behind.ok().and_then(|path| Some(path.to_str()?.strip_prefix("/sys")?.to_string())));
+            } else if cfg!(feature = "kobo") && (device.has(EV_KEY, COVER) || device.has(EV_MSC, RAW)) && !device.has(EV_KEY, BTN_TOOL_PEN) {
+                controls.push(device);
             }
         }
-        let (screen, protocol) = screen.context("cannot find the touchscreen")?;
-        screen.grab();
+        let (screen, protocol, range) = if let Some((screen, protocol)) = screen {
+            screen.grab();
+            let (x, y) = if protocol.legacy_axes() { (ABS_X, ABS_Y) } else { (X, Y) };
+            let ((_, left, right), (_, top, bottom)) = (screen.axis(x), screen.axis(y));
+            let name = screen.name();
+            let range = touch_range(&name, &protocol, about.swapped, view.panel, ((left, right), (top, bottom)));
+            println!("touch: {name}, {left} to {right} and {top} to {bottom}, {protocol:?}, using {range:?}");
+            (Some(screen), protocol, range)
+        } else if pad {
+            (None, Protocol::default(), Range::default())
+        } else {
+            anyhow::bail!("cannot find the touchscreen or a supported five-way controller");
+        };
         // Leave a shared page/power device visible to Unkindle's recovery listener.
         let shared = buttons.as_ref().is_some_and(|device| device.has(EV_KEY, POWER));
         if let Some(buttons) = &buttons && !shared {
             buttons.grab();
         }
-        let (x, y) = if protocol == Protocol::Single { (ABS_X, ABS_Y) } else { (X, Y) };
-        let ((_, left, right), (_, top, bottom)) = (screen.axis(x), screen.axis(y));
-        let name = screen.name();
-        let range = touch_range(&name, &protocol, about.swapped, size, ((left, right), (top, bottom)));
-        println!("touch: {name}, {left} to {right} and {top} to {bottom}, {protocol:?}, using {range:?}");
-        println!("page buttons: {}, motion: {}, power buttons: {}, shared: {shared}", buttons.is_some(), motion.is_some(), power.len() + usize::from(shared));
+        println!("page buttons: {}, motion: {}, other controls: {}, shared: {shared}", buttons.is_some(), motion.is_some(), controls.len());
         println!("power buttons: {names:?}");
         let news = News::listen(names);
         if news.is_none() {
             println!("cannot hear when the power button is held");
         }
         let touch = Touch { protocol, ..Touch::default() };
-        Ok(Self { screen, buttons, motion, power, news, touch, range, size, about })
+        Ok(Self { screen, buttons, motion, controls, news, touch, range, view, about })
     }
 
     pub fn has_buttons(&self) -> bool {
-        self.buttons.is_some()
+        self.buttons.is_some() || self.about.five_way()
     }
 
     pub fn files(&self) -> Vec<RawFd> {
-        let devices = [Some(&self.screen), self.buttons.as_ref(), self.motion.as_ref()].into_iter().flatten();
+        let devices = [self.screen.as_ref(), self.buttons.as_ref(), self.motion.as_ref()].into_iter().flatten();
         let news = self.news.iter().map(|news| news.file.as_raw_fd());
-        devices.chain(&self.power).map(|device| device.file.as_raw_fd()).chain(news).collect()
+        devices.chain(&self.controls).map(|device| device.file.as_raw_fd()).chain(news).collect()
     }
 
     /// Whether it is upside down now.
     pub fn flipped(&self) -> bool {
-        let now = self.motion.as_ref().and_then(|motion| held(motion.axis(WAY_UP).0));
+        let now = self.motion.as_ref().and_then(|motion| held(&self.about.name, motion.axis(WAY_UP).0));
         // Those that only tell when that changes may already have, before Kuiwi.
         now.map_or(self.about.turned == 2, |now| now == Hand::Held { sideways: false, flipped: true })
     }
 
     pub fn read(&mut self) -> Result<Vec<Hand>> {
         let mut hands = Vec::new();
-        let (((left, right), (top, bottom)), (w, h)) = (self.range, self.size);
+        let (((left, right), (top, bottom)), (w, h)) = (self.range, self.view.size);
         let About { swapped, mirrored, .. } = self.about;
         let part = |now: i32, from: i32, to: i32| (now - from) as f32 / (to - from).max(1) as f32;
         let place = |x: i32, y: i32| {
             let (x, y) = (part(x, left, right), part(y, top, bottom));
             let (x, y) = if swapped { (y, x) } else { (x, y) };
             let (x, y) = (if mirrored[0] { 1.0 - x } else { x }, if mirrored[1] { 1.0 - y } else { y });
-            (x * (w - 1) as f32, y * (h - 1) as f32)
+            self.view.touch(x, y)
         };
-        for event in self.screen.read()? {
-            self.touch.take(event, place, |(x, y)| x < 0.0 || y < 0.0 || x > w as f32 || y > h as f32, &mut hands);
+        if let Some(screen) = &mut self.screen {
+            for event in screen.read()? {
+                self.touch.take(event, place, |(x, y)| x < 0.0 || y < 0.0 || x > w as f32 || y > h as f32, &mut hands);
+            }
         }
         if let Some(buttons) = &mut self.buttons {
             // 1 is down, 0 is up, and 2 is still down.
@@ -440,16 +479,23 @@ impl Hands {
                 (EV_KEY, PAGE_UP, 1) => Some(Hand::Button { upper: true }),
                 (EV_KEY, PAGE_DOWN, 1) => Some(Hand::Button { upper: false }),
                 (EV_KEY, POWER, 0 | 1) => Some(Hand::Power { down: event.value == 1 }),
-                (EV_KEY, COVER, 0 | 1) if cfg!(feature = "kobo") => Some(Hand::Cover { closed: event.value == 1 }),
-                (EV_MSC, RAW, way) => held_raw(way),
+                _ if cfg!(feature = "kobo") => kobo_control(event),
                 _ => None,
             }));
         }
-        for device in &mut self.power {
-            let pressed = device.read()?.into_iter().filter(|event| (event.kind, event.code) == (EV_KEY, POWER) && event.value != 2);
+        for device in &mut self.controls {
             let name = device.name();
             let apart = self.news.is_some() && is_told_apart(&name);
-            hands.extend(pressed.filter_map(|event| {
+            hands.extend(device.read()?.into_iter().filter_map(|event| {
+                if (event.kind, event.code) != (EV_KEY, POWER) {
+                    if self.about.five_way() && event.kind == EV_KEY {
+                        return five_way(event.code, event.value);
+                    }
+                    return if cfg!(feature = "kobo") { kobo_control(event) } else { None };
+                }
+                if event.value == 2 {
+                    return None;
+                }
                 let down = event.value == 1;
                 println!("{name}: {}", if down { "pressed" } else { "let go" });
                 (down || !apart).then_some(Hand::Power { down })
@@ -461,25 +507,109 @@ impl Hands {
         }
         if let Some(motion) = &mut self.motion {
             let turned = motion.read()?.into_iter().filter(|event| (event.kind, event.code) == (EV_ABS, WAY_UP));
-            hands.extend(turned.filter_map(|event| held(event.value)));
+            hands.extend(turned.filter_map(|event| held(&self.about.name, event.value)));
         }
         Ok(hands)
     }
 }
 
-/// The chip in a Kobo: upside down, upright, then each side. Others are lying flat.
-fn held_raw(code: i32) -> Option<Hand> {
-    (0x17..=0x1a).contains(&code).then(|| Hand::Held { sideways: code > 0x18, flipped: code == 0x17 || code == 0x19 })
+fn five_way(code: u16, value: i32) -> Option<Hand> {
+    match (code, value) {
+        (104 | 191, 1) => Some(Hand::Button { upper: true }),
+        (109 | 193, 1) => Some(Hand::Button { upper: false }),
+        (194 | 28, 0 | 1) => Some(Hand::Select(value == 1)),
+        (103, 1 | 2) => Some(Hand::Pad { dx: 0, dy: -1 }),
+        (108, 1 | 2) => Some(Hand::Pad { dx: 0, dy: 1 }),
+        (105, 1 | 2) => Some(Hand::Pad { dx: -1, dy: 0 }),
+        (106, 1 | 2) => Some(Hand::Pad { dx: 1, dy: 0 }),
+        _ => None,
+    }
 }
 
-/// The chip counts from 15: upright, upside down, then each side. Others are face down.
-fn held(code: i32) -> Option<Hand> {
+fn kobo_control(event: Event) -> Option<Hand> {
+    match (event.kind, event.code, event.value) {
+        (EV_KEY, COVER, 0 | 1) => Some(Hand::Cover { closed: event.value == 1 }),
+        (EV_MSC, RAW, way @ 0x17..=0x1a) => Some(Hand::Held { sideways: way > 0x18, flipped: way == 0x17 || way == 0x19 }),
+        _ => None,
+    }
+}
+
+/// Kindle accelerometers reuse ABS_PRESSURE. Don't mistake a pen or finger for rotation.
+fn kindle_motion(model: &[u8], name: &str, has: impl Fn(u16, u16) -> bool) -> bool {
+    (name == "bma_interrupt" || model.starts_with(b"Oasis\0") || model.starts_with(b"Scribe"))
+        && has(EV_ABS, WAY_UP)
+        && !has(EV_KEY, BTN_TOOL_PEN)
+        && !has(EV_KEY, BTN_TOUCH)
+        && !has(EV_KEY, POWER)
+        && !has(EV_ABS, ABS_X)
+        && !has(EV_ABS, X)
+}
+
+fn held(model: &[u8], code: i32) -> Option<Hand> {
+    // The original Oasis reports three portrait positions in each direction.
+    if model.starts_with(b"Oasis\0") {
+        return match code {
+            15..=20 => Some(Hand::Held { sideways: false, flipped: code % 2 == 0 }),
+            21 | 22 => Some(Hand::Held { sideways: true, flipped: code == 21 }),
+            _ => None,
+        };
+    }
     (15..=18).contains(&code).then(|| Hand::Held { sideways: code > 16, flipped: code % 2 == 0 })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn five_way_repeats_moves_but_not_clicks_or_page_turns() {
+        assert_eq!(five_way(105, 2), Some(Hand::Pad { dx: -1, dy: 0 }));
+        assert_eq!(five_way(194, 1), Some(Hand::Select(true)));
+        assert_eq!(five_way(194, 2), None);
+        assert_eq!(five_way(194, 0), Some(Hand::Select(false)));
+        assert_eq!(five_way(104, 1), five_way(191, 1));
+        assert_eq!(five_way(109, 1), five_way(193, 1));
+        assert_eq!(five_way(191, 2), None);
+    }
+
+    #[test]
+    fn first_oasis_has_two_extra_portrait_pairs_before_landscape() {
+        for code in [15, 17, 19] {
+            assert_eq!(held(b"Oasis\0", code), Some(Hand::Held { sideways: false, flipped: false }));
+            assert_eq!(held(b"Oasis\0", code + 1), Some(Hand::Held { sideways: false, flipped: true }));
+        }
+        assert_eq!(held(b"Oasis\0", 21), Some(Hand::Held { sideways: true, flipped: true }));
+        assert_eq!(held(b"Oasis\0", 22), Some(Hand::Held { sideways: true, flipped: false }));
+        assert_eq!(held(b"Oasis 3\0", 17), Some(Hand::Held { sideways: true, flipped: false }));
+        assert_eq!(held(b"Scribe\0", 19), None);
+    }
+
+    #[test]
+    fn kindle_rotation_does_not_claim_pen_touch_or_power_devices() {
+        let pressure = (EV_ABS, PRESSURE);
+        let sensor = |model: &[u8], name, extra| kindle_motion(model, name, |k, c| (k, c) == pressure || (k, c) == extra);
+        assert!(sensor(b"Oasis\0", "sensor", pressure));
+        assert!(sensor(b"Oasis 3\0", "bma_interrupt", pressure));
+        assert!(sensor(b"Scribe 2\0", "kx132", pressure));
+        assert!(!sensor(b"Voyage\0", "unknown", pressure));
+        for extra in [(EV_KEY, BTN_TOOL_PEN), (EV_KEY, BTN_TOUCH), (EV_KEY, POWER), (EV_ABS, ABS_X), (EV_ABS, X)] {
+            assert!(!sensor(b"Scribe\0", "sensor", extra));
+        }
+    }
+
+    #[test]
+    fn kobo_rotation_and_cover_events_do_not_require_page_keys() {
+        let raw = |value| kobo_control(Event { kind: EV_MSC, code: RAW, value, ..Event::default() });
+        assert_eq!(raw(0x17), Some(Hand::Held { sideways: false, flipped: true }));
+        assert_eq!(raw(0x18), Some(Hand::Held { sideways: false, flipped: false }));
+        assert_eq!(raw(0x19), Some(Hand::Held { sideways: true, flipped: true }));
+        assert_eq!(raw(0x1a), Some(Hand::Held { sideways: true, flipped: false }));
+        assert_eq!(raw(0x1b), None);
+        let cover = |value| kobo_control(Event { kind: EV_KEY, code: COVER, value, ..Event::default() });
+        assert_eq!(cover(1), Some(Hand::Cover { closed: true }));
+        assert_eq!(cover(0), Some(Hand::Cover { closed: false }));
+        assert_eq!(cover(2), None);
+    }
 
     fn replay(protocol: Protocol, frames: &[&[(u16, i32)]]) -> Vec<Hand> {
         let mut touch = Touch { protocol, ..Touch::default() };
@@ -514,6 +644,20 @@ mod tests {
             &[(PRESSURE, 0)],
         ];
         assert_eq!(replay(Protocol::Single, frames), [Hand::Down(30., 40.), Hand::Moved(50., 40.), Hand::Up, Hand::Down(50., 40.), Hand::Up]);
+    }
+
+    #[test]
+    fn touch_button_tracks_panels_without_contact_ids() {
+        for (legacy_axes, x, y) in [(true, ABS_X, ABS_Y), (false, X, Y)] {
+            let frames: &[&[_]] = &[
+                &[(BTN_TOUCH, 1), (x, 30), (y, 40)],
+                &[(x, 50)],
+                &[(BTN_TOUCH, 0)],
+                &[(BTN_TOUCH, 1)],
+                &[(BTN_TOUCH, 0)],
+            ];
+            assert_eq!(replay(Protocol::Button { legacy_axes }, frames), [Hand::Down(30., 40.), Hand::Moved(50., 40.), Hand::Up, Hand::Down(50., 40.), Hand::Up]);
+        }
     }
 
     #[test]

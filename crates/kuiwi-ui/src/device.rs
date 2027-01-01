@@ -73,7 +73,7 @@ pub struct Offer {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Lights {
     pub brightness: Option<u8>,
-    /// Whether the brightness follows the light in the room, on a Kindle that can tell.
+    /// Whether the brightness follows the light in the room, on readers with a sensor.
     pub auto: Option<bool>,
     pub warmth: Option<u8>,
 }
@@ -188,6 +188,7 @@ pub struct Status {
     /// The clock in words, as the settings ask for it.
     pub time: String,
     pub battery: u8,
+    pub cover_battery: Option<u8>,
     pub charging: bool,
     /// How warm the battery is, in degrees Celsius, where it says so.
     pub warmth_of_battery: Option<i16>,
@@ -427,8 +428,8 @@ impl Brand {
     /// What leads to the maker's own interface. A Kindle does not restart for it, as Amazon's software would be online for a while.
     pub fn to_stock(self) -> &'static str {
         match self {
-            Brand::Kindle => "Switch to stock interface",
-            Brand::Kobo => "Reboot into stock interface",
+            Brand::Kindle => "Switch to Amazon’s software",
+            Brand::Kobo => "Restart into Kobo’s software",
         }
     }
 

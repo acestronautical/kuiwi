@@ -44,6 +44,7 @@ fn wait(files: &[RawFd], most: Option<Duration>) {
 struct App {
     shell: Shell<Machine<ours::Device>>,
     canvas: Canvas,
+    cursor: Option<(f32, f32)>,
     screen: Screen,
     panel: Vec<u8>,
     flipped: bool,
@@ -78,20 +79,30 @@ impl App {
             self.screen.forget();
         }
         let turn = if turned_over { self.turn.opposite() } else { self.turn };
-        turn.apply(&self.canvas.gray, self.screen.size, &mut self.panel);
+        turn.apply(&self.canvas.gray, self.screen.view.size, &mut self.panel);
         clean(&mut self.panel);
         let (w, h) = self.canvas.size();
         let (w, h, high) = (w as usize, h as usize, (60.0 * self.canvas.scale()) as usize);
-        self.foot = turn.area(Area { x: 0, y: h - high, w, h: high }, self.screen.size);
+        self.foot = turn.area(Area { x: 0, y: h - high, w, h: high }, self.screen.view.size);
     }
 
     fn draw(&mut self, moving: bool) -> Result<()> {
         let began = Instant::now();
         self.shell.draw(&mut self.canvas)?;
+        if let Some((x, y)) = &mut self.cursor {
+            let (w, h) = self.canvas.size();
+            *x = x.min(w as f32 - 1.0);
+            *y = y.min(h as f32 - 1.0);
+            let (x, y) = (*x / self.canvas.scale(), *y / self.canvas.scale());
+            for (width, gray) in [(8.0, 255), (4.0, 0)] {
+                self.canvas.lines(&[(x - 16.0, y), (x + 16.0, y)], width, gray);
+                self.canvas.lines(&[(x, y - 16.0), (x, y + 16.0)], width, gray);
+            }
+        }
         let drawn = began.elapsed();
         let (w, h) = self.canvas.size();
         self.turn_picture(w > h);
-        let whole = self.screen.size.0 * self.screen.size.1;
+        let whole = self.screen.view.size.0 * self.screen.view.size.1;
         let every = self.shell.settings().flash_every;
         let reading = self.shell.shows_page();
         let chapter = self.shell.chapter();
@@ -164,7 +175,7 @@ impl App {
     fn share(&mut self) -> Result<()> {
         let unkindle = std::path::Path::new(ours::RUN);
         // Older versions of Unkindle cannot change the picture once the computer has the drive.
-        let changes = unkindle.join("show-picture").exists();
+        let changes = !self.screen.about.sunxi && !self.screen.about.five_way() && unkindle.join("show-picture").exists();
         self.shell.draw_sharing(&mut self.canvas, !changes);
         self.turn_picture(false);
         self.screen.show(&self.panel, self.foot, |_| How::Flash)?;
@@ -224,14 +235,14 @@ pub fn has_cable_network() -> bool {
 pub fn start() -> Result<()> {
     let home = std::env::current_exe()?.parent().context("Kuiwi has no folder")?.to_path_buf();
     let screen = Screen::open()?;
-    let (w, h) = screen.size;
-    let dpi = match (screen.about.dpi, w) {
+    let (w, h) = screen.view.size;
+    let dpi = match (screen.about.dpi, screen.view.panel.0) {
         (0, 600) => 167,
         (0, 758) => 212,
         (0, _) => 300,
         (dpi, _) => u32::from(dpi),
     };
-    let mut hands = Hands::open(screen.size, screen.about)?;
+    let mut hands = Hands::open(screen.view, screen.about)?;
         let places = Places {
         books: vec![ours::BOOKS.into()],
         data: home.join("data"),
@@ -245,7 +256,8 @@ pub fn start() -> Result<()> {
     for folder in ours::INNER {
         super::hidden::hide(std::path::Path::new(folder));
     }
-    let (device, mut power) = ours::open(hands.has_buttons(), &places.data)?;
+    let model = String::from_utf8_lossy(&screen.about.name);
+    let (device, mut power) = ours::open(hands.has_buttons(), &places.data, model.trim_end_matches('\0'))?;
     let mut host = Machine::new(device, &places, PageStyle::new(w as u32, h as u32, dpi), None)?;
     host.shelf.take_over(ours::before());
     if let Some(fonts) = ours::STOCK_FONTS {
@@ -257,6 +269,7 @@ pub fn start() -> Result<()> {
     let mut app = App {
         shell: Shell::new(host, settings),
         canvas: Canvas::new(w as u32, h as u32, dpi),
+        cursor: screen.about.five_way().then_some((w as f32 / 2.0, h as f32 / 2.0)),
         screen,
         panel: Vec::new(),
         flipped: hands.flipped(),
@@ -275,7 +288,10 @@ pub fn start() -> Result<()> {
     };
     app.shell.host.device.refresh();
     #[cfg(feature = "kobo")]
-    app.prepare_leaving();
+    // Unkindle cannot replay a refresh that refers to our process's ION layer.
+    if !app.screen.about.sunxi && !app.screen.about.five_way() {
+        app.prepare_leaving();
+    }
     if let Some(accident) = guard::start(std::path::Path::new(ours::RUN)) {
         println!("Kuiwi ended by accident");
         app.shell.tell_of_accident(accident.book.as_deref());
@@ -337,6 +353,7 @@ pub fn start() -> Result<()> {
         }
 
         let mut inputs = Vec::new();
+        let mut cursor_moved = false;
         let mut held = false;
         for hand in hands.read()? {
             if let Hand::Held { sideways, flipped } = hand {
@@ -371,6 +388,10 @@ pub fn start() -> Result<()> {
                 continue;
             }
             if asleep {
+                #[cfg(feature = "kobo")]
+                if matches!(hand, Hand::Down(..) | Hand::Moved(..) | Hand::Up | Hand::Two(..) | Hand::Apart) {
+                    app.shell.host.device.touched_asleep();
+                }
                 continue;
             }
             touched = now;
@@ -379,10 +400,27 @@ pub fn start() -> Result<()> {
                 continue;
             }
             match hand {
-                Hand::Down(x, y) => gestures.down(app.turn.undo((x, y), app.screen.size), now),
-                Hand::Moved(x, y) => gestures.moved(app.turn.undo((x, y), app.screen.size)),
+                Hand::Pad { dx, dy } => {
+                    if let Some((x, y)) = &mut app.cursor {
+                        let (w, h) = app.canvas.size();
+                        let step = (24.0 * app.canvas.scale()).max(1.0);
+                        *x = (*x + step * f32::from(dx)).clamp(0.0, w as f32 - 1.0);
+                        *y = (*y + step * f32::from(dy)).clamp(0.0, h as f32 - 1.0);
+                        if gestures.is_down() {
+                            gestures.moved((*x, *y));
+                        }
+                        cursor_moved = true;
+                    }
+                }
+                Hand::Select(down) => {
+                    if let Some(at) = app.cursor {
+                        if down { gestures.down(at, now); } else { inputs.extend(gestures.up()); }
+                    }
+                }
+                Hand::Down(x, y) => gestures.down(app.turn.undo((x, y), app.screen.view.size), now),
+                Hand::Moved(x, y) => gestures.moved(app.turn.undo((x, y), app.screen.view.size)),
                 Hand::Up => inputs.extend(gestures.up()),
-                Hand::Two(a, b) => gestures.two(app.turn.undo(a, app.screen.size), app.turn.undo(b, app.screen.size)),
+                Hand::Two(a, b) => gestures.two(app.turn.undo(a, app.screen.view.size), app.turn.undo(b, app.screen.view.size)),
                 Hand::Apart => inputs.extend(gestures.apart()),
                 // Upside down, the lower button is the upper one.
                 Hand::Button { upper } => inputs.push(if upper != app.flipped { Input::Forward } else { Input::Back }),
@@ -421,7 +459,7 @@ pub fn start() -> Result<()> {
             app.draw(false)?;
         }
         let busy = !inputs.is_empty();
-        let mut redraw = false;
+        let mut redraw = cursor_moved;
         for input in inputs {
             let began = Instant::now();
             redraw |= app.shell.input(&app.canvas, input)?;

@@ -58,11 +58,11 @@ impl Power {
     }
 }
 
-pub fn open(buttons: bool, data: &Path) -> Result<(Device, Power)> {
+pub fn open(buttons: bool, data: &Path, model: &str) -> Result<(Device, Power)> {
     let (says, say) = pipe()?;
     // SAFETY: sets a flag on our end of the pipe.
     unsafe { libc::fcntl(says.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) };
-    Ok((Device::new(buttons, data, say), Power { says, asleep: false }))
+    Ok((Device::new(buttons, data, say, model), Power { says, asleep: false }))
 }
 
 /// How far each book was read in Kobo's software.

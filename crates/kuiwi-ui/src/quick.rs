@@ -59,6 +59,9 @@ pub fn draw(c: &mut Canvas, settings: &Settings, status: &Status) -> Vec<(Rect, 
     c.text(36.0, 122.0, &status.clock.date(), plain(34.0), Align::Left);
     icons::battery(c, w - 36.0, 52.0, status.battery, status.charging);
     c.text(w - 108.0, 64.0, &format!("{}%", status.battery), plain(34.0), Align::Right);
+    if let Some(level) = status.cover_battery {
+        c.text(w - 36.0, 122.0, &format!("Cover: {level}%"), plain(34.0), Align::Right);
+    }
 
     type Icon = fn(&mut Canvas, f32, f32, u8);
     let circles: [(&str, bool, Icon, Action); 3] = [

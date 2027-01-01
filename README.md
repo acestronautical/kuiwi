@@ -2,8 +2,8 @@
 
 # Kuiwi
 
-**Take back your e-reader.** Replace the stock home screen and reading software on your
-Kindle or Kobo with Kuiwi. Open your library, not a shop.
+**Open your library, not a shop.** Replace the stock home screen and reading software on your
+Kindle or Kobo with Kuiwi.
 
 No ads. No subscriptions. No account required. Your reading history stays on your reader
 unless you choose to share it. Kuiwi is free and open source.
@@ -22,8 +22,8 @@ unless you choose to share it. Kuiwi is free and open source.
 Tap a cover to start reading or open a book of your own. It stays in your browser.
 
 Send books from Calibre or copy EPUBs over USB without converting them. Read offline.
-Choose a font, adjust the margins and line spacing, and save your settings as a theme.
-Hold a word to look it up. You can also highlight passages and export your notes as a text file.
+Browse your Calibre library directly on your reader, scan a QR code to send a book from
+your phone, or download a free classic from Project Gutenberg without leaving Kuiwi.
 
 Kuiwi opens DRM-free EPUB, MOBI, AZW3, PDF, FB2, HTML, plain text and comics (CBZ, CBR, CBT).
 It can't open KFX or remove DRM.
@@ -50,7 +50,7 @@ and read the [setup and recovery guide](https://acestronautical.github.io/unkind
 | Kobo Forma 32 GB | Tested with a development build, not the published installer |
 | Kobo Mini | Experimental: offline reading tested on USB power only |
 | Kindle Oasis 2, Paperwhite 3 and 4 | Not yet tested |
-| Kobo Sage and original Kobo Elipsa | Unsupported displays. Keep the original software |
+| Kobo Sage and original Kobo Elipsa | Experimental display support in development builds only. Not yet tested |
 | Other models | See the [hardware inventory](docs/hardware.md) for limitations. |
 
 Already using Kuiwi? **Settings → About Kuiwi** updates Kuiwi without changing Unkindle.
@@ -61,7 +61,7 @@ If you use two readers, see [what sync shares](https://acestronautical.github.io
 I started Kuiwi because I liked the screen and buttons on my 2019 Kindle Oasis, but I didn't want a storefront on it.
 
 A good screen can outlast the store behind it. In May 2026, [Amazon ended downloads and registration](https://www.amazon.com/gp/help/customer/display.html?nodeId=TRXsYxKJr4WTdsVs2P)
-for Kindles released in 2012 or earlier. That's why it matters to me that you can add books offline.
+for Kindles released in 2012 or earlier. I don't trust Amazon to decide how long I get to use a device I own.
 The Kindle Touch and first Paperwhite are untested. If you try setup, please report how it goes.
 
 <img src="docs/workbench.jpg" width="78%" alt="Readers and cables on the desk where Kuiwi is tested">

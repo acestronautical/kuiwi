@@ -46,6 +46,8 @@ cp "$parts/both/kuiwi-web" "$parts/$device/kuiwi" LICENSE "$out/"
 # The same on a Kobo, apart from what it tells Kuiwi.
 if [ "$device" = kobo ]; then
     sed "s/ on a Kindle/ on a Kobo/; s/--kindle/--kobo/" tools/kindle/kuiwi-start >"$out/kuiwi-start"
+    # Unkindle can bundle a development build with the same version as a release.
+    echo experimental >"$out/assets/sunxi"
 else
     cp tools/kindle/kuiwi-start "$out/"
 fi

@@ -17,7 +17,7 @@ use kuiwi_ui::{Blocked, Clock, Lights, Link, Status, Wireless, state::Settings};
 
 use super::{cable, checks, hash};
 use crate::{
-    device::{Lately, Heat, Joining, Time, address, key, lock, run, settle, ssh, supply},
+    device::{Lately, Heat, Joining, Time, accessories, address, key, lock, run, settle, ssh, supply},
     machine::Hardware,
 };
 
@@ -74,6 +74,7 @@ struct Notes {
 
 /// The thread that talks to the services.
 struct Clerk {
+    manual_off: Option<&'static Path>,
     notes: Arc<Mutex<Notes>>,
     jobs: Receiver<Job>,
     joining: Option<Joining>,
@@ -102,7 +103,7 @@ impl Clerk {
                             }
                         }
                     }
-                    Self::light(lights);
+                    self.light(lights);
                 }
                 Ok(Job::Airplane(on)) => {
                     // Wi-Fi comes back on by itself unless both agree, in this order.
@@ -146,12 +147,16 @@ impl Clerk {
         }
     }
 
-    fn light(lights: Lights) {
+    fn light(&self, lights: Lights) {
         if let Some(auto) = lights.auto {
             set(POWER, "flAuto", if auto { "1" } else { "0" });
         }
         if let (Some(brightness), false) = (lights.brightness, lights.auto == Some(true)) {
             set(POWER, "flIntensity", &brightness.to_string());
+            // On older Paperwhites and Voyage, powerd's lowest setting still lights the LEDs.
+            if let Err(e) = accessories::apply_manual_off(self.manual_off, brightness) {
+                println!("light: cannot turn off {:?}: {e}", self.manual_off);
+            }
         }
         if let Some(warmth) = lights.warmth {
             set(POWER, "currentAmberLevel", &warmth.to_string());
@@ -231,6 +236,8 @@ fn is_charging(status: &str, charging: &str) -> bool {
 }
 
 pub struct Kindle {
+    model: String,
+    cover_battery: Option<u8>,
     notes: Arc<Mutex<Notes>>,
     jobs: Sender<Job>,
     buttons: bool,
@@ -254,7 +261,7 @@ pub struct Kindle {
 }
 
 impl Kindle {
-    pub fn new(buttons: bool, data: &std::path::Path) -> Self {
+    pub fn new(buttons: bool, data: &std::path::Path, model: &str) -> Self {
         let has_sensor = get(POWER, "alsLux").is_some_and(|lux| lux.trim().parse::<i64>().is_ok());
         let auto_file = data.join("auto-brightness");
         let lights = Lights {
@@ -265,9 +272,11 @@ impl Kindle {
         println!("lights: {lights:?}");
         let notes = Arc::new(Mutex::new(Notes { lights, wireless: Wireless::default() }));
         let (jobs, receiver) = channel();
-        let clerk = Clerk { notes: notes.clone(), jobs: receiver, joining: None, saved: None };
+        let clerk = Clerk { manual_off: accessories::manual_off(model), notes: notes.clone(), jobs: receiver, joining: None, saved: None };
         std::thread::spawn(move || clerk.work());
         let kindle = Self {
+            model: model.into(),
+            cover_battery: accessories::cover_level(Path::new("/sys"), model),
             notes,
             jobs,
             buttons,
@@ -291,7 +300,7 @@ impl Kindle {
                 set(BUTTONS, name, "1");
             }
         }
-        if lights.auto == Some(true) {
+        if lights.auto == Some(true) || (lights.brightness == Some(0) && accessories::manual_off(model).is_some()) {
             kindle.ask(Job::Lights(lights));
         }
         kindle.ask(Job::Look);
@@ -305,6 +314,7 @@ impl Kindle {
 
     /// Reads what changes by itself.
     pub fn refresh(&mut self) {
+        self.cover_battery = accessories::cover_level(Path::new("/sys"), &self.model);
         self.plugged.forget();
         self.mtp.forget();
         self.ssh.forget();
@@ -344,7 +354,12 @@ impl Kindle {
         None
     }
 
-    pub fn wake(&mut self) {}
+    pub fn wake(&mut self) {
+        let lights = lock(&self.notes).lights;
+        if lights.brightness == Some(0) && lights.auto != Some(true) && accessories::manual_off(&self.model).is_some() {
+            self.ask(Job::Lights(lights));
+        }
+    }
 
     /// The light may have followed the room.
     pub fn follow_light(&mut self) {
@@ -361,6 +376,7 @@ impl Hardware for Kindle {
         Status {
             clock: self.time.now(),
             battery: self.level.0,
+            cover_battery: self.cover_battery,
             charging: self.level.1,
             warmth_of_battery: self.heat.degrees,
             plugged: self.plugged.get(|| self.has_cable()),

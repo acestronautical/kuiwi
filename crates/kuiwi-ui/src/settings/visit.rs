@@ -39,9 +39,9 @@ fn wishes(burrow: &burrow::Burrow, progress: bool) -> Option<String> {
     } else if burrow.is_unpacking() {
         None
     } else if coins >= price {
-        Some(format!("Kiwi has enough for {wish}."))
+        Some(format!("There's enough in the jar for {wish}."))
     } else if burrow.saving_from == Some(burrow.earned) {
-        Some(format!("Kiwi is saving up for {wish}."))
+        Some(format!("He's saving up for {wish}."))
     } else {
         None
     }
@@ -133,11 +133,8 @@ impl SettingsScreen {
         if room == Room::First {
             let area = |x, y, width, height| Rect::new(left + part(x), top + part(y), part(width), part(height));
             if burrow.next().is_some() {
-                let note = burrow.wish_note().is_some();
-                if note {
-                    self.touch.push((area(560.0, 814.0, 105.0, 170.0), Action::Savings));
-                }
-                self.touch.push((area(420.0, 794.0, if note { 140.0 } else { 210.0 }, 190.0), Action::Savings));
+                self.touch.push((area(560.0, 814.0, 105.0, 170.0), Action::Savings));
+                self.touch.push((area(420.0, 794.0, 140.0, 190.0), Action::Savings));
             }
             self.touch.push((area(880.0, 200.0, 220.0, 200.0), Action::Mailbox));
             self.touch.push((area(740.0, 770.0, 180.0, 190.0), Action::Egg));
@@ -322,7 +319,7 @@ mod tests {
         let words = |b: &crate::burrow::Burrow| super::wishes(b, false);
         burrow.read_pages(250);
         burrow.visit(&tally(1));
-        assert_eq!(words(&burrow).as_deref(), Some("Kiwi is saving up for a knitting set."));
+        assert_eq!(words(&burrow).as_deref(), Some("He's saving up for a knitting set."));
         burrow.come_by();
         burrow.visit(&tally(1));
         assert_eq!(words(&burrow), None);

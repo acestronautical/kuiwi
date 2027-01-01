@@ -46,6 +46,8 @@ struct about {
     bool swapped, mirrored_x, mirrored_y;
     uint16_t dpi;
     bool align_refresh;
+    bool sunxi;
+    uint32_t width, height, stride;
 };
 
 static bool cannot_wait;
@@ -74,6 +76,19 @@ int kuiwi_screen_init(int fd, struct about *about) {
     about->mirrored_x = state.touch_mirror_x;
     about->mirrored_y = state.touch_mirror_y;
     cannot_wait = state.unreliable_wait_for;
+    if (state.is_sunxi) {
+        // The display engine reads FBInk's ION layer, not the kernel's /dev/fb0 mapping.
+        about->sunxi = true;
+        failed = fbink_sunxi_ntx_enforce_rota(fd, FORCE_ROTA_UR, &config);
+        if (failed < 0) {
+            return failed;
+        }
+        fbink_get_state(&config, &state);
+        about->width = state.screen_width;
+        about->height = state.screen_height;
+        about->stride = state.scanline_stride;
+        return state.bpp == 8 && state.current_rota == FB_ROTATE_UR ? 0 : -1;
+    }
     // Kobo's software turns the screen when it is held another way. Kuiwi turns its pictures itself. That software also changes
     // the 16 bits for each dot that a Kobo starts with to 32, and may not have run.
     // The older Mark 3 and 4 display controllers have limited framebuffer memory.
@@ -86,6 +101,11 @@ int kuiwi_screen_init(int fd, struct about *about) {
     color_ui = state.is_mtk && state.has_color_panel && state.bpp == 32U;
     return 0;
 #endif
+}
+
+void kuiwi_screen_release(void) {
+    // Rust owns the framebuffer descriptor. Only release FBInk's private resources.
+    fbink_close(FBFD_AUTO);
 }
 
 // `how` is the number of a `How` in screen.rs.

@@ -248,10 +248,6 @@ impl Burrow {
         Some((find(id)?, *price))
     }
 
-    pub(crate) fn wish_note(&self) -> Option<(&'static Thing, usize)> {
-        self.next().filter(|(_, price)| self.saving_from == Some(self.earned) || self.balance() >= *price)
-    }
-
     /// How full the jar is, in percent.
     pub fn savings(&self) -> usize {
         self.next().map_or(0, |(_, price)| (self.balance().saturating_mul(100) / price.max(1)).min(100))

@@ -1,5 +1,50 @@
 //! Turning a picture to match how the device is held, and finding what changed.
 
+/// The visible part of the upright panel, before software rotation.
+#[derive(Clone, Copy)]
+pub struct Viewport {
+    pub panel: (usize, usize),
+    pub size: (usize, usize),
+    pub top: usize,
+}
+
+impl Viewport {
+    pub fn new(model: &str, panel: (usize, usize)) -> Self {
+        // KOReader's Kobo viewports. All three start at the left edge.
+        let (top, size) = match (model, panel) {
+            ("Mini", (600, 800)) => (2, (596, 794)),
+            ("Aura", (758, 1024)) => (0, (758, 1014)),
+            ("Aura H2O", (1080, 1440)) => (11, (1080, 1429)),
+            _ => (0, panel),
+        };
+        Self { panel, size, top }
+    }
+
+    /// Touch axes cover the full panel, including the pixels under the bezel.
+    pub fn touch(self, x: f32, y: f32) -> (f32, f32) {
+        (x * (self.panel.0 - 1) as f32, y * (self.panel.1 - 1) as f32 - self.top as f32)
+    }
+}
+
+/// FBInk's Sunxi layer has one byte per pixel. Its allocation may include page padding.
+pub fn fits_grayscale_layer(w: usize, h: usize, stride: usize, length: usize) -> bool {
+    w > 0 && h > 0 && stride >= w && length <= isize::MAX as usize && h <= length / stride
+}
+
+/// The Keyboard's einkfb stores two inverted pixels per byte, left pixel first.
+pub fn einkfb_row(row: &[u8], target: &mut [u8]) {
+    for (pair, byte) in row.chunks_exact(2).zip(target) {
+        *byte = !((pair[0] & 0xf0) | (pair[1] >> 4));
+    }
+}
+
+#[test]
+fn legacy_gray_preserves_nibble_order_and_stride_padding() {
+    let mut bytes = [42; 3];
+    einkfb_row(&[0, 255, 0x2f, 0x90], &mut bytes);
+    assert_eq!(bytes, [0xf0, 0xd6, 42]);
+}
+
 /// Makes what is nearly white or black entirely so. E-ink has 16 grays, so it is the same one, but some ways to redraw treat a white
 /// that stays white differently. Around pictures with a background that is not quite white, that showed as a gray box.
 pub fn clean(picture: &mut [u8]) {
@@ -151,7 +196,41 @@ pub fn changed(old: &[u8], new: &[u8], w: usize, within: Area) -> Option<Area> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Area, Turn, changed};
+    use super::{Area, Turn, Viewport, changed, fits_grayscale_layer};
+
+    #[test]
+    fn visible_corners_match_touch_after_rotation() {
+        for (model, panel, top, right, bottom) in [
+            ("Mini", (600, 800), 2, 595, 795),
+            ("Aura", (758, 1024), 0, 757, 1013),
+            ("Aura H2O", (1080, 1440), 11, 1079, 1439),
+            ("Aura HD", (1080, 1440), 0, 1079, 1439),
+            ("Aura H2O", (1440, 1080), 0, 1439, 1079),
+        ] {
+            let view = Viewport::new(model, panel);
+            for turn in [Turn::Up, Turn::Right, Turn::Down, Turn::Left] {
+                for (x, y) in [(0, top), (right, top), (0, bottom), (right, bottom)] {
+                    let point = view.touch(x as f32 / (panel.0 - 1) as f32, y as f32 / (panel.1 - 1) as f32);
+                    let (a, b) = turn.undo(point, view.size);
+                    let pixel = turn.area(Area { x: a.round() as usize, y: b.round() as usize, w: 1, h: 1 }, view.size);
+                    assert_eq!((pixel.x, pixel.y + view.top), (x, y));
+                }
+            }
+            assert_eq!(view.size, (right + 1, bottom + 1 - top));
+        }
+    }
+
+    #[test]
+    fn sunxi_layer_must_fit_every_row_including_padding() {
+        for (w, h) in [(1440, 1920), (1404, 1872)] {
+            assert!(fits_grayscale_layer(w, h, w, (w * h).next_multiple_of(4096)));
+            assert!(fits_grayscale_layer(w, h, w + 4, (w + 4) * h));
+            assert!(!fits_grayscale_layer(w, h, w + 4, w * h));
+            assert!(!fits_grayscale_layer(w, h, w - 1, w * h));
+        }
+        assert!(!fits_grayscale_layer(0, 0, 0, 0));
+        assert!(!fits_grayscale_layer(1, 2, usize::MAX, 4096));
+    }
 
     #[test]
     fn aligned_refresh_covers_changes_without_crossing_the_panel_edge() {

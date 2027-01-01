@@ -106,6 +106,7 @@ impl Heat {
 pub fn supply(kinds: &[&str], needs: &str) -> Option<PathBuf> {
     let supplies = fs::read_dir(SUPPLIES).ok()?.flatten().map(|entry| entry.path());
     let mut fitting: Vec<PathBuf> = supplies
+        .filter(|supply| !supply.ends_with("soda_fg"))
         .filter(|supply| fs::read_to_string(supply.join("type")).is_ok_and(|kind| kinds.contains(&kind.trim())) && supply.join(needs).exists())
         .collect();
     fitting.sort();

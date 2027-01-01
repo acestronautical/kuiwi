@@ -763,8 +763,7 @@ pub fn made_of(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) ->
     hasher.finish()
 }
 
-/// The jar on the wall, and what the kiwi wishes for.
-fn hang(p: &mut Picture, burrow: &Burrow) {
+fn hang_jar(p: &mut Picture, burrow: &Burrow) {
     p.put(match (burrow.next(), burrow.balance(), burrow.savings()) {
         (None, _, _) | (_, 0, _) => "jar-empty",
         (_, _, 100) => "jar",
@@ -777,7 +776,10 @@ fn hang(p: &mut Picture, burrow: &Burrow) {
         (_, _, 70..85) => "jar-most",
         _ => "jar-brim",
     });
-    if let Some((next, price)) = burrow.wish_note() {
+}
+
+fn hang_wish(p: &mut Picture, burrow: &Burrow) {
+    if let Some((next, price)) = burrow.next() {
         let note = format!("n-{}", next.id);
         if parts::PARTS.iter().any(|part| part.name == note) {
             p.price(price);
@@ -857,7 +859,8 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         p.put("a-flag");
     }
     if swims {
-        hang(&mut p, burrow);
+        hang_jar(&mut p, burrow);
+        hang_wish(&mut p, burrow);
         return p;
     }
     // In the evening it still has the light on.
@@ -904,8 +907,9 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         p.put_around(PAINTINGS[n % PAINTINGS.len()], PLACES[n % PLACES.len()]);
     }
     if !is("k-roll") && !is("k-helmet") && !is("k-shop") {
-        hang(&mut p, burrow);
+        hang_jar(&mut p, burrow);
     }
+    hang_wish(&mut p, burrow);
     if burrow.has("fern") && books < CORNERED && !is("k-waters") {
         p.put("fern");
     }
@@ -1082,7 +1086,7 @@ mod tests {
         let mut kiwi = Burrow { wish: Some(("nest".into(), 120)), ..Default::default() };
         let jar = |b: &Burrow| {
             let mut p = Picture::open("day", "a-day", true);
-            hang(&mut p, b);
+            hang_jar(&mut p, b);
             p.names.into_iter().find(|name| name.starts_with("jar")).unwrap()
         };
         kiwi.read_pages(24);
@@ -1093,6 +1097,25 @@ mod tests {
         assert_eq!(jar(&kiwi), "jar-brim");
         kiwi.read_pages(25);
         assert_eq!(jar(&kiwi), "jar");
+    }
+
+    #[test]
+    fn the_wish_stays_on_the_wall_between_saving_and_ordering() {
+        let mut burrow = Burrow::default();
+        let tally = Tally::default();
+        let notes = |b: &Burrow| {
+            first(b, &tally, &Clock::default(), true, false, true, None).names
+                .into_iter().filter(|name| name.starts_with("n-")).collect::<Vec<_>>()
+        };
+        burrow.read_pages(25);
+        burrow.visit(&tally);
+        burrow.read_pages(25);
+        burrow.visit(&tally);
+        assert_eq!(notes(&burrow), ["n-price", "n-rug"]);
+        burrow.read_pages(18 * 25);
+        burrow.visit(&tally);
+        assert!(burrow.ordered.is_some());
+        assert!(notes(&burrow).is_empty());
     }
 
     #[test]

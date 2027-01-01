@@ -384,7 +384,7 @@ impl<H: Host> Shell<H> {
     pub(super) fn choose_in_settings(&mut self, choice: PowerChoice) {
         match choice {
             PowerChoice::Restart if !self.host.status().plugged => self.ask("Restart?", "Kuiwi opens again by itself.".into(), Question::Restart),
-            PowerChoice::Stock => self.ask("Go back to the stock interface?", "To return to Kuiwi, restart again.".into(), Question::Stock),
+            PowerChoice::Stock => self.ask(&format!("{}?", self.host.status().brand.to_stock()), "This closes Kuiwi without uninstalling it.".into(), Question::Stock),
             _ => self.choose(choice),
         }
     }
