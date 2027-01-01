@@ -2,6 +2,28 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.9.98
+
+- Kiwi grows a fern, saves for a cactus and coaxes a vine up the bookcase and across the burrow wall
+- Kiwi spends more time reading, in more corners of the burrow and outside in the grass, sometimes with the snail
+- Kiwi unfolds a map, presses fern fronds between the pages and finds new ways to bring books home
+- Look for new games with pebbles, bubbles, paper boats and pinwheels, a ribbon dance and many more stories about Kiwi's day
+- Kiwi takes his umbrella for a walk, splashes in puddles, rolls snowballs and catches snowflakes on his beak
+- Kiwi settles in different spots on the rug and sometimes faces the other way between visits
+- Kiwi's wish stays on the wall until he buys it, and the feathers he leaves on the floor look more like feathers
+- Kiwi moves his flowers to the floor to eat at the table, and has smaller helpings of cake and ice cream
+- Kiwi sets each price by how much you have read lately, so slow and fast readers both keep finding new things
+- Plants take their time: the vine and the tree outside need most of a year to grow, and trees already there stay as they are
+- Kiwi and his footprints stay out of the reading menu until you finish your first book
+- Opening the burrow clears the screen first, so the reading menu should no longer leave a faint line behind
+- Early support for more Kindle and Kobo models, including the Kobo Sage and Elipsa: screens, single-touch panels, lights and rotation without page buttons. Not all are tested yet
+- The reading controls show the charge of a battery cover on the Kindle Oasis and Kobo Sage
+- The light goes fully off at its lowest setting on older Kindle Paperwhites and the Voyage
+- The power menu says whether it opens Amazon's or Kobo's software
+- Clearer help for Kiwi and for switching back to the original software
+- The guides online show Kuiwi on a reader, explain reading offline and list which models are tested
+- The hidden test controls in the burrow are gone
+
 ## 1.9.95
 
 - Tap the burrow three times quickly for new pages tracked since this update, daily average and books finished this week and month

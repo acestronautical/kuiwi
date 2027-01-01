@@ -4,7 +4,7 @@ use super::{Action, SettingsScreen};
 use crate::burrow::{self, Room};
 use crate::canvas::{Align, BLACK, Canvas, Rect, Type, WHITE, bold, plain};
 use crate::state::Settings;
-use crate::{Status, icons};
+use crate::Status;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Caption {
@@ -53,7 +53,7 @@ impl SettingsScreen {
     }
 
     pub(crate) fn follow_book(&mut self, burrow: &burrow::Burrow, cover: impl FnOnce(usize, bool) -> Option<burrow::Design>) {
-        let reading = burrow.reading_book.filter(|&(n, _)| n < self.tally.finished && self.trial.is_none());
+        let reading = burrow.reading_book.filter(|&(n, _)| n < self.tally.finished);
         if self.jacket.as_ref().map(|(key, _)| *key) != reading {
             self.jacket = reading.map(|(n, since)| ((n, since), burrow::edition(n, since, |lettering| cover(n, lettering))));
             self.scene = None;
@@ -63,16 +63,11 @@ impl SettingsScreen {
     pub(super) fn draw_burrow(&mut self, c: &mut Canvas, settings: &Settings, status: &Status) {
         let (w, h) = (c.width(), c.height());
         let southern = settings.zone.as_deref().is_some_and(burrow::is_southern);
-        if let Some((burrow, tally)) = &mut self.trial {
-            burrow.plant(tally, &status.clock, southern);
-            burrow.remember(tally, &status.clock, southern);
-        }
-        let (burrow, tally) = self.trial.clone().unwrap_or_else(|| (settings.burrow.clone(), self.tally.clone()));
-        let burrow = &burrow;
+        let (burrow, tally) = (&settings.burrow, &self.tally);
         // Whoever looks in finds it, and can then look around.
         let room = match self.room {
-            Some(room) if Room::is_dug(&tally) => room,
-            _ => *self.room.insert(burrow::whereabouts(burrow, &tally, &status.clock)),
+            Some(room) if Room::is_dug(tally) => room,
+            _ => *self.room.insert(burrow::whereabouts(burrow, tally, &status.clock)),
         };
         // Leave space below the room for the second line of the activity caption.
         let available = h - 76.0;
@@ -82,7 +77,7 @@ impl SettingsScreen {
         let now = (burrow.clone(), tally.clone(), burrow::day(&status.clock), minute, room, width, southern);
         if self.scene.as_ref().is_none_or(|(then, _)| *then != now) {
             let jacket = self.jacket.as_ref().map(|(_, jacket)| jacket);
-            let picture = burrow::with_cover(burrow, &tally, &status.clock, room, southern, width as usize, jacket);
+            let picture = burrow::with_cover(burrow, tally, &status.clock, room, southern, width as usize, jacket);
             self.scene = Some((now, picture));
         }
         let Some((_, picture)) = &self.scene else { return };
@@ -124,31 +119,19 @@ impl SettingsScreen {
         self.touch.push((Rect::new(0.0, 212.0, w, h - 212.0), Action::Words));
         let on_earth = |t: Type<'static>| Type { gray: light, ..t };
         let mut y = top + high - (part(75.0) - 40.0).clamp(0.0, 36.0);
-        if Room::is_dug(&tally) {
+        if Room::is_dug(tally) {
             let is_first = room == Room::First;
             let (x, tip) = if is_first { (w - 60.0, 10.0) } else { (60.0, -10.0) };
             c.lines(&[(x - tip, y - 30.0), (x + tip, y - 12.0), (x - tip, y + 6.0)], 4.0, light);
             self.touch.push((Rect::new(if is_first { w - 200.0 } else { 0.0 }, 212.0, 200.0, h - 212.0), Action::OtherRoom));
         }
-        if room == Room::First {
+        if room == Room::First && burrow.next().is_some() {
             let area = |x, y, width, height| Rect::new(left + part(x), top + part(y), part(width), part(height));
-            if burrow.next().is_some() {
-                self.touch.push((area(560.0, 814.0, 105.0, 170.0), Action::Savings));
-                self.touch.push((area(420.0, 794.0, 140.0, 190.0), Action::Savings));
-            }
-            self.touch.push((area(880.0, 200.0, 220.0, 200.0), Action::Mailbox));
-            self.touch.push((area(740.0, 770.0, 180.0, 190.0), Action::Egg));
-        }
-        if self.trial.is_some() {
-            for (n, icon) in [icons::clock, icons::calendar].into_iter().enumerate() {
-                let x = w / 2.0 + if n == 0 { -70.0 } else { 70.0 };
-                c.panel(Rect::new(x - 48.0, 110.0, 96.0, 96.0), 48.0, 3.0, BLACK, WHITE);
-                icon(c, x, 158.0, BLACK);
-                self.touch.push((Rect::new(x - 68.0, 97.0, 136.0, 115.0), [Action::TryVisit, Action::TryBook][n]));
-            }
+            self.touch.push((area(560.0, 814.0, 105.0, 170.0), Action::Savings));
+            self.touch.push((area(420.0, 794.0, 140.0, 190.0), Action::Savings));
         }
         let mut line = |text: &str, mut style: Type<'static>| {
-            let available = w - if Room::is_dug(&tally) { 180.0 } else { 64.0 };
+            let available = w - if Room::is_dug(tally) { 180.0 } else { 64.0 };
             let width = c.text_width(text, style);
             if width > available {
                 style.size *= available / width;
@@ -162,7 +145,7 @@ impl SettingsScreen {
             return;
         }
         if self.words == Some(Caption::Activity) {
-            line(burrow::observation(burrow, &tally, &status.clock, room, southern), bold(38.0));
+            line(burrow::observation(burrow, tally, &status.clock, room, southern), bold(38.0));
         } else if room == Room::First && let Some(text) = wishes(burrow, self.words == Some(Caption::Savings)) {
             line(&text, plain(33.0));
         }

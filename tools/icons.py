@@ -12,8 +12,8 @@ from fontTools.svgLib import SVGPath
 
 VERSION = "1.94.0"
 ICONS = """
-arrow-big-up arrow-down-wide-narrow arrow-left arrow-right arrow-up-wide-narrow book book-open bookmark calendar chevron-first chevron-last
-chevron-left chevron-right circle-minus circle-plus circle-question-mark clock cloud corner-down-left delete download egg ellipsis-vertical
+arrow-big-up arrow-down-wide-narrow arrow-left arrow-right arrow-up-wide-narrow book book-open bookmark chevron-first chevron-last
+chevron-left chevron-right circle-minus circle-plus circle-question-mark cloud corner-down-left delete download egg ellipsis-vertical
 file-text globe info landmark layout-grid library list minus moon pencil plane plus refresh-cw rotate-ccw-clock rows-4 search settings sliders-horizontal
 smartphone square-terminal sun tablet thermometer trash wifi wifi-high wifi-low wifi-zero x
 """.split()

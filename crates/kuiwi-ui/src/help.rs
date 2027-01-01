@@ -75,7 +75,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 10] = [
         &[
             ("The burrow", "Look in under Settings, Extras, Kiwi. Tap the scene to see what he's up to. Tap three times quickly for pages tracked, daily average and books finished this week and month."),
             ("Books", "When you finish a book, he takes a copy home. He chooses what to read and sometimes goes back to an old favourite."),
-            ("Footprints", "After 25 new pages, even across books, he comes by in the reading menu. You can visit then or keep reading."),
+            ("Footprints", "Once you have finished a book, he comes by after every 25 new pages, even across books, in the reading menu. You can visit then or keep reading."),
             ("The jar", "He saves a coin for every 25 new pages. Rereading a page does not count twice. His wish stays on the wall until he buys it. Tap the jar or note to check savings."),
         ],
     ),

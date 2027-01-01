@@ -11,7 +11,7 @@ use layers::{Picture, grays};
 
 use std::hash::{Hash, Hasher};
 
-use super::{Burrow, SNAIL_INSIDE, Snail, Tally, day, parts};
+use super::{GROWN_FERN, Burrow, SNAIL_INSIDE, Snail, Tally, day, parts};
 use crate::Clock;
 
 pub(crate) const WIDE: usize = 1264;
@@ -111,7 +111,7 @@ const SNAILS: [&str; 6] = ["snail-floor", "snail-shelf", "snail-frame", "snail-c
 /// From how many books on one of the piles is as high as it gets, and good to sleep on.
 const HIGH_PILE: usize = 78;
 
-const IDEAS: [Pose; 61] = [
+const IDEAS: [Pose; 87] = [
     pose("k-listens", "", 0, ALWAYS, When::Rain),
     pose("k-idles", "", 0, ALWAYS, When::Any),
     pose("k-looks", "", 0, ALWAYS, When::Any),
@@ -141,6 +141,7 @@ const IDEAS: [Pose; 61] = [
     pose("k-straightens", "paints", 0, SEATED - 1, When::Any),
     pose("k-chases", "", 0, ALWAYS, When::Sun),
     pose("k-waters", "fern", 0, ALWAYS, When::Any),
+    pose("k-watering-can", "leafy", 0, EARLY, When::Any),
     pose("k-tent", "cushion", 15, ALWAYS, When::Any),
     pose("k-paints", "paints", 0, ALWAYS, When::Any),
     pose("k-snowkiwi", "", 0, ALWAYS, When::Snow),
@@ -173,10 +174,37 @@ const IDEAS: [Pose; 61] = [
     pose("k-dozes", "", 1, ALWAYS, When::Any),
     pose("k-grass-reads", "", 1, ALWAYS, When::Sun),
     pose("k-brush-reads", "", 1, ALWAYS, When::Washing),
+    pose("k-stones", "", 0, EARLY, When::Any),
+    pose("k-bubbles-sits", "", 0, EARLY, When::Any),
+    pose("k-folds-boat", "", 0, EARLY, When::Any),
+    pose("k-dances-ribbon", "radio", 0, EARLY, When::Any),
+    pose("k-shelf-reads", "", 1, EARLY, When::Any),
+    pose("k-spines-reads", "", 1, EARLY, When::Any),
+    pose("k-foot-reads", "", 1, EARLY, When::Any),
+    pose("k-tome-reads", "", 1, EARLY, When::Any),
+    pose("k-bank-reads", "", 1, ALWAYS, When::Sun),
+    pose("k-snail-reads", "", 1, ALWAYS, When::Sun),
+    pose("k-daisy-reads", "", 1, ALWAYS, When::Sun),
+    pose("k-dandelion", "", 0, ALWAYS, When::Sun),
+    pose("k-pinwheel", "", 0, ALWAYS, When::Sun),
+    pose("k-umbrella-walk", "umbrella", 0, ALWAYS, When::Rain),
+    pose("k-splash", "", 0, ALWAYS, When::Rain),
+    pose("k-snowball", "", 0, ALWAYS, When::Snow),
+    pose("k-snowflake", "", 0, ALWAYS, When::Snow),
+    pose("k-chair-lap", "", 1, SEATED - 1, When::Any),
+    pose("k-chair-star", "", 1, SEATED - 1, When::Any),
+    pose("k-chair-turns", "", 1, SEATED - 1, When::Any),
+    pose("k-chair-dozes", "", 1, SEATED - 1, When::Any),
+    pose("k-map", "", 1, EARLY, When::Any),
+    pose("k-atlas", "", 1, EARLY, When::Any),
+    pose("k-page-turn", "", 1, EARLY, When::Any),
+    pose("k-fern-reads", "fern", 1, EARLY, When::Any),
 ];
 
 /// Where it sits in the chair, whose near arm is in front of it.
-const IN_CHAIR: [&str; 4] = ["k-chairreads", "k-sleeps", "k-sleeps-melts", "k-upside"];
+const IN_CHAIR: [&str; 8] = [
+    "k-chairreads", "k-sleeps", "k-sleeps-melts", "k-upside", "k-chair-lap", "k-chair-star", "k-chair-turns", "k-chair-dozes",
+];
 
 /// All the ways in which it can sleep in the first room now.
 pub fn ways_to_sleep(burrow: &Burrow, tally: &Tally, clock: &Clock) -> Vec<&'static str> {
@@ -196,7 +224,8 @@ pub fn ways_to_sleep(burrow: &Burrow, tally: &Tally, clock: &Clock) -> Vec<&'sta
 /// A little farther left on the rug in December, between the table and the presents.
 fn beside_tree(pose: &str) -> isize {
     match pose {
-        "k-carries-home" => 0,
+        "k-brings-fern" | "k-brings-cactus" | "k-brings-leafy" | "k-compost" => -38,
+        "k-carries-home" | "k-carries-unties" | "k-carries-cherish" => 0,
         "k-sleeps-back" => -19,
         "k-carries-stripes" | "k-carries-hug" => -25,
         "k-carries-tome" => -50,
@@ -246,12 +275,15 @@ pub fn dish(burrow: &Burrow, hour: u32) -> &'static str {
     can.get(mix(burrow.earned, 23) % can.len().max(1)).map_or("toast", |(name, _)| name)
 }
 
-const READING: [&str; 11] = [
+const READING: [&str; 26] = [
+    "k-page-turn", "k-fern-reads",
     "k-reads", "k-reads2", "k-reads3", "k-reads-belly", "k-chairreads", "k-back", "k-nest-reads", "k-nest-dozes", "k-dozes", "k-grass-reads", "k-brush-reads",
+    "k-shelf-reads", "k-spines-reads", "k-foot-reads", "k-tome-reads", "k-bank-reads", "k-snail-reads", "k-daisy-reads",
+    "k-chair-lap", "k-chair-star", "k-chair-turns", "k-chair-dozes", "k-map", "k-atlas",
 ];
 
 fn reading_awake(part: &str) -> bool {
-    READING.contains(&part) && !matches!(part, "k-back" | "k-nest-dozes" | "k-dozes")
+    READING.contains(&part) && !matches!(part, "k-back" | "k-nest-dozes" | "k-dozes" | "k-chair-dozes")
 }
 
 /// Different ways to do the same do not follow each other.
@@ -265,7 +297,7 @@ fn family(part: &str) -> &str {
     if is_meal(part) {
         return "meal";
     }
-    ["k-dances", "k-coffee", "k-yoga"].into_iter().find(|family| part.starts_with(family)).unwrap_or(part)
+    ["k-dances", "k-coffee", "k-yoga", "k-bubbles", "k-folds", "k-umbrella"].into_iter().find(|family| part.starts_with(family)).unwrap_or(part)
 }
 
 /// What it does on some days of the year.
@@ -301,11 +333,11 @@ fn easter(year: i32) -> i64 {
 fn held(part: &str) -> usize {
     match part {
         _ if part.starts_with("k-carries") => 1,
-        "k-nest-reads" | "k-nest-dozes" | "k-dozes" | "k-grass-reads" | "k-brush-reads" => 1,
-        "l-turns" | "l-dusts" | "l-dozes" | "l-bookmark" => 1,
-        "k-back" | "k-chairreads" | "k-hero" | "k-reads" | "k-reads-belly" | "k-shelves" | "l-ladder" | "l-naps" | "l-reads" => 1,
         "k-reads2" => 2,
         "k-reads3" => 3,
+        _ if READING.contains(&part) => 1,
+        "l-turns" | "l-dusts" | "l-dozes" | "l-bookmark" => 1,
+        "k-hero" | "k-shelves" | "l-ladder" | "l-naps" | "l-reads" => 1,
         "k-balances" => 4,
         "k-tent" => 15,
         _ => 0,
@@ -318,14 +350,50 @@ fn part(name: &str) -> &'static parts::Part {
 
 /// Whether two parts are in the same place. They may just touch.
 fn meet(a: &str, b: &str) -> bool {
-    let place = |name: &str| {
-        let part = part(name);
-        // Every PNG begins with its size, and unpacking one takes a while.
-        let number = |at: usize| u32::from_be_bytes([part.file[at], part.file[at + 1], part.file[at + 2], part.file[at + 3]]) as usize;
-        (part.x, part.y, part.x + number(16), part.y + number(20))
+    meet_at(a, (0, 0), b)
+}
+
+fn size(part: &parts::Part) -> (usize, usize) {
+    let file = part.file;
+    // Every PNG begins with its size, and unpacking one takes a while.
+    let number = |at: usize| u32::from_be_bytes([file[at], file[at + 1], file[at + 2], file[at + 3]]) as usize;
+    (number(16), number(20))
+}
+
+fn meet_at(a: &str, (dx, dy): (isize, isize), b: &str) -> bool {
+    let (a, b) = (part(a), part(b));
+    let ((aw, ah), (bw, bh)) = (size(a), size(b));
+    let (x, y) = (a.x.saturating_add_signed(dx), a.y.saturating_add_signed(dy));
+    x + 10 < b.x + bw && b.x + 10 < x + aw && y + 10 < b.y + bh && b.y + 10 < y + ah
+}
+
+/// Where the vase goes while something to eat or drink is on the table: how far from its usual place, down on the floor.
+fn vase_on_floor(pose: &str, has_tree: bool) -> Option<(isize, isize)> {
+    match pose {
+        _ if !AT_TABLE.contains(&pose) => None,
+        // By the chair, where neither the tree nor the hedgehog is.
+        "k-tea-table" => Some((432, 100)),
+        _ if has_tree => Some((432, 100)),
+        _ => Some((305, 84)),
+    }
+}
+
+fn on_rug(burrow: &Burrow, pose: &str) -> (isize, isize) {
+    if !matches!(pose, "k-idles" | "k-looks" | "k-folds" | "k-scratches" | "k-stones" | "k-bubbles" | "k-coffee" | "k-coffee-sits"
+        | "k-slurps" | "k-slurps-salad" | "k-slurps-worms" | "k-reads" | "k-reads-belly" | "k-folds-boat") {
+        return (0, 0);
+    }
+    // Plant the feet at different depths on the rug, between the table and the chair.
+    let at = part(pose);
+    let (wide, high) = size(at);
+    let room = 272_usize.saturating_sub(wide);
+    let (left, bottom) = match burrow.variant(pose) % 4 {
+        0 => (566, 1160),
+        1 => (566 + room, 1192),
+        2 => (566 + room / 5, 1203),
+        _ => (566 + room * 4 / 5, 1168),
     };
-    let (a, b) = (place(a), place(b));
-    a.0 + 10 < b.2 && b.0 + 10 < a.2 && a.1 + 10 < b.3 && b.1 + 10 < a.3
+    (left as isize - at.x as isize, bottom - (at.y + high) as isize)
 }
 
 /// Chooses the same all the time for the same number, but without a pattern.
@@ -447,7 +515,7 @@ fn library(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, cover: 
     }
     if let Some(kiwi) = kiwi {
         // The library rug is a little farther left than the one at home.
-        p.kiwi(burrow, kiwi, if kiwi.starts_with("k-") { -54 } else { 0 }, cover);
+        p.kiwi(burrow, kiwi, (if kiwi.starts_with("k-") { -54 } else { 0 }, 0), cover);
     }
     p
 }
@@ -519,8 +587,47 @@ fn has_tree(books: usize, clock: &Clock) -> bool {
     clock.month == 12 && (10..=26).contains(&clock.day) && books < parts::SHELF + 10
 }
 
+/// After how many days the vine has reached as far as it goes.
+#[cfg(test)]
+pub(super) const GROWN_VINE: i64 = 301;
+
+fn houseplant(burrow: &Burrow) -> Option<&'static str> {
+    let age = burrow.plant_age();
+    if burrow.arrived().is_some_and(|thing| matches!(thing.id, "fern" | "cactus" | "leafy")) {
+        return None;
+    }
+    if burrow.has("leafy") {
+        return Some(match age {
+            ..=12 => "vine1",
+            13..=28 => "vine2",
+            29..=48 => "vine3",
+            49..=72 => "vine4",
+            73..=100 => "vine5",
+            101..=132 => "vine6",
+            133..=168 => "vine7",
+            169..=208 => "vine8",
+            209..=252 => "vine9",
+            253..=300 => "vine10",
+            _ => "vine11",
+        });
+    }
+    if burrow.has("cactus") {
+        return Some("cactus");
+    }
+    if !burrow.has("fern") || burrow.did.contains_key("k-compost") {
+        return None;
+    }
+    Some(match age {
+        ..=20 => "fern-sprout",
+        21..=45 => "fern-curl",
+        46..=100 => "fern",
+        101..=110 => "fern-droops",
+        _ => "fern-dry",
+    })
+}
+
 fn is_on_stump(burrow: &Burrow, books: usize) -> bool {
-    burrow.has("fern") && books >= CORNERED
+    books >= CORNERED && !burrow.has("leafy") && houseplant(burrow).is_some()
 }
 
 /// What it does when nothing else is going on: one of those it has not done for the longest time.
@@ -533,7 +640,12 @@ fn idea(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> Option
         let is_time = match pose.when {
             When::Any => true,
             When::Dry => above != "a-rain",
-            When::Sun => is_fine(clock, southern),
+            When::Sun => is_fine(clock, southern) && match (above, pose.part) {
+                // The low sun crosses the left bank first and the pinwheel on its way down.
+                ("a-day" | "a-spring", "k-dandelion") => clock.hour >= 9,
+                ("a-day" | "a-spring", "k-pinwheel") => clock.hour < 15,
+                _ => true,
+            },
             When::Stars => is_dark,
             When::Rain => above == "a-rain",
             When::Snow => above == "a-snow",
@@ -550,7 +662,10 @@ fn idea(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> Option
             && !(on_stump && AT_TABLE.contains(&pose.part))
             && !(burrow.flowers.is_some() && matches!(pose.part, "k-waters" | "k-tent"))
             && (pose.part != "k-tunnel" || Room::is_dug(tally))
+            && (pose.part != "k-snail-reads" || burrow.snail.0 == Snail::Outside)
             && (pose.part != "k-tea-table" || burrow.has("tea"))
+            && (pose.part != "k-waters" || !burrow.has("leafy") && houseplant(burrow).is_some() && (burrow.has("cactus") || burrow.plant_age() < 90))
+            && (pose.part != "k-fern-reads" || burrow.plant_age() >= GROWN_FERN || burrow.did.contains_key("k-compost"))
     };
     // It goes on until someone has read again.
     if let Some(pose) = IDEAS.iter().find(|pose| goes_on(pose) && fits(pose)) {
@@ -560,6 +675,10 @@ fn idea(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> Option
     let was_like = |pose: &Pose| {
         let kind = family(pose.part);
         burrow.did.iter().any(|(did, at)| {
+            // It can carry on reading in a different spot without repeating a pose.
+            if kind == "reading" && did != pose.part && reading_awake(pose.part) && reading_awake(did) {
+                return false;
+            }
             let gap = if kind == "reading" && did != pose.part { 1 } else { 7 };
             (1..=gap).contains(&(burrow.earned - at)) && family(did) == kind
         })
@@ -572,11 +691,15 @@ fn idea(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> Option
     let is_lax = mix(burrow.earned, 20) % 4 == 0;
     let is_hungry = matches!(clock.hour, 7..=9 | 12..=13 | 18..=20) && mix(burrow.earned, 21) % 2 == 0;
     let mut can: Vec<_> = IDEAS.iter().enumerate().filter(|(_, pose)| fits(pose) && (!is_late || QUIET.contains(&pose.part)) && (is_usual(pose.part, clock.hour) || is_lax)).collect();
+    if !burrow.did.contains_key("k-waters") && can.iter().any(|(_, pose)| pose.part == "k-waters") {
+        return Some("k-waters");
+    }
     // Try out a new present while it is still new, even if the first visit was busy.
     if let Some(opened) = burrow.unpacked.filter(|at| (1..=6).contains(&(burrow.earned - at)))
         && let Some(gift) = burrow.owned.last()
     {
-        let uses = |pose: &Pose| pose.needs == gift || gift == "tea" && pose.part == "k-tea-table";
+        let uses = |pose: &Pose| pose.needs == gift || gift == "tea" && pose.part == "k-tea-table"
+            || gift == "cactus" && pose.part == "k-waters";
         if !IDEAS.iter().any(|pose| uses(pose) && last(pose) > opened)
             && let Some((_, pose)) = can.iter().find(|(_, pose)| uses(pose))
         {
@@ -609,7 +732,11 @@ fn idea(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> Option
     }).min_by_key(|(_, pose)| last(pose)) {
         return Some(pose.part);
     }
-    if !is_hungry && mix(burrow.earned, 53) % 2 == 0
+    // Leave room for a new painting even when most visits are spent reading.
+    if let Some((_, pose)) = can.iter().find(|(_, pose)| pose.part == "k-paints" && burrow.earned - last(pose) >= 40) {
+        return Some(pose.part);
+    }
+    if !is_hungry && mix(burrow.earned, 53) % 3 != 0
         && let Some((_, pose)) = can.iter().filter(|(_, pose)| reading_awake(pose.part) && pose.when != When::Washing && !was_like(pose)).min_by_key(|(_, pose)| last(pose))
     {
         return Some(pose.part);
@@ -654,9 +781,11 @@ fn wrapping(burrow: &Burrow) -> Option<&'static str> {
 
 fn new_book(finished: usize) -> &'static str {
     const MILESTONES: [&str; 4] = ["k-carries-jump", "k-carries-sprig", "k-carries-crown", "k-carries-gift"];
-    const WAYS: [&str; 14] = [
-        "k-carries", "k-carries-push", "k-carries-beak", "k-carries-heart", "k-carries-hug", "k-carries-tome", "k-carries-home", "k-carries-star", "k-carries-head",
-        "k-carries-ribbon", "k-carries-moon", "k-carries-daisy", "k-carries-stripes", "k-carries-music",
+    const WAYS: [&str; 20] = [
+        "k-carries", "k-carries-push", "k-carries-back", "k-carries-beak", "k-carries-heart", "k-carries-unties",
+        "k-carries-hug", "k-carries-tome", "k-carries-home", "k-carries-star", "k-carries-loop", "k-carries-head",
+        "k-carries-ribbon", "k-carries-moon", "k-carries-cherish", "k-carries-daisy", "k-carries-stripes", "k-carries-music",
+        "k-carries-crescent", "k-carries-bow",
     ];
     // Neither a milestone nor moving books into the library skips a regular pose.
     let fifths = finished / 5;
@@ -696,6 +825,12 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
         () if burrow.is_carrying() => {
             let way = new_book(tally.finished);
             match way {
+                "k-carries-crescent" if books > EARLY || has_tree => "k-carries-beak",
+                "k-carries-bow" if books > EARLY || has_tree => "k-carries",
+                "k-carries-back" if books > EARLY || has_tree => "k-carries-hug",
+                "k-carries-loop" if books > EARLY || has_tree => "k-carries-heart",
+                "k-carries-unties" if books > EARLY => "k-carries-ribbon",
+                "k-carries-cherish" if books > EARLY => "k-carries-tome",
                 "k-carries-home" if above == "a-rain" => "k-carries",
                 "k-carries-push" | "k-carries-moon" if has_tree => "k-carries-head",
                 _ => way,
@@ -717,6 +852,9 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
             _ => "k-eats",
         },
         () if burrow.is_unpacking() => match burrow.owned.last().map(String::as_str) {
+            Some("fern") => "k-brings-fern",
+            Some("cactus") => "k-brings-cactus",
+            Some("leafy") => "k-brings-leafy",
             Some("tea" | "flags" | "paints") => "k-unpacks-small",
             Some("telescope" | "umbrella" | "kite") => "k-unpacks-long",
             Some("weights" | "nest" | "tub" | "gramophone" | "table" | "armchair") => "k-unpacks-big",
@@ -726,6 +864,7 @@ pub fn does(burrow: &Burrow, tally: &Tally, clock: &Clock, southern: bool) -> &'
         () if is_night => guests.or_else(|| idea(burrow, tally, clock, southern)).unwrap_or("k-looks"),
         () if burrow.is_planting() && can_plant(clock, southern) => "k-plants",
         () if guests.is_some() => guests.unwrap_or("k-looks"),
+        () if burrow.did.get("k-compost") == Some(&slot) || houseplant(burrow) == Some("fern-dry") && burrow.plant_age() >= 120 => "k-compost",
         () if is_fine(clock, southern) && recent(wash, 3) && !recent(dry, 3) => dry,
         () if is_fine(clock, southern) && !burrow.is_making("rug") && !recent(wash, MESSY) && mix(slot, 57) % 24 == 0 => wash,
         () if (mess == MESSY - 1 || wilted(burrow))
@@ -824,11 +963,15 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     let kiwi = is_here.then(|| does(burrow, tally, clock, southern));
     let swims = swimming(burrow, books);
     let is = |name: &str| kiwi == Some(name);
-    let shift = if has_tree { kiwi.map_or(0, beside_tree) } else { 0 };
+    let shift = kiwi.map_or((0, 0), |pose| {
+        if has_tree { (beside_tree(pose), 0) } else if books <= EARLY { on_rug(burrow, pose) } else { (0, 0) }
+    });
     // Where things are, from visit to visit.
     let roll = slot + burrow.dice * 7919;
     let is_outside = burrow.spider.is_some_and(|(_, out)| out.is_some_and(|out| (1..=8).contains(&(slot - out))));
-    let is_free = |place: &str| kiwi.is_none_or(|kiwi| !meet(kiwi, place));
+    let vase = burrow.flowers.filter(|_| has_table && !is(BRINGS_FLOWERS)).map(|at| ["flowers1", "flowers2", "flowers3"][((burrow.awake - at - 1) / WILTS).clamp(0, 2) as usize]);
+    let on_floor = vase.zip(kiwi.and_then(|kiwi| vase_on_floor(kiwi, has_tree)));
+    let is_free = |place: &str| kiwi.is_none_or(|kiwi| !meet_at(kiwi, shift, place)) && on_floor.is_none_or(|(vase, to)| !meet_at(vase, to, place));
 
     let room = match (swims, is_dark, is_night) {
         (true, _, true) => "sea-sleeps-dark",
@@ -872,7 +1015,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     if is_outside {
         p.put("web-mail");
     }
-    if burrow.snail.0 == Snail::Outside && !is(CARRIES_SNAIL) {
+    if burrow.snail.0 == Snail::Outside && !is(CARRIES_SNAIL) && !is("k-snail-reads") {
         p.put("snail-mail");
     }
 
@@ -888,6 +1031,13 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         p.put("bare-floor");
     } else {
         p.put(floor);
+    }
+    let plant = houseplant(burrow).filter(|_| !is("k-compost"));
+    if !on_stump && !is("k-waters") && let Some(plant) = plant {
+        p.put(plant);
+    }
+    if burrow.has("leafy") && burrow.has("cactus") {
+        p.put_moved("cactus", (38, 28));
     }
     if burrow.has("flags") {
         p.put("flags");
@@ -910,45 +1060,57 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         hang_jar(&mut p, burrow);
     }
     hang_wish(&mut p, burrow);
-    if burrow.has("fern") && books < CORNERED && !is("k-waters") {
-        p.put("fern");
-    }
     // The stump is where it is needed, and out of the way when it sweeps.
     let can_move = books <= parts::SHELF && !has_tree;
-    let is_aside = can_move && (is("k-sweeps") || mix(roll, 14) % 3 == 0 && !on_stump && kiwi.is_none_or(|kiwi| !ON_STUMP.contains(&kiwi) && !meet(kiwi, "stumpside")) && !is("k-waters") && !is("k-letter"));
+    // Slide the whole setting clear of the bookcase, including anything on top.
+    let slide = match kiwi {
+        Some("k-brings-fern" | "k-brings-cactus" | "k-brings-leafy" | "k-compost") if has_tree => (-36, 0),
+        Some("k-map") => (120, 0),
+        Some("k-atlas") => (96, 0),
+        Some("k-shelf-reads" | "k-spines-reads" | "k-carries-unties" | "k-carries-cherish") => (48, 0),
+        _ => (0, 0),
+    };
+    let by_shelf = slide.0 != 0;
+    let is_aside = can_move && !by_shelf && (is("k-sweeps") || mix(roll, 14) % 3 == 0 && !on_stump && kiwi.is_none_or(|kiwi| !ON_STUMP.contains(&kiwi)) && is_free("stumpside") && !is("k-waters") && !is("k-letter"));
     match () {
         // These bring their own.
         () if ["k-eats", "k-standson", "k-stumpcoffee", "k-tea"].iter().any(|name| is(name)) => {}
         () if has_table => {
             // Now and then it stands in the middle, while nobody needs that.
-            let is_middle = burrow.flowers.is_none() && !is("k-waters") && !on_stump && has_room && mix(roll, 17) % 3 == 0 && is_free("table-middle") && !has_tree;
-            p.put(if is_middle { "table-middle" } else { "table" });
-            let is_bare = shift == 0 && !is_middle && !on_stump && has_room && !kiwi.is_some_and(|kiwi| AT_TABLE.contains(&kiwi));
-            if let Some(at) = burrow.flowers {
-                if !is(BRINGS_FLOWERS) {
-                    let stage = ((burrow.awake - at - 1) / WILTS).clamp(0, 2);
-                    p.put(["flowers1", "flowers2", "flowers3"][stage as usize]);
+            let is_middle = !by_shelf && burrow.flowers.is_none() && !is("k-waters") && !on_stump && has_room && mix(roll, 17) % 3 == 0 && is_free("table-middle") && !has_tree;
+            p.put_moved(if is_middle { "table-middle" } else { "table" }, slide);
+            let is_bare = !(has_tree && shift.0 != 0) && !is_middle && !on_stump && has_room && !kiwi.is_some_and(|kiwi| AT_TABLE.contains(&kiwi));
+            if burrow.flowers.is_some() {
+                if let Some(vase) = vase.filter(|_| on_floor.is_none()) {
+                    // Nearer the edge while the kiwi is in the way.
+                    let aside = if by_shelf || is_free(vase) { (0, 0) } else { (-18, -5) };
+                    p.put_moved(vase, (slide.0 + aside.0, slide.1 + aside.1));
                 }
             } else if is_bare && !is("k-waters") && is_free("m-box") && mess < MESSY - 1 {
                 let coffee = ["k-coffee", "k-coffee-sits", "k-morning", "k-tea-table", "k-nest-coffee"];
                 let just_had_one = coffee.iter().any(|name| burrow.did.get(*name).is_some_and(|at| (1..=mess.min(2)).contains(&(slot - at))));
                 if (mess >= 8 || just_had_one) && !coffee.iter().any(|name| is(name)) && !is("k-dreams") && !is("k-brushes") && !is("k-brush-reads") && is_free("m-mug") {
-                    p.put("m-mug");
+                    p.put_moved("m-mug", slide);
                 }
                 if mess >= 20 {
-                    p.put("m-box");
+                    p.put_moved("m-box", slide);
                 }
             }
         }
         () if is_aside => p.put("stumpside"),
         () if is("k-sweeps") => {}
-        () => p.put("stump"),
+        () => p.put_moved("stump", slide),
     }
-    if on_stump || is("k-waters") {
-        p.put_moved("fern-stump", if has_table { (22, 30) } else { (0, 0) });
+    if (on_stump || is("k-waters")) && let Some(plant) = plant {
+        let offset = if has_table { (22, 30) } else { (0, 0) };
+        if plant == "fern" {
+            p.put_moved("fern-stump", offset);
+        } else {
+            p.put_moved(plant, (322 + offset.0, -85 + offset.1));
+        }
     }
     let fell = mix(roll, 6) % 6;
-    let resting = kiwi.filter(|pose| books > 0 && cover.is_some() && held(pose) == 0 && has_room && !has_tree).and_then(|pose| {
+    let resting = kiwi.filter(|pose| books > 0 && cover.is_some() && held(pose) == 0 && has_room && !has_tree).and_then(|_| {
         // After reading, leave the book in the same place for a couple of visits.
         let read = READING.iter().filter_map(|name| burrow.did.get(*name).copied()).max();
         let place = match read.filter(|at| (1..=2).contains(&(slot - at))) {
@@ -961,7 +1123,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
             2 if p.names.iter().any(|name| name == "stump") => "book-stump",
             _ => return None,
         };
-        (!meet(pose, spot)).then_some(spot)
+        is_free(spot).then_some(spot)
     });
     let stored = books.saturating_sub(kiwi.map_or(0, held) + usize::from(resting.is_some()));
     p.shelve("shelf", stored);
@@ -992,7 +1154,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         p.with_book(spot, (0, 0), cover);
     }
     let piled = stored.saturating_sub(parts::SHELF);
-    p.pile(piled, false);
+    p.pile(piled, false, burrow.has("leafy"));
     if piled == 0 && !is("k-perches") && is_free("crane") && burrow.did.get("k-folds").is_some_and(|at| (1..=8).contains(&(slot - at))) {
         p.put("crane");
     }
@@ -1024,11 +1186,11 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
     // Nothing stands where the kiwi does something.
     if has_tree {
         p.put("w-tree");
-    } else if has_room && burrow.has("weights") && is_free("t-barbell") && !is_aside && !is("k-lifts") && mix(roll, 7) % 3 == 0 {
+    } else if has_room && burrow.has("weights") && slide.0 <= 48 && is_free("t-barbell") && !is_aside && !is("k-lifts") && mix(roll, 7) % 3 == 0 {
         p.put("t-barbell");
     }
-    if burrow.has("music") && !is("k-music") && is_free("t-xylophone") && books <= parts::SHELF && mix(roll, 8) % 3 == 0 {
-        p.put("t-xylophone");
+    if burrow.has("music") && !is("k-music") && (by_shelf || is_free("t-xylophone")) && books <= parts::SHELF && mix(roll, 8) % 3 == 0 {
+        p.put_moved("t-xylophone", if by_shelf { (0, 22) } else { (0, 0) });
     }
     // What it leaves lying about.
     if has_room && !has_tree && mess < MESSY - 1 {
@@ -1039,12 +1201,15 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
         }
         for (thing, from) in [("feather1", 8), (paper(0), 12), ("m-mugfell", 16), ("feather3", 20), ("feather2", 26), (paper(1), 30)] {
             if mess >= from && is_free(thing) {
-                p.put(thing);
+                p.put_moved(thing, if by_shelf && thing == "m-paper1" { (-72, 46) } else { (0, 0) });
             }
         }
     }
     if is_digging(tally) {
         p.put("heap");
+    }
+    if let Some((vase, to)) = on_floor {
+        p.put_moved(vase, to);
     }
     if let Some(kiwi) = kiwi {
         p.kiwi(burrow, kiwi, shift, cover);
@@ -1071,7 +1236,7 @@ fn first(burrow: &Burrow, tally: &Tally, clock: &Clock, is_here: bool, southern:
             _ => {}
         }
     }
-    p.pile(piled, true);
+    p.pile(piled, true, burrow.has("leafy"));
     p
 }
 
@@ -1080,6 +1245,161 @@ mod tests {
     use super::*;
     use layers::Layer;
     use crate::burrow::THINGS;
+
+    #[test]
+    fn plants_grow_and_move_only_as_their_story_progresses() {
+        let mut b = Burrow::default();
+        let tally = Tally::default();
+        let mut stages = Vec::new();
+        let mut orders = Vec::new();
+        for n in 0..1600 {
+            // Twice on each day, which does not make them grow any faster.
+            let clock = Clock { year: 2027 + n / 2, month: 7, day: 12, hour: 15, minute: 0 };
+            b.read_pages(25);
+            b.come_by();
+            b.visit(&tally);
+            b.remember(&tally, &clock, false);
+            if let Some(thing) = b.coming().filter(|thing| matches!(thing.id, "fern" | "cactus" | "leafy")) {
+                orders.push(thing.id);
+            }
+            let pose = does(&b, &tally, &clock, false);
+            let plan = first(&b, &tally, &clock, true, false, true, None).names;
+            let has = |name: &str| plan.iter().any(|part| part == name);
+            if b.has("leafy") {
+                assert!(has("cactus"));
+            }
+            let stage = match pose {
+                "k-compost" | "k-brings-fern" | "k-brings-cactus" | "k-brings-leafy" => {
+                    assert!(has(pose) && houseplant(&b).is_none());
+                    pose
+                }
+                _ => {
+                    let Some(plant) = houseplant(&b) else { continue };
+                    assert!(has(plant) || plant == "fern" && has("fern-stump"), "{pose}: {plant}");
+                    plant
+                }
+            };
+            if stages.last() != Some(&stage) {
+                stages.push(stage);
+            }
+            assert!(!b.remember(&tally, &clock, false));
+            if b.has("leafy") && b.plant_age() >= GROWN_VINE {
+                break;
+            }
+        }
+        assert_eq!(orders, ["fern", "cactus", "leafy"]);
+        assert_eq!(stages, [
+            "k-brings-fern", "fern-sprout", "fern-curl", "fern", "fern-droops", "fern-dry", "k-compost",
+            "k-brings-cactus", "cactus", "k-brings-leafy", "vine1", "vine2", "vine3",
+            "vine4", "vine5", "vine6", "vine7", "vine8", "vine9", "vine10", "vine11",
+        ]);
+    }
+
+    #[test]
+    fn the_vine_grows_around_the_jar_and_the_wish() {
+        let solid = |name: &str| {
+            let (at, layer) = (part(name), Layer::open(name));
+            let pixels = layer.pixels.as_chunks::<2>().0.iter().enumerate().filter(|(_, pixel)| pixel[1] > 128);
+            pixels.map(|(n, _)| (at.x + n % layer.wide, at.y + n / layer.wide)).collect::<std::collections::HashSet<_>>()
+        };
+        for vine in parts::PARTS.iter().filter(|part| part.name.starts_with("vine")).map(|part| solid(part.name)) {
+            for thing in parts::PARTS.iter().filter(|part| part.name.starts_with("jar") || part.name.starts_with("n-") && part.name != "n-price") {
+                assert!(vine.is_disjoint(&solid(thing.name)), "{}", thing.name);
+            }
+        }
+    }
+
+    #[test]
+    fn reading_spots_leave_room_for_furniture_and_floor_piles() {
+        let clock = Clock { year: 2027, month: 7, day: 12, hour: 15, minute: 0 };
+        let tally = Tally { finished: parts::SHELF, ..Default::default() };
+        let crowded = Tally { finished: parts::SHELF + 12, ..Default::default() };
+        for pose in ["k-shelf-reads", "k-spines-reads", "k-foot-reads", "k-tome-reads", "k-map", "k-atlas", "k-page-turn", "k-fern-reads"] {
+            let mut b = Burrow { earned: 12, awake: 17, seen: tally.finished, ..Default::default() };
+            b.record(pose);
+            if pose == "k-fern-reads" {
+                assert_ne!(idea(&b, &tally, &clock, false), Some(pose));
+                b.owned.push("fern".into());
+            }
+            assert_eq!(idea(&b, &tally, &clock, false), Some(pose));
+            assert_ne!(idea(&b, &crowded, &clock, false), Some(pose));
+            let plan = |b: &Burrow| first(b, &tally, &clock, true, false, true, None).names;
+            assert!(plan(&b).iter().any(|n| n == "stump" || n == "stumpside"));
+            b.owned.push("table".into());
+            b.flowers = Some(16);
+            let names = plan(&b);
+            for name in [pose, "table", "flowers1", "chair-old"] {
+                assert!(names.iter().any(|n| n == name), "{pose}: missing {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_coffee_break_can_face_either_way_without_changing_on_redraw() {
+        let mut b = Burrow::default();
+        let pose = "k-coffee";
+        let at = part(pose);
+        let (wide, high) = size(at);
+        let draw = |b: &Burrow| {
+            let mut p = Picture { pixels: vec![255; WIDE * HIGH], names: Vec::new() };
+            p.kiwi(b, pose, (0, 0), None);
+            p.pixels.as_chunks::<WIDE>().0.iter().skip(at.y).take(high).flat_map(|row| row[at.x..at.x + wide].iter().copied()).collect::<Vec<_>>()
+        };
+        let mut views = Vec::new();
+        for visit in 1..=15 {
+            b.earned = visit;
+            b.record(pose);
+            let view = draw(&b);
+            assert_eq!(view, draw(&b));
+            views.push(view);
+        }
+        let mut reversed = views[0].clone();
+        for row in reversed.chunks_exact_mut(wide) {
+            row.reverse();
+        }
+        assert_ne!(reversed, views[0]);
+        assert!(views.contains(&reversed));
+    }
+
+    #[test]
+    fn visits_move_the_same_drawing_across_the_rug_without_resizing_it() {
+        let mut b = Burrow::default();
+        let mut spots = std::collections::HashSet::new();
+        let mut bounds = std::collections::HashSet::new();
+        for visit in 1..=4 {
+            b.earned = visit;
+            b.record("k-looks");
+            let spot = on_rug(&b, "k-looks");
+            b.record("k-looks");
+            assert_eq!(spot, on_rug(&b, "k-looks"));
+            assert!(!meet_at("k-looks", spot, "table") && !meet_at("k-looks", spot, "chair"));
+            let mut p = Picture { pixels: vec![255; WIDE * HIGH], names: Vec::new() };
+            p.kiwi(&b, "k-looks", spot, None);
+            let top = p.pixels.iter().position(|&g| g < 128).unwrap() / WIDE;
+            let bottom = p.pixels.iter().rposition(|&g| g < 128).unwrap() / WIDE;
+            bounds.insert((top as isize - spot.1, bottom as isize - spot.1));
+            assert!((1150..=1203).contains(&bottom));
+            spots.insert(spot);
+        }
+        assert_eq!(bounds.len(), 1);
+        assert_eq!(spots.len(), 4);
+        assert!(spots.iter().any(|&(x, y)| x < 0 && y < 0));
+        assert!(spots.iter().any(|&(x, y)| x > 0 && y > 0));
+        assert_eq!(on_rug(&b, "k-chair-lap"), (0, 0));
+    }
+
+    #[test]
+    fn reading_together_takes_the_snail_off_the_mailbox() {
+        let clock = (1..=31).map(|day| Clock { year: 2027, month: 7, day, hour: 15, minute: 0 }).find(|clock| is_fine(clock, false)).unwrap();
+        let tally = Tally { finished: 1, ..Default::default() };
+        let mut b = Burrow { earned: 12, awake: 17, seen: 1, snail: (Snail::Outside, 16), ..Default::default() };
+        b.record("k-snail-reads");
+        let names = first(&b, &tally, &clock, true, false, true, None).names;
+        assert!(names.iter().any(|n| n == "k-snail-reads"));
+        assert!(!names.iter().any(|n| n.starts_with("snail-")));
+        b.snail.0 = Snail::Inside;
+        assert_ne!(idea(&b, &tally, &clock, false), Some("k-snail-reads"));
+    }
 
     #[test]
     fn the_first_coin_shows_even_for_a_large_wish() {
@@ -1125,7 +1445,7 @@ mod tests {
         let show = |b: &Burrow| {
             let pose = does(b, &Tally::default(), &clock, false);
             let mut p = Picture { pixels: vec![255; WIDE * HIGH], names: Vec::new() };
-            p.kiwi(b, pose, 0, None);
+            p.kiwi(b, pose, (0, 0), None);
             (p.pixels, observation(b, &Tally::default(), &clock, Room::First, false))
         };
         b.record("k-idles");
@@ -1157,9 +1477,30 @@ mod tests {
             assert_eq!(plan.names.iter().any(|n| n == "radio-notes"), pose.starts_with("k-dances"));
         }
         assert!(brushes.windows(2).all(|pair| pair[1] - pair[0] >= 40), "{brushes:?}");
-        for pose in ["k-brushes", "k-brush-reads", "k-dances", "k-dances-leap", "k-dances-broom", "k-waters", "k-morning", "k-grass-reads"] {
+        for pose in [
+            "k-brushes", "k-brush-reads", "k-dances", "k-dances-leap", "k-dances-broom", "k-waters", "k-morning", "k-grass-reads",
+            "k-dances-ribbon", "k-stones", "k-folds-boat", "k-bubbles-sits", "k-pinwheel",
+            "k-shelf-reads", "k-spines-reads", "k-foot-reads", "k-tome-reads", "k-bank-reads", "k-daisy-reads",
+            "k-chair-lap", "k-chair-star", "k-chair-turns", "k-chair-dozes", "k-map", "k-atlas",
+            "k-page-turn", "k-fern-reads",
+        ] {
             assert!(b.did.contains_key(pose), "{pose}");
         }
+    }
+
+    #[test]
+    fn flowers_make_way_for_food_on_the_table() {
+        for pose in AT_TABLE {
+            let to = vase_on_floor(pose, false).unwrap();
+            for vase in ["flowers1", "flowers2", "flowers3"] {
+                assert!(!meet_at(vase, to, "table") && !meet_at(vase, to, pose), "{pose}: {vase}");
+            }
+        }
+        let clock = Clock { year: 2027, month: 6, day: 12, hour: 8, minute: 0 };
+        let b = Burrow { owned: vec!["table".into()], flowers: Some(4), awake: 5, earned: 5, treats: 1, treated: Some(5), ..Default::default() };
+        assert_eq!(does(&b, &Tally::default(), &clock, false), "k-eats-table");
+        let names = first(&b, &Tally::default(), &clock, true, false, true, None).names;
+        assert_eq!(names.iter().filter(|name| name.starts_with("flowers")).count(), 1);
     }
 
     #[test]
@@ -1225,9 +1566,47 @@ mod tests {
     }
 
     #[test]
+    fn wet_weather_games_need_the_right_weather_and_equipment() {
+        let tally = Tally::default();
+        for (month, sky, poses) in [(7, "a-rain", ["k-splash", "k-umbrella-walk"]), (1, "a-snow", ["k-snowflake", "k-snowball"])] {
+            let days = || (1..=31).map(|day| Clock { year: 2027, month, day, hour: 14, minute: 0 });
+            let wet = days().find(|clock| above(clock, false).0 == sky).unwrap();
+            let dry = days().find(|clock| is_fine(clock, false)).unwrap();
+            let mut b = Burrow { owned: vec!["umbrella".into()], ..Default::default() };
+            for _ in 0..100 {
+                b.come_by();
+                b.visit(&tally);
+                b.remember(&tally, &wet, false);
+            }
+            for pose in poses {
+                assert!(b.did.contains_key(pose), "{pose}");
+                b.earned += 1;
+                b.record(pose);
+                assert_ne!(idea(&b, &tally, &dry, false), Some(pose));
+                if pose == "k-umbrella-walk" {
+                    b.owned.clear();
+                    assert_ne!(idea(&b, &tally, &wet, false), Some(pose));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn tall_outdoor_poses_keep_clear_of_the_low_sun() {
+        let tally = Tally { finished: 1, ..Default::default() };
+        let noon = (1..=31).map(|day| Clock { year: 2027, month: 7, day, hour: 12, minute: 0 }).find(|clock| is_fine(clock, false)).unwrap();
+        for (pose, hour) in [("k-dandelion", 7), ("k-pinwheel", 18)] {
+            let mut b = Burrow { seen: 1, earned: 12, ..Default::default() };
+            b.record(pose);
+            assert_eq!(idea(&b, &tally, &noon, false), Some(pose));
+            assert_ne!(idea(&b, &tally, &Clock { hour, ..noon }, false), Some(pose));
+        }
+    }
+
+    #[test]
     fn reading_outdoors_and_while_brushing_needs_a_book_and_the_right_time() {
         let tally = Tally { finished: 1, ..Default::default() };
-        for (pose, hour) in [("k-grass-reads", 15), ("k-brush-reads", 8)] {
+        for (pose, hour) in [("k-grass-reads", 15), ("k-bank-reads", 15), ("k-daisy-reads", 15), ("k-brush-reads", 8)] {
             let clock = (1..=31).map(|day| Clock { year: 2027, month: 7, day, hour, minute: 0 }).find(|clock| is_fine(clock, false)).unwrap();
             let mut kiwi = Burrow { seen: 1, ..Default::default() };
             assert!((0..300).any(|_| {
@@ -1310,7 +1689,7 @@ mod tests {
                 reading += usize::from(reading_awake(does(&kiwi, &tally, &clock, false)));
             }
             println!("{finished} books: {reading} reading visits out of 300");
-            assert!((60..150).contains(&reading), "{reading} reading visits out of 300");
+            assert!((151..240).contains(&reading), "{reading} reading visits out of 300");
         }
     }
 
@@ -1549,18 +1928,19 @@ mod tests {
     fn milestones_leave_room_for_every_regular_book() {
         let mut regular = std::collections::HashSet::new();
         let mut special = std::collections::HashSet::new();
-        for finished in 1..=19 {
+        for finished in 1..=26 {
             let pose = new_book(finished);
             part(pose);
             assert_eq!(held(pose), 1);
             if finished == 1 || finished % 5 == 0 {
-                assert!(special.insert(pose));
+                special.insert(pose);
             } else {
                 regular.insert(pose);
             }
         }
         assert!(special.is_disjoint(&regular));
-        assert_eq!(regular.len(), 14);
+        assert_eq!(special.len(), 4);
+        assert_eq!(regular.len(), 20);
     }
 
     #[test]

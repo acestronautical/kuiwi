@@ -170,6 +170,8 @@ struct Marks {
 pub struct Reader {
     /// Why the kiwi comes by, which only the shell knows.
     pub(crate) news: Option<News>,
+    /// Whether someone has finished a book. Before that the kiwi and its tracks stay out of the menu.
+    pub(crate) has_finished: bool,
     page_day: Option<i64>,
     /// How often its tracks were tapped in a row, and when that was.
     tapped: (u32, Instant),
@@ -268,6 +270,7 @@ impl Reader {
             page,
             shown,
             news: None,
+            has_finished: false,
             page_day: None,
             tapped: (0, Instant::now()),
             ahead: None,
@@ -357,7 +360,11 @@ impl Reader {
 
     /// Whether the menu is open and has the kiwi in it.
     pub fn has_visitor(&self) -> bool {
-        matches!(self.panel, Panel::Menu | Panel::More) && self.settings.kiwi && self.settings.burrow.is_near()
+        matches!(self.panel, Panel::Menu | Panel::More) && self.shows_kiwi() && self.settings.burrow.is_near()
+    }
+
+    fn shows_kiwi(&self) -> bool {
+        self.settings.kiwi && self.has_finished
     }
 
     /// Whether what is there is only a part of the page, larger.
@@ -872,9 +879,25 @@ mod tests {
     }
 
     #[test]
+    fn the_kiwi_stays_out_of_the_menu_until_a_book_is_finished() {
+        let mut r = reader(BookState::default());
+        r.settings.kiwi = true;
+        r.settings.burrow.come_by();
+        r.open(Panel::Menu);
+        let mut c = Canvas::new(1264, 1680, 300);
+        for finished in [false, true] {
+            r.has_finished = finished;
+            assert_eq!(r.has_visitor(), finished);
+            r.draw(&mut c, &Status::default()).unwrap();
+            assert_eq!(r.touch.iter().any(|(_, action)| matches!(action, Action::Burrow | Action::Tracks)), finished);
+        }
+    }
+
+    #[test]
     fn ordinary_and_full_jar_visitors_are_distinct_and_fit_the_menu_button() {
         let mut r = reader(BookState::default());
         r.settings.kiwi = true;
+        r.has_finished = true;
         r.info.title.clear();
         for (w, h, dpi) in [(1264, 1680, 300), (758, 1024, 212)] {
             let mut c = Canvas::new(w, h, dpi);

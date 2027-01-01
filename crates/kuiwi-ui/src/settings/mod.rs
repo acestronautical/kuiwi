@@ -192,12 +192,6 @@ enum Action {
     /// Shows or hides what the burrow has to say.
     Words,
     Savings,
-    /// The mailbox and the picture of the egg. Tapping one and then the other often enough starts a trial.
-    Mailbox,
-    Egg,
-    /// In a trial: a filled trail, or a whole book.
-    TryVisit,
-    TryBook,
     /// Signing in to sync, with a new name or one there is.
     SyncSignIn(bool),
     SendKiwi,
@@ -352,9 +346,6 @@ fn minutes(minutes: u32) -> String {
     if minutes == 60 { "1 hour".into() } else { format!("{minutes} mins") }
 }
 
-/// How many taps it takes at least on each of two things to try out the burrow.
-const KNOCKS: u32 = 5;
-
 /// Everything that a picture of the burrow depends on.
 type Scene = (burrow::Burrow, Tally, i64, u32, Room, u32, bool);
 
@@ -389,10 +380,6 @@ pub struct SettingsScreen {
     pub kept: Option<KeptKiwi>,
     pub lab: Lab,
     pub tally: Tally,
-    /// A burrow to try things out in, which is gone once this page is left. For those who work on it.
-    trial: Option<(burrow::Burrow, Tally)>,
-    /// How often the mailbox and then the egg were tapped.
-    knocks: (u32, u32),
     /// Whether someone only looks at the burrow.
     pub peeking: bool,
     /// The one on show, or nothing until it has been drawn.
@@ -430,8 +417,6 @@ impl SettingsScreen {
             kept: None,
             lab: Lab::default(),
             tally: Tally::default(),
-            trial: None,
-            knocks: (0, 0),
             peeking: false,
             room: None,
             scene: None,
@@ -565,7 +550,7 @@ impl SettingsScreen {
             Input::Key(key) if self.is_typing() => (Action::Key(key), 0.0),
             _ => return Wish::Nothing,
         };
-        if !matches!(action, Action::Words | Action::Egg) {
+        if action != Action::Words {
             self.scene_taps.0 = 0;
         }
         match action {
@@ -638,22 +623,7 @@ impl SettingsScreen {
                 self.lab.pattern = (self.lab.pattern + 1) % PATTERNS;
                 self.lab.due = Some(self.lab.way);
             }
-            Action::Mailbox => {
-                self.knocks.0 += 1;
-                if self.knocks.0 > 1 {
-                    return Wish::Nothing;
-                }
-                self.toggle_caption(visit::Caption::Activity);
-            }
-            Action::Egg if self.knocks.0 >= KNOCKS && self.trial.is_none() => {
-                self.knocks.1 += 1;
-                if self.knocks.1 < KNOCKS {
-                    return Wish::Nothing;
-                }
-                self.trial = Some((settings.burrow.clone(), self.tally.clone()));
-                self.words = Some(visit::Caption::Activity);
-            }
-            Action::Egg | Action::Words => {
+            Action::Words => {
                 if self.words == Some(visit::Caption::Stats) {
                     self.words = None;
                 } else if widgets::triple_tap(&mut self.scene_taps) {
@@ -661,21 +631,6 @@ impl SettingsScreen {
                 } else {
                     self.toggle_caption(visit::Caption::Activity);
                 }
-            }
-            Action::TryVisit | Action::TryBook => {
-                if let Some((burrow, tally)) = &mut self.trial {
-                    let is_book = action == Action::TryBook;
-                    // It comes by twice in a book, and then carries it home.
-                    for _ in 0..if is_book { 2 } else { 1 } {
-                        burrow.read_pages(if is_book { 125 } else { 25 });
-                        burrow.visit(tally);
-                    }
-                    if is_book {
-                        (tally.finished, tally.this_year, tally.lately) = (tally.finished + 1, tally.this_year + 1, tally.lately + 1);
-                        burrow.visit(tally);
-                    }
-                }
-                self.room = None;
             }
             Action::OtherRoom => {
                 self.room = Some(if self.room == Some(Room::First) { Room::Library } else { Room::First });
@@ -724,7 +679,6 @@ impl SettingsScreen {
         if page == Page::Burrow {
             self.draw_burrow(c, settings, status);
         } else {
-            (self.trial, self.knocks) = (None, (0, 0));
             if self.words == Some(visit::Caption::Stats) {
                 self.words = None;
             }

@@ -91,8 +91,8 @@ impl Reader {
             self.touch.push((Rect::new(w - from_right - 50.0, 100.0, 100.0, 112.0), Action::Open(open)));
         }
         c.fill(Rect::new(0.0, 212.0, w, 4.0), GRAY + 40);
-        let title = c.fit(&self.info.title.clone(), bold(32.0), if self.settings.kiwi { w - 220.0 } else { w - 74.0 });
-        if self.settings.kiwi {
+        let title = c.fit(&self.info.title.clone(), bold(32.0), if self.shows_kiwi() { w - 220.0 } else { w - 74.0 });
+        if self.shows_kiwi() {
             self.draw_kiwi(c, w);
             let action = if self.news.is_some() { Action::Burrow } else { Action::Tracks };
             self.touch.push((Rect::new(w - 170.0, 216.0, 170.0, 122.0), action));

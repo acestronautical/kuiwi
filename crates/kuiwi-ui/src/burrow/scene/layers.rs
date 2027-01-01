@@ -69,16 +69,27 @@ impl Picture {
         }
     }
 
-    pub(super) fn kiwi(&mut self, burrow: &Burrow, pose: &str, shift: isize, cover: Option<&Jacket>) {
-        let lean = [0, -1, 1][burrow.variant(pose) % 3];
-        if lean == 0 || matches!(pose, "k-chairreads" | "k-back" | "k-paints" | "k-dines") {
-            self.with_book(pose, (shift + lean * 3, 0), cover);
+    pub(super) fn kiwi(&mut self, burrow: &Burrow, pose: &str, (right, down): (isize, isize), cover: Option<&Jacket>) {
+        let variant = burrow.variant(pose);
+        let lean = [0, -1, 1][variant % 3];
+        // Only self-contained drawings, without fitted covers, ribbons or furniture.
+        let mirror = variant % 5 < 2 && matches!(pose,
+            "k-idles" | "k-looks" | "k-folds" | "k-folds-boat" | "k-scratches" | "k-stones" | "k-bubbles" | "k-bubbles-sits"
+            | "k-coffee" | "k-coffee-sits" | "k-slurps" | "k-slurps-salad" | "k-slurps-worms" | "k-reads-belly"
+            | "k-dances" | "k-dances-broom" | "k-dances-leap" | "k-dances-ribbon" | "k-sleeps-standing");
+        if !mirror && (lean == 0 || matches!(pose, "k-chairreads" | "k-back" | "k-tome-reads" | "k-paints" | "k-dines")) {
+            self.with_book(pose, (right + lean * 3, down), cover);
             return;
         }
         if !self.draws(pose) {
             return;
         }
-        let (at, layer) = (part(pose), Layer::open(pose));
+        let (at, mut layer) = (part(pose), Layer::open(pose));
+        if mirror {
+            for row in layer.pixels.chunks_exact_mut(2 * layer.wide) {
+                row.as_chunks_mut::<2>().0.reverse();
+            }
+        }
         let high = layer.pixels.len() / (2 * layer.wide);
         // Lean a little either way, tapering to zero above fitted jackets and ribbons.
         let pivot = match pose {
@@ -88,9 +99,9 @@ impl Picture {
         };
         for row in 0..high {
             let dx = lean * (pivot.saturating_sub(row) as isize / 10);
-            self.copy(&layer, (0, row, layer.wide, 1), (at.x.saturating_add_signed(shift + dx), at.y + row));
+            self.copy(&layer, (0, row, layer.wide, 1), (at.x.saturating_add_signed(right + dx), at.y.saturating_add_signed(down) + row));
         }
-        self.decorate_book(pose, (shift, 0), cover);
+        self.decorate_book(pose, (right, down), cover);
     }
 
     pub(super) fn put_around(&mut self, name: &str, (x, y): (usize, usize)) {
@@ -145,11 +156,11 @@ impl Picture {
         }
         let at = part("n-price");
         let layer = Layer::open(at.name);
-        self.copy(&layer, (0, 0, 67, 50), (at.x, at.y));
+        self.copy(&layer, (0, 0, 57, 43), (at.x, at.y));
         let digits = price.to_string();
-        let left = at.x + 41 - 7 * digits.len();
+        let left = at.x + 35 - 6 * digits.len();
         for (i, digit) in digits.bytes().enumerate() {
-            self.copy(&layer, (usize::from(digit - b'0') * 14, 50, 14, 24), (left + i * 14, at.y + 23));
+            self.copy(&layer, (usize::from(digit - b'0') * 12, 43, 12, 20), (left + i * 12, at.y + 20));
         }
     }
 
@@ -168,7 +179,7 @@ impl Picture {
     }
 
     /// Books in piles, behind the kiwi or before it.
-    pub(super) fn pile(&mut self, books: usize, before: bool) {
+    pub(super) fn pile(&mut self, books: usize, before: bool, plant_corner: bool) {
         if books == 0 || self.pixels.is_empty() {
             return;
         }
@@ -176,6 +187,8 @@ impl Picture {
         for (n, (heights, _)) in parts::PILES.iter().enumerate().filter(|(_, (_, is_before))| *is_before == before) {
             let high = parts::GROWS.iter().take(books).filter(|pile| **pile == n).count();
             if let Some((left, top, wide, tall, x, y)) = high.checked_sub(1).map(|high| heights[high]) {
+                // The vine stays rooted. Stack those books in front of the bookcase instead.
+                let x = if n == 2 && plant_corner { 237 } else { x };
                 self.copy(&layer, (left, top, wide, tall), (x, y));
             }
         }

@@ -33,7 +33,7 @@ pub fn fits_grayscale_layer(w: usize, h: usize, stride: usize, length: usize) ->
 
 /// The Keyboard's einkfb stores two inverted pixels per byte, left pixel first.
 pub fn einkfb_row(row: &[u8], target: &mut [u8]) {
-    for (pair, byte) in row.chunks_exact(2).zip(target) {
+    for (pair, byte) in row.as_chunks::<2>().0.iter().zip(target) {
         *byte = !((pair[0] & 0xf0) | (pair[1] >> 4));
     }
 }

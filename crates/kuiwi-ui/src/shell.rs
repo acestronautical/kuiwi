@@ -961,6 +961,9 @@ impl<H: Host> Shell<H> {
             let mut burrow = self.settings().burrow.clone();
             let is_first = burrow.meet(clock);
             let southern = self.settings().zone.as_deref().is_some_and(crate::burrow::is_southern);
+            if clock.year >= 2026 {
+                burrow.keep_pace(crate::burrow::day(clock));
+            }
             let is_new = burrow.visit(&tally) || is_first;
             if is_new {
                 burrow.plant(&tally, clock, southern);
@@ -1028,7 +1031,9 @@ impl<H: Host> Shell<H> {
         } else if let Some(web) = &mut self.web {
             web.draw(c, &settings, &status);
         } else if let Some((_, reader)) = &mut self.reader {
-            reader.news = reader.has_visitor().then(|| settings.burrow.news(&self.host.tally()));
+            let tally = self.host.tally();
+            reader.has_finished = tally.finished > 0;
+            reader.news = reader.has_visitor().then(|| settings.burrow.news(&tally));
             reader.draw(c, &status)?;
         } else {
             self.library.upload = self.uploaded();

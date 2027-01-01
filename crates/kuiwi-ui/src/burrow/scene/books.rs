@@ -160,6 +160,7 @@ impl Picture {
             "k-back" => (204, &[(3, 127, 132), (32, 75, 181), (63, 64, 192)]),
             "k-nest-reads" => (51, &[(72, 51, 51), (76, 52, 165), (95, 54, 166), (121, 87, 167)]),
             "k-grass-reads" => (85, &[(62, 34, 34), (90, 47, 74), (95, 50, 143), (108, 55, 149), (130, 89, 158)]),
+            "k-tome-reads" => (201, &[(38, 2, 139), (53, 4, 137), (132, 16, 128), (144, 59, 65)]),
             "k-dozes" => (158, &[(130, 60, 60), (139, 9, 69), (149, 7, 79), (164, 20, 98), (177, 32, 39), (185, 38, 38)]),
             "l-bookmark" => (132, &[(99, 140, 140), (105, 140, 201), (203, 140, 201), (214, 200, 200)]),
             "l-dusts" => (170, &[(133, 98, 98), (138, 44, 116), (148, 6, 157), (170, 76, 76)]),
@@ -171,7 +172,8 @@ impl Picture {
             for y in top..bottom {
                 let edge = |a, b| (a + (b - a) * (y - top) as i32 / (bottom - top) as i32) as usize;
                 for x in edge(left, end_left)..=edge(right, end_right) {
-                    if pose == "k-back" && y > 29 + x.abs_diff(130) / 2
+                    if pose == "k-tome-reads" && y < 52 - x.abs_diff(60) / 5
+                        || pose == "k-back" && y > 29 + x.abs_diff(130) / 2
                         || pose == "l-dusts" && feather(x, y)
                     {
                         continue;
@@ -214,6 +216,7 @@ impl Picture {
             "k-back" => ((76, 35), (47, -26), (-9, 23)),
             "k-nest-reads" => ((114, 91), (48, -13), (1, if ink.is_some() { 36 } else { 47 })),
             "k-grass-reads" => ((94, 96), (47, -1), (12, 32)),
+            "k-tome-reads" => ((75, 53), (56, -11), (0, 62)),
             "k-dozes" => ((14, 140), (46, -8), (30, 34)),
             "l-bookmark" => ((141, 101), (58, 6), (0, 103)),
             "l-dusts" => ((80, 135), (72, 15), (-68, 19)),
@@ -346,7 +349,7 @@ mod tests {
             let book = edition(index, 3, |_| None);
             assert_eq!(book.cloth, edition(index, 91, |_| None).cloth);
             shades.insert(book.cloth);
-            for (pose, x, y) in [("book-rest", 36, 38), ("k-nest-reads", 141, 101), ("k-grass-reads", 119, 107), ("k-dozes", 55, 153), ("l-bookmark", 170, 160)] {
+            for (pose, x, y) in [("book-rest", 36, 38), ("k-nest-reads", 141, 101), ("k-grass-reads", 119, 107), ("k-tome-reads", 102, 87), ("k-dozes", 55, 153), ("l-bookmark", 170, 160)] {
                 p.pixels.fill(255);
                 p.with_book(pose, (0, 0), Some(&book));
                 let at = part(pose);

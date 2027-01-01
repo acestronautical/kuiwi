@@ -76,8 +76,16 @@ pub const THINGS: [Thing; 19] = [
 /// What is gone the day after. These take turns, so there is always another one to look forward to.
 pub const TREATS: [Thing; 4] = [thing("takeout", "Takeout", 10), thing("ice", "Ice cream", 10), thing("puzzle", "A puzzle", 20), thing("cake", "Cake", 20)];
 
+const HOUSEPLANTS: [Thing; 2] = [thing("cactus", "A cactus", 30), thing("leafy", "A leafy plant", 40)];
+
+/// Days pass for a plant, also between the visits of someone who reads every few days. While nobody reads for longer, it waits.
+fn grow((days, last): &mut (i64, Option<i64>), today: i64) {
+    *days += last.map(|last| today - last).filter(|gap| (0..=3).contains(gap)).unwrap_or(1);
+    *last = Some(today);
+}
+
 fn find(id: &str) -> Option<&'static Thing> {
-    THINGS.iter().chain(&TREATS).find(|thing| thing.id == id)
+    THINGS.iter().chain(&TREATS).chain(&HOUSEPLANTS).find(|thing| thing.id == id)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,6 +107,10 @@ pub struct Burrow {
     /// Count actual new pages, not savings carried over from book-based rewards.
     pub pages_read: u64,
     pub first_page_day: Option<i64>,
+    /// How many pages that were on some of the last days, a week or more apart.
+    pub marks: Vec<(i64, u64)>,
+    /// How many coins someone has lately read together in a hundred days, once that is known.
+    pub pace: Option<u64>,
     /// How many pages were read since it last came by, in any book. The same page only counts once.
     pub walked: u32,
     /// How often it came by or got a new book, and someone went to see. Nothing changes in between, and all that follows is counted in
@@ -108,6 +120,8 @@ pub struct Burrow {
     pub ordered: Option<(String, i64)>,
     /// When the last parcel was unpacked.
     pub unpacked: Option<i64>,
+    /// How many days the latest houseplant has grown, and when someone last looked in on it.
+    pub potted: Option<(i64, Option<i64>)>,
     /// How many treats it has had, how many of them since the last parcel, and when the last one was.
     pub treats: usize,
     pub since: usize,
@@ -124,6 +138,8 @@ pub struct Burrow {
     pub met: Option<(i32, u32, u32)>,
     /// When it planted its tree, and how many books were finished by then.
     pub planted: Option<(i64, usize)>,
+    /// How many days that has grown, like `potted`. Nothing for trees from before that counted.
+    pub rooted: Option<(i64, Option<i64>)>,
     /// When it last did what it does when nothing else is going on.
     pub did: BTreeMap<String, i64>,
     /// Cycle through small differences in posture and wording on each appearance.
@@ -181,8 +197,12 @@ const SCENES: usize = 40;
 
 /// It plants a tree once so many books are finished.
 const PLANTS: usize = 5;
+/// After how many days a fern has all its fronds.
+const GROWN_FERN: i64 = 46;
 /// After how many more of them the tree has grown again.
 const GROWN: [usize; 5] = [2, 6, 12, 20, 30];
+/// It also takes so many days, however much someone reads.
+const GROWING: [i64; 5] = [20, 60, 120, 200, 300];
 
 /// How many tracks it leaves on its way to whoever reads, and how many pages someone reads for each.
 pub const TRACKS: usize = 5;
@@ -242,6 +262,34 @@ impl Burrow {
         self.coin_pages = total % WALK;
     }
 
+    /// Looks at how fast someone has read in the last two months, which the next price depends on.
+    pub fn keep_pace(&mut self, today: i64) {
+        // The clock may have been wrong.
+        if self.marks.last().is_some_and(|(day, _)| *day > today) {
+            self.marks.clear();
+        }
+        if self.marks.last().is_none_or(|(day, _)| today - day >= 7) {
+            self.marks.push((today, self.pages_read));
+        }
+        while self.marks.get(1).is_some_and(|(day, _)| today - day >= 60) {
+            self.marks.remove(0);
+        }
+        if let Some((day, pages)) = self.marks.first().filter(|(day, _)| today - day >= 7) {
+            self.pace = Some(self.pages_read.saturating_sub(*pages) * 100 / u64::from(WALK) / (today - day) as u64);
+        }
+    }
+
+    /// Set once, when the note goes up. Everyone saves for about as many days, however much they read.
+    fn price(&self, thing: &Thing, percent: usize) -> usize {
+        // For what costs 100, that is six weeks.
+        const DAYS: usize = 42;
+        match self.pace {
+            // The note has room for three digits.
+            Some(pace) => (thing.cost * DAYS * pace.min(10_000) as usize / 10_000).next_multiple_of(5).clamp(10, 995),
+            None => (thing.cost * percent / 100).next_multiple_of(10),
+        }
+    }
+
     /// What it wants, and for how much, unless it still waits for a parcel.
     pub fn next(&self) -> Option<(&'static Thing, usize)> {
         let (id, price) = self.wish.as_ref().filter(|_| self.ordered.is_none())?;
@@ -256,8 +304,12 @@ impl Burrow {
     fn make_wish(&mut self, tally: &Tally) {
         let (percent, treats) = tally.pace(self.owned.len());
         let treat = &TREATS[self.treats % TREATS.len()];
-        let wish = match THINGS.iter().find(|thing| self.since >= treats && !self.has(thing.id)) {
-            Some(thing) => (thing, (thing.cost * percent / 100).next_multiple_of(10)),
+        let plants = HOUSEPLANTS.iter().filter(|plant| match plant.id {
+            "cactus" => self.did.contains_key("k-compost"),
+            _ => self.has("cactus") && self.plant_age() >= 30,
+        });
+        let wish = match plants.chain(&THINGS).find(|thing| self.since >= treats && !self.has(thing.id)) {
+            Some(thing) => (thing, self.price(thing, percent)),
             None => (treat, treat.cost),
         };
         self.wish = Some((wish.0.id.into(), wish.1));
@@ -301,6 +353,10 @@ impl Burrow {
     /// Whether it unpacks something.
     pub fn is_unpacking(&self) -> bool {
         self.unpacked == Some(self.earned)
+    }
+
+    fn plant_age(&self) -> i64 {
+        self.potted.map_or(GROWN_FERN, |(days, _)| days)
     }
 
     /// What it unpacks.
@@ -379,6 +435,16 @@ impl Burrow {
         let is_up = !is_night || is_busy || self.up == Some(self.earned);
         if is_up && is_new {
             self.awake += 1;
+            // Ferns already in older saves start fully grown.
+            let today = day(clock);
+            if self.has("fern") {
+                grow(self.potted.get_or_insert((GROWN_FERN, None)), today);
+            }
+            if let Some(size) = self.tree(tally) {
+                // A tree that is already there stays as big as it is.
+                let days = size.checked_sub(2).map_or(0, |n| GROWING[n]);
+                grow(self.rooted.get_or_insert((days, None)), today);
+            }
             let spider_due = match self.spider {
                 None => self.awake >= SPIDER && self.paintings() == 0,
                 Some((_, Some(out))) => self.earned - out >= 120 && scene::mix(self.awake, 58) % 32 == 0,
@@ -446,6 +512,7 @@ impl Burrow {
         let plants = self.planted.is_none() && tally.finished >= PLANTS && !self.busy() && scene::can_plant(clock, southern);
         if plants {
             self.planted = Some((self.earned, tally.finished));
+            self.rooted = Some((0, Some(day(clock))));
         }
         plants
     }
@@ -458,7 +525,8 @@ impl Burrow {
     /// How big the tree is, from 1 to 6.
     pub fn tree(&self, tally: &Tally) -> Option<usize> {
         let (_, books) = self.planted?;
-        Some(1 + GROWN.iter().filter(|grown| tally.finished >= books + **grown).count())
+        let days = self.rooted.map_or(i64::MAX, |(days, _)| days);
+        Some(1 + GROWN.iter().zip(GROWING).filter(|(grown, growing)| tally.finished >= books + **grown && days >= *growing).count())
     }
 
     fn shop(&mut self, tally: &Tally) {
@@ -511,6 +579,9 @@ impl Burrow {
         // A new book is carried home first.
         let has_mail = !self.is_carrying() && self.ordered.as_ref().is_some_and(|(_, ordered)| *ordered != self.earned);
         if has_mail {
+            if self.ordered.as_ref().is_some_and(|(id, _)| matches!(id.as_str(), "fern" | "cactus" | "leafy")) {
+                self.potted = Some((0, None));
+            }
             self.owned.extend(self.ordered.take().map(|(id, _)| id));
             self.unpacked = Some(self.earned);
         }
@@ -701,6 +772,26 @@ mod tests {
     }
 
     #[test]
+    fn plants_wait_while_nobody_reads() {
+        let mut plant = (0, None);
+        for (today, days) in [(100, 1), (100, 1), (101, 2), (104, 5), (400, 6), (401, 7), (300, 8)] {
+            grow(&mut plant, today);
+            assert_eq!(plant.0, days, "{today}");
+        }
+        let at = |day| Clock { year: 2027, month: 6, day, hour: 12, minute: 0 };
+        let mut burrow = Burrow { owned: vec!["fern".into()], potted: Some((5, None)), ..Burrow::default() };
+        come(&mut burrow, &read(1));
+        burrow.remember(&read(1), &at(1), false);
+        let before = burrow.clone();
+        // Looking in without having read changes nothing.
+        for day in 2..28 {
+            burrow.visit(&read(1));
+            burrow.remember(&read(1), &at(day), false);
+        }
+        assert_eq!((burrow.potted, burrow.awake, burrow.earned), (before.potted, before.awake, before.earned));
+    }
+
+    #[test]
     fn it_plants_a_tree_that_grows_with_every_few_books() {
         let at = |month, hour| Clock { year: 2027, month, day: 11, hour, minute: 0 };
         let mut burrow = Burrow { met: Some((2026, 5, 9)), ..Burrow::default() };
@@ -711,6 +802,13 @@ mod tests {
         assert!(burrow.plant(&read(5), &at(6, 12), false) && burrow.is_planting() && !burrow.plant(&read(5), &at(6, 12), false));
         come(&mut burrow, &read(5));
         assert!(!burrow.is_planting());
+        assert_eq!(burrow.tree(&read(900)), Some(1), "not in a day");
+        burrow.rooted = Some((130, None));
+        assert_eq!([6, 900].map(|books| burrow.tree(&read(books))), [1, 4].map(Some));
+        let mut old = Burrow { rooted: None, ..burrow.clone() };
+        old.remember(&read(25), &at(6, 12), false);
+        assert_eq!((old.tree(&read(25)), old.rooted.map(|(days, _)| days)), (Some(5), Some(201)), "it does not shrink");
+        burrow.rooted = Some((300, None));
         assert_eq!([0, 5, 7, 11, 17, 25, 35, 900].map(|books| burrow.tree(&read(books))), [1, 1, 2, 3, 4, 5, 6, 6].map(Some));
         let all: Vec<_> = [1, 4, 6, 10].map(|month| picture(&burrow, &read(35), &at(month, 12), Room::First, false, 1264).gray).into();
         assert!((1..4).all(|n| all[n] != all[n - 1]));
@@ -838,22 +936,42 @@ mod tests {
 
     #[test]
     fn furnishing_the_burrow_at_different_reading_paces() {
-        for a_year in [12, 24, 50, 100, 200] {
-            let (mut burrow, mut days) = (Burrow::default(), 0);
-            while burrow.owned.len() < THINGS.len() {
+        // Books have more pages on a small screen or in large type.
+        for (a_year, pages) in [(12, 300), (24, 300), (50, 300), (100, 300), (200, 300), (200, 450)] {
+            let (mut burrow, mut days, mut visits, mut furnished) = (Burrow::default(), 0, 0, None);
+            while furnished.is_none() || burrow.plant_age() < scene::GROWN_VINE || !burrow.has("leafy") {
                 days += 1;
                 let tally = Tally { finished: (days * a_year / 360) as usize, lately: (days.min(90) * a_year / 360) as usize, ..Tally::default() };
-                burrow.read_pages((days * a_year * 300 / 360 - (days - 1) * a_year * 300 / 360) as u32);
-                if burrow.is_near() || tally.finished > burrow.seen {
-                    burrow.visit(&tally);
+                let (mut date, mut month) = ((days - 1) % 365, 1);
+                for long in [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30] {
+                    if date < long {
+                        break;
+                    }
+                    (date, month) = (date - long, month + 1);
                 }
+                let clock = Clock { year: 2027 + ((days - 1) / 365) as i32, month, day: date as u32 + 1, hour: 15, minute: 0 };
+                burrow.keep_pace(days);
+                // Whoever reads much looks in several times a day.
+                for _ in 0..(days * a_year * pages / 360 - (days - 1) * a_year * pages / 360) {
+                    burrow.read_pages(1);
+                    if burrow.is_near() {
+                        burrow.visit(&tally);
+                        burrow.remember(&tally, &clock, false);
+                        visits += 1;
+                    }
+                }
+                if furnished.is_none() && THINGS.iter().all(|thing| burrow.has(thing.id)) {
+                    furnished = Some(days);
+                }
+                assert!(days < 3600, "{a_year} books a year: {:?}", burrow.owned);
             }
-            let years = f64::from(days) / 360.0;
-            let every = f64::from(days) / (burrow.owned.len() + burrow.treats) as f64;
-            println!("{a_year} books a year: {years:.1} years, something new every {every:.0} days");
-            let pages = days * a_year * 300 / 360;
-            assert_eq!(burrow.balance() + burrow.spent, (pages / 25) as usize);
-            assert!((0.5..10.0).contains(&years) && every < 120.0, "{years} years, every {every} days, at {a_year} books a year");
+            let years = |days: i64| days as f64 / 360.0;
+            let (things, all) = (years(furnished.unwrap_or(days)), years(days));
+            let every = days as f64 / (burrow.owned.len() + burrow.treats) as f64;
+            println!("{a_year} books of {pages} pages a year: all things in {things:.1} years, the vine grown in {all:.1}, something new every {every:.0} days, {visits} visits");
+            assert_eq!(burrow.balance() + burrow.spent, (days * a_year * pages / 360 / 25) as usize);
+            // New things for more than a year, and not for too many.
+            assert!((1.05..3.0).contains(&things) && (1.05..3.0).contains(&all) && every < 60.0);
         }
     }
 
