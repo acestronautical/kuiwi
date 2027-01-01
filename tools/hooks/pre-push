@@ -1,9 +1,10 @@
 #!/bin/sh
-# Refuses to push when clippy warns or the demo does not build. Looks only when code has changed since the last push. Turn it on with: git config core.hooksPath tools/hooks
+# Refuses to push when clippy warns, a test fails or the demo does not build. Looks only when code has changed since the last push. Turn it on with: git config core.hooksPath tools/hooks
 set -e
 cd "$(git rev-parse --show-toplevel)"
 git diff --quiet origin/main HEAD -- crates vendor demo assets Cargo.toml Cargo.lock && exit 0
 cargo clippy --quiet --profile quick --workspace --all-targets -- -D warnings || { echo "clippy has something to say, so this was not pushed" >&2; exit 1; }
+cargo test --quiet --locked --profile quick --workspace >/dev/null || { echo "a test failed, so this was not pushed" >&2; exit 1; }
 KUIWI_TOOLCHAIN=${KUIWI_TOOLCHAIN:-$(git config kuiwi.toolchain || true)}
 if [ -n "$KUIWI_TOOLCHAIN" ]; then
     export CARGO_HOME="$KUIWI_TOOLCHAIN/cargo" RUSTUP_HOME="$KUIWI_TOOLCHAIN/rustup" RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"

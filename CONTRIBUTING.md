@@ -21,13 +21,15 @@ Pass a folder for a library or a file for one book.
 
 ## Test and build
 
-No device is needed for the workspace tests. To match release CI:
+No device is needed for the workspace tests. The `quick` profile matters, as some of them play through years of reading:
 
 ```sh
-CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 cargo test --locked --workspace
+cargo test --locked --profile quick -p kuiwi-ui     # while working on one part
+cargo test --locked --profile quick --workspace     # all of them, before pushing
 ```
 
-Optional: `git config core.hooksPath tools/hooks` runs Clippy and checks the browser demo before pushing.
+Optional: `git config core.hooksPath tools/hooks` runs Clippy and all tests, and checks the browser demo, before pushing.
+GitHub builds the demo and both readers, so there is no need to do that here except to try them.
 
 | Build | Command | Output |
 |---|---|---|
