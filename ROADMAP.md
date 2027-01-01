@@ -40,7 +40,7 @@ Plans for Kuiwi and [Unkindle](https://github.com/acestronautical/unkindle). See
 - [ ] Highlights, notes and bookmarks from the original software, as is done for how far each book was read
 - [ ] Check that Calibre notices books deleted in Kuiwi the next time the reader connects over USB.
 - [ ] Saving a changed cover and details into the EPUB itself, for those who want that
-- [ ] More than one cloud drive, and drives without WebDAV, if there is a way that needs no account of ours with their makers
+- [ ] Support multiple cloud drives, including non-WebDAV services that don’t require a developer account.
 - [ ] Other book servers, such as Calibre-Web and Kavita, if people ask for them
 - [ ] Sending books from a phone where there is no Wi-Fi
 
@@ -74,19 +74,19 @@ It stays on your e-reader, and services only ever get a copy.
 ## Less Amazon
 
 - [ ] Keep Amazon's software offline from the start of every boot, before Unkindle takes over.
-- [ ] Our own Wi-Fi and power management
+- [ ] Manage Wi-Fi and power without Amazon’s services.
 - [ ] Last of all: only the kernel and hardware setup, and then Kuiwi. [Inkwell](https://github.com/pragyaangaur/inkwell) does this on the
       Paperwhite 3 and 4. It has to go back to Amazon's software by itself when a start fails.
 
 ## The project
 
-- [ ] Offering [our changes](vendor/CHANGES.md) to the projects they are for. First [parley](https://github.com/linebender/parley), where a small
-      one makes laying out text about a fifth faster, then [cre-rust](https://github.com/frankyifei/cre-rust).
+- [ ] Submit [local changes](vendor/CHANGES.md) upstream. Start with the [parley](https://github.com/linebender/parley)
+      change that makes text layout about a fifth faster, then [cre-rust](https://github.com/frankyifei/cre-rust).
 - [ ] Replace unmaintained dependencies.
 
 ## Telling people
 
-Start with a few testers per model so we can follow up on problems before recommending installation more widely.
+Start with a few testers per model so I can follow up on problems before recommending installation more widely.
 
 - [ ] A short video: from the original software to reading in Kuiwi, on a real e-reader
 - [ ] Pictures of both side by side, and what is different, on the setup page

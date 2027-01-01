@@ -32,7 +32,7 @@ It can't open KFX or remove DRM.
 your reader. Installation is experimental. Your computer must see the reader as a writable USB drive.
 If it only appears as an MTP device, the installer can't use it. Kindles need a jailbreak. Kobos don't.
 
-| Reader | What we've tested |
+| Reader | Testing status |
 |---|---|
 | Kindle Oasis 3, Kindle Voyage, Kobo Libra 2 | Tested |
 | Kindle Oasis 2, Paperwhite 3 and 4 | Not yet tested |

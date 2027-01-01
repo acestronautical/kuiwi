@@ -20,11 +20,11 @@
     <p><a href="../demo/">Try Kuiwi in your browser</a> or use Unkindle to install it on your reader. Unkindle starts Kuiwi when you turn the reader on.</p>
     <nav aria-label="Contents"><a href="#devices">Compatibility</a><a href="#books">Calibre</a><a href="#reading">Reading</a><a href="#kiwi">Kiwi</a><a href="#privacy">Privacy</a><a href="#recovery">Recovery</a></nav>
     <h2 id="devices">Check your reader</h2>
-    <p>We’ve tested the installer on Kindle Oasis 3 (2019), Kindle Voyage and Kobo Libra 2. We’ve also tested a development build on Kobo Forma 32 GB. The installer recognises more models than we’ve tested.</p>
+    <p>The installer has been tested on Kindle Oasis 3 (2019), Kindle Voyage and Kobo Libra 2. Only a development build has been tested on Kobo Forma 32 GB. The installer also recognises some untested models.</p>
     <ul>
       <li><strong>Kindle:</strong> already jailbroken, firmware 5.12.2.2 or later, passcode off. A version number alone does not mean a jailbreak is available.</li>
       <li><strong>Kobo:</strong> no jailbreak needed. The Sage and original Elipsa need a different display driver. Keep the original software on those models.</li>
-      <li><strong>Both:</strong> a writable USB drive, not just a portable MTP device. Calibre can see some readers that the installer cannot use.</li>
+      <li><strong>Both:</strong> your computer must see the reader as a writable USB drive. If it appears only as a portable device (MTP), Calibre may recognise it, but the installer can’t use it.</li>
     </ul>
     <p>Copy important files elsewhere first. Changing startup is experimental and could leave the device unable to start. Read the <a href="https://acestronautical.github.io/unkindle/guide.html">setup and recovery guide</a> before opening the wizard.</p>
     <h2 id="books">Add books</h2>
@@ -46,7 +46,7 @@
     <h3>Move Kiwi to another reader</h3>
     <p>On both readers, open <strong>Settings → Extras → Sync your place</strong> and sign in to the same KOReader sync account.</p>
     <ol>
-      <li>On the reader with the burrow you want to keep, choose <strong>Send Kiwi</strong>. This replaces the one copy on the server, which can read your burrow and visible reading history. Wait for verification.</li>
+      <li>On the reader with the burrow you want to keep, choose <strong>Send Kiwi</strong>. This overwrites the previous copy on the server. The server operator can read the burrow data and your visible reading history. Wait for Kuiwi to verify the upload.</li>
       <li>On the other reader, choose <strong>Receive Kiwi</strong>. Check the date and book count before confirming. This replaces that reader’s burrow, coins and purchases, but combines the two reading lists.</li>
     </ol>
     <p>Send from one reader at a time. This transfer doesn’t include book files, bookmarks, notes, reading positions or the pages already counted towards coins. Some servers limit how much data you can send.</p>

@@ -84,8 +84,8 @@ Identifying a USB device or drawing at its resolution does not establish support
 
 ## USB transfers
 
-We tested USB mass storage on the Kindle Oasis 3, Kobo Libra 2 and Kobo Forma 32 GB.
-On each reader, we sent an EPUB using Calibre's device driver, checked the file
+I tested USB mass storage on the Kindle Oasis 3, Kobo Libra 2 and Kobo Forma 32 GB.
+On each reader, I sent an EPUB using Calibre's device driver, checked the file
 byte for byte, ejected the drive and opened the book in Kuiwi. This tests file
 transfer, not Calibre's format conversion or metadata updates.
 

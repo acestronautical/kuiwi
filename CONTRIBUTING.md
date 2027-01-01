@@ -59,7 +59,7 @@ public key in `kuiwi/ssh/authorized_keys` on the Kindle's drive first.
 | [crates/kuiwi-book](crates/kuiwi-book), [crates/kuiwi-dict](crates/kuiwi-dict) | Books and dictionaries |
 | [crates/kuiwi-demo](crates/kuiwi-demo), [demo](demo) | The demo |
 | [web](web) | The web browser, a program of its own |
-| [vendor](vendor) | Libraries with [changes of ours](vendor/CHANGES.md) |
+| [vendor](vendor) | Libraries with [local changes](vendor/CHANGES.md) |
 
 Keep device access behind the UI's `Host` interface. The library and catalog each own their state and input,
 with layout and touch targets in their respective `draw.rs` modules. Shared screen components go in `widgets`.
