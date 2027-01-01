@@ -18,7 +18,7 @@
     <p class="label">Reader guide</p>
     <h1>Getting started with Kuiwi</h1>
     <p><a href="../demo/">Try Kuiwi in your browser</a> or use Unkindle to install it on your reader. Unkindle starts Kuiwi when you turn the reader on.</p>
-    <nav aria-label="Contents"><a href="#devices">Compatibility</a><a href="#books">Calibre</a><a href="#reading">Reading</a><a href="#kiwi">Kiwi</a><a href="#privacy">Privacy</a><a href="#recovery">Recovery</a></nav>
+    <nav aria-label="Contents"><a href="#devices">Compatibility</a><a href="#books">Add books</a><a href="#reading">Reading</a><a href="#privacy">Privacy</a><a href="#recovery">Recovery</a></nav>
     <h2 id="devices">Check your reader</h2>
     <p>The installer has been tested on Kindle Oasis 3 (2019), Kindle Voyage and Kobo Libra 2. Only a development build has been tested on Kobo Forma 32 GB. The installer also recognises some untested models.</p>
     <ul>
@@ -40,19 +40,18 @@
     <p>Tap a cover to resume. Tap the right side to go forward or the left edge to go back. You can also swipe or use page buttons. Tap the top for the menu, then <strong>Aa</strong> for type and spacing.</p>
     <p>Turn on <strong>Settings → Reading options → Highlights and bookmarks</strong>. Hold a word and drag to highlight a passage, or tap the top right corner to bookmark a page. To save your notes as a text file, open the contents menu and choose <strong>Notes &amp; Highlights → Export</strong>.</p>
     <p>Tap a finished book to look something up without changing its read status. To start over, hold the cover and choose <strong>Read Again</strong>. You keep your notes, and the earlier reading stays in your history.</p>
-    <h2 id="kiwi">Kiwi’s burrow</h2>
-    <p>Open <strong>Settings → Extras → Kiwi</strong> and tap the scene to see what he’s doing. He reads books you’ve finished and saves a coin for every 25 new pages you read, even across books. Rereading a page doesn’t count twice.</p>
-    <p>Tap the jar or wish note to check his savings. He does his own shopping. To hide him, switch off <strong>Show the kiwi</strong> in Reading options.</p>
-    <h3>Move Kiwi to another reader</h3>
-    <p>On both readers, open <strong>Settings → Extras → Sync your place</strong> and sign in to the same KOReader sync account.</p>
-    <ol>
-      <li>On the reader with the burrow you want to keep, choose <strong>Send Kiwi</strong>. This overwrites the previous copy on the server. The server operator can read the burrow data and your visible reading history. Wait for Kuiwi to verify the upload.</li>
-      <li>On the other reader, choose <strong>Receive Kiwi</strong>. Check the date and book count before confirming. This replaces that reader’s burrow, coins and purchases, but combines the two reading lists.</li>
-    </ol>
-    <p>Send from one reader at a time. This transfer doesn’t include book files, bookmarks, notes, reading positions or the pages already counted towards coins. Some servers limit how much data you can send.</p>
     <h2 id="privacy">What goes online?</h2>
     <p>You can read offline without an account. With Wi-Fi on, Kuiwi can check the time and look for updates automatically. See the <a href="https://acestronautical.github.io/unkindle/guide.html">Unkindle guide</a> for what happens during startup.</p>
-    <p>Progress sync sends book identifiers and reading positions. It never sends the burrow. <strong>Send Kiwi</strong> also shares titles, authors, ISBNs and reading dates from your visible history. Signing out doesn’t delete the server copy.</p>
+    <p>Progress sync sends book identifiers and reading positions. It doesn’t send your reading history. The separate <strong>Send Kiwi</strong> option shares your visible history, including titles, authors, ISBNs and reading dates. Signing out doesn’t delete the server copy.</p>
+    <details id="kiwi">
+      <summary>Move Kiwi to another reader</summary>
+      <p>On both readers, open <strong>Settings → Extras → Sync your place</strong> and sign in to the same KOReader sync account.</p>
+      <ol>
+        <li>On the reader with the burrow you want to keep, choose <strong>Send Kiwi</strong>. This overwrites the previous copy on the server. The server operator can read the burrow data and your visible reading history. Wait for Kuiwi to verify the upload.</li>
+        <li>On the other reader, choose <strong>Receive Kiwi</strong>. Check the date and book count before confirming. This replaces that reader’s burrow, coins and purchases, but combines the two reading lists.</li>
+      </ol>
+      <p>Send from one reader at a time. This transfer doesn’t include book files, bookmarks, notes, reading positions or the pages already counted towards coins. Some servers limit how much data you can send.</p>
+    </details>
     <h2 id="recovery">Return to the original software</h2>
     <p>With Unkindle running, press power seven times quickly and wait a minute or two. On a Kobo with page buttons, you can also hold one at startup. For a lasting change, see <a href="https://acestronautical.github.io/unkindle/guide.html#recovery">recovery and removal</a>.</p>
   </main>
