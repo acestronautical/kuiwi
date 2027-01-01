@@ -2,11 +2,11 @@
 
 # Kuiwi
 
-**Open your library, not a shop.** Kuiwi runs on your Kindle or Kobo in place of the built-in
-home screen and reading software. Turn on your reader and go straight to your own books.
+**Take back your e-reader.** Replace the stock home screen and reading software on your
+Kindle or Kobo with Kuiwi. Open your library, not a shop.
 
-It's free and open source. Read EPUBs without converting them, send books from Calibre
-and read offline without an account.
+No ads. No subscriptions. No account required. Your reading history stays on your reader
+unless you choose to share it. Kuiwi is free and open source.
 
 [Home](https://acestronautical.github.io/kuiwi/) · [Interactive demo](https://acestronautical.github.io/kuiwi/demo/) · [Reader guide](https://acestronautical.github.io/kuiwi/guide/) · [Install](https://acestronautical.github.io/unkindle/)
 
@@ -21,6 +21,7 @@ and read offline without an account.
 [Try it in your browser](https://acestronautical.github.io/kuiwi/demo/) without installing anything.
 Tap a cover to start reading or open a book of your own. It stays in your browser.
 
+Send books from Calibre or copy EPUBs over USB without converting them. Read offline.
 Choose a font, adjust the margins and line spacing, and save your settings as a theme.
 Hold a word to look it up. You can also highlight passages and export your notes as a text file.
 
