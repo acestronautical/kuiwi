@@ -49,6 +49,10 @@ Already using Kuiwi? Check for updates in **Settings → About Kuiwi**. This upd
 When you finish a book, a little bird named Kiwi takes a copy home. Visit **Settings → Extras → Kiwi**
 and you might find him reading it over breakfast. There's nothing you need to do for him.
 
+Tap the scene three times quickly to see how many books you've finished this week and month,
+your tracked pages and your daily average. Page tracking starts with your first new page in
+1.9.95 or later. The average includes days off.
+
 If you use two readers, you can [move Kiwi between them](https://acestronautical.github.io/kuiwi/guide/#kiwi).
 This sends your visible reading history to your sync server. Syncing your place alone doesn't send the burrow.
 

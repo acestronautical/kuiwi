@@ -1,7 +1,5 @@
 //! Reader gestures, menu actions and text input.
 
-use std::time::{Duration, Instant};
-
 use anyhow::Result;
 use kuiwi_book::{BOLD_STEPS, DARK_STEPS, FONT_SIZES};
 
@@ -175,13 +173,9 @@ impl Reader {
                 return Ok(Outcome::Settings);
             }
             Action::Tracks => {
-                const QUICK: Duration = Duration::from_millis(900);
-                let (count, last) = self.tapped;
-                self.tapped = (if last.elapsed() < QUICK { count + 1 } else { 1 }, Instant::now());
-                if self.tapped.0 < 3 {
+                if !crate::widgets::triple_tap(&mut self.tapped) {
                     return Ok(Outcome::Nothing);
                 }
-                self.tapped.0 = 0;
                 self.panel = Panel::None;
                 return Ok(Outcome::Peek);
             }

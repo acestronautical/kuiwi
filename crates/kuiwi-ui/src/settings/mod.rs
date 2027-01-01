@@ -5,7 +5,7 @@ mod transfers;
 mod visit;
 mod wireless;
 
-use std::{borrow::Cow, sync::Arc};
+use std::{borrow::Cow, sync::Arc, time::Instant};
 
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
 use crate::state::{Settings, UsbTransfer, ZONES};
@@ -401,6 +401,7 @@ pub struct SettingsScreen {
     scene: Option<(Scene, kuiwi_book::Page)>,
     jacket: Option<((usize, i64), burrow::Jacket)>,
     words: Option<visit::Caption>,
+    scene_taps: (u32, Instant),
     pub syncing: Syncing,
     /// Who signs in, and whether that name is new.
     signing_in: (String, bool),
@@ -436,6 +437,7 @@ impl SettingsScreen {
             scene: None,
             jacket: None,
             words: None,
+            scene_taps: (0, Instant::now()),
             syncing: Syncing::default(),
             signing_in: (String::new(), false),
             network: String::new(),
@@ -563,6 +565,9 @@ impl SettingsScreen {
             Input::Key(key) if self.is_typing() => (Action::Key(key), 0.0),
             _ => return Wish::Nothing,
         };
+        if !matches!(action, Action::Words | Action::Egg) {
+            self.scene_taps.0 = 0;
+        }
         match action {
             Action::Nothing => return Wish::Nothing,
             Action::Open(page) => {
@@ -648,7 +653,15 @@ impl SettingsScreen {
                 self.trial = Some((settings.burrow.clone(), self.tally.clone()));
                 self.words = Some(visit::Caption::Activity);
             }
-            Action::Egg | Action::Words => self.toggle_caption(visit::Caption::Activity),
+            Action::Egg | Action::Words => {
+                if self.words == Some(visit::Caption::Stats) {
+                    self.words = None;
+                } else if widgets::triple_tap(&mut self.scene_taps) {
+                    self.words = Some(visit::Caption::Stats);
+                } else {
+                    self.toggle_caption(visit::Caption::Activity);
+                }
+            }
             Action::TryVisit | Action::TryBook => {
                 if let Some((burrow, tally)) = &mut self.trial {
                     let is_book = action == Action::TryBook;
@@ -712,6 +725,9 @@ impl SettingsScreen {
             self.draw_burrow(c, settings, status);
         } else {
             (self.trial, self.knocks) = (None, (0, 0));
+            if self.words == Some(visit::Caption::Stats) {
+                self.words = None;
+            }
         }
         let quick = widgets::status_bar(c, status);
         self.touch.push((quick, Action::Quick));

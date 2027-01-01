@@ -2,6 +2,15 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.9.95
+
+- Tap the burrow three times quickly for new pages tracked since this update, daily average and books finished this week and month
+- Kiwi brings home flowers now and then. They wilt in the vase until he sweeps up
+- The snail takes longer to return, and the spider sometimes finds its way back inside
+- Kiwi brushes his beak less often and makes time for more of his other pastimes
+- Look for new poses, more stories about Kiwi's day and notes rising from the radio when he dances
+- Kiwi celebrates new books for the hoard and only plays with a box after opening one
+
 ## 1.9.9
 
 - The sun and moon move across the sky above Kiwi's burrow with the time of day

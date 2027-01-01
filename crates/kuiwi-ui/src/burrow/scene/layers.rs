@@ -1,6 +1,6 @@
 //! Compose the burrow from layers, or record just their names when planning a visit.
 
-use super::{HIGH, WIDE, part, parts};
+use super::{Burrow, HIGH, Jacket, WIDE, part, parts};
 
 /// Gray and how solid it is, for each pixel.
 pub(super) struct Layer {
@@ -67,6 +67,30 @@ impl Picture {
             let to = (at.x.saturating_add_signed(right), at.y.saturating_add_signed(down));
             self.copy(&layer, (0, 0, layer.wide, layer.pixels.len() / 2 / layer.wide), to);
         }
+    }
+
+    pub(super) fn kiwi(&mut self, burrow: &Burrow, pose: &str, shift: isize, cover: Option<&Jacket>) {
+        let lean = [0, -1, 1][burrow.variant(pose) % 3];
+        if lean == 0 || matches!(pose, "k-chairreads" | "k-back" | "k-paints" | "k-dines") {
+            self.with_book(pose, (shift + lean * 3, 0), cover);
+            return;
+        }
+        if !self.draws(pose) {
+            return;
+        }
+        let (at, layer) = (part(pose), Layer::open(pose));
+        let high = layer.pixels.len() / (2 * layer.wide);
+        // Lean a little either way, tapering to zero above fitted jackets and ribbons.
+        let pivot = match pose {
+            "k-nest-reads" | "k-grass-reads" | "l-dozes" => 60,
+            "l-bookmark" | "l-turns" | "k-nest-dozes" => 90,
+            _ => (high * 4 / 5).min(120),
+        };
+        for row in 0..high {
+            let dx = lean * (pivot.saturating_sub(row) as isize / 10);
+            self.copy(&layer, (0, row, layer.wide, 1), (at.x.saturating_add_signed(shift + dx), at.y + row));
+        }
+        self.decorate_book(pose, (shift, 0), cover);
     }
 
     pub(super) fn put_around(&mut self, name: &str, (x, y): (usize, usize)) {

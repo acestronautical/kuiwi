@@ -16,6 +16,8 @@ use crate::Clock;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tally {
     pub finished: usize,
+    pub this_week: usize,
+    pub this_month: usize,
     pub this_year: usize,
     /// In the last three months.
     pub lately: usize,
@@ -94,6 +96,9 @@ pub struct Burrow {
     pub coins: Option<usize>,
     /// New pages towards the next coin, independent of visits.
     pub coin_pages: u32,
+    /// Count actual new pages, not savings carried over from book-based rewards.
+    pub pages_read: u64,
+    pub first_page_day: Option<i64>,
     /// How many pages were read since it last came by, in any book. The same page only counts once.
     pub walked: u32,
     /// How often it came by or got a new book, and someone went to see. Nothing changes in between, and all that follows is counted in
@@ -121,10 +126,14 @@ pub struct Burrow {
     pub planted: Option<(i64, usize)>,
     /// When it last did what it does when nothing else is going on.
     pub did: BTreeMap<String, i64>,
+    /// Cycle through small differences in posture and wording on each appearance.
+    pub takes: BTreeMap<String, usize>,
     /// How many paintings it has begun. The first may not be counted yet.
     pub painted: usize,
     /// How often it was awake when someone came. Things pile up, wilt and grow only then.
     pub awake: i64,
+    /// Awake visit when the current bunch came home.
+    pub flowers: Option<i64>,
     /// How often it was asleep since it was last up at night, and when that was.
     pub asleep: usize,
     pub up: Option<i64>,
@@ -160,7 +169,8 @@ pub enum Snail {
 }
 
 /// How many visits long the snail is away, inside without being noticed, and on the mailbox.
-const SNAIL_AWAY: i64 = 24;
+const SNAIL_FIRST: i64 = 24;
+const SNAIL_AWAY: i64 = 72;
 pub const SNAIL_INSIDE: i64 = 8;
 const SNAIL_OUTSIDE: i64 = 4;
 
@@ -225,6 +235,7 @@ impl Burrow {
     }
 
     pub(crate) fn read_pages(&mut self, pages: u32) {
+        self.pages_read = self.pages_read.saturating_add(u64::from(pages));
         self.walked = self.walked.saturating_add(pages);
         let total = self.coin_pages.saturating_add(pages);
         self.coins = Some(self.balance().saturating_add((total / WALK) as usize));
@@ -324,6 +335,19 @@ impl Burrow {
         self.owned.last().is_some_and(|last| last == id) && self.unpacked.is_some_and(|unpacked| (0..MAKING).contains(&(self.earned - unpacked)))
     }
 
+    fn variant(&self, pose: &str) -> usize {
+        let offset = scene::mix(pose.bytes().map(i64::from).sum(), 50);
+        offset.wrapping_add(self.takes.get(pose).copied().unwrap_or_default())
+    }
+
+    fn record(&mut self, pose: &str) -> bool {
+        if self.did.insert(pose.into(), self.earned) == Some(self.earned) {
+            return false;
+        }
+        *self.takes.entry(pose.into()).or_default() += 1;
+        true
+    }
+
     /// Remembers what it does, so that it does something else for a while. Returns whether that is new.
     pub fn remember(&mut self, tally: &Tally, clock: &Clock, southern: bool) -> bool {
         let is_night = scene::is_night(clock);
@@ -348,7 +372,7 @@ impl Burrow {
         }
         if whereabouts(self, tally, clock) != Room::First {
             let pose = scene::in_library(self, tally, clock);
-            self.did.insert(pose.into(), self.earned);
+            self.record(pose);
             return true;
         }
         let is_busy = self.busy();
@@ -359,19 +383,25 @@ impl Burrow {
         let is_up = !is_night || is_busy || self.up == Some(self.earned);
         if is_up && is_new {
             self.awake += 1;
-            if self.spider.is_none() && self.awake >= SPIDER && self.paintings() == 0 {
+            let spider_due = match self.spider {
+                None => self.awake >= SPIDER && self.paintings() == 0,
+                Some((_, Some(out))) => self.earned - out >= 120 && scene::mix(self.awake, 58) % 32 == 0,
+                Some((_, None)) => false,
+            };
+            if spider_due && self.snail.0 == Snail::Away {
                 self.spider = Some((self.awake, None));
             }
             let since = self.awake - self.snail.1;
+            let away = if self.snail.1 == 0 { SNAIL_FIRST } else { SNAIL_AWAY };
             match self.snail.0 {
                 // One guest at a time.
-                Snail::Away if since >= SNAIL_AWAY && self.spider.is_none_or(|(_, out)| out.is_some()) => self.snail = (Snail::Inside, self.awake),
+                Snail::Away if since >= away && self.spider.is_none_or(|(_, out)| out.is_some()) => self.snail = (Snail::Inside, self.awake),
                 Snail::Outside if since >= SNAIL_OUTSIDE => self.snail = (Snail::Away, self.awake),
                 _ => {}
             }
         }
         let does = scene::does(self, tally, clock, southern);
-        let is_first = self.did.insert(does.into(), self.earned) != Some(self.earned);
+        let is_first = self.record(does);
         if is_first && does == PAINTS && !self.is_making("paints") {
             self.painted = self.painted.max(1) + 1;
         }
@@ -380,6 +410,7 @@ impl Burrow {
             *out = Some(self.earned);
         }
         match does {
+            scene::BRINGS_FLOWERS if is_first => self.flowers = Some(self.awake),
             scene::NOTICES_SNAIL => self.snail = (Snail::Noticed, self.awake),
             scene::CARRIES_SNAIL => self.snail = (Snail::Outside, self.awake),
             _ => {}
@@ -469,6 +500,9 @@ impl Burrow {
         if is_near || is_new {
             if ["k-sweeps", "k-sweeps-table"].iter().any(|pose| self.did.get(*pose) == Some(&self.earned)) {
                 self.corn = false;
+                if scene::wilted(self) {
+                    self.flowers = None;
+                }
             }
             self.earned += 1;
         }
@@ -744,7 +778,7 @@ mod tests {
     }
 
     #[test]
-    fn a_spider_is_carried_out_once_and_no_scene_comes_twice() {
+    fn the_spider_stays_out_for_a_while_and_no_scene_comes_twice() {
         let noon = Clock { year: 2027, month: 6, day: 12, hour: 12, minute: 0 };
         assert!(scene::can_plant(&noon, false));
         let mut burrow = Burrow { met: Some((2026, 5, 9)), seen: 3, ..Burrow::default() };
@@ -760,6 +794,15 @@ mod tests {
             assert!(burrow.scenes.contains(&scene::made_of(&burrow, &read(3), &noon, false)));
         }
         assert!(out == 1 && burrow.spider.is_some_and(|(_, out)| out.is_some()) && burrow.scenes.len() == SCENES);
+        let first = burrow.did[scene::CARRIES_SPIDER];
+        for _ in 0..300 {
+            come(&mut burrow, &read(3));
+            burrow.remember(&read(3), &noon, false);
+            if burrow.did[scene::CARRIES_SPIDER] != first {
+                break;
+            }
+        }
+        assert!(burrow.did[scene::CARRIES_SPIDER] - first >= 120);
     }
 
     #[test]
@@ -768,13 +811,19 @@ mod tests {
             let clock = Clock { year: 2027, month: 6, day: 12, hour, minute: 30 };
             let mut burrow = Burrow { met: Some((2026, 5, 9)), seen: 3, owned: vec!["paints".into()], ..Burrow::default() };
             let mut story = vec![Snail::Away];
+            let mut left = None;
             let cycle = if hour == 23 { scene::ways_to_sleep(&burrow, &read(3), &clock).len() + 1 } else { 1 };
-            for _ in 0..100 * cycle {
+            for _ in 0..150 * cycle {
                 come(&mut burrow, &read(3));
                 burrow.remember(&read(3), &clock, false);
                 let does = scene::does(&burrow, &read(3), &clock, false);
                 assert_eq!(does == scene::NOTICES_SNAIL, burrow.snail.0 == Snail::Noticed && story.last() == Some(&Snail::Inside));
                 if story.last() != Some(&burrow.snail.0) {
+                    if burrow.snail.0 == Snail::Away {
+                        left = Some(burrow.awake);
+                    } else if burrow.snail.0 == Snail::Inside && let Some(at) = left {
+                        assert!(burrow.awake - at >= 72);
+                    }
                     story.push(burrow.snail.0);
                     if story.len() == 9 {
                         break;

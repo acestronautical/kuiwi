@@ -1,5 +1,7 @@
 //! Pieces that several screens share.
 
+use std::time::{Duration, Instant};
+
 use kuiwi_book::Page;
 
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
@@ -14,6 +16,13 @@ pub fn file_size(bytes: u64) -> String {
 /// The action under a finger. Later areas lie on top of earlier ones.
 pub fn hit<A: Copy>(touch: &[(Rect, A)], x: f32, y: f32) -> Option<A> {
     touch.iter().rev().find(|(area, _)| area.contains(x, y)).map(|(_, action)| *action)
+}
+
+pub(crate) fn triple_tap(tapped: &mut (u32, Instant)) -> bool {
+    let (count, last) = *tapped;
+    let next = if last.elapsed() < Duration::from_millis(900) { count + 1 } else { 1 };
+    *tapped = (next % 3, Instant::now());
+    next == 3
 }
 
 /// The clock, the handle and the battery. Returns the part that opens Quick Actions.

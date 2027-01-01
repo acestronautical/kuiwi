@@ -170,6 +170,7 @@ struct Marks {
 pub struct Reader {
     /// Why the kiwi comes by, which only the shell knows.
     pub(crate) news: Option<News>,
+    page_day: Option<i64>,
     /// How often its tracks were tapped in a row, and when that was.
     tapped: (u32, Instant),
     book: Book,
@@ -267,6 +268,7 @@ impl Reader {
             page,
             shown,
             news: None,
+            page_day: None,
             tapped: (0, Instant::now()),
             ahead: None,
             behind: None,
@@ -479,6 +481,9 @@ impl Reader {
         let (from, to) = (begin(self.page), if self.page < pages { begin(self.page + 1) } else { 1.0 });
         self.state.read_between(from, to);
         if self.state.turn_page(from, to) {
+            if self.settings.burrow.first_page_day.is_none() {
+                self.settings.burrow.first_page_day = self.page_day;
+            }
             self.settings.burrow.read_pages(1);
         }
     }
@@ -784,6 +789,7 @@ impl Reader {
     }
 
     pub fn draw(&mut self, c: &mut Canvas, status: &Status) -> Result<()> {
+        self.page_day = (status.clock.year >= 2026).then(|| crate::burrow::day(&status.clock));
         self.touch.clear();
         if let Some(family) = self.families.iter().find(|family| family.name == self.settings.look.family) {
             c.add_font(&family.name, &family.files[0]);
@@ -936,14 +942,17 @@ mod tests {
     #[test]
     fn turning_back_over_read_pages_does_not_refill_the_jar() {
         let mut r = reader(BookState::default());
+        r.page_day = Some(100);
         r.settings.burrow.read_pages(23);
         r.turn(true).unwrap();
+        r.page_day = Some(101);
         assert_eq!(r.settings.burrow.balance(), 0);
         r.turn(false).unwrap();
         assert_eq!(r.settings.burrow.balance(), 1);
         r.turn(true).unwrap();
         r.turn(false).unwrap();
         assert_eq!((r.settings.burrow.balance(), r.settings.burrow.coin_pages), (1, 0));
+        assert_eq!((r.settings.burrow.pages_read, r.settings.burrow.first_page_day), (25, Some(100)));
     }
 
     #[test]

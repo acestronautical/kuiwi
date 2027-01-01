@@ -1,6 +1,6 @@
 //! What someone has read and when, as a list that stays when the books themselves are deleted.
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use kuiwi_ui::{BookInfo, Past, burrow::Tally};
 use serde::{Deserialize, Serialize};
 
@@ -231,14 +231,21 @@ impl History {
     pub fn tally(&self, today: &str) -> Tally {
         /// Long enough to tell how much someone reads, and short enough to notice when that changes.
         const LATELY: i64 = 90;
-        let days = || self.list.iter().filter_map(Entry::earned);
         let date = |day: &str| NaiveDate::parse_from_str(day, "%Y-%m-%d").ok();
-        let is_late = |day: &&str| date(today).zip(date(day)).is_some_and(|(now, then)| (now - then).num_days() < LATELY);
-        Tally {
-            finished: days().count(),
-            this_year: days().filter(|day| day.get(..4) == today.get(..4)).count(),
-            lately: days().filter(is_late).count(),
+        let now = date(today);
+        let mut tally = Tally::default();
+        for day in self.list.iter().filter_map(Entry::earned) {
+            tally.finished += 1;
+            tally.this_year += usize::from(day.get(..4) == today.get(..4));
+            if let Some((now, then)) = now.zip(date(day)) {
+                tally.lately += usize::from((now - then).num_days() < LATELY);
+                if then <= now {
+                    tally.this_week += usize::from(then.iso_week() == now.iso_week());
+                    tally.this_month += usize::from(then.year() == now.year() && then.month() == now.month());
+                }
+            }
         }
+        tally
     }
 
     pub fn kiwi_book<'a>(&self, books: &'a [BookInfo], index: usize) -> Option<&'a BookInfo> {
@@ -357,7 +364,9 @@ mod tests {
         let books = [book("Before", 100, true), book("Elsewhere", 0, true), book("Emma", 5, false)];
         assert!(history.kiwi_book(&books, 0).is_none());
         history.follow(&book("Emma", 5, false), 100, true, true, || "2026-12-31".into());
-        assert_eq!(history.tally("2027-01-05"), Tally { finished: 1, this_year: 0, lately: 1 });
+        assert_eq!(history.tally("2027-01-05"), Tally { finished: 1, this_year: 0, lately: 1, ..Default::default() });
+        let new_year = history.tally("2027-01-01");
+        assert_eq!((new_year.this_week, new_year.this_month), (1, 0));
         assert_eq!(history.kiwi_book(&books, 0).unwrap().title, "Emma");
         assert!(history.kiwi_book(&books[..2], 0).is_none());
         history.start_over();
@@ -374,7 +383,7 @@ mod tests {
         assert_eq!((history.tally("2026-12-31").finished, shown(&history, &[]).len()), (1, 2));
         assert!(!history.follow(&book("Begun", 10, true), 60, true, false, || "2026-12-31".into()));
         assert!(history.follow(&book("Begun", 60, true), 100, true, true, || "2027-01-02".into()));
-        assert_eq!(history.tally("2027-01-05"), Tally { finished: 2, this_year: 1, lately: 2 });
+        assert_eq!(history.tally("2027-01-05"), Tally { finished: 2, this_week: 0, this_month: 1, this_year: 1, lately: 2 });
         history.follow(&book("Jumped", 0, false), 3, false, false, || "2027-01-02".into());
         assert!(history.follow(&book("Jumped", 3, false), 100, true, false, || "2027-01-02".into()));
         assert_eq!((history.tally("2027-01-05").finished, shown(&history, &[]).len()), (2, 3), "only a look at the end");

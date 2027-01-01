@@ -73,7 +73,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 10] = [
     (
         "Kiwi",
         &[
-            ("The burrow", "Look in under Settings, Extras, Kiwi. Tap the scene to see what Kiwi is up to. Nothing needs looking after."),
+            ("The burrow", "Look in under Settings, Extras, Kiwi. Tap the scene to see what Kiwi is up to. Tap three times quickly for pages tracked, daily average and books finished this week and month."),
             ("Books", "When you finish reading a book here, Kiwi takes a copy home. Kiwi chooses what to read and sometimes goes back to an old favourite."),
             ("Footprints", "After 25 new pages, even across books, Kiwi comes by in the reading menu. You can visit then or keep reading."),
             ("The jar", "Kiwi saves a coin for every 25 new pages. Rereading a page does not count twice. Kiwi buys things without help. Tap the jar or wish note to check savings."),

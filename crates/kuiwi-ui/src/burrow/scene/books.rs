@@ -192,6 +192,10 @@ impl Picture {
 
     pub(super) fn with_book(&mut self, pose: &str, shift: (isize, isize), cover: Option<&Jacket>) {
         self.put_moved(pose, shift);
+        self.decorate_book(pose, shift, cover);
+    }
+
+    pub(super) fn decorate_book(&mut self, pose: &str, shift: (isize, isize), cover: Option<&Jacket>) {
         let Some(cover) = cover.filter(|_| !self.pixels.is_empty()) else { return };
         let at = part(pose);
         let origin = (at.x.saturating_add_signed(shift.0), at.y.saturating_add_signed(shift.1));

@@ -10,6 +10,19 @@ use crate::{Status, icons};
 pub(super) enum Caption {
     Activity,
     Savings,
+    Stats,
+}
+
+fn page_stats(burrow: &burrow::Burrow, today: i64) -> String {
+    let pages = burrow.pages_read;
+    let total = if pages == 1 { "1 page tracked".into() } else { format!("{pages} pages tracked") };
+    match burrow.first_page_day {
+        Some(first) if first <= today => {
+            let average = pages as f64 / (today - first + 1) as f64;
+            format!("{total}, {average:.1} per day")
+        }
+        _ => total,
+    }
 }
 
 fn wishes(burrow: &burrow::Burrow, progress: bool) -> Option<String> {
@@ -146,6 +159,11 @@ impl SettingsScreen {
             c.text(w / 2.0, y, text, on_earth(style), Align::Center);
             y += 54.0;
         };
+        if self.words == Some(Caption::Stats) {
+            line(&page_stats(&settings.burrow, burrow::day(&status.clock)), bold(38.0));
+            line(&format!("Books finished: {} this week, {} this month", self.tally.this_week, self.tally.this_month), plain(33.0));
+            return;
+        }
         if self.words == Some(Caption::Activity) {
             line(burrow::observation(burrow, &tally, &status.clock, room, southern), bold(38.0));
         } else if room == Room::First && let Some(text) = wishes(burrow, self.words == Some(Caption::Savings)) {
@@ -212,11 +230,25 @@ mod tests {
         let activity = tap(630.0, 1200.0);
         assert_ne!(activity, quiet);
         assert_eq!(tap(630.0, 1200.0), quiet);
+        let stats = tap(630.0, 1200.0);
+        assert!(stats != quiet && stats != activity);
+        assert_eq!(tap(630.0, 1200.0), quiet);
         let savings = tap(495.0, 984.0);
         assert_ne!(savings, quiet);
         assert_ne!(savings, activity);
         assert_eq!(tap(495.0, 984.0), quiet);
         assert_eq!(settings.burrow, before);
+    }
+
+    #[test]
+    fn page_averages_include_today_and_days_without_reading() {
+        let mut b = crate::burrow::Burrow::default();
+        b.carry_savings(20);
+        assert_eq!(super::page_stats(&b, 100), "0 pages tracked");
+        b.first_page_day = Some(100);
+        b.read_pages(25);
+        assert_eq!(super::page_stats(&b, 100), "25 pages tracked, 25.0 per day");
+        assert_eq!(super::page_stats(&b, 102), "25 pages tracked, 8.3 per day");
     }
 
     #[test]
