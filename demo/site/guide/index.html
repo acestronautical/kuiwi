@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reader guide — Kuiwi</title>
+  <meta name="description" content="Check Kindle and Kobo compatibility, add books with Calibre, use Kuiwi offline and return to the original software.">
+  <link rel="canonical" href="https://acestronautical.github.io/kuiwi/guide/">
+  <link rel="icon" href="../icon.svg">
+  <link rel="stylesheet" href="../paper.css">
+</head>
+<body>
+  <header>
+    <a class="name" href="../"><img src="../icon.svg" width="46" height="46" alt="">Kuiwi</a>
+    <nav aria-label="Main"><a href="../">Home</a><a href="../demo/">Demo</a><a href="https://acestronautical.github.io/unkindle/">Install</a></nav>
+  </header>
+  <main class="guide">
+    <p class="label">Reader guide</p>
+    <h1>Your first few pages.</h1>
+    <p>Kuiwi is the reading app. Unkindle is the installer and the part that starts Kuiwi when you turn on the reader. You can <a href="../demo/">try the app</a> without installing either.</p>
+    <nav aria-label="Contents"><a href="#devices">Compatibility</a><a href="#books">Calibre</a><a href="#reading">Reading</a><a href="#kiwi">Kiwi</a><a href="#privacy">Privacy</a><a href="#recovery">Recovery</a></nav>
+    <h2 id="devices">Check your reader</h2>
+    <p>The published setup has been tested on Kindle Oasis 3 (2019), Kindle Voyage and Kobo Libra 2. The Kobo Forma 32 GB has also run a development build. Recognition in the wizard is not proof that every part works.</p>
+    <ul>
+      <li><strong>Kindle:</strong> already jailbroken, firmware 5.12.2.2 or later, passcode off. A version number alone does not mean a jailbreak is available.</li>
+      <li><strong>Kobo:</strong> no jailbreak needed. The Sage and original Elipsa need a different display driver. Keep the original software on those models.</li>
+      <li><strong>Both:</strong> a writable USB drive, not just a portable MTP device. Calibre can see some readers that the installer cannot use.</li>
+    </ul>
+    <p>Copy important files elsewhere first. Changing startup is experimental and could leave the device unable to start. Read the <a href="https://acestronautical.github.io/unkindle/guide.html">setup and recovery guide</a> before opening the wizard.</p>
+    <h2 id="books">Bring your books</h2>
+    <p>Kuiwi reads DRM-free EPUB, MOBI, AZW3, PDF, FB2, HTML, text and CBZ, CBR or CBT comics. It does not open KFX or remove DRM. Try one small EPUB before sending a whole library.</p>
+    <ol>
+      <li>Connect a data cable and accept the drive connection on the reader. Wait for Calibre’s Device button.</li>
+      <li>On a Kindle, open the arrow beside <strong>Device → Configure this device</strong>. Enable EPUB and move it to the top so Calibre won’t convert it first.</li>
+      <li>Select a book, choose <strong>Send to device</strong> and wait for jobs to finish. Eject the reader before unplugging.</li>
+    </ol>
+    <p>For wireless transfers, start Calibre’s wireless device connection on the computer. On the same network, open <strong>Settings → Extras → Calibre → Connect as device</strong> in Kuiwi.</p>
+    <h2 id="reading">While you read</h2>
+    <p>Tap a cover to resume. Tap the right side to go forward or the left edge to go back. You can also swipe or use page buttons. Tap the top for the menu, then <strong>Aa</strong> for type and spacing.</p>
+    <p>Turn on highlights and bookmarks under Reading options. Hold a word and drag to select a passage, or tap the top right corner to bookmark a page. Export notes from the contents menu.</p>
+    <p><strong>In 1.9.9:</strong> hold a finished book and choose <strong>Read Again</strong> to start from page one. A normal tap keeps the book marked read.</p>
+    <h2 id="kiwi">A visitor called Kiwi</h2>
+    <p>Visit the burrow in Settings. Kiwi picks books from the ones you finish and gets on with his day whether you visit or not. You can turn him off in Reading options.</p>
+    <p><strong>In 1.9.9:</strong> Kiwi saves one coin for every 25 new pages and orders things himself. Tap the jar or wish note to check his savings.</p>
+    <p>In 1.9.9, the optional Send Kiwi and Receive Kiwi actions under Sync your place use one copy per KOReader sync account. Send from one reader at a time. Receiving replaces the burrow and coins and combines reading lists. Purchases and page credit do not merge.</p>
+    <h2 id="privacy">What goes online?</h2>
+    <p>No account is needed to read. Use airplane mode for offline reading. With Wi-Fi enabled, time checks, updates and online features can contact their services. Kindle software can use the network during startup; switch on airplane mode before restarting.</p>
+    <p>Ordinary progress sync uses book identifiers and positions. Sending Kiwi also gives the server your visible reading history, including titles, authors, ISBNs and dates. Signing out does not erase the server copy.</p>
+    <h2 id="recovery">Going back</h2>
+    <p>With Unkindle running, press power seven times quickly and wait a minute or two. On a Kobo with page buttons, you can also hold one at startup. For a lasting change, see <a href="https://acestronautical.github.io/unkindle/guide.html#recovery">recovery and removal</a>.</p>
+  </main>
+  <footer><a href="../">Kuiwi home</a><a href="https://github.com/acestronautical/kuiwi/blob/main/docs/hardware.md">Hardware inventory</a><a href="https://github.com/acestronautical/kuiwi/issues">Report an issue</a></footer>
+</body>
+</html>

@@ -103,7 +103,7 @@ impl Picture {
     }
 
     /// Puts a piece of a layer somewhere.
-    fn copy(&mut self, layer: &Layer, (left, top, wide, high): (usize, usize, usize, usize), (x, y): (usize, usize)) {
+    pub(super) fn copy(&mut self, layer: &Layer, (left, top, wide, high): (usize, usize, usize, usize), (x, y): (usize, usize)) {
         for row in 0..high.min((self.pixels.len() / WIDE).saturating_sub(y)) {
             for column in 0..wide.min(WIDE.saturating_sub(x)) {
                 let from = 2 * ((top + row) * layer.wide + left + column);
@@ -111,6 +111,21 @@ impl Picture {
                 let under = &mut self.pixels[(y + row) * WIDE + x + column];
                 *under = ((gray * cover + u32::from(*under) * (255 - cover) + 127) / 255) as u8;
             }
+        }
+    }
+
+    /// A slip tucked behind the wish. The second row of the drawing holds the ten digits.
+    pub(super) fn price(&mut self, price: usize) {
+        if price > 999 || !self.draws("n-price") {
+            return;
+        }
+        let at = part("n-price");
+        let layer = Layer::open(at.name);
+        self.copy(&layer, (0, 0, 67, 50), (at.x, at.y));
+        let digits = price.to_string();
+        let left = at.x + 41 - 7 * digits.len();
+        for (i, digit) in digits.bytes().enumerate() {
+            self.copy(&layer, (usize::from(digit - b'0') * 14, 50, 14, 24), (left + i * 14, at.y + 23));
         }
     }
 

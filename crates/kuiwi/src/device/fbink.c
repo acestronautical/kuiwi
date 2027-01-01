@@ -44,9 +44,14 @@ struct about {
     uint8_t turned;
     // How the touchscreen lies on the screen. The axes are swapped first.
     bool swapped, mirrored_x, mirrored_y;
+    uint16_t dpi;
+    bool align_refresh;
 };
 
 static bool cannot_wait;
+static bool legacy_kobo;
+static bool full_page_mode;
+static bool color_ui;
 static struct timespec last_refresh;
 
 // Returns 0, or a negative number if FBInk does not know this screen.
@@ -59,7 +64,11 @@ int kuiwi_screen_init(int fd, struct about *about) {
     FBInkState state = { 0 };
     fbink_get_state(&config, &state);
     memcpy(about->name, state.device_name, sizeof(state.device_name));
+    about->dpi = state.screen_dpi;
 #ifdef FBINK_FOR_KOBO
+    about->align_refresh = state.is_mtk;
+    // HWTCON requires FULL with GLR16, except on the first generation.
+    full_page_mode = state.is_mtk && state.device_id != DEVICE_KOBO_ELIPSA_2E;
     about->turned = fbink_rota_native_to_canonical(state.current_rota);
     about->swapped = state.touch_swap_axes;
     about->mirrored_x = state.touch_mirror_x;
@@ -67,10 +76,14 @@ int kuiwi_screen_init(int fd, struct about *about) {
     cannot_wait = state.unreliable_wait_for;
     // Kobo's software turns the screen when it is held another way. Kuiwi turns its pictures itself. That software also changes
     // the 16 bits for each dot that a Kobo starts with to 32, and may not have run.
-    failed = fbink_set_fb_info(fd, fbink_rota_canonical_to_native(FB_ROTATE_UR), 32U, KEEP_CURRENT_GRAYSCALE, &config);
+    // The older Mark 3 and 4 display controllers have limited framebuffer memory.
+    legacy_kobo = !strcmp(state.device_platform, "Mark 3") || !strcmp(state.device_platform, "Mark 4");
+    uint8_t depth = legacy_kobo ? 8U : 32U;
+    failed = fbink_set_fb_info(fd, fbink_rota_canonical_to_native(FB_ROTATE_UR), depth, KEEP_CURRENT_GRAYSCALE, &config);
     // Above zero, it says what changed.
     return failed < 0 ? failed : 0;
 #else
+    color_ui = state.is_mtk && state.has_color_panel && state.bpp == 32U;
     return 0;
 #endif
 }
@@ -87,6 +100,14 @@ int kuiwi_screen_refresh(int fd, uint32_t top, uint32_t left, uint32_t width, ui
         { WFM_DU, false }, { WFM_GC16, false }, { WFM_REAGL, PAGE_FLASHES }, { WFM_GC16, true },
     };
     FBInkConfig config = { .is_quiet = true, .wfm_mode = WAYS[how].waveform, .is_flashing = WAYS[how].flashing };
+    // As in KOReader, let pre-REAGL controllers select the partial waveform.
+    if (legacy_kobo && !config.is_flashing && config.wfm_mode != WFM_DU) {
+        config.wfm_mode = WFM_AUTO;
+    } else if (full_page_mode && config.wfm_mode == WFM_REAGL) {
+        config.is_flashing = true;
+    } else if (color_ui && !config.is_flashing && config.wfm_mode == WFM_GC16) {
+        config.wfm_mode = WFM_GL16;
+    }
     clock_gettime(CLOCK_MONOTONIC, &last_refresh);
     return fbink_refresh(fd, top, left, width, height, &config);
 }

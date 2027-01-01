@@ -38,7 +38,7 @@ impl<H: Host> Shell<H> {
     /// What the screen shows after a choice that closes Kuiwi.
     pub fn draw_leaving(&mut self, c: &mut Canvas, choice: PowerChoice) {
         if choice == PowerChoice::Stock {
-            self.draw_notice(c, "Opening the stock interface…", ["This takes a minute or two.", "Restart again to come back to Kuiwi."]);
+            self.draw_notice_with(c, (kiwi::STOCK, 0.59), "Opening the stock interface…", ["This takes a minute or two.", "Restart again to come back to Kuiwi."]);
         } else {
             self.draw_notice(c, "Restarting…", ["This takes a minute or two.", ""]);
         }

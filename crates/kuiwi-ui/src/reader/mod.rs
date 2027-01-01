@@ -383,9 +383,13 @@ impl Reader {
         self.state.place.clone()
     }
 
-    /// What to save, if anything has changed since the last time.
-    pub fn changes(&mut self) -> Option<(&Settings, &BookState)> {
-        std::mem::take(&mut self.changed).then_some((&self.settings, &self.state))
+    /// Pending until the host confirms the write.
+    pub fn changes(&self) -> Option<(&Settings, &BookState)> {
+        self.changed.then_some((&self.settings, &self.state))
+    }
+
+    pub(crate) fn saved(&mut self) {
+        self.changed = false;
     }
 
     pub fn go_to(&mut self, page: usize) -> Result<()> {
@@ -474,7 +478,9 @@ impl Reader {
         let begin = |page: usize| if is_laid_out { (page - 1) as f32 / pages as f32 } else { self.book.share(page) };
         let (from, to) = (begin(self.page), if self.page < pages { begin(self.page + 1) } else { 1.0 });
         self.state.read_between(from, to);
-        self.settings.burrow.walked += u32::from(self.state.turn_page(from, to));
+        if self.state.turn_page(from, to) {
+            self.settings.burrow.read_pages(1);
+        }
     }
 
     /// Goes somewhere far, leaving a way back.
@@ -843,6 +849,48 @@ mod tests {
     }
 
     #[test]
+    fn layout_choices_fit_small_screens() {
+        let mut r = reader(BookState::default());
+        for (w, h, dpi) in [(600, 800, 200), (800, 600, 200), (758, 1024, 212), (1264, 1680, 300)] {
+            let mut c = Canvas::new(w, h, dpi);
+            r.touch.clear();
+            r.draw_aa(&mut c, super::Tab::Layout);
+            let choices: Vec<_> = r.touch.iter().filter(|(_, a)| matches!(a, Action::Margins(_) | Action::Spacing(_) | Action::Landscape(_) | Action::Justify(_))).collect();
+            assert_eq!(choices.len(), 10);
+            for (rect, action) in &choices {
+                assert!(rect.x >= 0.0 && rect.x + rect.w <= c.width() && rect.y >= 0.0 && rect.y + rect.h <= c.height(), "{w}: {rect:?}");
+                let hit = r.touch.iter().rev().find(|(area, _)| area.contains(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0));
+                assert!(hit.is_some_and(|(_, found)| found == action));
+            }
+        }
+    }
+
+    #[test]
+    fn ordinary_and_full_jar_visitors_are_distinct_and_fit_the_menu_button() {
+        let mut r = reader(BookState::default());
+        r.settings.kiwi = true;
+        r.info.title.clear();
+        for (w, h, dpi) in [(1264, 1680, 300), (758, 1024, 212)] {
+            let mut c = Canvas::new(w, h, dpi);
+            let mut icons = std::collections::HashSet::new();
+            use crate::burrow::News;
+            for (news, visit) in (0..11).map(|i| (News::Hello, i)).chain((0..4).map(|i| (News::Jar, i))) {
+                r.news = Some(news);
+                r.settings.burrow.earned = visit as i64;
+                r.settings.burrow.treats = visit;
+                r.draw_menu(&mut c, &Status::default());
+                let left = w as usize - (170. * c.scale()) as usize;
+                let top = (219. * c.scale()) as usize;
+                let rows = c.gray.chunks_exact(w as usize).skip(top).take((115. * c.scale()) as usize);
+                assert!(rows.clone().all(|row| row[..left].iter().all(|&gray| gray == 255)));
+                let icon: Vec<_> = rows.flat_map(|row| &row[left..]).copied().collect();
+                assert!(icon.iter().any(|&gray| gray < 64));
+                assert!(icons.insert(icon));
+            }
+        }
+    }
+
+    #[test]
     fn stops_are_found_before_anyone_looks_at_them() {
         let mut first = reader(BookState::default());
         let page = find(&mut first, "The last chapter starts here");
@@ -865,12 +913,37 @@ mod tests {
     }
 
     #[test]
+    fn disabling_touch_requires_page_buttons() {
+        let mut reader = reader(BookState::default());
+        let mut canvas = Canvas::new(1264, 1680, 300);
+        reader.open(Panel::More);
+        for buttons in [true, false] {
+            reader.draw(&mut canvas, &Status { buttons, ..Status::default() }).unwrap();
+            assert_eq!(reader.touch.iter().any(|(_, action)| matches!(action, Action::TouchOff)), buttons);
+            assert!(reader.touch.iter().any(|(_, action)| matches!(action, Action::Settings)));
+        }
+    }
+
+    #[test]
     fn a_book_reopens_where_it_was_left() {
         let mut first = reader(BookState::default());
         let page = find(&mut first, "The last chapter starts here");
         first.go_to(page).unwrap();
         let state = first.changes().unwrap().1.clone();
         assert_eq!(reader(state).page(), page);
+    }
+
+    #[test]
+    fn turning_back_over_read_pages_does_not_refill_the_jar() {
+        let mut r = reader(BookState::default());
+        r.settings.burrow.read_pages(23);
+        r.turn(true).unwrap();
+        assert_eq!(r.settings.burrow.balance(), 0);
+        r.turn(false).unwrap();
+        assert_eq!(r.settings.burrow.balance(), 1);
+        r.turn(true).unwrap();
+        r.turn(false).unwrap();
+        assert_eq!((r.settings.burrow.balance(), r.settings.burrow.coin_pages), (1, 0));
     }
 
     #[test]

@@ -122,6 +122,30 @@ fn flashes<'de, D: serde::Deserializer<'de>>(from: D) -> Result<u32, D::Error> {
     })
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UsbTransfer {
+    #[default]
+    Automatic,
+    MassStorage,
+    Mtp,
+    ChargeOnly,
+}
+
+impl UsbTransfer {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Automatic => "Automatic",
+            Self::MassStorage => "USB mass storage",
+            Self::Mtp => "MTP",
+            Self::ChargeOnly => "Charge only",
+        }
+    }
+
+    pub(crate) fn allows_drive(self) -> bool {
+        matches!(self, Self::Automatic | Self::MassStorage)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -151,6 +175,7 @@ pub struct Settings {
     pub sleep_after: u32,
     /// Minutes in which nothing used Wi-Fi, or nothing for never. With 0, airplane mode is always on.
     pub airplane_after: Option<u32>,
+    pub usb_transfer: UsbTransfer,
     pub searches: Vec<String>,
     pub shelf: Shelf,
     /// Hours up to 24, instead of AM and PM.
@@ -546,6 +571,7 @@ impl Default for Settings {
             cover_when_asleep: true,
             sleep_after: 10,
             airplane_after: Some(30),
+            usb_transfer: UsbTransfer::Automatic,
             searches: Vec::new(),
             shelf: Shelf::default(),
             whole_day_clock: false,
@@ -632,6 +658,15 @@ pub struct BookState {
 }
 
 impl BookState {
+    pub fn read_again(&mut self) {
+        self.finished = false;
+        self.place = None;
+        self.left = None;
+        self.percent = 0;
+        // Progress is per reading, but paged keeps lifetime coverage for Kiwi.
+        self.parts = Some(0);
+    }
+
     /// The parts up to here, with a share of the book.
     fn up_to(share: f32) -> u64 {
         let parts = (share.clamp(0.0, 1.0) * u64::BITS as f32) as u32;

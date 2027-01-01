@@ -3,7 +3,7 @@
 use super::{Action, Page, Row, SettingsScreen, Value, AIRPLANE, FLASHES, SLEEP, airplane_after, flashes, gigabytes, minutes};
 use crate::device::{Extra, ExtraKind, Fetch, Offered};
 use crate::help::TOPICS;
-use crate::state::{Settings, ZONES};
+use crate::state::{Settings, UsbTransfer, ZONES};
 use crate::{Clock, Past, PowerChoice, Refresh, Status, Syncing, developer, icons};
 
 impl SettingsScreen {
@@ -73,9 +73,12 @@ impl SettingsScreen {
                 ]
             }
             Page::Sync => match &self.syncing {
+                Syncing::Transferring => vec![Row::more("Transferring Kiwi…", "", "", Action::Nothing)],
                 Syncing::Busy => vec![Row { value: Value::Fact("Signing in…".into()), ..Row::more("Account", "", "", Action::Nothing) }],
                 Syncing::On { name, .. } => vec![
                     Row { value: Value::Fact(name.clone()), ..Row::more("Signed in as", "", "", Action::Nothing) },
+                    Row::more("Send Kiwi", "Replace the copy on this account", "", Action::SendKiwi),
+                    Row::more("Receive Kiwi", "Check the copy before bringing it here", "", Action::ReceiveKiwi),
                     Row::more("Sign out", "Your places stay on this device", "", Action::SyncSignOut),
                 ],
                 Syncing::Off { server, .. } => vec![
@@ -146,7 +149,35 @@ impl SettingsScreen {
                     Row::more(name, "", now, Action::Power(choice))
                 };
                 let lab = Row::more(Page::Lab.name(), "", "", Action::Open(Page::Lab));
-                developer(status).into_iter().map(row).chain([lab]).collect()
+                let usb = Row::more(Page::UsbTransfer.name(), "", settings.usb_transfer.name(), Action::Open(Page::UsbTransfer));
+                developer(status).into_iter().map(row).chain([usb, lab]).collect()
+            }
+            Page::UsbTransfer => {
+                let choice = |mode: UsbTransfer, detail: &'static str, available: bool| {
+                    let mut row = Row::choice(mode.name(), settings.usb_transfer == mode, Action::UsbTransfer(mode));
+                    row.detail = detail.into();
+                    if !available {
+                        row.value = Value::Missing;
+                        row.action = Action::Nothing;
+                    }
+                    row
+                };
+                let drive = status.can_share_drive();
+                let automatic = if status.ssh_cable {
+                    "USB is in use by SSH."
+                } else if status.mtp {
+                    "MTP detected. Use Calibre over Wi-Fi."
+                } else if drive {
+                    "USB drive: ask before sharing."
+                } else {
+                    "No USB drive. Use Calibre over Wi-Fi."
+                };
+                vec![
+                    choice(UsbTransfer::Automatic, automatic, true),
+                    choice(UsbTransfer::MassStorage, if drive { "Eject the drive to resume reading." } else { "Drive unavailable on this setup." }, drive),
+                    choice(UsbTransfer::Mtp, "Unavailable: no verified reader yet.", false),
+                    choice(UsbTransfer::ChargeOnly, "Never offer USB file transfers.", true),
+                ]
             }
             Page::Storage => {
                 let fact = |name: &str, value: String| Row { icon: None, name: name.into(), look: "".into(), detail: "".into(), value: Value::Fact(value), action: Action::Nothing };

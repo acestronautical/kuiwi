@@ -56,6 +56,7 @@ enum Action {
     Top,
     Show(Panel),
     Read(usize),
+    ReadAgain(usize),
     Finish(usize, bool),
     Delete(usize),
     DeleteFormat(usize),
@@ -118,8 +119,8 @@ pub struct Library {
     visible: Vec<usize>,
     /// Those a screen further on, and then those a screen back.
     nearby: Vec<usize>,
-    /// The book that is about to open.
-    pub opening: Option<usize>,
+    /// The book that is about to open and whether to start a new reading.
+    pub opening: Option<(usize, bool)>,
     /// How the book on show is doing on its way to a drive.
     pub upload: Option<Upload>,
     panel: Panel,
@@ -327,7 +328,7 @@ impl Library {
     }
 
     fn is_opening(&self, index: usize) -> bool {
-        self.opening.is_some_and(|opening| self.with_copies(index).contains(&opening))
+        self.opening.is_some_and(|(opening, _)| self.with_copies(index).contains(&opening))
     }
 
     /// The types of file of each book that is shown, with those of its copies.
@@ -570,8 +571,12 @@ impl Library {
             }
             Action::Read(index) => {
                 self.panel = Panel::None;
-                self.opening = Some(index);
+                self.opening = Some((index, false));
                 return Wish::Read(index);
+            }
+            Action::ReadAgain(index) => {
+                self.panel = Panel::None;
+                self.opening = Some((index, true));
             }
             Action::Finish(index, finished) => {
                 self.panel = Panel::None;
@@ -711,6 +716,39 @@ mod tests {
 
     fn titles(library: &Library, shelf: &Shelf) -> Vec<String> {
         library.order(shelf).into_iter().map(|index| library.books[index].title.clone()).collect()
+    }
+
+    #[test]
+    fn read_again_is_only_offered_for_finished_books() {
+        let mut library = Library::new(vec![book("One", "Someone", 10)]);
+        let mut c = crate::canvas::Canvas::new(600, 800, 200);
+        let mut settings = crate::state::Settings::default();
+        for finished in [false, true] {
+            library.books[0].finished = finished;
+            library.panel = super::Panel::Book(0);
+            library.draw(&mut c, &settings, &crate::Status::default());
+            let button = library.touch.iter().find(|(_, action)| *action == super::Action::ReadAgain(0));
+            assert_eq!(button.is_some(), finished);
+            if let Some(&(r, _)) = button {
+                library.input(&c, &mut settings, crate::Input::Tap { x: (r.x + r.w / 2.0) * c.scale(), y: (r.y + r.h / 2.0) * c.scale() });
+                assert_eq!(library.opening, Some((0, true)));
+            }
+        }
+    }
+
+    #[test]
+    fn sort_and_view_rows_fit_small_screens() {
+        for (w, h, dpi) in [(600, 800, 200), (800, 600, 200), (758, 1024, 212), (1264, 1680, 300)] {
+            let mut c = crate::canvas::Canvas::new(w, h, dpi);
+            let sorts = super::SORTS.map(|(_, name)| (name, None, false));
+            let views = widgets::VIEWS.map(|(_, name, icon)| (name, Some(icon), false));
+            for row in [&sorts[..], &views[..]] {
+                let buttons = widgets::pill_row(&mut c, 50.0, row);
+                assert_eq!(buttons.len(), row.len());
+                assert!(buttons.windows(2).all(|pair| pair[0].x + pair[0].w < pair[1].x));
+                assert!(buttons.iter().all(|r| r.x >= 0.0 && r.x + r.w <= c.width()), "{w}: {buttons:?}");
+            }
+        }
     }
 
     #[test]

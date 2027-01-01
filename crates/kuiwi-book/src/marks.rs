@@ -286,7 +286,15 @@ impl Flow {
             return Ok(page);
         }
         // It is not exact, and reading a page again is better than missing one.
-        Ok(self.doc.page_at_share(share)?.saturating_sub(1).max(1))
+        let page = self.doc.page_at_share(share)?;
+        if page > 1 && let Some(chunk) = self.doc.chunk_of_page(page)
+            && self.doc.chunk_starts_on(chunk) == page
+        {
+            // The preceding chapter may still have an estimated page count.
+            self.doc.ensure_page_layout(page - 1)?;
+            return Ok(self.doc.chunk_starts_on(chunk).saturating_sub(1).max(1));
+        }
+        Ok(page.saturating_sub(1).max(1))
     }
 
     /// The place at the top of a page.

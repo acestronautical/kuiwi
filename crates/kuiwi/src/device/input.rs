@@ -18,18 +18,23 @@ const EV_SYN: u16 = 0;
 const EV_KEY: u16 = 1;
 const EV_ABS: u16 = 3;
 const EV_MSC: u16 = 4;
+const ABS_X: u16 = 0;
+const ABS_Y: u16 = 1;
+const PRESSURE: u16 = 0x18;
 const SLOT: u16 = 0x2F;
+const TOUCH_MAJOR: u16 = 0x30;
 const X: u16 = 0x35;
 const Y: u16 = 0x36;
 const TRACKING_ID: u16 = 0x39;
 /// Where the motion sensor's chip puts which way is up, on Kindles.
-const WAY_UP: u16 = 0x18;
+const WAY_UP: u16 = PRESSURE;
 /// The same on Kobos, where it comes with the page buttons.
 const RAW: u16 = 3;
 /// The upper and the lower page button.
 const PAGE_UP: u16 = if cfg!(feature = "kobo") { 193 } else { 104 };
 const PAGE_DOWN: u16 = if cfg!(feature = "kobo") { 194 } else { 109 };
 const POWER: u16 = 116;
+const BTN_TOUCH: u16 = 0x14a;
 /// The cover, on Kobos.
 const COVER: u16 = 59;
 
@@ -187,9 +192,29 @@ pub enum Hand {
     Held { sideways: bool, flipped: bool },
 }
 
+#[derive(Default, Debug, PartialEq)]
+enum Protocol {
+    #[default]
+    Slots,
+    Single,
+    Snow,
+    Phoenix,
+}
+
+fn slotless_protocol(product: &str, major: bool, button: bool) -> Protocol {
+    if major && matches!(product, "phoenix" | "dahlia" | "alyssum" | "pika" | "daylight" | "star" | "luna") {
+        Protocol::Phoenix
+    } else if button {
+        Protocol::Snow
+    } else {
+        Protocol::Slots
+    }
+}
+
 /// Follows the first finger on the screen, or two at once.
 #[derive(Default)]
 struct Touch {
+    protocol: Protocol,
     slot: i32,
     /// The slot of the finger being followed.
     ours: Option<i32>,
@@ -207,7 +232,35 @@ struct Touch {
 }
 
 impl Touch {
-    fn take(&mut self, event: Event, scale: impl Fn(i32, i32) -> (f32, f32), is_beside: impl Fn((f32, f32)) -> bool, hands: &mut Vec<Hand>) {
+    fn take(&mut self, mut event: Event, scale: impl Fn(i32, i32) -> (f32, f32), is_beside: impl Fn((f32, f32)) -> bool, hands: &mut Vec<Hand>) {
+        // The Mini reports pressure instead of a tracking ID. Treat it as one slot.
+        if self.protocol == Protocol::Single && event.kind == EV_ABS {
+            event.code = match event.code {
+                ABS_X => X,
+                ABS_Y => Y,
+                PRESSURE => {
+                    event.value = if event.value == 0 { -1 } else { 0 };
+                    TRACKING_ID
+                }
+                _ => return,
+            };
+        }
+        // Slotless panels report contact IDs, then either individual or collective lifts.
+        if matches!(self.protocol, Protocol::Snow | Protocol::Phoenix) {
+            match (event.kind, event.code, event.value) {
+                (EV_ABS, TRACKING_ID, id) if id >= 0 => self.slot = id,
+                (EV_ABS, TOUCH_MAJOR, 0) if self.protocol == Protocol::Phoenix => {
+                    event.code = TRACKING_ID;
+                    event.value = -1;
+                }
+                (EV_ABS, X | Y, _) if self.protocol == Protocol::Phoenix && self.lifted && self.ours == Some(self.slot) => return,
+                (EV_KEY, BTN_TOUCH, 0) if self.protocol == Protocol::Snow => {
+                    self.down.fill(false);
+                    self.lifted = self.ours.is_some();
+                }
+                _ => {}
+            }
+        }
         let slot = self.slot.clamp(0, 15) as usize;
         if (event.kind, event.code) == (EV_ABS, TRACKING_ID) {
             self.down[slot] = event.value >= 0;
@@ -271,6 +324,18 @@ impl Touch {
     }
 }
 
+type Range = ((i32, i32), (i32, i32));
+
+fn touch_range(name: &str, protocol: &Protocol, swapped: bool, size: (usize, usize), reported: Range) -> Range {
+    let (w, h) = (size.0 as i32, size.1 as i32);
+    // Older zForce drivers advertise doubled portrait bounds but emit rotated panel pixels.
+    if *protocol == Protocol::Single && name.starts_with("zForce") && swapped && reported == ((0, 2 * w), (0, 2 * h)) {
+        ((0, h - 1), (0, w - 1))
+    } else {
+        reported
+    }
+}
+
 pub struct Hands {
     screen: Device,
     buttons: Option<Device>,
@@ -279,7 +344,7 @@ pub struct Hands {
     news: Option<News>,
     touch: Touch,
     /// The least and most of each axis.
-    range: ((i32, i32), (i32, i32)),
+    range: Range,
     size: (usize, usize),
     about: About,
 }
@@ -296,7 +361,15 @@ impl Hands {
             let Ok(file) = file else { continue };
             let device = Device { file };
             if device.has(EV_ABS, X) && device.has(EV_ABS, Y) {
-                screen = Some(device);
+                let protocol = if !device.has(EV_ABS, SLOT) && (cfg!(feature = "kobo") || about.name.starts_with(b"Basic 3\0")) {
+                    let product = std::env::var("PRODUCT").unwrap_or_default();
+                    slotless_protocol(&product, device.has(EV_ABS, TOUCH_MAJOR), device.has(EV_KEY, BTN_TOUCH))
+                } else {
+                    Protocol::Slots
+                };
+                screen = Some((device, protocol));
+            } else if cfg!(feature = "kobo") && screen.is_none() && device.has(EV_ABS, ABS_X) && device.has(EV_ABS, ABS_Y) && device.has(EV_ABS, PRESSURE) {
+                screen = Some((device, Protocol::Single));
             } else if device.has(EV_KEY, PAGE_UP) && device.has(EV_KEY, PAGE_DOWN) {
                 buttons = Some(device);
             } else if device.has(EV_ABS, WAY_UP) && device.name() == "bma_interrupt" {
@@ -308,20 +381,26 @@ impl Hands {
                 names.extend(behind.ok().and_then(|path| Some(path.to_str()?.strip_prefix("/sys")?.to_string())));
             }
         }
-        let screen = screen.context("cannot find the touchscreen")?;
+        let (screen, protocol) = screen.context("cannot find the touchscreen")?;
         screen.grab();
-        if let Some(buttons) = &buttons {
+        // Leave a shared page/power device visible to Unkindle's recovery listener.
+        let shared = buttons.as_ref().is_some_and(|device| device.has(EV_KEY, POWER));
+        if let Some(buttons) = &buttons && !shared {
             buttons.grab();
         }
-        let ((_, left, right), (_, top, bottom)) = (screen.axis(X), screen.axis(Y));
-        println!("touch: {}, {left} to {right} and {top} to {bottom}", screen.name());
-        println!("page buttons: {}, motion: {}, power buttons: {}", buttons.is_some(), motion.is_some(), power.len());
+        let (x, y) = if protocol == Protocol::Single { (ABS_X, ABS_Y) } else { (X, Y) };
+        let ((_, left, right), (_, top, bottom)) = (screen.axis(x), screen.axis(y));
+        let name = screen.name();
+        let range = touch_range(&name, &protocol, about.swapped, size, ((left, right), (top, bottom)));
+        println!("touch: {name}, {left} to {right} and {top} to {bottom}, {protocol:?}, using {range:?}");
+        println!("page buttons: {}, motion: {}, power buttons: {}, shared: {shared}", buttons.is_some(), motion.is_some(), power.len() + usize::from(shared));
         println!("power buttons: {names:?}");
         let news = News::listen(names);
         if news.is_none() {
             println!("cannot hear when the power button is held");
         }
-        Ok(Self { screen, buttons, motion, power, news, touch: Touch::default(), range: ((left, right), (top, bottom)), size, about })
+        let touch = Touch { protocol, ..Touch::default() };
+        Ok(Self { screen, buttons, motion, power, news, touch, range, size, about })
     }
 
     pub fn has_buttons(&self) -> bool {
@@ -360,6 +439,7 @@ impl Hands {
             hands.extend(buttons.read()?.into_iter().filter_map(|event| match (event.kind, event.code, event.value) {
                 (EV_KEY, PAGE_UP, 1) => Some(Hand::Button { upper: true }),
                 (EV_KEY, PAGE_DOWN, 1) => Some(Hand::Button { upper: false }),
+                (EV_KEY, POWER, 0 | 1) => Some(Hand::Power { down: event.value == 1 }),
                 (EV_KEY, COVER, 0 | 1) if cfg!(feature = "kobo") => Some(Hand::Cover { closed: event.value == 1 }),
                 (EV_MSC, RAW, way) => held_raw(way),
                 _ => None,
@@ -395,4 +475,71 @@ fn held_raw(code: i32) -> Option<Hand> {
 /// The chip counts from 15: upright, upside down, then each side. Others are face down.
 fn held(code: i32) -> Option<Hand> {
     (15..=18).contains(&code).then(|| Hand::Held { sideways: code > 16, flipped: code % 2 == 0 })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn replay(protocol: Protocol, frames: &[&[(u16, i32)]]) -> Vec<Hand> {
+        let mut touch = Touch { protocol, ..Touch::default() };
+        let mut hands = Vec::new();
+        for frame in frames {
+            let scale = |x, y| (x as f32, y as f32);
+            for &(code, value) in *frame {
+                let kind = if code == BTN_TOUCH { EV_KEY } else { EV_ABS };
+                touch.take(Event { kind, code, value, ..Event::default() }, scale, |_| false, &mut hands);
+            }
+            touch.take(Event::default(), scale, |_| false, &mut hands);
+        }
+        hands
+    }
+
+    #[test]
+    fn rotated_zforce_uses_panel_pixels_only_for_doubled_portrait_bounds() {
+        let reported = ((0, 1200), (0, 1600));
+        let range = |name, size| touch_range(name, &Protocol::Single, true, size, reported);
+        assert_eq!(range("zForce-ir-touch", (600, 800)), ((0, 799), (0, 599)));
+        assert_eq!(range("zForce-ir-touch", (758, 1024)), reported);
+        assert_eq!(range("other", (600, 800)), reported);
+    }
+
+    #[test]
+    fn mini_pressure_tracks_a_swipe_and_another_tap_at_the_same_place() {
+        let frames: &[&[_]] = &[
+            &[(ABS_X, 30), (ABS_Y, 40), (PRESSURE, 1)],
+            &[(ABS_X, 50), (PRESSURE, 2)],
+            &[(PRESSURE, 0)],
+            &[(PRESSURE, 1)],
+            &[(PRESSURE, 0)],
+        ];
+        assert_eq!(replay(Protocol::Single, frames), [Hand::Down(30., 40.), Hand::Moved(50., 40.), Hand::Up, Hand::Down(50., 40.), Hand::Up]);
+    }
+
+    #[test]
+    fn multitouch_ignores_the_legacy_coordinates_and_pressure() {
+        let hands = replay(Protocol::Slots, &[&[(TRACKING_ID, 7), (X, 20), (Y, 30), (ABS_X, 90), (PRESSURE, 0)], &[(TRACKING_ID, -1)]]);
+        assert_eq!(hands, [Hand::Down(20., 30.), Hand::Up]);
+    }
+
+    #[test]
+    fn phoenix_lifts_each_contact_by_size_without_a_button_event() {
+        let frames: &[&[_]] = &[
+            &[(TRACKING_ID, 0), (TOUCH_MAJOR, 1), (X, 35), (Y, 60)],
+            &[(TRACKING_ID, 0), (TOUCH_MAJOR, 0), (X, 35), (Y, 60)],
+        ];
+        assert_eq!(replay(slotless_protocol("luna", true, false), frames), [Hand::Down(35., 60.), Hand::Up]);
+    }
+
+    #[test]
+    fn forma_releases_without_a_negative_tracking_id() {
+        let frames: &[&[_]] = &[
+            &[(BTN_TOUCH, 1), (TRACKING_ID, 1), (X, 20), (Y, 30)],
+            &[(X, 40)],
+            &[(BTN_TOUCH, 0)],
+            &[(TRACKING_ID, 1), (X, 10), (Y, 15), (TRACKING_ID, 2), (X, 25), (Y, 35)],
+            &[(BTN_TOUCH, 0)],
+        ];
+        assert_eq!(replay(Protocol::Snow, frames), [Hand::Down(20., 30.), Hand::Moved(40., 30.), Hand::Up, Hand::Two((10., 15.), (25., 35.)), Hand::Apart]);
+    }
 }

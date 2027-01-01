@@ -56,6 +56,7 @@ pub struct Shell<H: Host> {
     pub host: H,
     settings: Settings,
     unsaved: bool,
+    retry_save: Option<Instant>,
     library: Library,
     reader: Option<(BookInfo, Reader)>,
     /// The book most likely to be opened next, ready to be.
@@ -120,7 +121,7 @@ fn seconds() -> u64 {
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        let mut shell = Self { host, settings, unsaved: false, library, reader: None, ready: None, not_ready: None, web: None, catalog: None, settings_screen: None, quick: None, message: None, updates_looked: None, looks_itself: false, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), wifi_unused: Duration::ZERO, wifi_looked: Instant::now(), drawn: None, early: None, early_place: None, hot: None };
+        let mut shell = Self { host, settings, unsaved: false, retry_save: None, library, reader: None, ready: None, not_ready: None, web: None, catalog: None, settings_screen: None, quick: None, message: None, updates_looked: None, looks_itself: false, time: String::new(), online: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), wifi_unused: Duration::ZERO, wifi_looked: Instant::now(), drawn: None, early: None, early_place: None, hot: None };
         shell.stay_locked();
         shell
     }
@@ -128,7 +129,7 @@ impl<H: Host> Shell<H> {
     /// Opens a book straight away. Does nothing if it is not in the library.
     pub fn read(&mut self, path: &std::path::Path) -> Result<()> {
         match self.library.books.iter().position(|book| book.path == path) {
-            Some(index) => self.open(index),
+            Some(index) => self.open(index, false),
             None => Ok(()),
         }
     }
@@ -206,26 +207,28 @@ impl<H: Host> Shell<H> {
         }
     }
 
-    fn open(&mut self, index: usize) -> Result<()> {
+    fn open(&mut self, index: usize, again: bool) -> Result<()> {
         if !self.library.books[index].known {
             self.library.books[index] = self.host.look_into(&self.library.books[index]);
         }
-        if let Some(shown) = self.library.shown_for(index) {
+        if !again && let Some(shown) = self.library.shown_for(index) {
             self.carry_on(shown, index)?;
         }
         let book = self.library.books[index].clone();
-        let ready = self.ready.take().filter(|(ready, reader)| ready.path == book.path && reader.suits(&self.settings));
+        let ready = self.ready.take().filter(|(ready, reader)| !again && ready.path == book.path && reader.suits(&self.settings));
         let mut reader = match ready {
             Some((_, mut reader)) => {
                 reader.reopen(book.clone(), self.settings.clone());
                 reader
             }
-            None => self.host.open(&book, &self.settings)?,
+            None => self.host.open(&book, &self.settings, again)?,
         };
         reader.cover = self.library.cover_of(index);
         reader.dictionaries = self.host.dictionaries();
         self.library.opening = None;
-        self.host.ask_elsewhere(&book);
+        if !again {
+            self.host.ask_elsewhere(&book);
+        }
         self.reader = Some((book, reader));
         self.save()
     }
@@ -234,13 +237,14 @@ impl<H: Host> Shell<H> {
     fn carry_on(&mut self, from: usize, to: usize) -> Result<()> {
         let (from, to) = (self.library.books[from].clone(), self.library.books[to].clone());
         let ready = self.ready.take().filter(|(ready, _)| ready.path == from.path).map(|(_, reader)| reader);
-        let left = if from.is_new() { None } else { ready.or_else(|| self.host.open(&from, &self.settings).ok()) };
+        let left = if from.is_new() { None } else { ready.or_else(|| self.host.open(&from, &self.settings, false).ok()) };
         let text = left.map(|reader| reader.page_text()).unwrap_or_default();
-        let mut reader = self.host.open(&to, &self.settings)?;
+        let mut reader = self.host.open(&to, &self.settings, false)?;
         if !from.is_new() {
             reader.carry_on(&from, &text)?;
             if let Some((_, state)) = reader.changes() {
                 self.host.save_book(&to, state)?;
+                reader.saved();
             }
         }
         self.ready = Some((to, reader));
@@ -295,7 +299,7 @@ impl<H: Host> Shell<H> {
             return false;
         }
         self.ready = None;
-        match self.host.open(&book, &self.settings) {
+        match self.host.open(&book, &self.settings, false) {
             Ok(reader) => self.ready = Some((book, reader)),
             // It says why when it is opened.
             Err(_) => self.not_ready = Some(book.path),
@@ -329,7 +333,7 @@ impl<H: Host> Shell<H> {
 
     /// The file of the book that is open or about to be.
     pub fn open_book(&self) -> Option<std::path::PathBuf> {
-        let opening = self.library.opening.and_then(|index| self.library.books.get(index));
+        let opening = self.library.opening.and_then(|(index, _)| self.library.books.get(index));
         opening.or(self.reader.as_ref().map(|(book, _)| book)).map(|book| book.path.clone())
     }
 
@@ -398,6 +402,23 @@ impl<H: Host> Shell<H> {
         }
     }
 
+    /// A failed background write should not restart the reader. Explicit saves never wait.
+    pub fn autosave(&mut self) -> bool {
+        if self.retry_save.is_some_and(|time| time > Instant::now()) {
+            return false;
+        }
+        if let Err(e) = self.save() {
+            eprintln!("cannot save: {e:#}");
+            let first = self.retry_save.is_none();
+            self.retry_save = Some(Instant::now() + Duration::from_secs(5));
+            if first {
+                self.say("Changes not saved", "Kuiwi will try again. Check the free space before closing the book or restarting.".into());
+                return true;
+            }
+        }
+        false
+    }
+
     /// Saves what has changed. Quick, as it follows every page.
     pub fn save(&mut self) -> Result<()> {
         if let Some((book, reader)) = &mut self.reader
@@ -405,12 +426,15 @@ impl<H: Host> Shell<H> {
         {
             self.host.save_book(book, state)?;
             self.host.save_settings(settings)?;
+            reader.saved();
             self.unsaved = false;
         }
-        if std::mem::take(&mut self.unsaved) {
+        if self.unsaved {
             let settings = self.settings().clone();
             self.host.save_settings(&settings)?;
+            self.unsaved = false;
         }
+        self.retry_save = None;
         Ok(())
     }
 
@@ -477,6 +501,14 @@ impl<H: Host> Shell<H> {
         // Less than this is where one page ends and the other begins.
         const FAR: f32 = 0.01;
         self.host.follow_sync();
+        if self.message.is_none() && let Some(result) = self.host.transferred_kiwi() {
+            match result {
+                Ok(None) => self.say("Kiwi sent", "The copy on this account was checked. Choose Receive Kiwi on your other reader.".into()),
+                Ok(Some(copy)) => self.ask("Bring Kiwi here?", format!("Saved {}, with {} books for Kiwi. Replace this burrow and its coins? Reading lists will be combined. Your places stay as they are.", copy.day, copy.books), Question::ReceiveKiwi),
+                Err(e) => self.say("Kiwi transfer failed", format!("{e:#}.")),
+            }
+            return true;
+        }
         let Some((path, there)) = self.host.elsewhere() else { return false };
         let Some((book, reader)) = self.reader.as_ref().filter(|(book, _)| book.path == path) else { return false };
         let here = reader.share();
@@ -552,9 +584,9 @@ impl<H: Host> Shell<H> {
 
     /// Work for quiet moments. Returns whether the screen should be drawn again.
     pub fn idle(&mut self) -> Result<bool> {
-        if let Some(index) = self.library.opening {
+        if let Some((index, again)) = self.library.opening {
             // The screen has said so by now.
-            let opened = self.open(index);
+            let opened = self.open(index, again);
             self.early_place = self.reader.as_ref().and_then(|(_, reader)| reader.place());
             if self.early_place.is_none() || self.settings().clock {
                 self.early = None;
@@ -749,6 +781,8 @@ impl<H: Host> Shell<H> {
                 }
                 settings::Wish::Power(choice) => self.choose_in_settings(choice),
                 settings::Wish::SyncSignOut => self.host.sync_sign_out(),
+                settings::Wish::SendKiwi => self.ask("Send Kiwi?", "Replace the copy on your sync account? The server can read your burrow and reading list, including titles, authors and dates.".into(), Question::SendKiwi),
+                settings::Wish::ReceiveKiwi => self.online(Later::Settings(wish)),
                 settings::Wish::SyncServer(address) => self.host.set_sync_server(&address),
                 settings::Wish::ForgetPast(n) => self.host.forget_past(n),
                 settings::Wish::ExportPast => match self.host.export_history() {
@@ -836,7 +870,7 @@ impl<H: Host> Shell<H> {
             library::Wish::Read(index) => {
                 // One that is ready takes no time.
                 if self.ready.as_ref().is_some_and(|(ready, reader)| ready.path == self.library.books[index].path && reader.suits(&self.settings)) {
-                    self.open(index)?;
+                    self.open(index, false)?;
                 }
             }
             library::Wish::Upload(index) => {
@@ -945,7 +979,10 @@ impl<H: Host> Shell<H> {
         (self.online, self.lights) = (status.online, status.lights);
         let settings = self.settings().clone();
         let opening = self.library.opening;
-        if let Some(index) = opening
+        if let Some((_, true)) = opening {
+            self.early = None;
+            self.early_place = None;
+        } else if let Some((index, false)) = opening
             && (self.early.is_none() || self.early_place.is_some())
         {
             self.early_place = None;
@@ -976,6 +1013,13 @@ impl<H: Host> Shell<H> {
             }
             if screen.is_burrow() || screen.is_backup() {
                 screen.tally = self.host.tally();
+            }
+            if screen.is_burrow() {
+                screen.follow_book(&settings.burrow, |index, lettering| {
+                    let book = self.host.kiwi_book(&self.library.books, index)?;
+                    let cover = self.host.cover(book, 72, 108);
+                    crate::burrow::decorate(&book.title, lettering, cover, || self.host.families())
+                });
             }
             if screen.is_backup() {
                 screen.kept = self.host.kept_kiwi();

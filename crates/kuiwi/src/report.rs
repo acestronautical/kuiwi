@@ -4,6 +4,28 @@
 /// Longer lines are cut, as whatever makes them long is seldom ours.
 const LONGEST: usize = 200;
 
+/// Only counts and capabilities, never the gadget's serial number or storage paths.
+pub fn usb(sys: &std::path::Path, filesystems: &str) -> String {
+    let registered = |name: &str| {
+        if filesystems.is_empty() {
+            "unknown"
+        } else if filesystems.lines().any(|line| line.split_whitespace().last() == Some(name)) {
+            "yes"
+        } else {
+            "no"
+        }
+    };
+    let controllers = match std::fs::read_dir(sys.join("class/udc")) {
+        Ok(entries) => entries.count().to_string(),
+        Err(e) => format!("unknown ({})", e.kind()),
+    };
+    let gadgets = sys.join("kernel/config/usb_gadget");
+    format!(
+        "controllers: {controllers}, configfs gadgets: {}, MTP gadget: {}, FunctionFS: {}, GadgetFS: {}",
+        gadgets.is_dir(), crate::usb::uses_mtp(sys), registered("functionfs"), registered("gadgetfs")
+    )
+}
+
 /// Takes out names of books, web addresses, and text that a crash quotes.
 pub fn clean(line: &str) -> String {
     let mut out = String::new();
@@ -81,6 +103,27 @@ pub fn programs(log: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn usb_report_distinguishes_missing_kernel_info_from_unregistered_filesystems() {
+        let sys = std::env::temp_dir().join(format!("kuiwi-usb-{}", std::process::id()));
+        std::fs::create_dir(&sys).unwrap();
+        assert!(usb(&sys, "").contains("FunctionFS: unknown"));
+        std::fs::create_dir_all(sys.join("class/udc/private-name")).unwrap();
+        let functions = sys.join("kernel/config/usb_gadget/reader/functions");
+        std::fs::create_dir_all(functions.join("ffs.adb")).unwrap();
+        assert!(usb(&sys, "").contains("MTP gadget: false"));
+        for name in ["ffs.mtp", "mtp.usb0"] {
+            std::fs::create_dir(functions.join(name)).unwrap();
+            assert!(usb(&sys, "").contains("MTP gadget: true"));
+            std::fs::remove_dir(functions.join(name)).unwrap();
+        }
+        std::fs::create_dir_all(sys.join("kernel/config/usb_gadget/mtpgadget")).unwrap();
+        let result = usb(&sys, "nodev\tfunctionfs\nnodev\tconfigfs\n");
+        std::fs::remove_dir_all(sys).unwrap();
+        assert!(result.contains("controllers: 1") && !result.contains("private-name"));
+        assert!(result.contains("MTP gadget: true, FunctionFS: yes, GadgetFS: no"));
+    }
 
     #[test]
     fn a_report_says_nothing_about_anyone() {

@@ -452,6 +452,9 @@ impl Document {
             }
             left -= length;
         }
+        // At 100% the loop never selects a chunk. Its estimated last page
+        // cannot be used to resolve a reading position.
+        self.ensure_page_layout(self.page_count())?;
         Ok(self.page_count())
     }
 

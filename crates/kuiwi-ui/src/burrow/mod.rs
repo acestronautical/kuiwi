@@ -8,11 +8,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 pub use scene::{ROOF, Room, picture, whereabouts};
+pub(crate) use scene::{Design, HIGH, Jacket, WIDE, decorate, edition, observation, with_cover};
 
 use crate::Clock;
-
-/// What finishing a book is worth.
-pub const POINTS: usize = 10;
 
 /// What someone has read since the kiwi moved in.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -21,8 +19,6 @@ pub struct Tally {
     pub this_year: usize,
     /// In the last three months.
     pub lately: usize,
-    /// The titles of those being read, the latest first.
-    pub reading: Vec<String>,
 }
 
 impl Tally {
@@ -90,8 +86,14 @@ pub struct Burrow {
     pub owned: Vec<String>,
     /// What it wants next, and what that costs. It stays that way until it is bought.
     pub wish: Option<(String, usize)>,
-    /// All the points that are gone.
+    /// The visit that introduces the next wish, after any unpacking.
+    pub saving_from: Option<i64>,
+    /// All the coins that are gone.
     pub spent: usize,
+    /// None until the old book-based savings have been carried over.
+    pub coins: Option<usize>,
+    /// New pages towards the next coin, independent of visits.
+    pub coin_pages: u32,
     /// How many pages were read since it last came by, in any book. The same page only counts once.
     pub walked: u32,
     /// How often it came by or got a new book, and someone went to see. Nothing changes in between, and all that follows is counted in
@@ -107,6 +109,8 @@ pub struct Burrow {
     pub treated: Option<i64>,
     /// How many books were finished when someone last looked in.
     pub seen: usize,
+    /// Position in finish order and the visit when it picked the book up.
+    pub reading_book: Option<(usize, i64)>,
     /// When it carried a new book home.
     pub brought: Option<i64>,
     /// When there was a new room.
@@ -204,13 +208,27 @@ pub fn is_southern(zone: &str) -> bool {
 }
 
 impl Burrow {
+    pub fn can_move_in(&self) -> bool {
+        self.born == BORN && self.coins.is_some() && self.coin_pages < WALK
+    }
+
     pub fn has(&self, id: &str) -> bool {
         self.owned.iter().any(|owned| owned == id)
     }
 
-    /// Never below nothing, as a book can be marked as unread again.
-    pub fn points(&self, tally: &Tally) -> usize {
-        (tally.finished * POINTS).saturating_sub(self.spent)
+    pub fn carry_savings(&mut self, finished: usize) {
+        self.coins.get_or_insert(finished.saturating_mul(10).saturating_sub(self.spent));
+    }
+
+    pub fn balance(&self) -> usize {
+        self.coins.unwrap_or_default()
+    }
+
+    pub(crate) fn read_pages(&mut self, pages: u32) {
+        self.walked = self.walked.saturating_add(pages);
+        let total = self.coin_pages.saturating_add(pages);
+        self.coins = Some(self.balance().saturating_add((total / WALK) as usize));
+        self.coin_pages = total % WALK;
     }
 
     /// What it wants, and for how much, unless it still waits for a parcel.
@@ -219,9 +237,13 @@ impl Burrow {
         Some((find(id)?, *price))
     }
 
+    pub(crate) fn wish_note(&self) -> Option<(&'static Thing, usize)> {
+        self.next().filter(|(_, price)| self.saving_from == Some(self.earned) || self.balance() >= *price)
+    }
+
     /// How full the jar is, in percent.
-    pub fn savings(&self, tally: &Tally) -> usize {
-        self.next().map_or(0, |(_, price)| (self.points(tally) * 100 / price.max(1)).min(100))
+    pub fn savings(&self) -> usize {
+        self.next().map_or(0, |(_, price)| (self.balance().saturating_mul(100) / price.max(1)).min(100))
     }
 
     fn make_wish(&mut self, tally: &Tally) {
@@ -232,6 +254,7 @@ impl Burrow {
             None => (treat, treat.cost),
         };
         self.wish = Some((wish.0.id.into(), wish.1));
+        self.saving_from = Some(self.earned + i64::from(self.is_unpacking()));
     }
 
     /// How far it has come towards whoever reads, from 0 to 1.
@@ -255,7 +278,7 @@ impl Burrow {
         let is_maker = self.owned.last().is_some_and(|last| last == "rug" || last == "paints");
         match () {
             () if self.ordered.is_some() => News::Parcel,
-            () if self.savings(tally) == 100 => News::Jar,
+            () if self.savings() == 100 => News::Jar,
             () if is_made && is_maker => News::Made,
             () if tally.finished / 10 > self.seen / 10 => News::Letter,
             () => News::Hello,
@@ -283,6 +306,14 @@ impl Burrow {
         find(&self.ordered.as_ref()?.0)
     }
 
+    fn ordering(&self) -> bool {
+        self.ordered.as_ref().is_some_and(|(_, when)| *when == self.earned)
+    }
+
+    fn busy(&self) -> bool {
+        self.is_carrying() || self.ordering() || self.is_unpacking() || self.treat().is_some()
+    }
+
     /// Whether it carries a new book.
     pub fn is_carrying(&self) -> bool {
         self.brought == Some(self.earned)
@@ -296,17 +327,31 @@ impl Burrow {
     /// Remembers what it does, so that it does something else for a while. Returns whether that is new.
     pub fn remember(&mut self, tally: &Tally, clock: &Clock, southern: bool) -> bool {
         let is_night = scene::is_night(clock);
+        let previous = self.reading_book;
+        if tally.finished == 0 {
+            self.reading_book = None;
+        } else if self.reading_book.is_none_or(|(index, _)| index >= tally.finished) {
+            self.reading_book = Some((tally.finished - 1, self.earned));
+        }
         if self.noted == Some((self.earned, is_night)) {
-            return false;
+            return previous != self.reading_book;
         }
         let is_new = self.noted.is_none_or(|(visit, _)| visit != self.earned);
         self.noted = Some((self.earned, is_night));
+        if let Some((index, since)) = self.reading_book
+            && self.earned.saturating_sub(since) >= 6 && !self.is_carrying() && !is_night && tally.finished > 1
+        {
+            let step = 1 + scene::mix(self.earned, 44) % (tally.finished - 1);
+            // Every so often it goes back to its very first book.
+            let reread = index != 0 && scene::mix(self.earned, 49) % 5 == 0;
+            self.reading_book = Some((if reread { 0 } else { (index + step) % tally.finished }, self.earned));
+        }
         if whereabouts(self, tally, clock) != Room::First {
             let pose = scene::in_library(self, tally, clock);
             self.did.insert(pose.into(), self.earned);
             return true;
         }
-        let is_busy = self.is_carrying() || self.is_unpacking() || self.treat().is_some();
+        let is_busy = self.busy();
         // It wakes up once someone has seen all the ways in which it sleeps.
         if is_night && is_new && !is_busy && self.asleep >= scene::ways_to_sleep(self, tally, clock).len() {
             (self.up, self.asleep) = (Some(self.earned), 0);
@@ -346,7 +391,7 @@ impl Burrow {
             let old = self.ate.len().saturating_sub(4);
             self.ate.drain(..old);
         }
-        self.corn = does == scene::POPCORN || self.corn && !does.starts_with("k-sweeps") && does != "k-trash";
+        self.corn = does == scene::POPCORN || self.corn && does != "k-trash";
         // Where things are changes until it looks like none of the last scenes.
         for dice in 0..60 {
             self.dice = dice;
@@ -371,8 +416,7 @@ impl Burrow {
 
     /// When it is dry it plants a tree, if there is nothing else to do. Returns whether it does.
     pub fn plant(&mut self, tally: &Tally, clock: &Clock, southern: bool) -> bool {
-        let is_busy = self.is_carrying() || self.is_unpacking() || self.treat().is_some();
-        let plants = self.planted.is_none() && tally.finished >= PLANTS && !is_busy && scene::can_plant(clock, southern);
+        let plants = self.planted.is_none() && tally.finished >= PLANTS && !self.busy() && scene::can_plant(clock, southern);
         if plants {
             self.planted = Some((self.earned, tally.finished));
         }
@@ -390,10 +434,10 @@ impl Burrow {
         Some(1 + GROWN.iter().filter(|grown| tally.finished >= books + **grown).count())
     }
 
-    /// Someone buys what it wants. Returns whether there were enough points.
-    pub fn give(&mut self, tally: &Tally) -> bool {
-        let Some((next, price)) = self.next().filter(|(_, price)| *price <= self.points(tally)) else { return false };
-        self.spent += price;
+    fn shop(&mut self, tally: &Tally) {
+        let Some((next, price)) = self.next().filter(|(_, price)| *price <= self.balance()) else { return };
+        self.coins = Some(self.balance() - price);
+        self.spent = self.spent.saturating_add(price);
         self.wish = None;
         if TREATS.iter().any(|treat| treat.id == next.id) {
             // It comes at once, while it is warm.
@@ -403,7 +447,6 @@ impl Burrow {
         } else {
             (self.ordered, self.since) = (Some((next.id.into(), self.earned)), 0);
         }
-        true
     }
 
     /// The first visit is something to remember. Returns whether this is it.
@@ -424,6 +467,9 @@ impl Burrow {
             self.walked = 0;
         }
         if is_near || is_new {
+            if ["k-sweeps", "k-sweeps-table"].iter().any(|pose| self.did.get(*pose) == Some(&self.earned)) {
+                self.corn = false;
+            }
             self.earned += 1;
         }
         if is_new {
@@ -437,6 +483,10 @@ impl Burrow {
         if has_mail {
             self.owned.extend(self.ordered.take().map(|(id, _)| id));
             self.unpacked = Some(self.earned);
+        }
+        // Only an earned visit advances an existing wish, never a redraw or a newly chosen wish.
+        if is_near || is_new {
+            self.shop(tally);
         }
         let is_idle = self.ordered.is_none() && self.wish.is_none();
         if is_idle {
@@ -464,6 +514,33 @@ mod tests {
     }
 
     #[test]
+    fn an_existing_kiwi_picks_a_book_without_an_extra_visit() {
+        let clock = Clock { year: 2027, month: 5, day: 11, hour: 12, minute: 0 };
+        let mut kiwi = Burrow { earned: 12, noted: Some((12, false)), ..Burrow::default() };
+        assert!(kiwi.remember(&read(3), &clock, false));
+        assert_eq!(kiwi.reading_book, Some((2, 12)));
+        assert!(!kiwi.remember(&read(3), &clock, false));
+        assert!(kiwi.remember(&read(0), &clock, false));
+        assert_eq!(kiwi.reading_book, None);
+        assert_eq!(kiwi.awake, 0);
+    }
+
+    #[test]
+    fn a_new_arrival_does_not_interrupt_the_book_in_progress() {
+        let clock = Clock { year: 2027, month: 5, day: 11, hour: 12, minute: 0 };
+        let mut kiwi = Burrow::default();
+        kiwi.remember(&read(0), &clock, false);
+        assert_eq!(kiwi.reading_book, None);
+        for visit in 1..=8 {
+            kiwi.earned = visit;
+            let count = if visit == 1 { 1 } else { 2 };
+            kiwi.brought = (visit == 2 || visit == 7).then_some(visit);
+            kiwi.remember(&read(count), &clock, false);
+            assert_eq!(kiwi.reading_book, Some(if visit < 8 { (0, 1) } else { (1, 8) }));
+        }
+    }
+
+    #[test]
     fn days_follow_each_other() {
         let at = |year, month, day| super::day(&Clock { year, month, day, hour: 0, minute: 0 });
         assert_eq!(at(2027, 1, 1) - at(2026, 12, 31), 1);
@@ -477,7 +554,9 @@ mod tests {
         burrow.visit(&read(0));
         for page in 0..600 {
             let (book, page_there) = (page / 10 % 2, page / 20 * 10 + page % 10);
-            burrow.walked += u32::from(books[book].turn_page(page_there as f32 / 300.0, (page_there + 1) as f32 / 300.0));
+            if books[book].turn_page(page_there as f32 / 300.0, (page_there + 1) as f32 / 300.0) {
+                burrow.read_pages(1);
+            }
             let trail = burrow.trail();
             burrow.visit(&read(0));
             if trail == 1.0 {
@@ -487,27 +566,48 @@ mod tests {
         }
         assert!(came.iter().copied().eq((1..=24).map(|n| n * 25)), "every 25 pages, whichever book they are in: {came:?}");
         assert_eq!(books[0].paged.len(), 1);
+        assert_eq!((burrow.balance(), burrow.spent), (4, 20));
         // The same pages again, and then in a larger font.
         assert!((0..300).all(|page| !books[0].turn_page(page as f32 / 300.0, (page + 1) as f32 / 300.0)));
         assert!((0..450).all(|page| !books[0].turn_page(page as f32 / 450.0, (page + 1) as f32 / 450.0)));
     }
 
     #[test]
+    fn coins_follow_new_pages_even_between_visits() {
+        let mut b = Burrow { walked: 17, spent: 20, ..Burrow::default() };
+        b.carry_savings(3);
+        b.read_pages(24);
+        b.visit(&read(4));
+        assert_eq!(b.balance(), 10);
+        b.carry_savings(4);
+        b.read_pages(76);
+        assert_eq!(b.balance(), 14);
+        b.read_pages(9900);
+        b.visit(&read(5));
+        assert_eq!((b.balance(), b.spent), (390, 40));
+    }
+
+    #[test]
     fn it_does_something_else_once_someone_has_read_and_not_before() {
         let look = |burrow: &Burrow, hour: u32| {
             let clock = Clock { year: 2027, month: 6, day: 1, hour, minute: 0 };
-            picture(burrow, &read(2), &clock, whereabouts(burrow, &read(2), &clock), false, 1264).gray
+            picture(burrow, &read(2), &clock, whereabouts(burrow, &read(2), &clock), false, scene::WIDE).gray
         };
         let mut burrow = Burrow::default();
+        burrow.read_pages(500);
         let morning = Clock { year: 2027, month: 6, day: 1, hour: 9, minute: 0 };
         burrow.visit(&read(2));
         let before = scene::does(&burrow, &read(2), &morning, false);
-        assert!(burrow.is_carrying() && burrow.give(&read(2)));
-        assert_eq!(scene::does(&burrow, &read(2), &morning, false), before, "ordering does not interrupt the new book");
+        assert!(burrow.is_carrying() && !burrow.visit(&read(2)));
+        assert_eq!(scene::does(&burrow, &read(2), &morning, false), before, "looking again does not interrupt the new book");
         for _ in 0..8 {
             let before = look(&burrow, 9);
             burrow.visit(&read(2));
-            assert!(look(&burrow, 9) == before && look(&burrow, 17) == before, "time alone changes nothing");
+            assert!(look(&burrow, 9) == before);
+            let later = look(&burrow, 17);
+            let ground = (scene::ROOF + parts::BURROW) * scene::WIDE;
+            assert!(later[ground..] == before[ground..], "time alone does not change the room");
+            assert_eq!(scene::does(&burrow, &read(2), &morning, false), scene::does(&burrow, &read(2), &Clock { hour: 17, ..morning }, false));
             come(&mut burrow, &read(2));
             burrow.remember(&read(2), &morning, false);
             assert!(look(&burrow, 9) != before);
@@ -516,16 +616,17 @@ mod tests {
     }
 
     #[test]
-    fn a_gift_takes_points_and_comes_with_the_next_visit() {
+    fn kiwi_orders_an_affordable_wish_once_and_waits_for_delivery() {
         let mut burrow = Burrow::default();
+        burrow.read_pages(250);
         assert!(burrow.visit(&read(1)) && !burrow.visit(&read(1)));
-        assert!(!burrow.give(&read(1)), "not enough yet");
-        assert_eq!((burrow.savings(&read(1)), burrow.news(&read(1))), (50, News::Hello));
+        assert_eq!((burrow.savings(), burrow.news(&read(1))), (50, News::Hello));
+        burrow.read_pages(250);
         assert_eq!(burrow.news(&read(2)), News::Jar);
-        assert!(burrow.give(&read(2)));
-        assert_eq!((burrow.points(&read(2)), burrow.news(&read(2))), (0, News::Parcel));
+        assert!(burrow.visit(&read(2)) && !burrow.visit(&read(2)));
+        assert_eq!((burrow.balance(), burrow.news(&read(2))), (0, News::Parcel));
         assert!(burrow.visit(&read(3)) && !burrow.visit(&read(3)) && burrow.ordered.is_some(), "it carries the third book home first");
-        assert!(!burrow.give(&read(50)), "one parcel at a time");
+        assert_eq!(burrow.spent, 20);
         come(&mut burrow, &read(3));
         assert!(burrow.has("rug") && burrow.is_unpacking());
         come(&mut burrow, &read(3));
@@ -534,33 +635,37 @@ mod tests {
         assert_eq!(burrow.news(&read(3)), News::Made);
         come(&mut burrow, &read(3));
         assert!(!burrow.is_making("rug"));
-        assert_eq!(burrow.points(&read(1)), 0, "a book that is unread again takes nothing away");
+        assert_eq!(burrow.balance(), 0);
     }
 
     #[test]
     fn a_treat_comes_at_once_and_is_gone_the_next_time() {
         let mut burrow = Burrow { owned: vec!["rug".into(), "fern".into(), "paints".into()], ..Burrow::default() };
+        burrow.read_pages(2250);
         burrow.visit(&read(9));
-        assert!(burrow.give(&read(9)) && burrow.ordered.is_none());
+        come(&mut burrow, &read(9));
+        assert!(burrow.ordered.is_none());
         assert_eq!(burrow.treat().map(|treat| treat.id), Some("takeout"));
-        assert_eq!(burrow.points(&read(9)), 80);
+        assert_eq!(burrow.balance(), 80);
+        assert!(!burrow.visit(&read(9)));
+        assert_eq!(burrow.balance(), 80);
+        assert_eq!(burrow.next().map(|(next, price)| (next.id, price)), Some(("armchair", 30)));
         come(&mut burrow, &read(9));
         assert!(burrow.treat().is_none());
-        assert_eq!(burrow.next().map(|(next, price)| (next.id, price)), Some(("armchair", 30)));
+        assert_eq!(burrow.balance(), 50);
     }
 
     #[test]
     fn those_who_read_more_pay_more_and_get_more_treats_but_never_for_what_it_already_wants() {
         let much = Tally { finished: 90, lately: 40, ..Tally::default() };
         let mut burrow = Burrow::default();
+        burrow.read_pages(22500);
         burrow.visit(&read(1));
-        burrow.visit(&much);
         assert_eq!(burrow.next().map(|(_, price)| price), Some(20));
         let mut wishes = Vec::new();
-        for _ in 0..10 {
-            come(&mut burrow, &much);
+        for _ in 0..16 {
             wishes.extend(burrow.next().map(|(next, price)| (next.id, price)));
-            assert!(burrow.give(&much));
+            come(&mut burrow, &much);
         }
         assert_eq!(wishes[..7], [("rug", 20), ("takeout", 10), ("fern", 50), ("ice", 10), ("paints", 60), ("puzzle", 20), ("armchair", 90)]);
     }
@@ -687,22 +792,23 @@ mod tests {
     }
 
     #[test]
-    fn it_takes_everyone_about_as_long() {
+    fn furnishing_the_burrow_at_different_reading_paces() {
         for a_year in [12, 24, 50, 100, 200] {
             let (mut burrow, mut days) = (Burrow::default(), 0);
             while burrow.owned.len() < THINGS.len() {
                 days += 1;
                 let tally = Tally { finished: (days * a_year / 360) as usize, lately: (days.min(90) * a_year / 360) as usize, ..Tally::default() };
-                burrow.walked += (days * a_year * 300 / 360 - (days - 1) * a_year * 300 / 360) as u32;
+                burrow.read_pages((days * a_year * 300 / 360 - (days - 1) * a_year * 300 / 360) as u32);
                 if burrow.is_near() || tally.finished > burrow.seen {
                     burrow.visit(&tally);
-                    burrow.give(&tally);
                 }
             }
             let years = f64::from(days) / 360.0;
             let every = f64::from(days) / (burrow.owned.len() + burrow.treats) as f64;
             println!("{a_year} books a year: {years:.1} years, something new every {every:.0} days");
-            assert!((0.7..10.0).contains(&years) && every < 120.0, "{years} years, every {every} days, at {a_year} books a year");
+            let pages = days * a_year * 300 / 360;
+            assert_eq!(burrow.balance() + burrow.spent, (pages / 25) as usize);
+            assert!((0.5..10.0).contains(&years) && every < 120.0, "{years} years, every {every} days, at {a_year} books a year");
         }
     }
 

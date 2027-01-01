@@ -41,6 +41,7 @@ mod sync;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod time;
 mod update;
+mod usb;
 mod view;
 mod web;
 mod wireless;

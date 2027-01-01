@@ -175,6 +175,12 @@ impl Clock {
     }
 }
 
+impl Status {
+    pub(crate) fn can_share_drive(&self) -> bool {
+        self.unkindle && self.mass_storage && !self.mtp && !self.ssh_cable
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Status {
     pub brand: Brand,
@@ -193,6 +199,10 @@ pub struct Status {
     pub ssh: Option<bool>,
     /// A cable makes a network for it, instead of a drive.
     pub ssh_cable: bool,
+    /// The platform has a disk export backend, independent of the selected mode.
+    pub mass_storage: bool,
+    /// The firmware uses file transfers instead of exporting a disk.
+    pub mtp: bool,
     /// Unkindle runs Kuiwi, and keeps other software from the network.
     pub unkindle: bool,
     pub airplane: bool,
@@ -479,6 +489,7 @@ pub struct Elsewhere {
 /// Keeping places in books the same on all devices.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Syncing {
+    Transferring,
     Off { server: String, failed: Option<String> },
     /// Signing in.
     Busy,
@@ -651,7 +662,7 @@ pub trait Host {
     /// Gives a book whatever is not empty, or its own cover and details back. The file stays as it is.
     fn change_details(&mut self, book: &BookInfo, new: Option<&Offer>) -> Result<()>;
 
-    fn open(&mut self, book: &BookInfo, settings: &Settings) -> Result<Reader>;
+    fn open(&mut self, book: &BookInfo, settings: &Settings, again: bool) -> Result<Reader>;
     /// Keeps where the pages of a book begin and end in this style, as counting them can take minutes.
     fn keep_count(&mut self, _book: &BookInfo, _style: &PageStyle, _count: &[u8]) -> Result<()> {
         Ok(())
@@ -669,6 +680,17 @@ pub trait Host {
     /// With a name and a password that someone has already, or new ones.
     fn sync_sign_in(&mut self, _name: &str, _password: &str, _is_new: bool) {}
     fn sync_sign_out(&mut self) {}
+    fn transfer_kiwi(&mut self, _send: Option<crate::burrow::Burrow>) -> Result<()> {
+        anyhow::bail!("Kiwi transfer is unavailable")
+    }
+    /// A verified send, or a downloaded copy awaiting confirmation.
+    fn transferred_kiwi(&mut self) -> Option<Result<Option<KeptKiwi>>> {
+        None
+    }
+    fn accept_kiwi(&mut self) -> Result<crate::burrow::Burrow> {
+        anyhow::bail!("There is no Kiwi copy to accept")
+    }
+    fn discard_kiwi(&mut self) {}
     fn set_sync_server(&mut self, _address: &str) {}
     /// Someone stops reading a book there. The device is this one.
     fn left_off(&mut self, _book: &BookInfo, _here: Elsewhere) {}
@@ -687,6 +709,10 @@ pub trait Host {
     /// How much was read since the kiwi moved in.
     fn tally(&mut self) -> crate::burrow::Tally {
         crate::burrow::Tally::default()
+    }
+    /// One of the kiwi's earned books, if the file is still here.
+    fn kiwi_book<'a>(&self, _books: &'a [BookInfo], _index: usize) -> Option<&'a BookInfo> {
+        None
     }
     /// Takes one of those off the list.
     fn forget_past(&mut self, _n: usize) {}

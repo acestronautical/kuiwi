@@ -2,14 +2,48 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
-## 1.9.8
+## 1.9.9
 
+- The sun and moon move across the sky above Kiwi's burrow with the time of day
+- On fine days Kiwi sometimes washes his rug and hangs it outside to dry
+- Kiwi dances into the reading menu and has a little more spring in his step when connecting a cable or watching a chick hatch
+- In Extras, Sync your place, manually send or receive Kiwi and your reading list using your KOReader sync account
+- Hold a finished book and choose Read Again to start at page one without losing the previous completion or your notes
+- Open books marked finished in another reader even when the last chapter has fewer pages than estimated
+- Keep the same passage on screen while earlier chapters finish counting in the background
+- Restart the previous Kuiwi immediately if an update cannot finish moving files, and keep its backup if restoration is interrupted
+- Recover complete pending saves when settings, reading history or book progress are missing or damaged after a power loss
+- Keep finished books in Kiwi's collection if settings are lost, and keep failed page saves pending for the next attempt
+- Keep all Layout and Sort by choices visible and tappable on small screens
+- Fit Kiwi's whole burrow, captions and jar controls when visiting from a landscape book
+- Kiwi reads more often and saves one coin per 25 new pages, keeping existing savings and purchases
+- Kiwi takes a book into the grass and sometimes reads while brushing his beak
+- The first coin shows up in Kiwi's jar, with more stages as it fills
+- Kiwi buys things without help. Tap the jar or wish note to check savings
+- Find out about Kiwi's books, footprints and jar in Help
+- Detect MTP on Kindle and Kobo, keep the drive mounted and show the wireless Calibre alternative
+- Choose Automatic, USB mass storage or Charge only in Settings > Developer > USB Transfer. MTP remains unavailable
+- Added support for pressure-based single-touch input on older Kobos such as the Mini
+- Handle touch releases on the Kobo Forma and keep shared power buttons available for recovery
+- Use the Kobo Forma's Wi-Fi interface for connecting, scanning and counting traffic
+- Use the screen density reported by FBInk and adapt touch and screen refreshes to older Kobo hardware
+- The original kiwi illustrations return with softer, feathered outlines
+- Kiwi dives into a pile of leaves when you switch to the stock interface
 - No more traces of the last screen in the kiwi's burrow, and none of the burrow afterwards
 - The tree reaches behind the clock in dark mode too
 - Eight more ways to celebrate a finished book, four more ways to sleep and four new scenes in the library
 - The kiwi makes toys out of the wrapping and tries out its new things
 - Sometimes it blows bubbles, checks the mail or folds a paper crane
 - The kiwi remembers what it did in the library too, so visits repeat less often
+- The kiwi reads from its own collection of books you finished and sometimes leaves one by the chair or stump
+- Kiwi keeps the same edition until the next read: plain cloth, miniature cover art or a short title printed on the binding
+- Each book keeps its shade across the burrow. Cover art fades into the cloth at the edges, and some plain bindings have a contrasting spine, fine lines or a small diamond stamp.
+- Each kiwi has a favorite pastime and sometimes leaves a mug or a book out for a while
+- It listens to the rain, keeps paper cranes and sometimes goes back to its first book
+- The burrow shows signs of age as the kiwi settles in
+- Kiwi reads and has coffee in the nest, and sometimes falls asleep over a book
+- Tap the burrow to see what Kiwi is doing and how many books you have finished
+- Seven more ways for the kiwi to appear in the reading menu
 - Look out for geese, a balloon, a rainbow after rain and an occasional shooting star
 - Kuiwi checks the fonts and styles in an EPUB without opening every file inside it
 

@@ -9,14 +9,14 @@ impl SettingsScreen {
     pub(super) fn draw_sync(&self, c: &mut Canvas) {
         let failed = match &self.syncing {
             Syncing::Off { failed, .. } | Syncing::On { failed, .. } => failed.clone(),
-            Syncing::Busy => None,
+            Syncing::Busy | Syncing::Transferring => None,
         };
-        let is_on = matches!(self.syncing, Syncing::On { .. });
+        let is_on = matches!(self.syncing, Syncing::On { .. } | Syncing::Transferring);
         let text = failed.unwrap_or_else(|| {
             if is_on {
-                "When you open a book, Kuiwi asks whether to go on where another device left off. Places are sent when you stop reading, or once Wi-Fi is on again.".into()
+                "Places sync when you stop reading or reconnect. Kiwi and your reading list are only sent when you choose Send Kiwi.".into()
             } else {
-                "Go on reading where you left off on another device with Kuiwi, in any format, or with KOReader, if it has the same file. The server is run by the makers of KOReader. It gets no titles, only how far you are.".into()
+                "Keep your place with Kuiwi or KOReader. By default KOReader’s server gets progress without titles. Send Kiwi also shares your reading list.".into()
             }
         });
         let (w, h) = (c.width(), c.height());

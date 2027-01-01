@@ -102,6 +102,14 @@ pub struct Area {
 }
 
 impl Area {
+    /// MediaTek Kobo controllers can miss the last pixel of an unaligned update.
+    pub fn aligned(self, (width, height): (usize, usize)) -> Self {
+        let (x, y) = (self.x & !15, self.y & !15);
+        let right = (self.x + self.w).next_multiple_of(16).min(width);
+        let bottom = (self.y + self.h).next_multiple_of(16).min(height);
+        Self { x, y, w: right - x, h: bottom - y }
+    }
+
     pub fn both(self, other: Self) -> Self {
         let (x, y) = (self.x.min(other.x), self.y.min(other.y));
         let (right, bottom) = ((self.x + self.w).max(other.x + other.w), (self.y + self.h).max(other.y + other.h));
@@ -144,6 +152,15 @@ pub fn changed(old: &[u8], new: &[u8], w: usize, within: Area) -> Option<Area> {
 #[cfg(test)]
 mod tests {
     use super::{Area, Turn, changed};
+
+    #[test]
+    fn aligned_refresh_covers_changes_without_crossing_the_panel_edge() {
+        let panel = (1404, 1872);
+        let area = Area { x: 15, y: 31, w: 2, h: 3 };
+        assert_eq!(area.aligned(panel), Area { x: 0, y: 16, w: 32, h: 32 });
+        let corner = Area { x: 1403, y: 1871, w: 1, h: 1 };
+        assert_eq!(corner.aligned(panel), Area { x: 1392, y: 1856, w: 12, h: 16 });
+    }
 
     #[test]
     fn a_touch_lands_on_what_is_drawn_there() {

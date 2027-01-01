@@ -198,7 +198,7 @@ impl Host for Demo {
         self.shelf.change_details(&book.path, new)
     }
 
-    fn open(&mut self, book: &BookInfo, settings: &Settings) -> Result<Reader> {
+    fn open(&mut self, book: &BookInfo, settings: &Settings, again: bool) -> Result<Reader> {
         let mut settings = settings.clone();
         // Those the page has not fetched yet.
         if !self.extras.families.iter().any(|family| family.name == settings.look.family) {
@@ -211,6 +211,9 @@ impl Host for Demo {
         }
         let font = self.extras.families.iter().find(|family| family.name == style.family).context("the font is missing")?;
         let mut state = self.shelf.state(&book.path)?;
+        if again {
+            state.read_again();
+        }
         state.opened = shelf::now();
         style.replaced.clone_from(&state.replaced_fonts);
         let pages = Book::open(&book.path, style, &font.files, state.place.as_deref())?;

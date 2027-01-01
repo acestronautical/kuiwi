@@ -8,7 +8,7 @@ mod wireless;
 use std::{borrow::Cow, sync::Arc};
 
 use crate::canvas::{Align, BLACK, Canvas, GRAY, LIGHT, Rect, Type, WHITE, bold, plain};
-use crate::state::{Settings, ZONES};
+use crate::state::{Settings, UsbTransfer, ZONES};
 use crate::widgets::{self, List, Scroll};
 use crate::device::{Extra, ExtraKind, Offered, Part};
 use crate::help::{self, TOPICS};
@@ -70,6 +70,7 @@ enum Page {
     Topic(usize),
     /// For those who work on Kuiwi.
     Developer,
+    UsbTransfer,
     /// Trying out how the screen redraws.
     Lab,
     About,
@@ -116,6 +117,7 @@ impl Page {
             Page::Help => "Help",
             Page::Topic(topic) => TOPICS[topic].0,
             Page::Developer => "Developer",
+            Page::UsbTransfer => "USB Transfer",
             Page::Lab => "Display lab",
             Page::About => "About Kuiwi",
             Page::News => "What’s new",
@@ -183,13 +185,13 @@ enum Action {
     AskKiwi,
     /// In the display lab: how to redraw, and the next picture.
     LabWay(Refresh),
+    UsbTransfer(UsbTransfer),
     LabNext,
-    /// For the kiwi, which chooses what.
-    Gift,
     /// Goes to the other room.
     OtherRoom,
     /// Shows or hides what the burrow has to say.
     Words,
+    Savings,
     /// The mailbox and the picture of the egg. Tapping one and then the other often enough starts a trial.
     Mailbox,
     Egg,
@@ -198,6 +200,8 @@ enum Action {
     TryBook,
     /// Signing in to sync, with a new name or one there is.
     SyncSignIn(bool),
+    SendKiwi,
+    ReceiveKiwi,
     SyncSignOut,
     TypeServer,
     /// Asks before forgetting the network or device on show.
@@ -253,6 +257,8 @@ pub enum Wish {
     KeepKiwi,
     BringKiwi,
     SyncSignIn { name: String, password: String, is_new: bool },
+    SendKiwi,
+    ReceiveKiwi,
     SyncSignOut,
     SyncServer(String),
     /// One of those on offer.
@@ -393,8 +399,8 @@ pub struct SettingsScreen {
     room: Option<Room>,
     /// What the burrow is like, for which hour and so on.
     scene: Option<(Scene, kuiwi_book::Page)>,
-    /// Whether it says in words what there is to see.
-    words: bool,
+    jacket: Option<((usize, i64), burrow::Jacket)>,
+    words: Option<visit::Caption>,
     pub syncing: Syncing,
     /// Who signs in, and whether that name is new.
     signing_in: (String, bool),
@@ -428,7 +434,8 @@ impl SettingsScreen {
             peeking: false,
             room: None,
             scene: None,
-            words: false,
+            jacket: None,
+            words: None,
             syncing: Syncing::default(),
             signing_in: (String::new(), false),
             network: String::new(),
@@ -621,25 +628,17 @@ impl SettingsScreen {
             Action::KeepKiwi => return Wish::KeepKiwi,
             Action::AskKiwi => self.asking = Some(Ask::BringKiwi),
             Action::LabWay(way) => self.lab.way = way,
+            Action::UsbTransfer(mode) => settings.usb_transfer = mode,
             Action::LabNext => {
                 self.lab.pattern = (self.lab.pattern + 1) % PATTERNS;
                 self.lab.due = Some(self.lab.way);
-            }
-            Action::Gift => {
-                let given = match &mut self.trial {
-                    Some((burrow, tally)) => burrow.give(tally),
-                    None => settings.burrow.give(&self.tally),
-                };
-                if !given {
-                    return Wish::Nothing;
-                }
             }
             Action::Mailbox => {
                 self.knocks.0 += 1;
                 if self.knocks.0 > 1 {
                     return Wish::Nothing;
                 }
-                self.words = !self.words;
+                self.toggle_caption(visit::Caption::Activity);
             }
             Action::Egg if self.knocks.0 >= KNOCKS && self.trial.is_none() => {
                 self.knocks.1 += 1;
@@ -647,15 +646,15 @@ impl SettingsScreen {
                     return Wish::Nothing;
                 }
                 self.trial = Some((settings.burrow.clone(), self.tally.clone()));
-                self.words = true;
+                self.words = Some(visit::Caption::Activity);
             }
-            Action::Egg => self.words = !self.words,
+            Action::Egg | Action::Words => self.toggle_caption(visit::Caption::Activity),
             Action::TryVisit | Action::TryBook => {
                 if let Some((burrow, tally)) = &mut self.trial {
                     let is_book = action == Action::TryBook;
                     // It comes by twice in a book, and then carries it home.
                     for _ in 0..if is_book { 2 } else { 1 } {
-                        burrow.come_by();
+                        burrow.read_pages(if is_book { 125 } else { 25 });
                         burrow.visit(tally);
                     }
                     if is_book {
@@ -665,13 +664,18 @@ impl SettingsScreen {
                 }
                 self.room = None;
             }
-            Action::OtherRoom => self.room = Some(if self.room == Some(Room::First) { Room::Library } else { Room::First }),
-            Action::Words => self.words = !self.words,
+            Action::OtherRoom => {
+                self.room = Some(if self.room == Some(Room::First) { Room::Library } else { Room::First });
+                self.words = None;
+            }
+            Action::Savings => self.toggle_caption(visit::Caption::Savings),
             Action::SyncSignIn(is_new) => {
                 self.signing_in = (String::new(), is_new);
                 self.start_typing(Page::SyncName);
             }
             Action::SyncSignOut => return Wish::SyncSignOut,
+            Action::SendKiwi => return Wish::SendKiwi,
+            Action::ReceiveKiwi => return Wish::ReceiveKiwi,
             Action::TypeServer => {
                 self.start_typing(Page::SyncServer);
                 if let Syncing::Off { server, .. } = &self.syncing {
@@ -847,7 +851,9 @@ impl SettingsScreen {
                 c.paragraph(65.0, 320.0, w - 130.0, 50.0, 4, text, plain(33.0), None);
             }
             Page::About => self.draw_about(c),
-            Page::Topic(topic) => help::draw(c, topic, 216.0),
+            Page::Topic(topic) => {
+                help::draw(c, topic, 216.0);
+            }
             Page::OfferedIn(ExtraKind::Dictionary, _) => {
                 let text = "Free dictionaries, made by volunteers. Those with more words find more, and take more room.";
                 icons::info(c, 86.0, h - 103.0, BLACK);
@@ -1091,6 +1097,36 @@ mod tests {
     use crate::canvas::Canvas;
     use crate::state::Settings;
     use crate::{Input, Status};
+
+    #[test]
+    fn developer_usb_choices_respect_the_reader() {
+        use crate::state::UsbTransfer;
+        let mut canvas = Canvas::new(600, 800, 200);
+        let mut screen = SettingsScreen::new();
+        let mut settings = Settings::default();
+        let mut status = Status { unkindle: true, mass_storage: true, ..Status::default() };
+        screen.open(Page::Developer);
+        screen.draw(&mut canvas, &settings, &status);
+        let (area, _) = screen.touch.iter().find(|(_, a)| *a == super::Action::Open(Page::UsbTransfer)).unwrap();
+        let tap = Input::Tap { x: 200.0, y: (area.y + area.h / 2.0) * canvas.scale() };
+        screen.input(&canvas, &mut settings, tap);
+        assert_eq!(screen.page(), Page::UsbTransfer);
+        let mut choose = |row: usize, status: &Status| {
+            screen.draw(&mut canvas, &settings, status);
+            let y = (216.0 + (row as f32 + 0.5) * 153.0) * canvas.scale();
+            screen.input(&canvas, &mut settings, Input::Tap { x: 200.0, y });
+            settings.usb_transfer
+        };
+        assert_eq!(choose(1, &status), UsbTransfer::MassStorage);
+        assert_eq!(choose(3, &status), UsbTransfer::ChargeOnly);
+        assert_eq!(choose(2, &status), UsbTransfer::ChargeOnly);
+        status.mass_storage = false;
+        assert_eq!(choose(1, &status), UsbTransfer::ChargeOnly);
+        status.mass_storage = true;
+        status.mtp = true;
+        assert_eq!(choose(1, &status), UsbTransfer::ChargeOnly);
+        assert_eq!(choose(0, &status), UsbTransfer::Automatic);
+    }
 
     #[test]
     fn going_back_leads_out_the_way_you_came() {

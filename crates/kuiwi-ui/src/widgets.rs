@@ -131,13 +131,15 @@ pub fn pill(c: &mut Canvas, x: f32, y: f32, pad: f32, text: &str, icon: Option<i
 
 /// Pills beside each other: what each says, its icon, and whether it is on. Returns where they are.
 pub fn pill_row(c: &mut Canvas, y: f32, pills: &[(&str, Option<icons::Icon>, bool)]) -> Vec<Rect> {
-    let mut x = 93.0;
-    // Tighter on narrow screens, where they would not all fit.
+    const GAP: f32 = 15.0;
     let words: f32 = pills.iter().map(|(name, ..)| c.text_width(name, plain(33.0))).sum();
-    let pad = if words + pills.len() as f32 * 85.0 > c.width() - x - 20.0 { 16.0 } else { 35.0 };
+    let icons = pills.iter().filter(|(_, icon, _)| icon.is_some()).count() as f32;
+    let width = |pad| words + icons * 107.0 + (2.0 * pills.len() as f32 - icons) * pad + pills.len().saturating_sub(1) as f32 * GAP;
+    let pad = if width(35.0) > c.width() - 113.0 { 16.0 } else { 35.0 };
+    let mut x = ((c.width() - width(pad)) / 2.0).min(93.0);
     let place = |(name, icon, on): &(&str, Option<icons::Icon>, bool)| {
         let r = pill(c, x, y, pad, name, *icon, *on, true);
-        x += r.w + 15.0;
+        x += r.w + GAP;
         r
     };
     pills.iter().map(place).collect()

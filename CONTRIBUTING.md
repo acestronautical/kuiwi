@@ -47,7 +47,7 @@ tools/kobo/build.sh                                          # target/kobo/kuiwi
 tools/kindle/build.sh quick                                  # either of them, built much faster, for trying something out
 tools/kindle/deploy.sh root@192.168.0.128                    # sends what has changed over Wi-Fi, and reloads Kuiwi
 tools/kindle/screen.sh root@192.168.0.128 picture.png        # what is on the Kindle's screen
-tools/demo/build.sh                                          # target/page, the demo
+tools/demo/build.sh                                          # target/page: homepage, guide/ and demo/
 ```
 
 The Kindle's address is under **SSH over Wi-Fi** in Settings, Developer, once that is on. To log in without a password, put your

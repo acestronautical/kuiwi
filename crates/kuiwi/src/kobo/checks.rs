@@ -48,7 +48,8 @@ pub fn save_report(home: &Path, buttons: bool) -> Result<String> {
 pub fn blocked() -> Blocked {
     // Bytes sent are the ninth number after the name.
     let traffic = fs::read_to_string("/proc/net/dev").unwrap_or_default();
-    let wifi = traffic.lines().find_map(|line| line.trim_start().strip_prefix("wlan0:"));
+    let interface = super::wifi::interface();
+    let wifi = traffic.lines().find_map(|line| line.trim_start().strip_prefix(interface)?.strip_prefix(':'));
     let sent = wifi.and_then(|numbers| numbers.split_whitespace().nth(8)?.parse().ok()).unwrap_or(0);
     let has_six = fs::read_to_string("/proc/net/if_inet6").is_ok_and(|text| text.lines().any(|line| !line.trim_end().ends_with(" lo")));
     Blocked {

@@ -39,12 +39,14 @@ impl From<kuiwi_ui::Refresh> for How {
 #[derive(Clone, Copy, Default)]
 #[repr(C)]
 pub struct About {
-    name: [u8; 32],
+    pub(super) name: [u8; 32],
     /// Which way the screen was turned before Kuiwi, in quarters.
     pub turned: u8,
     /// How the touchscreen lies on the screen. The axes are swapped first.
     pub swapped: bool,
     pub mirrored: [bool; 2],
+    pub dpi: u16,
+    pub align_refresh: bool,
 }
 
 // SAFETY: as in `fbink.c`. FBInk is not made for several threads, and only `Screen` calls it.
@@ -107,16 +109,18 @@ impl Screen {
         }
         let stride: usize = sysfs("stride")?.parse()?;
         let depth = bits / 8;
-        if stride < w * depth || all_rows < first_row + h {
+        let end = first_row.checked_add(h).context("screen row offset overflows")?;
+        if w == 0 || h == 0 || stride / depth < w || all_rows < end {
             bail!("the screen says it is {w}x{h}, with {stride} bytes a row and {all_rows} rows");
         }
-        let length = stride * all_rows;
+        // Some Kobo drivers advertise more virtual rows than they let us map.
+        let length = stride.checked_mul(end).context("screen memory size overflows")?;
         // SAFETY: a new mapping of the framebuffer, checked below.
         let memory = unsafe {
             libc::mmap(std::ptr::null_mut(), length, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_SHARED, file.as_raw_fd(), 0)
         };
         if memory == libc::MAP_FAILED {
-            bail!("cannot reach the screen's memory: {}", std::io::Error::last_os_error());
+            bail!("cannot map {length} bytes for {w}x{h} at {bits} bpp, stride {stride}, first row {first_row} of {all_rows}: {}", std::io::Error::last_os_error());
         }
         let start = stride * first_row;
         let model = String::from_utf8_lossy(&known.name);
@@ -134,7 +138,7 @@ impl Screen {
         let how = choose(area);
         let area = if how == How::Flash { all } else { area };
         // Turning a page redraws everything in its box, even what stays the same. At the foot of the page that would show.
-        let parts = if how == How::Page {
+        let parts = if how == How::Page && !self.about.align_refresh {
             [(changed(&self.shown, picture, w, all.without(foot)), how), (changed(&self.shown, picture, w, foot), How::Quiet)]
         } else {
             [(Some(area), how), (None, how)]
@@ -191,7 +195,7 @@ impl Screen {
         if std::mem::replace(&mut self.flashing, how == How::Flash) {
             self.wait();
         }
-        let Area { x, y, w, h } = area;
+        let Area { x, y, w, h } = if self.about.align_refresh { area.aligned(self.size) } else { area };
         // SAFETY: only passes numbers on.
         if unsafe { kuiwi_screen_refresh(self.file.as_raw_fd(), y as u32, x as u32, w as u32, h as u32, how as c_int) } != 0 {
             bail!("the screen did not take an update of {area:?}: {}", std::io::Error::last_os_error());

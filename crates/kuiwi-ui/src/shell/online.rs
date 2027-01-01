@@ -81,6 +81,12 @@ impl<H: Host> Shell<H> {
                 settings::Wish::LookForUpdate => self.host.look_for_update(),
                 settings::Wish::GetUpdate => self.host.get_update(),
                 settings::Wish::SyncSignIn { name, password, is_new } => self.host.sync_sign_in(&name, &password, is_new),
+                settings::Wish::SendKiwi | settings::Wish::ReceiveKiwi => {
+                    let send = (wish == settings::Wish::SendKiwi).then(|| self.settings().burrow.clone());
+                    if let Err(e) = self.host.transfer_kiwi(send) {
+                        self.say("Kiwi transfer failed", format!("{e:#}."));
+                    }
+                }
                 settings::Wish::CloudAddress => self.open_catalog(Catalog::drive),
                 settings::Wish::Cloud => self.open_catalog(|settings| Catalog::new(Origin::Cloud, settings)),
                 settings::Wish::Gutenberg => self.open_catalog(|settings| Catalog::new(Origin::Gutenberg, settings)),

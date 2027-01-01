@@ -7,6 +7,7 @@ use anyhow::Result;
 use super::{Shell, online::Later};
 use crate::canvas::{Canvas, Rect};
 use crate::kiwi::{self, Kiwi};
+use crate::state::UsbTransfer;
 use crate::{Blocked, Brand, Elsewhere, Host, Input, Key, Six, Status, widgets};
 
 pub(super) struct Message {
@@ -46,6 +47,8 @@ pub(super) enum Question {
     Read(PathBuf),
     /// Whether to go on where another device left off.
     Elsewhere(Elsewhere),
+    SendKiwi,
+    ReceiveKiwi,
     Restart,
     /// Whether to leave Kuiwi for the maker's own interface.
     Stock,
@@ -66,6 +69,8 @@ impl Question {
             Self::Share => ["NOT NOW", "CONNECT"],
             Self::Read(_) => ["LATER", "READ NOW"],
             Self::Elsewhere(_) => ["STAY HERE", "GO THERE"],
+            Self::SendKiwi => ["CANCEL", "SEND"],
+            Self::ReceiveKiwi => ["CANCEL", "REPLACE"],
             Self::Restart => ["CANCEL", "RESTART"],
             Self::Stock => ["CANCEL", "GO BACK"],
             Self::Ssh | Self::SshCable => ["CANCEL", "TURN ON"],
@@ -129,10 +134,11 @@ fn close(name: &str) -> Row {
     (name.into(), String::new(), Some(Answer::Close))
 }
 
-fn power_rows(status: &Status) -> Vec<Row> {
+fn power_rows(status: &Status, mode: UsbTransfer) -> Vec<Row> {
     let mut rows = vec![choice("Restart", PowerChoice::Restart)];
-    if status.plugged && !status.ssh_cable {
-        rows.push(choice("Connect to Computer", PowerChoice::Connect));
+    if status.plugged && !status.ssh_cable && mode != UsbTransfer::ChargeOnly {
+        let drive = mode.allows_drive() && status.can_share_drive();
+        rows.push(choice(if drive { "Connect to Computer" } else { "USB Transfer Info" }, PowerChoice::Connect));
     }
     if !developer(status).is_empty() {
         rows.push(choice("Advanced", PowerChoice::Advanced));
@@ -147,7 +153,7 @@ pub fn developer(status: &Status) -> Vec<(&'static str, Option<bool>, PowerChoic
     let mut list = Vec::new();
     if let Some(on) = status.ssh {
         list.push(("SSH over Wi-Fi", Some(on), PowerChoice::Ssh));
-        if status.brand == Brand::Kindle {
+        if status.brand == Brand::Kindle && (!status.mtp || status.ssh_cable) {
             list.push(("SSH over the cable", Some(status.ssh_cable), PowerChoice::SshCable));
         }
     }
@@ -274,8 +280,12 @@ impl<H: Host> Shell<H> {
     }
 
     /// Asks whether to give the drive to a computer. If so, `leaving` turns true.
-    pub fn offer_to_share(&mut self) {
+    pub fn offer_to_share(&mut self) -> bool {
+        if !self.settings().usb_transfer.allows_drive() || !self.host.status().can_share_drive() {
+            return false;
+        }
         self.ask("Connect to a computer?", "Kuiwi closes until you eject the drive.".into(), Question::Share);
+        true
     }
 
     /// Takes the question back, as when the cable has gone.
@@ -298,6 +308,7 @@ impl<H: Host> Shell<H> {
         let message = self.message.take();
         match (answer, message.map(|message| message.kind)) {
             (Answer::Agree, Some(Kind::Question(question))) => self.agree(question)?,
+            (_, Some(Kind::Question(Question::ReceiveKiwi))) => self.host.discard_kiwi(),
             (Answer::Choose(choice), _) => self.choose(choice),
             (Answer::Newer(answer), Some(Kind::Menu(Menu::Newer(version, _)))) => self.answer_newer(answer, version),
             (_, Some(Kind::Question(Question::Online(then) | Question::Lock(Some(then))) | Kind::Waiting(then, _))) => self.stay_offline(then),
@@ -322,7 +333,17 @@ impl<H: Host> Shell<H> {
 
     fn agree(&mut self, question: Question) -> Result<()> {
         match question {
-            Question::Share => self.leaving = true,
+            Question::Share => self.choose(PowerChoice::Connect),
+            Question::SendKiwi => self.online(Later::Settings(crate::settings::Wish::SendKiwi)),
+            Question::ReceiveKiwi => match self.host.accept_kiwi() {
+                Ok(burrow) => {
+                    self.change(|_, settings| settings.burrow = burrow);
+                    if !self.autosave() && !self.unsaved {
+                        self.say("Kiwi has moved in", "Your reading lists have been combined.".into());
+                    }
+                }
+                Err(e) => self.say("Kiwi could not move in", format!("{e:#}.")),
+            },
             Question::Read(path) => self.read_from_web(&path)?,
             Question::Elsewhere(there) => {
                 if let Some((_, reader)) = &mut self.reader {
@@ -380,6 +401,18 @@ impl<H: Host> Shell<H> {
                 self.ask("Unplug the cable first", "Kuiwi may not start while it is in.".into(), Question::Restart);
             }
             // As when someone agrees to it once the cable goes in.
+            PowerChoice::Connect if status.ssh_cable => self.say("USB networking is on", "The cable is being used for SSH.".into()),
+            PowerChoice::Connect if self.settings().usb_transfer == UsbTransfer::ChargeOnly => {
+                self.say("Charge only", "USB file transfers are off in Settings > Developer.".into());
+            }
+            PowerChoice::Connect if status.mtp || self.settings().usb_transfer == UsbTransfer::Mtp => self.say(
+                "USB file transfer",
+                "Kuiwi cannot transfer over MTP yet. For Wi-Fi transfers, choose Settings > Extras > Calibre > Connect as device.".into(),
+            ),
+            PowerChoice::Connect if !status.can_share_drive() => self.say(
+                "USB file transfer",
+                "No USB drive is available. For Wi-Fi transfers, choose Settings > Extras > Calibre > Connect as device.".into(),
+            ),
             PowerChoice::Connect => self.leaving = true,
             PowerChoice::Advanced => self.show_menu("Advanced", Menu::Advanced),
             PowerChoice::Ssh if status.ssh == Some(true) => self.show_menu("SSH is on", Menu::Ssh),
@@ -413,6 +446,7 @@ impl<H: Host> Shell<H> {
     }
 
     pub(super) fn draw_message(&mut self, c: &mut Canvas, status: &Status) {
+        let usb = self.settings().usb_transfer;
         let Some(message) = &mut self.message else { return };
         let menu = match &message.kind {
             Kind::Menu(menu) => menu,
@@ -433,7 +467,7 @@ impl<H: Host> Shell<H> {
             }
         };
         let rows = match menu {
-            Menu::Power => power_rows(status),
+            Menu::Power => power_rows(status, usb),
             Menu::Advanced => advanced_rows(status),
             Menu::Ssh => ssh_rows(self.host.ssh_login().unwrap_or_default()),
             Menu::Newer(_, size) => newer_rows(*size),
@@ -449,6 +483,22 @@ impl<H: Host> Shell<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mtp_offers_information_instead_of_a_drive_or_a_network_switch() {
+        let mut status = Status { brand: Brand::Kindle, plugged: true, unkindle: true, mass_storage: true, ssh: Some(false), ..Status::default() };
+        let cable = |s: &Status| developer(s).iter().any(|row| row.2 == PowerChoice::SshCable);
+        assert!(power_rows(&status, UsbTransfer::Automatic).iter().any(|row| row.0 == "Connect to Computer") && cable(&status));
+        assert!(!power_rows(&status, UsbTransfer::ChargeOnly).iter().any(|row| matches!(row.2, Some(Answer::Choose(PowerChoice::Connect)))));
+        assert!(power_rows(&status, UsbTransfer::Mtp).iter().any(|row| row.0 == "USB Transfer Info"));
+        status.mtp = true;
+        let rows = power_rows(&status, UsbTransfer::MassStorage);
+        assert!(rows.iter().any(|row| row.0 == "USB Transfer Info"));
+        assert!(!rows.iter().any(|row| row.0 == "Connect to Computer") && !cable(&status));
+        status.ssh_cable = true;
+        assert!(cable(&status));
+        assert!(!power_rows(&status, UsbTransfer::Automatic).iter().any(|row| matches!(row.2, Some(Answer::Choose(PowerChoice::Connect)))));
+    }
 
     #[test]
     fn what_is_not_blocked_says_so() {

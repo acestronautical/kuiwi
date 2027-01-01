@@ -33,6 +33,7 @@ pub fn write(problem: &Problem) -> Result<String> {
     );
     let common = [
         ("kernel", read("/proc/sys/kernel/osrelease").trim().to_string()),
+        ("USB", report::usb(Path::new("/sys"), &read("/proc/filesystems"))),
         ("up for", format!("{} seconds", read("/proc/uptime").split('.').next().unwrap_or_default())),
         ("memory", shell("grep -E 'MemTotal|MemFree|^Cached' /proc/meminfo | tr -s ' ' | tr '\n' ' '")),
         ("drive", shell(&format!("df -k {} | tail -n 1 | tr -s ' '", problem.drive))),

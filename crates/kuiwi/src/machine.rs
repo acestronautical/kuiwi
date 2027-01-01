@@ -108,6 +108,7 @@ pub struct Machine<D> {
     catalog: Catalog,
     pub uploads: Uploads,
     history: History,
+    history_pending: bool,
     sync: Sync,
     /// A font that was hidden is back.
     shown: bool,
@@ -132,8 +133,11 @@ impl<D: Hardware> Machine<D> {
         let mut settings = shelf.store.settings();
         if settings.burrow.born < BORN {
             history.start_over();
-            history.save(&shelf.store);
+            history.save(&shelf.store)?;
             settings.burrow = Burrow { born: BORN, ..Burrow::default() };
+        }
+        if settings.burrow.coins.is_none() {
+            settings.burrow.carry_savings(history.tally(&today(&device.status().clock)).finished);
             shelf.store.save_settings(&settings)?;
         }
         let sync = Sync::open(&places.data, device.status().brand.name());
@@ -144,7 +148,14 @@ impl<D: Hardware> Machine<D> {
         shelf.leave_out = folders.fonts.iter().chain([&folders.dictionaries]).cloned().collect();
         let fetcher = Fetcher::new(folders.fonts, folders.dictionaries, extras.indexes().into());
         let catalog = Catalog::new(shelf.folder().join("Downloads"));
-        Ok(Self { catalog, uploads: Uploads::default(), sync, history, shown: false, drive: places.extras.clone(), fetcher, sorted: None, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
+        Ok(Self { catalog, uploads: Uploads::default(), sync, history, history_pending: false, shown: false, drive: places.extras.clone(), fetcher, sorted: None, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
+    }
+
+    fn save_history(&mut self) -> Result<()> {
+        self.history_pending = true;
+        self.history.save(&self.shelf.store).context("cannot save reading history")?;
+        self.history_pending = false;
+        Ok(())
     }
 }
 
@@ -348,6 +359,29 @@ impl<D: Hardware> Host for Machine<D> {
         self.sync.sign_out();
     }
 
+    fn transfer_kiwi(&mut self, send: Option<Burrow>) -> Result<()> {
+        let backup = send.map(|kiwi| Backup::new(today(&self.device.status().clock), kiwi, self.history.shared()));
+        self.sync.transfer(backup)
+    }
+
+    fn transferred_kiwi(&mut self) -> Option<Result<Option<KeptKiwi>>> {
+        self.sync.transferred()
+    }
+
+    fn discard_kiwi(&mut self) {
+        self.sync.take_kiwi();
+    }
+
+    fn accept_kiwi(&mut self) -> Result<Burrow> {
+        let backup = self.sync.take_kiwi().context("No Kiwi copy is waiting")?;
+        let mut history = self.history.clone();
+        history.join(backup.read);
+        history.save(&self.shelf.store)?;
+        self.history = history;
+        self.history_pending = false;
+        Ok(backup.kiwi)
+    }
+
     fn set_sync_server(&mut self, address: &str) {
         self.sync.set_server(address);
     }
@@ -463,7 +497,7 @@ impl<D: Hardware> Host for Machine<D> {
         self.shelf.change_details(&book.path, new)
     }
 
-    fn open(&mut self, book: &BookInfo, settings: &Settings) -> Result<Reader> {
+    fn open(&mut self, book: &BookInfo, settings: &Settings, again: bool) -> Result<Reader> {
         let began = std::time::Instant::now();
         let mut settings = settings.clone();
         if let Some(font) = &self.font {
@@ -485,6 +519,9 @@ impl<D: Hardware> Host for Machine<D> {
             .find(|family| family.name == style.family)
             .with_context(|| format!("there is no font called {}", style.family))?;
         let mut state = self.shelf.state(&book.path)?;
+        if again {
+            state.read_again();
+        }
         state.opened = shelf::now();
         style.replaced.clone_from(&state.replaced_fonts);
         style.columns = state.columns;
@@ -523,8 +560,8 @@ impl<D: Hardware> Host for Machine<D> {
     }
 
     fn delete(&mut self, book: &BookInfo) -> Result<()> {
-        if self.history.keep(book) {
-            self.history.save(&self.shelf.store);
+        if self.history.keep(book) || self.history_pending {
+            self.save_history()?;
         }
         self.shelf.delete(&book.path)
     }
@@ -536,7 +573,7 @@ impl<D: Hardware> Host for Machine<D> {
             (state.percent, state.place, state.opened, state.parts) = (0, None, 0, Some(0));
         }
         self.history.mark(book, finished, state.is_mostly_read(), &today(&self.device.status().clock));
-        self.history.save(&self.shelf.store);
+        self.save_history()?;
         self.shelf.save(&book.path, &state)
     }
 
@@ -548,9 +585,15 @@ impl<D: Hardware> Host for Machine<D> {
         self.history.tally(&today(&self.device.status().clock))
     }
 
+    fn kiwi_book<'a>(&self, books: &'a [BookInfo], index: usize) -> Option<&'a BookInfo> {
+        self.history.kiwi_book(books, index)
+    }
+
     fn forget_past(&mut self, n: usize) {
         self.history.forget(&self.shelf.known(), n);
-        self.history.save(&self.shelf.store);
+        if let Err(e) = self.save_history() {
+            eprintln!("{e:#}");
+        }
     }
 
     fn export_history(&mut self) -> Result<String> {
@@ -569,9 +612,10 @@ impl<D: Hardware> Host for Machine<D> {
     }
 
     fn bring_kiwi(&mut self) -> Result<Burrow> {
-        let backup = Backup::open(&self.drive)?;
+        let mut backup = Backup::open(&self.drive)?;
+        backup.kiwi.carry_savings(backup.about().books);
         self.history.join(backup.read);
-        self.history.save(&self.shelf.store);
+        self.save_history()?;
         Ok(backup.kiwi)
     }
 
@@ -582,8 +626,8 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn save_book(&mut self, book: &BookInfo, state: &BookState) -> Result<()> {
         let device = &self.device;
-        if self.history.follow(book, state.percent, state.finished, state.is_mostly_read(), || today(&device.status().clock)) {
-            self.history.save(&self.shelf.store);
+        if self.history.follow(book, state.percent, state.finished, state.is_mostly_read(), || today(&device.status().clock)) || self.history_pending {
+            self.save_history()?;
         }
         self.shelf.save(&book.path, state)
     }
@@ -656,6 +700,101 @@ mod tests {
     }
 
     #[test]
+    fn read_again_opens_at_the_start_without_losing_marks_or_page_credit() {
+        use kuiwi_ui::state::{Bookmark, Left};
+
+        let folder = std::env::temp_dir().join(format!("kuiwi-again-{}", std::process::id()));
+        let books = folder.join("documents");
+        fs::create_dir_all(&books).unwrap();
+        let path = books.join("One.txt");
+        fs::write(&path, "One paragraph.\n\n".repeat(300)).unwrap();
+        let fonts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts");
+        let places = Places { books: vec![books], data: folder.join("data"), extras: folder.clone(), home: folder.clone(), fonts: vec![fonts], dictionary: folder.join("none"), web: folder.join("none") };
+        let mut machine = Machine::new(Alone::default(), &places, PageStyle::new(600, 800, 150), None).unwrap();
+        let settings = machine.shelf.store.settings();
+        let mut info = machine.books().into_iter().find(|book| book.path == path).unwrap();
+        let mut reader = machine.open(&info, &settings, false).unwrap();
+        reader.go_to(3).unwrap();
+        let mut state = reader.changes().unwrap().1.clone();
+        state.finished = true;
+        state.left = Some(Left { share: 1.0, link: None, position: None });
+        state.bookmarks.push(Bookmark { place: state.place.clone().unwrap(), text: "One".into(), at: 1 });
+        state.turn_page(0.0, 0.1);
+        machine.shelf.save(&path, &state).unwrap();
+        info.finished = true;
+        assert_eq!(machine.open(&info, &settings, false).unwrap().page(), 3);
+        let mut again = machine.open(&info, &settings, true).unwrap();
+        assert_eq!(again.page(), 1);
+        let mut fresh = again.changes().unwrap().1.clone();
+        assert!(!fresh.finished && fresh.left.is_none() && fresh.place.is_none());
+        assert_eq!(fresh.bookmarks, state.bookmarks);
+        assert!(!fresh.turn_page(0.0, 0.1));
+        assert_eq!(machine.shelf.state(&path).unwrap(), state);
+        again.go_to(2).unwrap();
+        machine.save_book(&info, again.changes().unwrap().1).unwrap();
+        assert_eq!(machine.open(&info, &settings, false).unwrap().page(), 2);
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn failed_settings_write_is_retried_without_another_page_turn() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-retry-{}", std::process::id()));
+        let books = folder.join("documents");
+        let data = folder.join("data");
+        fs::create_dir_all(&books).unwrap();
+        let book = books.join("One.txt");
+        fs::write(&book, "One paragraph.\n\n".repeat(300)).unwrap();
+        let fonts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts");
+        let places = Places { books: vec![books], data: data.clone(), extras: folder.clone(), home: folder.clone(), fonts: vec![fonts], dictionary: folder.join("none"), web: folder.join("none") };
+        let machine = Machine::new(Alone::default(), &places, PageStyle::new(600, 800, 150), None).unwrap();
+        let mut settings = machine.shelf.store.settings();
+        settings.burrow.coins = Some(17);
+        let mut shell = Shell::new(machine, settings);
+        shell.read(&book).unwrap();
+        let reader = shell.reader().unwrap();
+        reader.go_to(2).unwrap();
+        fs::remove_file(data.join("settings.json")).unwrap();
+        let blocked = data.join("settings.new");
+        fs::create_dir(&blocked).unwrap();
+        assert!(shell.autosave(), "the first failure needs a visible warning");
+        assert!(!shell.autosave(), "do not redraw the same warning on every idle tick");
+        fs::remove_dir(blocked).unwrap();
+        shell.save().unwrap();
+        assert_eq!(shell.host.shelf.store.settings().burrow.balance(), 17);
+
+        let mut info = shell.host.books().into_iter().find(|entry| entry.path == book).unwrap();
+        // A plain text document would otherwise be excluded from reading history.
+        info.document = false;
+        let mut state = shell.host.shelf.state(&book).unwrap();
+        state.finished = true;
+        let blocked = data.join("read.new");
+        fs::create_dir(&blocked).unwrap();
+        assert!(shell.host.save_book(&info, &state).is_err());
+        fs::remove_dir(blocked).unwrap();
+        shell.host.save_book(&info, &state).unwrap();
+        let history: Vec<serde_json::Value> = shell.host.shelf.store.history();
+        assert_eq!(history.len(), 1);
+        assert!(history[0]["finished"].is_string());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn losing_settings_does_not_retire_finished_books() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-missing-settings-{}", std::process::id()));
+        let data = folder.join("data");
+        fs::create_dir_all(&data).unwrap();
+        fs::write(data.join("settings.json"), b"").unwrap();
+        fs::write(data.join("settings.new"), b"{").unwrap();
+        let history = r#"[{"title":"Emma","finished":"2026-12-30"}]"#;
+        fs::write(data.join("read.json"), history).unwrap();
+        let places = Places { books: vec![folder.join("documents")], data: data.clone(), extras: folder.clone(), home: folder.clone(), fonts: vec![], dictionary: folder.join("none"), web: folder.join("none") };
+        let mut machine = Machine::new(Alone::default(), &places, PageStyle::new(600, 800, 150), None).unwrap();
+        assert_eq!(machine.tally().finished, 1);
+        assert_eq!(fs::read_to_string(data.join("read.json")).unwrap(), history);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
     fn the_first_kiwi_moves_out_once_and_what_was_read_stays() {
         let folder = std::env::temp_dir().join(format!("kuiwi-born-{}", std::process::id()));
         let (data, none) = (folder.join("data"), folder.join("none"));
@@ -684,13 +823,15 @@ mod tests {
         let saved = r#"{"born":1,"owned":["rug","fern","paints","armchair","table"],"wish":["cushion",40],"spent":230,"walked":17,"earned":61,"ordered":null,"unpacked":52,"treats":3,"since":1,
             "treated":49,"seen":26,"brought":58,"moved":null,"met":[2026,12,30],"planted":[12,5],"did":{"k-dances":40,"k-looks":60,"k-paints":55,"k-snail":31},"painted":4}"#;
         fs::write(data.join("settings.json"), format!(r#"{{"burrow":{saved}}}"#)).unwrap();
+        let history = vec![r#"{"finished":"2026-12-30"}"#; 26].join(",");
+        fs::write(data.join("read.json"), format!("[{history}]")).unwrap();
         let places = Places { books: vec![folder.join("documents")], data, extras: folder.clone(), home: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
         let start = || Machine::new(Alone::default(), &places, PageStyle::new(600, 800, 150), None).unwrap();
         let machine = start();
         let mut settings = machine.shelf.store.settings();
         let before = settings.burrow.clone();
         let tally = Tally { finished: 26, ..Tally::default() };
-        assert_eq!((before.owned.len(), before.earned, before.paintings(), before.tree(&tally), before.points(&tally)), (5, 61, 4, Some(5), 30));
+        assert_eq!((before.owned.len(), before.earned, before.paintings(), before.tree(&tally), before.balance()), (5, 61, 4, Some(5), 30));
 
         let clock = Clock { year: 2026, month: 12, day: 31, hour: 14, minute: 0 };
         for _ in 0..20 {
@@ -703,6 +844,11 @@ mod tests {
         assert_eq!(after, settings.burrow, "what is new is kept too");
         assert_eq!((&after.owned, &after.wish, after.spent, after.met, after.planted), (&before.owned, &before.wish, before.spent, before.met, before.planted));
         assert!(after.earned == before.earned + 20 && after.paintings() >= 4);
+        let mut machine = start();
+        let old = r#"{"saved":"2026-12-30","kiwi":{"born":1,"walked":17},"read":[{"title":"Emma","finished":"2026-12-30"}]}"#;
+        fs::write(folder.join(crate::backup::NAME), old).unwrap();
+        let restored = machine.bring_kiwi().unwrap();
+        assert_eq!((restored.balance(), restored.coin_pages, restored.walked), (10, 0, 17), "only the backup's books pay into its jar");
         fs::remove_dir_all(&folder).unwrap();
     }
 

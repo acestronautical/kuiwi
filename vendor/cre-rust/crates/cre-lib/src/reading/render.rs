@@ -20,9 +20,8 @@ impl Document {
         &mut self,
         page: usize,
     ) -> Result<(Arc<PageBitmap>, usize, usize)> {
-        // Page numbers may have moved while the background worker laid the
-        // rest of the book out; install what is ready before using them.
-        self.drain_background_layouts();
+        // The caller drains background layouts when it can also rebase the
+        // reader's position. Renumbering here would invalidate `page` mid-draw.
         let profile = std::env::var_os("CRE_RENDER_PROFILE").is_some();
         let call_started = std::time::Instant::now();
         // A chunk that has not been laid out since the last settings change only

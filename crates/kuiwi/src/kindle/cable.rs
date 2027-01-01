@@ -1,8 +1,13 @@
-//! A cable that makes a network for SSH, instead of a drive.
+//! How the Kindle uses its USB cable.
 
 use std::{path::Path, process::Command};
 
 use crate::device::ssh::CABLE;
+
+/// The configured gadget, not the firmware version or the presence of an unused helper.
+pub fn uses_mtp() -> bool {
+    crate::usb::uses_mtp(Path::new("/sys"))
+}
 
 /// Whether a cable makes a network instead of a drive.
 pub fn has_cable_network() -> bool {

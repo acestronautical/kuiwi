@@ -378,7 +378,9 @@ impl Library {
         let book = self.books[index].clone();
         let mut actions = Vec::new();
         // One that is being read can go either way.
-        if !book.finished {
+        if book.finished {
+            actions.push(("Read Again", Action::ReadAgain(index)));
+        } else {
             actions.push(("Mark as Read", Action::Finish(index, true)));
         }
         if book.finished || !book.is_new() {

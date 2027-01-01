@@ -225,10 +225,11 @@ pub fn start() -> Result<()> {
     let home = std::env::current_exe()?.parent().context("Kuiwi has no folder")?.to_path_buf();
     let screen = Screen::open()?;
     let (w, h) = screen.size;
-    let dpi = match w {
-        600 => 167,
-        758 => 212,
-        _ => 300,
+    let dpi = match (screen.about.dpi, w) {
+        (0, 600) => 167,
+        (0, 758) => 212,
+        (0, _) => 300,
+        (dpi, _) => u32::from(dpi),
     };
     let mut hands = Hands::open(screen.size, screen.about)?;
         let places = Places {
@@ -478,10 +479,7 @@ pub fn start() -> Result<()> {
             let turned = app.screen.is_turned_over() != app.turned_over;
             if has_cable != cable {
                 cable = has_cable;
-                if cable && ours::shares_drive() {
-                    app.shell.offer_to_share();
-                    app.draw(false)?;
-                } else if app.shell.stop_offering() {
+                if (cable && ours::shares_drive() && app.shell.offer_to_share()) || (!cable && app.shell.stop_offering()) {
                     app.draw(false)?;
                 }
             }
@@ -539,7 +537,9 @@ pub fn start() -> Result<()> {
                 app.quick.0 = 0;
                 app.screen.redraw(rough, if mixed { How::Flash } else { How::Quiet })?;
             }
-            app.shell.save()?;
+            if app.shell.autosave() {
+                app.draw(false)?;
+            }
             let calm = if app.shell.settled() && app.rough.is_none() { TICK } else { Duration::from_millis(50) };
             let turn = turning.map_or(calm, |(_, since)| DWELL.saturating_sub(since.elapsed()));
             calm.min(turn).min(gestures.due(Instant::now()).unwrap_or(calm))

@@ -2,7 +2,7 @@
 
 use crate::canvas::{Align, Canvas, bold, plain};
 
-pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
+pub const TOPICS: [(&str, &[(&str, &str)]); 10] = [
     (
         "Turning pages",
         &[
@@ -23,6 +23,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
         "Your library",
         &[
             ("Finding books", "Tap the sliders to filter, or the lines on the right to sort. The book you are reading is at the bottom."),
+            ("Read Again", "Hold a finished book and choose Read Again to start at page one. Your notes and previous finish stay in place."),
             ("A book’s cover and details", "Tap the dots on its cover, then Update Covers and Metadata. The book file is not changed."),
         ],
     ),
@@ -49,7 +50,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
             ("From a phone", "Open Settings, Extras, Send from phone. This also works from a computer, and for fonts and dictionaries."),
             ("From Calibre over Wi-Fi", "Open Settings, Extras, Calibre. Connect as device to send books from the computer, or browse your library from here."),
             ("Online", "In Settings, Extras: free classics from Project Gutenberg, and your own cloud drive. Hold a book in the library to send it there."),
-            ("With a cable", "Plug it in and tap Connect. The folder Add to Kuiwi takes books, fonts and dictionaries. For EPUBs from Calibre to a Kindle, choose the arrow beside Device there, Configure this device, and move EPUB to the top."),
+            ("With a cable", "On readers that appear as a USB drive, plug in and tap Connect. The folder Add to Kuiwi takes books, fonts and dictionaries. For EPUBs from Calibre to a Kindle, choose the arrow beside Device there, Configure this device, and move EPUB to the top. MTP transfers are not supported."),
         ],
     ),
     (
@@ -70,6 +71,15 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
         ],
     ),
     (
+        "Kiwi",
+        &[
+            ("The burrow", "Look in under Settings, Extras, Kiwi. Tap the scene to see what Kiwi is up to. Nothing needs looking after."),
+            ("Books", "When you finish reading a book here, Kiwi takes a copy home. Kiwi chooses what to read and sometimes goes back to an old favourite."),
+            ("Footprints", "After 25 new pages, even across books, Kiwi comes by in the reading menu. You can visit then or keep reading."),
+            ("The jar", "Kiwi saves a coin for every 25 new pages. Rereading a page does not count twice. Kiwi buys things without help. Tap the jar or wish note to check savings."),
+        ],
+    ),
+    (
         "If something goes wrong",
         &[
             ("Going back to the stock interface", "Press the power button seven times quickly. This works even if Kuiwi is stuck. Kuiwi comes back at the next restart."),
@@ -81,14 +91,19 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 9] = [
     ),
 ];
 
-pub fn draw(c: &mut Canvas, topic: usize, top: f32) {
-    let w = c.width();
-    let mut y = top + 70.0;
-    for (name, text) in TOPICS.get(topic).map_or(&[][..], |(_, parts)| parts) {
-        c.text(65.0, y, name, bold(35.0), Align::Left);
-        let (lines, _) = c.paragraph(65.0, y + 54.0, w - 130.0, 48.0, 8, text, plain(33.0), None);
-        y += 54.0 + lines as f32 * 48.0 + 44.0;
+pub fn draw(c: &mut Canvas, topic: usize, top: f32) -> f32 {
+    let parts = TOPICS.get(topic).map_or(&[][..], |(_, parts)| parts);
+    let width = c.width() - 130.0;
+    let lines: usize = parts.iter().map(|(_, text)| c.count_lines(width, 99, text, plain(33.0))).sum();
+    let compact = top + lines as f32 * 48.0 + parts.len() as f32 * 98.0 > c.height();
+    let (left, size, gap, heading, space) = if compact { (40.0, 29.0, 38.0, 42.0, 18.0) } else { (65.0, 33.0, 48.0, 54.0, 44.0) };
+    let mut y = top + if compact { 50.0 } else { 70.0 };
+    for (name, text) in parts {
+        c.text(left, y, name, bold(size + 2.0), Align::Left);
+        let (lines, _) = c.paragraph(left, y + heading, c.width() - 2.0 * left, gap, 99, text, plain(size), None);
+        y += heading + lines as f32 * gap + space;
     }
+    y - space - gap
 }
 
 #[cfg(test)]
@@ -97,14 +112,12 @@ mod tests {
 
     #[test]
     fn every_topic_fits_on_the_smallest_screen() {
-        use crate::canvas::{Canvas, plain};
-        // A Paperwhite 2.
-        let mut c = Canvas::new(758, 1024, 212);
-        let width = c.width() - 130.0;
-        for (name, parts) in TOPICS {
-            let lines: usize = parts.iter().map(|(_, text)| c.count_lines(width, 99, text, plain(33.0))).sum();
-            let height = 286.0 + lines as f32 * 48.0 + parts.len() as f32 * 98.0;
-            assert!(height < c.height(), "{name}: {height}");
+        for (w, h, dpi) in [(600, 800, 200), (758, 1024, 212), (1264, 1680, 300)] {
+            let mut c = crate::canvas::Canvas::new(w, h, dpi);
+            for (topic, (name, _)) in TOPICS.iter().enumerate() {
+                let bottom = super::draw(&mut c, topic, 216.0);
+                assert!(bottom + 20.0 <= c.height(), "{name}: {bottom} on {w}x{h}");
+            }
         }
     }
 }

@@ -4,6 +4,28 @@
 # What is there to put in place, in this folder. Only what has changed is, so each thing in assets goes by itself.
 pieces() { (cd "$1" 2>/dev/null && for name in kuiwi kuiwi-web LICENSE assets/*; do [ ! -e "$name" ] || echo "$name"; done); }
 
+restore() {
+    echo "going back to the version before"
+    names=$(pieces update/old) || return 1
+    for name in $names; do
+        rm -rf "${name:?}" && mv "update/old/$name" "$name" || return 1
+    done
+    sync
+    : >update-failed
+    rm -f update/trying || return 1
+    sync
+    rm -rf update || echo "could not clean up the failed update" >&2
+}
+
+install() {
+    names=$(pieces update/new) || return 1
+    for name in $names; do
+        [ ! -e "$name" ] || mv "$name" "update/old/$name" || return 1
+        mv "update/new/$name" "$name" || return 1
+    done
+    sync
+}
+
 # In a function, so that all of this is read before any file changes.
 main() {
     cd "$(dirname "$0")" || exit 1
@@ -12,24 +34,15 @@ main() {
 
     if [ -f update/trying ]; then
         # The new version stopped before it could say that it works.
-        echo "going back to the version before"
-        for name in $(pieces update/old); do
-            rm -rf "${name:?}" && mv "update/old/$name" "$name"
-        done
-        : >update-failed
-        rm -rf update/old update/new
-        rm -rf update
-        sync
+        restore || exit 1
     elif [ -f update/ready ]; then
         echo "putting a new version in place"
-        mkdir -p update/old/assets assets
-        mv update/ready update/trying
-        sync
-        for name in $(pieces update/new); do
-            [ ! -e "$name" ] || mv "$name" "update/old/$name"
-            mv "update/new/$name" "$name"
-        done
-        sync
+        if mkdir -p update/old/assets assets && mv update/ready update/trying; then
+            sync
+            install || restore || exit 1
+        else
+            echo "cannot prepare update; keeping the current version" >&2
+        fi
     fi
     exec ./kuiwi --kindle
 }

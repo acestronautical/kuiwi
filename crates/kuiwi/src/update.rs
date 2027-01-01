@@ -313,8 +313,15 @@ impl Updater {
             eprintln!("update: {e}");
         }
         // First, so that half of an old version is never brought back.
-        let _ = fs::remove_file(folder.join("trying"));
-        let _ = fs::remove_dir_all(folder);
+        if let Err(e) = fs::remove_file(folder.join("trying")) {
+            eprintln!("update: could not confirm the new version: {e}");
+            return;
+        }
+        #[cfg(not(target_os = "wasi"))]
+        rustix::fs::sync();
+        if let Err(e) = fs::remove_dir_all(folder) {
+            eprintln!("update: could not remove the previous version: {e}");
+        }
         println!("updated to {}", env!("CARGO_PKG_VERSION"));
     }
 }
@@ -384,6 +391,39 @@ mod tests {
 
     fn start(home: &Path) -> String {
         String::from_utf8(Command::new(home.join("kuiwi-start")).output().unwrap().stdout).unwrap()
+    }
+
+    fn fail_move(home: &Path, source: &str) -> std::process::Output {
+        let mock = home.join("mv");
+        fs::write(&mock, "#!/bin/sh\nif [ \"$1\" = \"$FAIL_MOVE\" ]; then exit 1; fi\nexec /bin/mv \"$@\"\n").unwrap();
+        assert!(Command::new("chmod").arg("+x").arg(&mock).status().unwrap().success());
+        Command::new(home.join("kuiwi-start"))
+            .env("PATH", std::env::join_paths([home, Path::new("/bin"), Path::new("/usr/bin")]).unwrap())
+            .env("FAIL_MOVE", source)
+            .output().unwrap()
+    }
+
+    #[test]
+    fn failed_install_runs_the_previous_version_without_a_supervisor_restart() {
+        let home = waiting("moves", "#!/bin/sh\necho two\n");
+        let output = fail_move(&home, "update/new/assets/font");
+        assert!(output.status.success() && output.stdout.ends_with(b"one\n"), "{output:?}");
+        assert_eq!(fs::read_to_string(home.join("assets/font")).unwrap(), "one");
+        assert!(!home.join("update").exists());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn interrupted_restore_keeps_the_backup_for_another_attempt() {
+        let home = waiting("restore", "#!/bin/sh\nexit 1\n");
+        start(&home);
+        let output = fail_move(&home, "update/old/kuiwi");
+        assert!(!output.status.success());
+        assert!(home.join("update/trying").is_file());
+        assert_eq!(fs::read_to_string(home.join("update/old/kuiwi")).unwrap(), "#!/bin/sh\necho one\n");
+        assert!(start(&home).ends_with("one\n"));
+        assert_eq!(fs::read_to_string(home.join("assets/font")).unwrap(), "one");
+        fs::remove_dir_all(home).unwrap();
     }
 
     #[test]

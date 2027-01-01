@@ -23,30 +23,95 @@ pub struct Store {
     folder: PathBuf,
 }
 
-fn read<T: DeserializeOwned + Default>(path: &Path) -> T {
-    let Ok(text) = fs::read_to_string(path) else {
-        return T::default();
-    };
-    serde_json::from_str(&text).unwrap_or_else(|e| {
-        // Kept, so nothing is lost for good if this version cannot read it.
-        eprintln!("cannot read {}: {e}", path.display());
-        let _ = fs::rename(path, path.with_extension("unreadable"));
-        T::default()
-    })
-}
-
-/// Replaces the file in one step, so losing power never leaves half of one.
-fn write(path: &Path, bytes: &[u8]) -> Result<()> {
-    let new = path.with_extension("new");
-    let mut file = fs::File::create(&new).with_context(|| format!("cannot write {}", new.display()))?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    fs::rename(&new, path)?;
+fn sync_parent(path: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        let folder = path.parent().context("missing save directory")?;
+        let dir = fs::File::open(folder)?;
+        if let Err(e) = dir.sync_all() {
+            // Some older filesystems do not implement directory fsync.
+            if !matches!(e.kind(), std::io::ErrorKind::InvalidInput | std::io::ErrorKind::Unsupported) {
+                return Err(e).with_context(|| format!("cannot sync {}", folder.display()));
+            }
+            static WARN: std::sync::Once = std::sync::Once::new();
+            WARN.call_once(|| eprintln!("directory sync unavailable on {}: {e}", folder.display()));
+        }
+    }
     Ok(())
 }
 
+fn preserve(path: &Path) -> Result<()> {
+    let mut other = path.with_extension("unreadable");
+    let mut n = 0;
+    while other.try_exists()? {
+        n += 1;
+        other = path.with_extension(format!("unreadable-{n}"));
+    }
+    fs::rename(path, other)?;
+    sync_parent(path)
+}
+
+fn record<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    match serde_json::from_slice(&bytes) {
+        Ok(value) => Ok(Some(value)),
+        Err(e) => {
+            eprintln!("cannot decode {}: {e}", path.display());
+            preserve(path)?;
+            Ok(None)
+        }
+    }
+}
+
+/// A valid committed record always wins, even if a later write was interrupted.
+fn recover<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
+    if let Some(value) = record(path)? {
+        return Ok(Some(value));
+    }
+    let new = path.with_extension("new");
+    let Some(value) = record(&new)? else { return Ok(None) };
+    match fs::rename(&new, path) {
+        Ok(()) => {
+            if let Err(e) = sync_parent(path) {
+                eprintln!("cannot sync restored {}: {e:#}", path.display());
+            }
+        }
+        Err(e) => eprintln!("cannot restore {} on disk: {e}", path.display()),
+    }
+    Ok(Some(value))
+}
+
+fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    recover(path).unwrap_or_else(|e| {
+        eprintln!("cannot read {}: {e:#}", path.display());
+        None
+    })
+}
+
+fn replace(path: &Path, new: &Path, bytes: &[u8]) -> Result<()> {
+    let mut file = fs::File::create(new).with_context(|| format!("cannot write {}", new.display()))?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(new, path)?;
+    Ok(())
+}
+
+fn write(path: &Path, bytes: &[u8]) -> Result<()> {
+    replace(path, &path.with_extension("new"), bytes)
+}
+
+pub(crate) fn write_durable(path: &Path, new: &Path, bytes: &[u8]) -> Result<()> {
+    replace(path, new, bytes)?;
+    sync_parent(path)
+}
+
 fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
-    write(path, &serde_json::to_vec_pretty(value)?)
+    write_durable(path, &path.with_extension("new"), &serde_json::to_vec_pretty(value)?)
 }
 
 /// Names a book by its contents, so moving or renaming the file keeps its highlights.
@@ -84,12 +149,18 @@ impl Store {
     }
 
     pub fn settings(&self) -> Settings {
-        let mut settings: Settings = read(&self.folder.join("settings.json"));
+        let path = self.folder.join("settings.json");
+        let mut settings = read(&path).unwrap_or_else(|| {
+            // Missing settings are not evidence of a pre-Kiwi library.
+            let mut fresh = Settings::default();
+            fresh.burrow.born = kuiwi_ui::burrow::BORN;
+            fresh
+        });
         settings.web.renew();
         if settings.marks.is_none() {
             // Up to 1.5 everyone had them.
             settings.marks = Some(self.has_marks());
-            if self.folder.join("settings.json").exists()
+            if path.exists()
                 && let Err(e) = self.save_settings(&settings)
             {
                 eprintln!("{e:#}");
@@ -101,9 +172,11 @@ impl Store {
     /// Whether anything was ever highlighted or bookmarked.
     fn has_marks(&self) -> bool {
         let books = fs::read_dir(self.folder.join("books")).into_iter().flatten().flatten();
-        books.map(|book| book.path()).filter(|path| path.extension().is_some_and(|end| end == "json")).any(|path| {
-            let state: BookState = read(&path);
-            !state.bookmarks.is_empty() || !state.highlights.is_empty()
+        books.map(|book| book.path()).filter(|path| {
+            path.extension().is_some_and(|end| end == "json" || end == "new") && !path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("._"))
+        }).any(|path| {
+            let path = path.with_extension("json");
+            read::<BookState>(&path).is_some_and(|state| !state.bookmarks.is_empty() || !state.highlights.is_empty())
         })
     }
 
@@ -112,12 +185,13 @@ impl Store {
     }
 
     pub fn book(&self, id: &str) -> BookState {
-        read(&self.book_file(id))
+        read(&self.book_file(id)).unwrap_or_default()
     }
 
     /// Whether anything was ever kept about a book.
     pub fn has_book(&self, id: &str) -> bool {
-        self.book_file(id).exists()
+        let path = self.book_file(id);
+        path.exists() || (path.with_extension("new").exists() && read::<BookState>(&path).is_some())
     }
 
     pub fn save_book(&self, id: &str, state: &BookState) -> Result<()> {
@@ -125,7 +199,7 @@ impl Store {
     }
 
     pub fn index<T: DeserializeOwned + Default>(&self) -> T {
-        read(&self.folder.join("library.json"))
+        read(&self.folder.join("library.json")).unwrap_or_default()
     }
 
     pub fn save_index(&self, index: &impl Serialize) -> Result<()> {
@@ -133,7 +207,7 @@ impl Store {
     }
 
     pub fn history<T: DeserializeOwned + Default>(&self) -> T {
-        read(&self.folder.join("read.json"))
+        read(&self.folder.join("read.json")).unwrap_or_default()
     }
 
     pub fn save_history(&self, history: &impl Serialize) -> Result<()> {
@@ -159,7 +233,7 @@ impl Store {
 
     /// The details someone chose for a book.
     pub fn chosen(&self, id: &str) -> Chosen {
-        read(&self.chosen_file(id))
+        read(&self.chosen_file(id)).unwrap_or_default()
     }
 
     pub fn save_chosen(&self, id: &str, chosen: &Chosen) -> Result<()> {
@@ -167,10 +241,14 @@ impl Store {
         if *chosen != Chosen::default() {
             return write_json(&path, chosen);
         }
-        match fs::remove_file(path) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
-            _ => Ok(()),
+        for file in [path.with_extension("new"), path.clone()] {
+            if let Err(e) = fs::remove_file(file)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(e.into());
+            }
         }
+        sync_parent(&path)
     }
 
     fn picked_file(&self, id: &str) -> PathBuf {
@@ -211,7 +289,8 @@ impl Store {
         let (width, height) = (number(0)?, number(4)?);
         let gray = bytes.split_off(8);
         // Anything else is damaged, and is made again.
-        let cover = (gray.len() == width as usize * height as usize).then_some(Page { width, height, gray, cover: true })?;
+        let valid = !gray.is_empty() && (width as usize).checked_mul(height as usize) == Some(gray.len());
+        let cover = valid.then_some(Page { width, height, gray, cover: true })?;
         if let Err(e) = self.save_cover(name, Some(&cover)) {
             eprintln!("cover: {e:#}");
         }
@@ -310,6 +389,43 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interrupted_saves_recover_only_when_the_main_record_is_unusable() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-recover-{}", std::process::id()));
+        let store = Store::open(&folder).unwrap();
+        fs::write(folder.join("settings.json"), b"").unwrap();
+        fs::write(folder.join("settings.unreadable"), b"earlier damage").unwrap();
+        fs::write(folder.join("settings.new"), br#"{"burrow":{"born":1,"coins":13,"coin_pages":24}}"#).unwrap();
+        fs::write(folder.join("read.new"), b"[1,2]").unwrap();
+        fs::write(store.book_file("first").with_extension("new"), br#"{"percent":43,"bookmarks":[{"place":"1","text":"a","at":1}]}"#).unwrap();
+        assert!(store.has_book("first"), "stock progress must not replace pending Kuiwi progress");
+        let settings = store.settings();
+        assert_eq!((settings.burrow.balance(), settings.burrow.coin_pages, settings.marks), (13, 24, Some(true)));
+        assert_eq!(fs::read(folder.join("settings.unreadable")).unwrap(), b"earlier damage");
+        assert_eq!(store.history::<Vec<u32>>(), [1, 2]);
+        assert_eq!(store.book("first").percent, 43);
+        assert!(store.book_file("first").is_file());
+        assert!(!folder.join("read.new").exists());
+        fs::write(folder.join("read.new"), b"[3]").unwrap();
+        assert_eq!(store.history::<Vec<u32>>(), [1, 2], "a committed file wins");
+        fs::write(folder.join("read.json"), b"\xff").unwrap();
+        fs::write(folder.join("read.new"), br#"["wrong type"]"#).unwrap();
+        assert!(store.history::<Vec<u32>>().is_empty());
+        assert!(!folder.join("read.json").exists());
+        assert_eq!(fs::read(folder.join("read.unreadable")).unwrap(), b"\xff");
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn usb_transfers_default_to_automatic_and_remember_charge_only() {
+        use kuiwi_ui::state::UsbTransfer;
+        let mut settings: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(settings.usb_transfer, UsbTransfer::Automatic);
+        settings.usb_transfer = UsbTransfer::ChargeOnly;
+        let saved = serde_json::to_vec(&settings).unwrap();
+        assert_eq!(serde_json::from_slice::<Settings>(&saved).unwrap().usb_transfer, UsbTransfer::ChargeOnly);
+    }
 
     #[test]
     fn an_order_from_another_version_leaves_other_settings_alone() {

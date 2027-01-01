@@ -185,7 +185,8 @@ mod tests {
             // Keep two chapters above the 32 KiB packing limit without laying out thousands of lines.
             let padding = "x".repeat(17 * 1024);
             for n in 1..=chapters {
-                let days = (0..12 + n).map(|day| format!("<p>On day {day} of week {n} the crew saw <i>whales</i> and nothing else.</p>")).collect::<String>();
+                let length = if n == 1 { 48 } else { 12 + n };
+                let days = (0..length).map(|day| format!("<p>On day {day} of week {n} the crew saw <i>whales</i> and nothing else.</p>")).collect::<String>();
                 add(&format!("c{n}.xhtml"), &format!(r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{n}</title></head><body><h1 data-note="{padding}">Chapter {n}</h1>{days}</body></html>"#));
             }
             zip.finish().unwrap();
@@ -200,8 +201,28 @@ mod tests {
         };
 
         write(8);
+        let mut imported = open(style.clone(), None, None);
+        let near_end = imported.page_left(1.0, None, None).unwrap();
+        assert_eq!(near_end, imported.pages() - 1);
+        let anchor = imported.place(near_end).unwrap();
+        assert_eq!(imported.page_of(&anchor).unwrap(), near_end);
+        assert!(!imported.is_laid_out());
         let mut first = open(style.clone(), None, None);
         let counted = all(&mut first);
+        let mut page = near_end;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !imported.is_laid_out() {
+            assert!(std::time::Instant::now() < deadline);
+            let count = imported.pages();
+            imported.draw(page).unwrap();
+            assert_eq!(imported.pages(), count, "painting must not renumber the book");
+            if let Some(moved) = imported.catch_up(page).unwrap() {
+                page = moved;
+                assert_eq!(imported.page_of(&anchor).unwrap(), page);
+            }
+        }
+        assert!(page < near_end);
+        assert_eq!(page, imported.pages() - 1);
         let (parts, kept) = (first.laid_out().0, first.layouts());
         assert!(parts > 4, "{parts}");
         let place = first.place(counted.0 / 2).unwrap();

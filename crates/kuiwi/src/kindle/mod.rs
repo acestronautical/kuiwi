@@ -48,7 +48,7 @@ mod here {
 
     /// Whether a computer gets the drive when there is a cable.
     pub fn shares_drive() -> bool {
-        !cable::has_cable_network() && !cable::is_only_power()
+        !cable::has_cable_network() && !cable::uses_mtp() && !cable::is_only_power()
     }
 
     /// What restarts it, or leaves it to Amazon's interface.

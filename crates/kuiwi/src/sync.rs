@@ -4,6 +4,8 @@
 //! of the file. The other goes by the title and the author, so that a book is the same in every format, and says when it was read,
 //! as the server only knows when a note came.
 
+use crate::backup::Backup;
+use base64::{Engine, engine::general_purpose::STANDARD};
 use std::{
     fs::File,
     io::{Read, Seek, SeekFrom},
@@ -27,6 +29,35 @@ pub const SERVER: &str = "https://sync.koreader.rocks";
 const AGAIN: Duration = Duration::from_secs(120);
 /// Clocks of devices differ a little.
 const SLACK: u64 = 60;
+// Separate from both file fingerprints and Kuiwi's title/author notes.
+const KIWI: &str = "kuiwiburrow";
+const PREFIX: &str = "kiwi1:";
+const MAX_NOTE: usize = 512 * 1024;
+const MAX_JSON: usize = 4 * 1024 * 1024;
+
+fn pack(backup: &Backup) -> Result<String> {
+    use std::io::Write;
+    anyhow::ensure!(backup.kiwi.can_move_in(), "Incompatible Kiwi copy");
+    let text = backup.text()?;
+    anyhow::ensure!(text.len() <= MAX_JSON, "The reading list is too large to send");
+    let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    gzip.write_all(text.as_bytes())?;
+    let note = format!("{PREFIX}{}", STANDARD.encode(gzip.finish()?));
+    anyhow::ensure!(note.len() <= MAX_NOTE, "The reading list is too large to send");
+    Ok(note)
+}
+
+fn unpack(note: &str) -> Result<Backup> {
+    anyhow::ensure!(note.len() <= MAX_NOTE, "The copy is too large");
+    let bytes = STANDARD.decode(note.strip_prefix(PREFIX).context("Unknown Kiwi version")?)?;
+    let mut gzip = flate2::bufread::GzDecoder::new(bytes.as_slice());
+    let mut text = Vec::new();
+    gzip.by_ref().take(MAX_JSON as u64 + 1).read_to_end(&mut text)?;
+    anyhow::ensure!(text.len() <= MAX_JSON && gzip.into_inner().is_empty(), "Invalid Kiwi copy");
+    let backup: Backup = serde_json::from_slice(&text)?;
+    anyhow::ensure!(backup.kiwi.can_move_in(), "Incompatible Kiwi copy");
+    Ok(backup)
+}
 
 /// Where someone was in a book.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -59,6 +90,9 @@ struct State {
     kept: Kept,
     busy: bool,
     failed: Option<String>,
+    transferring: bool,
+    transfer: Option<Result<Option<Backup>>>,
+    received: Option<Backup>,
 }
 
 pub struct Sync {
@@ -126,6 +160,27 @@ struct Answer {
 }
 
 impl Desk {
+    fn kiwi_note(&self) -> Result<String> {
+        // Unlike reading positions, a copy can also come back to its sender.
+        let response = self.ask("GET", &format!("/syncs/progress/{KIWI}")).call()?;
+        let answer: Answer = serde_json::from_reader(response.into_reader().take((MAX_NOTE + 4096) as u64))?;
+        match answer.progress {
+            Some(Value::String(note)) => Ok(note),
+            _ => bail!("There is no Kiwi copy on this account"),
+        }
+    }
+
+    fn transfer(&self, send: Option<Backup>) -> Result<Option<Backup>> {
+        if let Some(backup) = send {
+            let note = pack(&backup)?;
+            self.put(KIWI, &note, 0.0)?;
+            anyhow::ensure!(self.kiwi_note()? == note, "The server did not keep the same copy");
+            Ok(None)
+        } else {
+            Ok(Some(unpack(&self.kiwi_note()?)?))
+        }
+    }
+
     fn new(kept: &Kept, device: &str) -> Self {
         let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(20)).user_agent(concat!("Kuiwi/", env!("CARGO_PKG_VERSION"))).build();
         let server = if kept.server.is_empty() { SERVER } else { &kept.server };
@@ -212,6 +267,7 @@ impl Sync {
         let state = lock(&self.state);
         let server = if state.kept.server.is_empty() { SERVER } else { &state.kept.server }.to_string();
         match &state.failed {
+            _ if state.transferring => Syncing::Transferring,
             _ if !state.kept.key.is_empty() => Syncing::On { name: state.kept.name.clone(), failed: state.failed.clone() },
             _ if state.busy => Syncing::Busy,
             failed => Syncing::Off { server, failed: failed.clone() },
@@ -219,7 +275,8 @@ impl Sync {
     }
 
     pub fn is_busy(&self) -> bool {
-        lock(&self.state).busy
+        let state = lock(&self.state);
+        state.busy || state.transferring
     }
 
     fn is_on(&self) -> bool {
@@ -284,9 +341,45 @@ impl Sync {
 
     pub fn sign_out(&mut self) {
         let mut state = lock(&self.state);
+        state.received = None;
+        state.transfer = None;
+        state.transferring = false;
         state.kept = Kept { server: std::mem::take(&mut state.kept.server), id: std::mem::take(&mut state.kept.id), ..Kept::default() };
         state.failed = None;
         Self::save(&self.file, &state.kept);
+    }
+
+    /// An explicit, single attempt. Never put a snapshot in the progress retry queue.
+    pub fn transfer(&mut self, send: Option<Backup>) -> Result<()> {
+        let mut state = lock(&self.state);
+        anyhow::ensure!(!state.kept.key.is_empty(), "Sign in first");
+        anyhow::ensure!(!state.transferring && state.transfer.is_none(), "A Kiwi transfer is already in progress");
+        let desk = Desk::new(&state.kept, &self.device);
+        state.received = None;
+        state.transferring = true;
+        let (shared, turn) = (self.state.clone(), self.turn.clone());
+        thread::spawn(move || {
+            let _turn = lock(&turn);
+            let result = desk.transfer(send);
+            let mut state = lock(&shared);
+            if state.transferring && state.kept.name == desk.name && state.kept.key == desk.key {
+                state.transfer = Some(result);
+                state.transferring = false;
+            }
+        });
+        Ok(())
+    }
+
+    pub fn transferred(&mut self) -> Option<Result<Option<kuiwi_ui::KeptKiwi>>> {
+        let mut state = lock(&self.state);
+        Some(state.transfer.take()?.map(|received| {
+            state.received = received;
+            state.received.as_ref().map(Backup::about)
+        }))
+    }
+
+    pub fn take_kiwi(&mut self) -> Option<Backup> {
+        lock(&self.state).received.take()
     }
 
     /// Someone stops reading. It is sent now or later.
@@ -412,6 +505,55 @@ mod tests {
         while sync.is_busy() {
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn kiwi_is_a_manual_copy_checked_before_it_moves_in() {
+        use kuiwi_ui::burrow::{BORN, Burrow};
+        let folder = std::env::temp_dir().join(format!("kuiwi-transfer-{}", std::process::id()));
+        let url = server();
+        let reader = |name: &str, new| {
+            let data = folder.join(name);
+            fs::create_dir_all(&data).unwrap();
+            let mut sync = Sync::open(&data, name);
+            sync.set_server(&url);
+            sync.sign_in("reader", "test", new);
+            settle(&sync);
+            sync
+        };
+        let (mut one, mut two) = (reader("one", true), reader("two", false));
+        two.transfer(None).unwrap();
+        settle(&two);
+        assert!(two.transferred().unwrap().is_err());
+        assert!(two.take_kiwi().is_none());
+
+        let kiwi = Burrow { born: BORN, coins: Some(19), coin_pages: 24, owned: vec!["rug".into()], earned: 20, ..Burrow::default() };
+        let mut history = crate::history::History::default();
+        history.mark(&BookInfo { title: "A walk".into(), opened: 1, percent: 100, ..BookInfo::default() }, true, true, "2026-12-20");
+        let backup = Backup::new("2026-12-31".into(), kiwi, history.shared());
+        let expected = backup.text().unwrap();
+        let note = pack(&backup).unwrap();
+        assert!(unpack(&note[..note.len() - 4]).is_err());
+        assert!(unpack("kiwi2:unknown").is_err());
+        assert!(unpack(&"A".repeat(MAX_NOTE + 1)).is_err());
+        one.transfer(Some(backup)).unwrap();
+        settle(&one);
+        assert!(one.transferred().unwrap().unwrap().is_none());
+        assert!(lock(&one.state).kept.waiting.is_empty());
+        for reader in [&mut two, &mut one] {
+            reader.transfer(None).unwrap();
+            settle(reader);
+            let preview = reader.transferred().unwrap().unwrap().unwrap();
+            assert_eq!(preview.books, 1);
+            assert_eq!(reader.take_kiwi().unwrap().text().unwrap(), expected);
+            assert!(reader.take_kiwi().is_none());
+        }
+        two.transfer(None).unwrap();
+        settle(&two);
+        two.sign_out();
+        assert!(two.transferred().is_none() && two.take_kiwi().is_none());
+        assert!(two.transfer(None).is_err());
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

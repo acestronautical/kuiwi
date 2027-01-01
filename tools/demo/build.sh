@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the demo, a web page with Kuiwi on it.
+# Builds the homepage, guide and browser reader.
 #
 #   tools/demo/build.sh                             makes target/page
 #   python3 -m http.server -d target/page           then open http://localhost:8000
@@ -15,9 +15,11 @@ if [ -n "${KUIWI_TOOLCHAIN:-}" ]; then
 fi
 cargo build --locked --profile demo --target "$target" -p kuiwi-demo
 
-out=target/page
-rm -rf "${out:?}"
+rm -rf target/page
+out=target/page/demo
 mkdir -p "$out/documents" "$out/assets/fonts" "$out/assets/dictionary"
+cp -R demo/site/. target/page/
+cp assets/icon.svg assets/kiwi-coffee.png docs/oasis-library.jpg docs/oasis-page.jpg docs/workbench.jpg target/page/
 cp -R demo/index.html demo/page.css demo/page.js demo/worker.js demo/wasi assets/icon.svg LICENSE "$out/"
 cp demo/books/*.epub "$out/documents/"
 cp assets/dictionary/english.dict assets/dictionary/LICENSE.md "$out/assets/dictionary/"

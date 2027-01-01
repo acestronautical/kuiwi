@@ -45,6 +45,10 @@ pub fn date(text: &str) -> Option<String> {
 }
 
 impl Entry {
+    fn earned(&self) -> Option<&str> {
+        self.finished.as_deref().filter(|day| !day.is_empty() && !self.hidden && !self.said && !self.before)
+    }
+
     fn new(book: &BookInfo, started: String, finished: Option<String>) -> Self {
         let isbn = kuiwi_book::details(&book.path).ok().and_then(|details| details.isbn).unwrap_or_default();
         Self { title: book.title.clone(), author: book.author.clone(), isbn, started, finished, said: false, before: false, hidden: false }
@@ -90,14 +94,16 @@ impl Entry {
 }
 
 impl History {
+    pub fn shared(&self) -> Self {
+        Self { list: self.list.iter().filter(|entry| !entry.hidden).cloned().collect() }
+    }
+
     pub fn open(store: &Store) -> Self {
         Self { list: store.history() }
     }
 
-    pub fn save(&self, store: &Store) {
-        if let Err(e) = store.save_history(&self.list) {
-            eprintln!("history: {e:#}");
-        }
+    pub fn save(&self, store: &Store) -> anyhow::Result<()> {
+        store.save_history(&self.list)
     }
 
     /// A new kiwi moves in, and starts with nothing.
@@ -130,13 +136,9 @@ impl History {
     /// Takes in how far someone is in a book, which was at `book` when it was opened, and whether they have read most of it. Returns
     /// whether anything is new.
     pub fn follow(&mut self, book: &BookInfo, percent: usize, finished: bool, mostly: bool, today: impl Fn() -> String) -> bool {
-        if book.document || percent < BEGUN && !finished {
+        let again = book.finished && !finished;
+        if book.document || percent < BEGUN && !finished && !again {
             return false;
-        }
-        // One that was only marked as read, or looked into at the end, and now has been read.
-        if finished && mostly && let Some(said) = self.list.iter_mut().find(|entry| entry.said && entry.is(book)) {
-            (said.said, said.finished) = (false, Some(today()));
-            return true;
         }
         if let Some(open) = self.list.iter_mut().find(|entry| entry.finished.is_none() && entry.is(book)) {
             if finished {
@@ -145,7 +147,18 @@ impl History {
             }
             return finished;
         }
-        // Looking something up in a book is not reading it again. Marking it as unread before is.
+        if again {
+            // Imported completions may exist only on the shelf until now.
+            self.keep(book);
+            self.list.push(Entry::new(book, today(), None));
+            return true;
+        }
+        // One that was only marked as read, or looked into at the end, and now has been read.
+        if finished && mostly && let Some(last) = self.list.iter_mut().rfind(|entry| entry.is(book)) && last.said {
+            (last.said, last.finished) = (false, Some(today()));
+            return true;
+        }
+        // Looking something up in a book is not reading it again.
         if (book.finished || finished) && self.list.iter().any(|entry| entry.is(book)) {
             return false;
         }
@@ -218,18 +231,23 @@ impl History {
     pub fn tally(&self, today: &str) -> Tally {
         /// Long enough to tell how much someone reads, and short enough to notice when that changes.
         const LATELY: i64 = 90;
-        let list = || self.list.iter().filter(|entry| !entry.hidden);
-        let days = || list().filter(|entry| !entry.said && !entry.before).filter_map(|entry| entry.finished.as_deref()).filter(|day| !day.is_empty());
+        let days = || self.list.iter().filter_map(Entry::earned);
         let date = |day: &str| NaiveDate::parse_from_str(day, "%Y-%m-%d").ok();
         let is_late = |day: &&str| date(today).zip(date(day)).is_some_and(|(now, then)| (now - then).num_days() < LATELY);
-        let mut reading: Vec<_> = list().filter(|entry| entry.finished.is_none()).collect();
-        reading.sort_by(|a, b| b.started.cmp(&a.started));
         Tally {
             finished: days().count(),
             this_year: days().filter(|day| day.get(..4) == today.get(..4)).count(),
             lately: days().filter(is_late).count(),
-            reading: reading.into_iter().map(|entry| entry.title.clone()).collect(),
         }
+    }
+
+    pub fn kiwi_book<'a>(&self, books: &'a [BookInfo], index: usize) -> Option<&'a BookInfo> {
+        let mut earned: Vec<_> = self.list.iter().filter_map(|entry| Some((entry.earned()?, entry))).collect();
+        earned.sort_by_key(|(day, _)| *day);
+        let (_, entry) = earned.get(index)?;
+        let mut candidates = books.iter().filter(|book| !book.document && !book.dictionary);
+        candidates.clone().find(|book| book.title == entry.title && book.author == entry.author)
+            .or_else(|| candidates.find(|book| entry.is(book)))
     }
 
     /// Takes one of `shown` off the list.
@@ -287,6 +305,25 @@ mod tests {
     }
 
     #[test]
+    fn read_again_preserves_the_previous_completion_and_starts_only_once() {
+        let done = book("Emma", 100, true);
+        for marked in [false, true] {
+            let mut history = History { list: Vec::new() };
+            if marked {
+                history.mark(&done, true, false, "2026-12-03");
+            }
+            let before = shown(&history, std::slice::from_ref(&done));
+            assert!(history.follow(&done, 1, false, false, || "2026-12-03".into()));
+            assert!(!history.follow(&done, 4, false, false, || "2026-12-03".into()));
+            assert!(history.follow(&done, 100, true, true, || "2026-12-04".into()));
+            assert!(!history.follow(&done, 100, true, true, || "2026-12-05".into()));
+            let after = shown(&history, &[]);
+            assert_eq!(after[0], is("Emma", "Dec 3, 2026 to Dec 4, 2026"));
+            assert_eq!(after[1..], before);
+        }
+    }
+
+    #[test]
     fn lists_of_two_devices_join_without_counting_anything_twice() {
         let entry = |title: &str, finished: Option<&str>, said| Entry { title: title.into(), author: "Jane Austen".into(), finished: finished.map(Into::into), said, ..Entry::default() };
         let mut here = History { list: vec![entry("Emma", Some("2027-01-02"), true), entry("Persuasion", None, false), entry("New", Some("2027-01-03"), false)] };
@@ -316,9 +353,15 @@ mod tests {
         history.mark(&book("Elsewhere", 0, false), true, false, "2026-12-30");
         assert_eq!(history.tally("2026-12-31"), Tally::default());
         history.follow(&book("Emma", 0, false), 5, false, false, || "2026-12-01".into());
-        assert_eq!(history.tally("2026-12-31").reading, ["Emma"]);
+        assert_eq!(history.tally("2026-12-31"), Tally::default());
+        let books = [book("Before", 100, true), book("Elsewhere", 0, true), book("Emma", 5, false)];
+        assert!(history.kiwi_book(&books, 0).is_none());
         history.follow(&book("Emma", 5, false), 100, true, true, || "2026-12-31".into());
-        assert_eq!(history.tally("2027-01-05"), Tally { finished: 1, this_year: 0, lately: 1, reading: Vec::new() });
+        assert_eq!(history.tally("2027-01-05"), Tally { finished: 1, this_year: 0, lately: 1 });
+        assert_eq!(history.kiwi_book(&books, 0).unwrap().title, "Emma");
+        assert!(history.kiwi_book(&books[..2], 0).is_none());
+        history.start_over();
+        assert!(history.kiwi_book(&books, 0).is_none());
     }
 
     #[test]
@@ -331,7 +374,7 @@ mod tests {
         assert_eq!((history.tally("2026-12-31").finished, shown(&history, &[]).len()), (1, 2));
         assert!(!history.follow(&book("Begun", 10, true), 60, true, false, || "2026-12-31".into()));
         assert!(history.follow(&book("Begun", 60, true), 100, true, true, || "2027-01-02".into()));
-        assert_eq!(history.tally("2027-01-05"), Tally { finished: 2, this_year: 1, lately: 2, reading: Vec::new() });
+        assert_eq!(history.tally("2027-01-05"), Tally { finished: 2, this_year: 1, lately: 2 });
         history.follow(&book("Jumped", 0, false), 3, false, false, || "2027-01-02".into());
         assert!(history.follow(&book("Jumped", 3, false), 100, true, false, || "2027-01-02".into()));
         assert_eq!((history.tally("2027-01-05").finished, shown(&history, &[]).len()), (2, 3), "only a look at the end");

@@ -21,7 +21,7 @@ if [ -n "${KUIWI_TOOLCHAIN:-}" ]; then
     export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"
     export PATH="$KUIWI_TOOLCHAIN/cargo/bin:$KUIWI_TOOLCHAIN/zig-0.13.0:$PATH"
 fi
-# The oldest processor among the devices. All of them have NEON, which Rust does not take for granted.
+# The release baseline is ARMv7-A with NEON. Do not assume hardware integer division.
 export RUSTFLAGS="-C target-cpu=cortex-a9 -C target-feature=+neon"
 parts=target/parts
 

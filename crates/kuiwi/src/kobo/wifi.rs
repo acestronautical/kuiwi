@@ -4,6 +4,7 @@
 
 use std::{
     fs,
+    os::{fd::AsRawFd, unix::fs::OpenOptionsExt},
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -20,47 +21,16 @@ use crate::device::{
     settle,
 };
 
-const FACE: &str = "wlan0";
+pub(super) fn interface() -> &'static str {
+    if std::env::var("INTERFACE").as_deref() == Ok("eth0") { "eth0" } else { "wlan0" }
+}
 
 /// Unkindle asks Kobo's software which module drives the chip, before it closes that.
-const ON: &str = r#"
-module=${WIFI_MODULE:-8723ds}
-folder=/drivers/${PLATFORM:-mx6sll-ntx}/wifi
-has() { grep -q "^$1 " /proc/modules; }
-has sdio_wifi_pwr || { insmod "$folder/sdio_wifi_pwr.ko"; usleep 250000; }
-has "$module" || { insmod "$folder/$module.ko"; sleep 1; }
-ifconfig wlan0 up
-# Kobo's software forgets every network when it runs without the chip, as it does under Unkindle. So Kuiwi has its own list, which
-# begins with what Kobo's has. Both hold passwords, so it is not on the drive.
-kobos=/etc/wpa_supplicant/wpa_supplicant.conf
-list=/usr/local/unkindle/wifi.conf
-if [ -d /usr/local/unkindle ]; then
-    grep -q '^network=' $list 2>/dev/null || { cp $kobos $list && chmod 600 $list; }
-fi
-[ -s $list ] || list=$kobos
-if ! pidof wpa_supplicant; then
-    wpa_supplicant -D nl80211 -s -i wlan0 -c $list -C /var/run/wpa_supplicant -B
-    usleep 500000
-    # Kobo's software saves all of them as turned off.
-    wpa_cli -i wlan0 enable_network all
-    wpa_cli -i wlan0 reassociate
-fi
-pidof dhcpcd || dhcpcd -b wlan0
-"#;
-
-const OFF: &str = r#"
-module=${WIFI_MODULE:-8723ds}
-has() { grep -q "^$1 " /proc/modules; }
-pidof dhcpcd && dhcpcd -k wlan0
-wpa_cli -i wlan0 terminate
-ifconfig wlan0 down
-if has "$module"; then usleep 250000; rmmod "$module"; fi
-if has sdio_wifi_pwr; then usleep 250000; rmmod sdio_wifi_pwr; fi
-"#;
+const RADIO: &str = include_str!("wifi.sh");
 
 enum Job {
     /// Also before sleep, and after.
-    On(bool),
+    On(bool, Option<Sender<bool>>),
     Scan,
     Join(String, Option<String>),
     Forget(String),
@@ -82,13 +52,32 @@ struct Clerk {
     on: bool,
 }
 
-/// Runs a script. Its programs may stay, so they must not keep a pipe open.
-fn script(text: &str) {
-    run("/bin/sh", &["-c", &format!("({text}) </dev/null >/dev/null 2>&1")], None);
+fn marvell_power(on: bool) -> std::io::Result<()> {
+    let controller = fs::File::options().read(true).custom_flags(libc::O_NONBLOCK).open("/dev/ntx_io")?;
+    // SAFETY: CM_WIFI_CTRL takes a scalar, not a pointer. The descriptor stays open through the call.
+    if unsafe { libc::ioctl(controller.as_raw_fd(), 208, i32::from(on)) } < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+fn radio(on: bool) -> anyhow::Result<()> {
+    let marvell = std::env::var("WIFI_MODULE").as_deref() == Ok("moal");
+    if marvell && on {
+        marvell_power(true)?;
+    }
+    let action = if on { "on" } else { "off" };
+    // Long-lived daemons must not keep a pipe to the worker open.
+    let script = format!("({RADIO}\n) </dev/null >/dev/null 2>&1");
+    anyhow::ensure!(run("/bin/sh", &["-c", &script, "wifi", interface(), action], None).is_some(), "radio script failed");
+    if marvell && !on {
+        marvell_power(false)?;
+    }
+    Ok(())
 }
 
 fn ask(args: &[&str]) -> String {
-    run("wpa_cli", &[&["-i", FACE], args].concat(), None).unwrap_or_default()
+    run("wpa_cli", &[&["-i", interface()], args].concat(), None).unwrap_or_default()
 }
 
 /// The numbers and names of saved networks.
@@ -113,11 +102,27 @@ impl Clerk {
         loop {
             let every = if self.joining.is_some() { Duration::from_secs(1) } else { Duration::from_secs(30) };
             match self.jobs.recv_timeout(every) {
-                Ok(Job::On(on)) => {
+                Ok(Job::On(on, done)) => {
                     let began = Instant::now();
-                    script(if on { ON } else { OFF });
-                    self.on = on;
-                    println!("Wi-Fi {} in {} ms", if on { "on" } else { "off" }, began.elapsed().as_millis());
+                    let result = radio(on);
+                    self.on = on && result.is_ok();
+                    self.joining = None;
+                    let action = if on { "on" } else { "off" };
+                    if let Some(done) = done {
+                        let _ = done.send(result.is_ok());
+                    }
+                    if let Err(e) = result {
+                        eprintln!("Wi-Fi {action} failed on {}: {e:#}", interface());
+                        if on && let Err(e) = radio(false) {
+                            eprintln!("Wi-Fi cleanup failed: {e:#}");
+                        }
+                        let mut notes = lock(&self.notes);
+                        notes.networks.clear();
+                        notes.link = Link::Failed { name: "Wi-Fi".into(), why: format!("The radio could not be turned {action}.") };
+                        continue;
+                    }
+                    println!("Wi-Fi {action} on {} in {} ms", interface(), began.elapsed().as_millis());
+                    lock(&self.notes).link = Link::None;
                     self.look();
                 }
                 Ok(Job::Scan) => {
@@ -128,7 +133,10 @@ impl Clerk {
                     lock(&self.notes).scanning = false;
                     self.look();
                 }
-                Ok(Job::Join(name, password)) => self.join(name, password),
+                Ok(Job::Join(name, password)) if self.on => self.join(name, password),
+                Ok(Job::Join(name, _)) => {
+                    lock(&self.notes).link = Link::Failed { name, why: "Wi-Fi is not available.".into() };
+                }
                 Ok(Job::Forget(name)) => {
                     self.joining = None;
                     forget(&name);
@@ -211,7 +219,7 @@ impl Wifi {
     }
 
     fn turn(&self, on: bool) {
-        self.ask(Job::On(on));
+        self.ask(Job::On(on, None));
     }
 
     pub fn is_airplane(&self) -> bool {
@@ -230,17 +238,14 @@ impl Wifi {
     }
 
     /// The chip can keep a Kobo from sleeping, or from waking up well.
-    pub fn sleep(&self) {
-        self.turn(false);
+    pub fn sleep(&self) -> Receiver<bool> {
+        let (done, result) = channel();
+        self.ask(Job::On(false, Some(done)));
+        result
     }
 
     pub fn wake(&self) {
         self.turn(!self.is_airplane());
-    }
-
-    /// Whether the chip has no power.
-    pub fn is_off() -> bool {
-        fs::read_to_string("/proc/modules").is_ok_and(|modules| !modules.contains("sdio_wifi_pwr "))
     }
 
     pub fn now(&mut self) -> Wireless {

@@ -1,6 +1,6 @@
 //! The kiwi as a file, with what was read, as its books and its savings come from that.
 
-use std::{fs, path::{Path, PathBuf}};
+use std::{fs, path::Path};
 
 use anyhow::{Context, Result};
 use kuiwi_ui::{KeptKiwi, burrow::Burrow};
@@ -36,9 +36,7 @@ impl Backup {
 
     /// Never leaves half a file in place of a good one.
     pub fn save(&self, drive: &Path) -> Result<()> {
-        let part: PathBuf = drive.join(format!("{NAME}.part"));
-        fs::write(&part, self.text()?)?;
-        Ok(fs::rename(part, drive.join(NAME))?)
+        crate::store::write_durable(&drive.join(NAME), &drive.join(format!("{NAME}.part")), self.text()?.as_bytes())
     }
 
     pub fn open(drive: &Path) -> Result<Self> {

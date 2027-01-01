@@ -238,6 +238,7 @@ pub struct Kindle {
     heat: Heat,
     cable: Option<PathBuf>,
     plugged: Lately<bool>,
+    mtp: Lately<bool>,
     ssh: Lately<bool>,
     /// Remembers auto brightness, which Unkindle turns off when it starts.
     auto_file: PathBuf,
@@ -274,6 +275,7 @@ impl Kindle {
             heat: Heat::default(),
             cable: supply(&["Mains", "USB", "USB_DCP", "USB_CDP"], "online"),
             plugged: Lately::new(),
+            mtp: Lately::new(),
             ssh: Lately::new(),
             auto_file,
             looked: Instant::now(),
@@ -304,6 +306,7 @@ impl Kindle {
     /// Reads what changes by itself.
     pub fn refresh(&mut self) {
         self.plugged.forget();
+        self.mtp.forget();
         self.ssh.forget();
         self.online = address().is_some();
         self.time.refresh(self.online);
@@ -354,6 +357,7 @@ impl Kindle {
 impl Hardware for Kindle {
     fn status(&self) -> Status {
         let notes = lock(&self.notes);
+        let mtp = self.mtp.get(cable::uses_mtp);
         Status {
             clock: self.time.now(),
             battery: self.level.0,
@@ -362,6 +366,8 @@ impl Hardware for Kindle {
             plugged: self.plugged.get(|| self.has_cable()),
             ssh: self.has_ssh.then(|| self.ssh.get(ssh::is_on)),
             ssh_cable: cable::has_cable_network(),
+            mass_storage: self.has_unkindle && !mtp,
+            mtp,
             unkindle: self.has_unkindle,
             airplane: notes.wireless.airplane,
             online: self.online,
@@ -445,6 +451,7 @@ impl Hardware for Kindle {
     }
 
     fn start_ssh_cable(&mut self) -> Result<()> {
+        anyhow::ensure!(!cable::uses_mtp(), "USB networking is unavailable while MTP is configured.");
         cable::start_cable();
         Ok(())
     }

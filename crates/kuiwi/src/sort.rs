@@ -493,6 +493,22 @@ mod tests {
     }
 
     #[test]
+    fn interrupted_mtp_uploads_stay_out_of_the_importer_and_library() {
+        let root = std::env::temp_dir().join(format!("kuiwi-mtp-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let partial = root.join(".kuiwi-mtp/Author/book.epub");
+        put(&partial, "unfinished");
+        put(&root.join(DROP).join("ready.txt"), "complete");
+        assert_eq!(sorter(&root).sort().books, 1);
+        let mut shelf = crate::shelf::Shelf::new(vec![root.clone()], crate::store::Store::open(&root.join("data")).unwrap());
+        let books = shelf.books();
+        assert_eq!(books.len(), 1);
+        assert_eq!(books[0].path, root.join("documents/ready.txt"));
+        assert_eq!(fs::read_to_string(partial).unwrap(), "unfinished");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn names_of_folders_work_on_every_computer() {
         assert_eq!(folder_name("  A/B: \"C\"? ... ").as_deref(), Some("A B C"));
         assert_eq!((folder_name(" ./. "), folder_name(&"é".repeat(90)).map(|name| name.len())), (None, Some(80)));

@@ -66,7 +66,7 @@ impl<H: Host> Shell<H> {
         }
         self.look_again();
         // It opens once the library has been drawn.
-        self.library.opening = self.library.books.iter().position(|book| book.path == path);
+        self.library.opening = self.library.books.iter().position(|book| book.path == path).map(|index| (index, false));
         Ok(())
     }
 

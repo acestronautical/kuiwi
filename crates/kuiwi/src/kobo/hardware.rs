@@ -103,7 +103,7 @@ impl Signal {
 enum Rest {
     Awake,
     /// Wi-Fi is being turned off, since then.
-    Quieting(Instant),
+    Quieting(Instant, std::sync::mpsc::Receiver<bool>),
     /// Everything is ready, but only from then on.
     Ready(Instant),
 }
@@ -120,7 +120,9 @@ pub struct Kobo {
     battery: Option<PathBuf>,
     heat: Heat,
     cable: Option<PathBuf>,
+    mass_storage: bool,
     plugged: Lately<bool>,
+    mtp: Lately<bool>,
     ssh: Lately<bool>,
     signal: Signal,
     level: (u8, bool),
@@ -147,13 +149,16 @@ impl Kobo {
         let (battery, cable) = (supply(&["Battery"], "capacity"), supply(&["Mains", "USB", "USB_DCP", "USB_CDP"], "online"));
         println!("battery: {battery:?}, cable: {cable:?}");
         let wifi = Wifi::new(data);
+        let mass_storage = std::env::var("UNKINDLE_USB_PRODUCT").as_deref() != Ok("unknown")
+            && std::env::var_os("PLATFORM").is_some_and(|platform| crate::usb::kobo_storage(&Path::new("/drivers").join(platform)));
         let ssh_home = data.parent().filter(|home| ssh::program(home).is_file()).map(Path::to_path_buf);
-        Self { rest: Rest::Awake, wifi, lamps, lights, lights_file, lights_kept: lights, buttons, battery, cable, plugged: Lately::new(), ssh: Lately::new(), signal: Signal::find(), level: (100, false), heat: Heat::default(), online: false, time: Time::default(), ssh_home, say, started: Instant::now() }
+        Self { rest: Rest::Awake, wifi, lamps, lights, lights_file, lights_kept: lights, buttons, battery, cable, mass_storage, plugged: Lately::new(), mtp: Lately::new(), ssh: Lately::new(), signal: Signal::find(), level: (100, false), heat: Heat::default(), online: false, time: Time::default(), ssh_home, say, started: Instant::now() }
     }
 
     /// Reads what changes by itself.
     pub fn refresh(&mut self) {
         self.plugged.forget();
+        self.mtp.forget();
         self.ssh.forget();
         // Not for every step along a slider.
         if self.lights != self.lights_kept {
@@ -201,11 +206,10 @@ impl Kobo {
         match self.rest {
             Rest::Awake => {
                 self.lamps.set(Lights { brightness: Some(0), auto: None, warmth: None });
-                self.wifi.sleep();
-                self.rest = Rest::Quieting(now);
+                self.rest = Rest::Quieting(now, self.wifi.sleep());
             }
-            Rest::Quieting(since) => {
-                if Wifi::is_off() || since.elapsed() > Duration::from_secs(15) {
+            Rest::Quieting(since, ref done) => {
+                if done.try_recv() == Ok(true) || since.elapsed() > Duration::from_secs(15) {
                     write(DEEP, "1");
                     // The screen refuses until its power has drained, about ten seconds after the last picture.
                     self.rest = Rest::Ready(now.max(since + Duration::from_secs(8)) + Duration::from_secs(2));
@@ -251,6 +255,8 @@ impl Hardware for Kobo {
             charging: self.level.1,
             warmth_of_battery: self.heat.degrees,
             plugged: shares_drive() && self.plugged.get(|| self.has_cable()),
+            mass_storage: self.mass_storage,
+            mtp: self.mtp.get(|| crate::usb::uses_mtp(Path::new("/sys"))),
             airplane: self.wifi.is_airplane(),
             ssh: self.ssh_home.as_ref().map(|_| self.ssh.get(ssh::is_on)),
             online: self.online,

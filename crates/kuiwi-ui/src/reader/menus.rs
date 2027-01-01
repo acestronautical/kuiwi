@@ -131,10 +131,10 @@ impl Reader {
     fn draw_kiwi(&self, c: &mut Canvas, w: f32) {
         let (kiwi, wide) = match self.news {
             Some(News::Parcel) => (kiwi::PARCEL, 146.0),
-            Some(News::Jar) => (kiwi::JAR, 128.0),
+            Some(News::Jar) => kiwi::full_jar(self.settings.burrow.owned.len() + self.settings.burrow.treats),
             Some(News::Made) => (kiwi::MADE, 140.0),
             Some(News::Letter) => (kiwi::LETTER, 130.0),
-            Some(News::Hello) => (kiwi::HELLO, 106.0),
+            Some(News::Hello) => kiwi::visitor(self.settings.burrow.earned),
             None => {
                 let made = (self.settings.burrow.trail() * TRACKS as f32) as usize;
                 for n in 0..TRACKS {
@@ -620,36 +620,42 @@ impl Reader {
 
     fn draw_layout(&mut self, c: &mut Canvas, top: f32) {
         let style = self.settings.look.clone();
+        const STEP: f32 = 169.0;
+        // Share spare width between the edges and the two groups of previews.
+        let pair = STEP + 140.0;
+        let triple = 2.0 * STEP + 140.0;
+        let left = ((c.width() - pair - triple) / 3.0).min(80.0);
+        let right = (c.width() - left - triple).min(544.0);
         let evenly = |left: f32, right: f32, from: f32, gap: f32, n: usize| -> Vec<(f32, f32, f32)> {
             (0..n).map(|line| (left, right, from + gap * line as f32)).collect()
         };
-        c.text(80.0, top + 177.0, "Orientation", plain(34.0), Align::Left);
+        c.text(left, top + 177.0, "Orientation", plain(34.0), Align::Left);
         let landscape = self.settings.landscape;
-        for (x, wide, tall, sideways) in [(80.0, 88.0, 118.0, false), (197.0, 118.0, 88.0, true)] {
+        for (x, wide, tall, sideways) in [(left, 88.0, 118.0, false), (left + 117.0, 118.0, 88.0, true)] {
             let lines = if sideways { evenly(18.0, wide - 17.0, 18.0, 12.5, 5) } else { evenly(16.0, wide - 15.0, 20.0, 16.0, 6) };
             let r = Rect::new(x, top + 226.0, wide, tall);
             icons::page_choice(c, r, &lines, sideways == landscape);
             self.touch.push((Rect::new(x - 14.0, r.y - 25.0, wide + 29.0, 165.0), Action::Landscape(sideways)));
         }
         let mut choice = |c: &mut Canvas, column: f32, row: f32, n: usize, lines: &[(f32, f32, f32)], on: bool, action| {
-            let r = Rect::new(column + n as f32 * 169.0, top + row, 140.0, 79.0);
+            let r = Rect::new(column + n as f32 * STEP, top + row, 140.0, 79.0);
             icons::page_choice(c, r, lines, on);
-            self.touch.push((Rect::new(r.x - 14.0, r.y - 30.0, 169.0, 139.0), action));
+            self.touch.push((Rect::new(r.x - 14.0, r.y - 30.0, STEP, 139.0), action));
         };
-        c.text(80.0, top + 438.0, "Alignment", plain(34.0), Align::Left);
+        c.text(left, top + 438.0, "Alignment", plain(34.0), Align::Left);
         let ragged = [(22.0, 118.0, 22.0), (22.0, 110.0, 33.0), (22.0, 100.0, 44.0), (22.0, 118.0, 55.0)];
-        choice(c, 80.0, 485.0, 0, &evenly(22.0, 118.0, 22.0, 11.0, 4), style.justify, Action::Justify(true));
-        choice(c, 80.0, 485.0, 1, &ragged, !style.justify, Action::Justify(false));
+        choice(c, left, 485.0, 0, &evenly(22.0, 118.0, 22.0, 11.0, 4), style.justify, Action::Justify(true));
+        choice(c, left, 485.0, 1, &ragged, !style.justify, Action::Justify(false));
 
-        c.text(544.0, top + 199.0, "Margins", plain(34.0), Align::Left);
+        c.text(right, top + 199.0, "Margins", plain(34.0), Align::Left);
         for (n, (margins, inset)) in [(Margins::Narrow, 10.0), (Margins::Medium, 22.0), (Margins::Wide, 38.0)].into_iter().enumerate() {
-            choice(c, 544.0, 246.0, n, &evenly(inset, 140.0 - inset, 17.0, 11.0, 5), style.margins == margins, Action::Margins(margins));
+            choice(c, right, 246.0, n, &evenly(inset, 140.0 - inset, 17.0, 11.0, 5), style.margins == margins, Action::Margins(margins));
         }
-        c.text(544.0, top + 438.0, "Spacing", plain(34.0), Align::Left);
+        c.text(right, top + 438.0, "Spacing", plain(34.0), Align::Left);
         for (n, (spacing, from, gap, count)) in
             [(Spacing::Tight, 23.0, 11.0, 4), (Spacing::Normal, 18.0, 14.0, 4), (Spacing::Loose, 21.0, 19.0, 3)].into_iter().enumerate()
         {
-            choice(c, 544.0, 485.0, n, &evenly(22.0, 118.0, from, gap, count), style.spacing == spacing, Action::Spacing(spacing));
+            choice(c, right, 485.0, n, &evenly(22.0, 118.0, from, gap, count), style.spacing == spacing, Action::Spacing(spacing));
         }
     }
 
