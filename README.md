@@ -2,8 +2,11 @@
 
 # Kuiwi
 
-Kuiwi is a free, open-source reading app for Kindle and Kobo. It opens straight to your library.
-You can read EPUBs, send books from Calibre and read offline without an account.
+**Open your library, not a shop.** Kuiwi runs on your Kindle or Kobo in place of the built-in
+home screen and reading software. Turn on your reader and go straight to your own books.
+
+It's free and open source. Read EPUBs without converting them, send books from Calibre
+and read offline without an account.
 
 [Home](https://acestronautical.github.io/kuiwi/) · [Interactive demo](https://acestronautical.github.io/kuiwi/demo/) · [Reader guide](https://acestronautical.github.io/kuiwi/guide/) · [Install](https://acestronautical.github.io/unkindle/)
 
@@ -14,6 +17,9 @@ You can read EPUBs, send books from Calibre and read offline without an account.
 </p>
 
 ## Reading with Kuiwi
+
+[Try it in your browser](https://acestronautical.github.io/kuiwi/demo/) without installing anything.
+Tap a cover to start reading or open a book of your own. It stays in your browser.
 
 Choose a font, adjust the margins and line spacing, and save your settings as a theme.
 Hold a word to look it up. You can also highlight passages and export your notes as a text file.
@@ -29,32 +35,25 @@ It can't open KFX or remove DRM.
 
 ## Can I install it?
 
-[Unkindle](https://acestronautical.github.io/unkindle/guide.html) installs Kuiwi and starts it when you turn on
-your reader. Installation is experimental. Your computer must see the reader as a writable USB drive.
-If it only appears as an MTP device, the installer can't use it. Kindles need a jailbreak. Kobos don't.
+[Unkindle](https://acestronautical.github.io/unkindle/) installs Kuiwi and starts it when you turn on
+your reader. The original software stays installed. **Setup is experimental.** Back up your files
+and read the [setup and recovery guide](https://acestronautical.github.io/unkindle/guide.html) first.
+
+- **Kindle:** already jailbroken, firmware 5.12.2.2 or later, passcode off.
+- **Kobo:** no jailbreak needed.
+- **Both:** use Chrome or Edge on a computer. The reader must appear as a writable USB drive.
 
 | Reader | Testing status |
 |---|---|
-| Kindle Oasis 3, Kindle Voyage, Kobo Libra 2 | Tested |
+| Kindle Oasis 3 (2019), Kindle Voyage, Kobo Libra 2 | Tested with the published installer |
+| Kobo Forma 32 GB | Tested with a development build, not the published installer |
+| Kobo Mini | Experimental: offline reading tested on USB power only |
 | Kindle Oasis 2, Paperwhite 3 and 4 | Not yet tested |
-| Kobo Forma 32GB | Touch, buttons, sleep/wake and Wi-Fi tested |
-| Kobo Mini | Experimental: boots, but stability and Wi-Fi are not verified |
+| Kobo Sage and original Kobo Elipsa | Unsupported displays. Keep the original software |
 | Other models | See the [hardware inventory](docs/hardware.md) for limitations. |
 
-Read the [recovery instructions](https://acestronautical.github.io/unkindle/guide.html#recovery) before installing.
-Already using Kuiwi? Check for updates in **Settings → About Kuiwi**. This updates the app, not Unkindle.
-
-## Kiwi's burrow
-
-When you finish a book, a little bird named Kiwi takes a copy home. Visit **Settings → Extras → Kiwi**
-and you might find him reading it over breakfast. There's nothing you need to do for him.
-
-Tap the scene three times quickly to see how many books you've finished this week and month,
-your tracked pages and your daily average. Page tracking starts with your first new page in
-1.9.95 or later. The average includes days off.
-
-If you use two readers, you can [move Kiwi between them](https://acestronautical.github.io/kuiwi/guide/#kiwi).
-This sends your visible reading history to your sync server. Syncing your place alone doesn't send the burrow.
+Already using Kuiwi? **Settings → About Kuiwi** updates Kuiwi without changing Unkindle.
+If you use two readers, see [what sync shares](https://acestronautical.github.io/kuiwi/guide/#privacy).
 
 ## From the workbench
 
@@ -70,6 +69,6 @@ Kuiwi is [AGPL-3.0-or-later](LICENSE), and its [web browser](web) is a separate 
 [cre-rust](https://github.com/frankyifei/cre-rust) ([changes](vendor/CHANGES.md)), [FBInk](https://github.com/NiLuJe/FBInk) (GPL-3.0-or-later),
 [Primitive Browser](https://github.com/PrimitiveOS/kindle-primitive-browser) and [Blitz](https://github.com/DioxusLabs/blitz)
 ([changes](web/vendor/CHANGES.md)). The [fonts](assets/fonts), [dictionary](assets/dictionary/LICENSE.md) and
-[Lucide icons](assets/icons/LUCIDE-LICENSE) have their own licences. Some of Kiwi's illustrations were made with AI.
+[Lucide icons](assets/icons/LUCIDE-LICENSE) have their own licences. Some of the bird illustrations were made with AI.
 
 Not affiliated with Amazon or Kobo.

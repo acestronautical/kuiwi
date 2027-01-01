@@ -17,34 +17,55 @@
   <main class="guide">
     <p class="label">Reader guide</p>
     <h1>Getting started with Kuiwi</h1>
-    <p><a href="../demo/">Try Kuiwi in your browser</a> or use Unkindle to install it on your reader. Unkindle starts Kuiwi when you turn the reader on.</p>
+    <p>Kuiwi runs on your Kindle or Kobo. <a href="../demo/">Preview it in your browser</a> with a sample book or one of your own, without connecting your reader.</p>
     <nav aria-label="Contents"><a href="#devices">Compatibility</a><a href="#books">Add books</a><a href="#reading">Reading</a><a href="#privacy">Privacy</a><a href="#recovery">Recovery</a></nav>
     <h2 id="devices">Check your reader</h2>
-    <p>The installer has been tested on Kindle Oasis 3 (2019), Kindle Voyage and Kobo Libra 2. Only a development build has been tested on Kobo Forma 32 GB. The installer also recognises some untested models.</p>
+    <p>Tested with the published installer: <strong>Kindle Oasis 3 (2019), Kindle Voyage and Kobo Libra 2</strong>. For other readers, check the <a href="https://github.com/acestronautical/kuiwi/blob/main/docs/hardware.md">model notes</a>.</p>
     <ul>
       <li><strong>Kindle:</strong> already jailbroken, firmware 5.12.2.2 or later, passcode off. A version number alone does not mean a jailbreak is available.</li>
       <li><strong>Kobo:</strong> no jailbreak needed. The Sage and original Elipsa need a different display driver. Keep the original software on those models.</li>
-      <li><strong>Both:</strong> your computer must see the reader as a writable USB drive. If it appears only as a portable device (MTP), Calibre may recognise it, but the installer can’t use it.</li>
+      <li><strong>Both:</strong> use Chrome or Edge on a computer. Your reader must appear as a writable USB drive.</li>
     </ul>
-    <p>Installation is experimental and changes how your reader starts. Back up important files and read the <a href="https://acestronautical.github.io/unkindle/guide.html">setup and recovery guide</a> first.</p>
+    <p><a href="https://acestronautical.github.io/unkindle/">Unkindle</a> installs Kuiwi and opens it when you start your reader. Setup is experimental. Back up important files and read the <a href="https://acestronautical.github.io/unkindle/guide.html">setup and recovery guide</a> first.</p>
+    <p>Already installed? Use <strong>Settings → About Kuiwi</strong> to update Kuiwi without running setup again.</p>
     <h2 id="books">Add books</h2>
-    <p>Kuiwi reads DRM-free EPUB, MOBI, AZW3, PDF, FB2, HTML, text and CBZ, CBR or CBT comics. It does not open KFX or remove DRM. Try one small EPUB before sending a whole library.</p>
-    <ol>
-      <li>Open Calibre on your computer. Plug in the reader with a USB data cable and tap <strong>Connect</strong> on the reader. Wait for Calibre’s <strong>Device</strong> button.</li>
-      <li>If you’re sending EPUBs to a Kindle, click the arrow beside <strong>Device</strong> in Calibre and choose <strong>Configure this device</strong>. Enable EPUB and move it to the top of the list so Calibre sends the original file.</li>
-      <li>Select a book, choose <strong>Send to device</strong> and wait for jobs to finish. Eject the reader before unplugging.</li>
-    </ol>
-    <p><strong>Without Calibre:</strong> copy books into <strong>Add to Kuiwi</strong> on the reader’s USB drive. Eject the drive before unplugging.</p>
-    <p><strong>Over Wi-Fi:</strong> connect both devices to the same network. Start Calibre’s wireless device connection on the computer, then open <strong>Settings → Extras → Calibre → Connect as device</strong> in Kuiwi.</p>
+    <p>Start with one DRM-free EPUB. Plug in your reader, tap <strong>Connect</strong> and copy the file into <strong>Add to Kuiwi</strong> on the USB drive. Eject before unplugging.</p>
+    <details>
+      <summary>Send books from Calibre over USB</summary>
+      <ol>
+        <li>Connect the reader and wait for Calibre’s <strong>Device</strong> button.</li>
+        <li><strong>Kindle only:</strong> click the arrow beside <strong>Device</strong> and choose <strong>Configure this device</strong>. Enable EPUB and move it to the top so Calibre sends the original file.</li>
+        <li>Select a book, choose <strong>Send to device</strong> and wait for jobs to finish. Eject before unplugging.</li>
+      </ol>
+    </details>
+    <details>
+      <summary>Send books from Calibre over Wi-Fi</summary>
+      <p>Join the same Wi-Fi network on both devices. Start Calibre’s wireless device connection on the computer. In Kuiwi, choose <strong>Settings → Extras → Calibre → Connect as device</strong>.</p>
+    </details>
+    <details>
+      <summary>Which formats can I read?</summary>
+      <p>DRM-free EPUB, MOBI, AZW3, PDF, FB2, HTML, plain text and comics (CBZ, CBR, CBT). Kuiwi doesn’t open KFX or remove DRM.</p>
+    </details>
     <h2 id="reading">While you read</h2>
-    <p>Tap a cover to resume. Tap the right side to go forward or the left edge to go back. You can also swipe or use page buttons. Tap the top for the menu, then <strong>Aa</strong> for type and spacing.</p>
-    <p>Turn on <strong>Settings → Reading options → Highlights and bookmarks</strong>. Hold a word and drag to highlight a passage, or tap the top right corner to bookmark a page. To save your notes as a text file, open the contents menu and choose <strong>Notes &amp; Highlights → Export</strong>.</p>
-    <p>Tap a finished book to look something up without changing its read status. To start over, hold the cover and choose <strong>Read Again</strong>. You keep your notes, and the earlier reading stays in your history.</p>
+    <div class="screens">
+      <figure><a href="library.png"><img src="library.png" width="844" height="1120" loading="lazy" alt="Library with a grid of covers and progress bars"></a><figcaption>Tap a cover to open a book.</figcaption></figure>
+      <figure><a href="reading.png"><img src="reading.png" width="844" height="1120" loading="lazy" alt="A page with reading progress at the bottom"></a><figcaption>Tap right to advance, left to go back.</figcaption></figure>
+      <figure><a href="fonts.png"><img src="fonts.png" width="844" height="1120" loading="lazy" alt="Font Family menu showing typeface samples"></a><figcaption>Tap the top, then <strong>Aa</strong> for type and spacing.</figcaption></figure>
+    </div>
+    <p>Swipe or use the page buttons to turn pages. Hold a word to look it up.</p>
+    <details>
+      <summary>Highlight, bookmark and export notes</summary>
+      <p>Turn on <strong>Settings → Reading options → Highlights and bookmarks</strong>. Hold a word and drag to highlight, or tap the top right corner to bookmark. In the contents menu, choose <strong>Notes &amp; Highlights → Export</strong> for a text file.</p>
+    </details>
+    <details>
+      <summary>Reopen a finished book</summary>
+      <p>Tap the cover to look something up without changing the book’s status. To start over, hold the cover and choose <strong>Read Again</strong>. Your notes and past reading history stay intact.</p>
+    </details>
     <h2 id="privacy">What goes online?</h2>
     <p>You can read offline without an account. With Wi-Fi on, Kuiwi can check the time and look for updates automatically. See the <a href="https://acestronautical.github.io/unkindle/guide.html">Unkindle guide</a> for what happens during startup.</p>
-    <p>Progress sync sends book identifiers and reading positions. It doesn’t send your reading history. The separate <strong>Send Kiwi</strong> option shares your visible history, including titles, authors, ISBNs and reading dates. Signing out doesn’t delete the server copy.</p>
+    <p>Syncing your place sends book identifiers and reading positions to your sync server. It doesn’t send your reading history. The separate <strong>Send Kiwi</strong> option shares your visible history, including titles, authors, ISBNs and reading dates. Signing out doesn’t delete the server copy.</p>
     <details id="kiwi">
-      <summary>Move Kiwi to another reader</summary>
+      <summary>What changes when I transfer Kiwi to another reader?</summary>
       <p>On both readers, open <strong>Settings → Extras → Sync your place</strong> and sign in to the same KOReader sync account.</p>
       <ol>
         <li>On the reader with the burrow you want to keep, choose <strong>Send Kiwi</strong>. This overwrites the previous copy on the server. The server operator can read the burrow data and your visible reading history. Wait for Kuiwi to verify the upload.</li>

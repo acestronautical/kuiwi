@@ -89,58 +89,20 @@ On each reader, I sent an EPUB using Calibre's device driver, checked the file
 byte for byte, ejected the drive and opened the book in Kuiwi. This tests file
 transfer, not Calibre's format conversion or metadata updates.
 
-The browser installer requires a writable USB drive. If the computer sees only
-an MTP device, Calibre may recognise it, but the installer cannot use it.
+The browser installer requires a writable USB drive. MTP is not supported.
 If Kuiwi is already installed, use **Settings > Extras > Calibre > Connect as device**
 to transfer books over the local Wi-Fi network.
 
-### Driver and firmware notes
-
-On the Mini running 3.4.1 (kernel `2.6.35.3-850-gbc67621+`), the running
-kernel configuration explicitly disables GadgetFS, FunctionFS and configfs.
-Neither backend of the experimental responder can run there. The stock USB
-drive mounted using legacy mass storage; enumeration alone under Kuiwi did
-not establish a working drive. Check other firmware independently.
+On the Kobo Mini running 3.4.1, the drive mounted with Kobo's software.
+USB transfers under Kuiwi remain unverified.
 
 **Settings > Developer > USB Transfer** defaults to Automatic. Both Automatic
-and USB mass storage ask before handing a drive to the computer. Explicit
-mass storage never overrides an MTP or USB networking restriction. Charge
-only hides the file-transfer prompt and power-menu action; it does not turn
-off a separately enabled SSH connection or change stock firmware behavior.
-MTP is disabled for all readers pending physical verification. Unkindle
-bundles the experimental responder but does not start it.
-Automatic reports the detected mode or conflict on the settings page. Both
-platforms check configfs (`mtpgadget`, `ffs.mtp`, `mtp.*`) and the legacy
-`android_usb/android0/functions` list. MTP takes precedence over a storage
-driver. A failed connection does not trigger a live controller switch or
-enable networking. A Kindle without an MTP signal still relies on the
-existing firmware drive service; absence of a signal does not prove support.
-On Kobo, Kuiwi checks for a nonempty `g_mass_storage.ko` or legacy
-`usb/gadget/g_file_storage.ko` under the platform's driver directory.
-Unkindle checks again before unmounting. This does not prove the module
-can load or that a computer will mount the exported drive.
+and USB mass storage ask before sharing a drive. Choosing USB mass storage
+doesn't override a conflicting USB mode. Charge only hides the transfer
+prompt and power-menu action without changing the original software.
 
-### Experimental MTP tests
-
-Calibre 9.21.0's Linux MTP driver sent, listed, retrieved and deleted a test
-EPUB through Unkindle's experimental responder on a virtual Linux USB
-controller. This verifies the protocol on Linux, not a reader's USB hardware,
-macOS compatibility or integration with Kuiwi's library.
-
-An experimental RAM-only FunctionFS responder on the Forma 32GB (4.38.23429)
-appeared in macOS but did not open in Calibre. Rebinding the suspended USB
-controller with the cable attached triggered a kernel fault. Do not use that
-experimental path. This was separate from Kobo's normal USB mass storage.
-
-The [stock responder integration](https://github.com/danihrndzld/kindlemtp.koplugin/tree/2ac8cd1c30bb76113942ff48dbe76e31a9173f08)
-depends on Amazon's services and reports a control interface change in 5.19.
-The [independent Kindle implementation](https://github.com/AnonyMap/usbmtp/tree/a6334c91c864324fa15f0d5f63878e2699f5f091)
-was demonstrated on a mass-storage Kindle, not a native MTP model.
-[uMTP-Responder](https://github.com/viveris/uMTP-Responder/tree/c79faa212108cce4909ab28dfafe6abca82d2d1c)
-needs FunctionFS or GadgetFS. Before enabling an independent responder, verify
-exclusive controller ownership and restoration on real hardware, expose only
-the transfer folder, and test interrupted copies, eject, suspend and Calibre
-send/list/delete without exposing app data or enabling networking.
+Developers: see [Unkindle's USB test notes](https://github.com/acestronautical/unkindle/blob/main/CONTRIBUTING.md#experimental-mtp-responder)
+for hardware limits and the Forma safety warning.
 
 ## Reference profiles
 

@@ -1,61 +1,70 @@
 # Working on Kuiwi
 
-## Trying it on a computer
+## Run on a computer
 
-You need [Rust](https://rustup.rs) 1.99 or later.
-
-```sh
-cargo run --release -- ~/Books
-```
-
-Pass a folder to open a library or a file to open one book. **Delete removes the actual file.** Use copies for testing.
-
-Then open http://127.0.0.1:8780/. Click to tap, drag to swipe, hold down on a word to select it, and use the arrow keys as
-page buttons. Add `--screen 758x1024@212` to see it on an older Kindle's screen.
-
-Your place, highlights and settings are kept in `.kuiwi` in your home folder, or wherever `--data` says.
-
-To save a picture instead, give it steps:
+Install [Rust](https://rustup.rs) 1.99 or later. **Use copies of books: Delete removes the actual file.**
 
 ```sh
-cargo run --release -- book.epub --do page:12 --do shot:page.pgm
+cargo run --release -- demo/books
 ```
 
-Use a copy of the reader's drive for these import tests:
+Open <http://127.0.0.1:8780/>. Click to tap, drag to swipe and use the arrow keys to turn pages.
+Pass a folder for a library or a file for one book.
 
-- `--take-over DRIVE cc.db` tests the Kindle import with a copy of its library database (`/var/local/cc.db`).
-- `--sort DRIVE` moves files out of `Add to Kuiwi` into their destination folders.
+| Task | Arguments after `--` |
+|---|---|
+| Simulate an older Kindle | `--screen 758x1024@212 demo/books` |
+| Keep test settings and notes separate from `~/.kuiwi` | `--data ./test-data demo/books` |
+| Save a screenshot without starting the server | `book.epub --do page:12 --do shot:page.pgm` |
+| Test Kindle import on a **copy** of the drive and `/var/local/cc.db` | `--take-over DRIVE cc.db` |
+| Move books out of `Add to Kuiwi` on a **copy** of the drive | `--sort DRIVE` |
 
-The web browser is a program of its own, and only shows up in the menus once it is built, with
-`cd web && cargo build --release`.
+## Test and build
 
-## Building and testing
-
-The release workflow runs the whole workspace test suite without debug symbols or incremental build files.
-To use the same settings locally, run `CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 cargo test --locked --workspace`.
-
-Running **Release** by hand on `main` builds both readers without making a draft and warms the ARM dependency
-caches for tags. Kindle and Kobo share reader dependencies; the browser has its own workspace and cache.
-On a cache miss the same locked release build runs from scratch.
+No device is needed for the workspace tests. To match release CI:
 
 ```sh
-cargo test --workspace                                       # needs no Kindle
-git config core.hooksPath tools/hooks                        # checks what GitHub would, before each push
-tools/kindle/build.sh                                        # target/kindle/kuiwi, the folder that goes on a Kindle
-tools/kobo/build.sh                                          # target/kobo/kuiwi, the same for a Kobo
-tools/kindle/build.sh quick                                  # either of them, built much faster, for trying something out
-tools/kindle/deploy.sh root@192.168.0.128                    # sends what has changed over Wi-Fi, and reloads Kuiwi
-tools/kindle/screen.sh root@192.168.0.128 picture.png        # what is on the Kindle's screen
-tools/demo/build.sh                                          # target/page: homepage, guide/ and demo/
+CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 cargo test --locked --workspace
 ```
 
-The Kindle's address is under **SSH over Wi-Fi** in Settings, Developer, once that is on. To log in without a password, put your
-public key in `kuiwi/ssh/authorized_keys` on the Kindle's drive first.
+Optional: `git config core.hooksPath tools/hooks` runs Clippy and checks the browser demo before pushing.
 
-| Folder | |
+| Build | Command | Output |
+|---|---|---|
+| Homepage, guide and interactive demo | `tools/demo/build.sh` | `target/page/` |
+| Kindle | `tools/kindle/build.sh` | `target/kindle/kuiwi/` |
+| Kobo | `tools/kobo/build.sh` | `target/kobo/kuiwi/` |
+| Optional on-device browser | `cd web && cargo build --release` | Separate program required for the browser menu |
+
+Preview the site with `python3 -m http.server -d target/page`. Edit [demo/site](demo/site) for the homepage
+and guide, or [demo](demo) for the interactive reader. Pushing site changes to `main` publishes Pages without a release.
+
+Append `quick` to either reader build for local testing. Running **Release** manually on `main`
+builds both readers and warms the ARM caches without creating a release draft.
+
+## Test on a Kindle
+
+Enable **Settings → Developer → SSH over Wi-Fi**. Substitute the address shown there.
+For key login, copy your public key to `kuiwi/ssh/authorized_keys` on the Kindle drive.
+
+```sh
+tools/kindle/deploy.sh root@192.168.0.128             # copy changes and reload
+tools/kindle/screen.sh root@192.168.0.128 picture.png # capture the screen
+```
+
+## Where to make a change
+
+```mermaid
+flowchart LR
+    UI[Shared screens] --> Host{Host}
+    Host --> App[Desktop, Kindle or Kobo]
+    Host --> Demo[Browser demo]
+```
+
+| Folder | Responsibility |
 |---|---|
 | [crates/kuiwi-ui](crates/kuiwi-ui) | Every screen. Knows nothing of devices. |
-| [crates/kuiwi](crates/kuiwi) | The app: files, Calibre, updates and so on. `src/device`, `src/kindle` and `src/kobo` are all that needs one. |
+| [crates/kuiwi](crates/kuiwi) | Files, Calibre, updates and hardware access (`src/device`, `src/kindle`, `src/kobo`) |
 | [crates/kuiwi-book](crates/kuiwi-book), [crates/kuiwi-dict](crates/kuiwi-dict) | Books and dictionaries |
 | [crates/kuiwi-demo](crates/kuiwi-demo), [demo](demo) | The demo |
 | [web](web) | The web browser, a program of its own |
