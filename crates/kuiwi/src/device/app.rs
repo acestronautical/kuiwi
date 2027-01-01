@@ -341,18 +341,19 @@ pub fn start() -> Result<()> {
                 app.shell.host.device.sleep();
             }
             Some(true) if !asleep => {
-                println!("going to sleep");
+                println!("going to sleep with the battery at {}%", app.shell.host.status().battery);
                 (asleep, slept_from) = (true, since_start());
                 gestures.clear();
                 app.sleep()?;
             }
             Some(false) if asleep => {
-                println!("waking up");
+                let slept = since_start().saturating_sub(slept_from);
                 // Before Wi-Fi comes back, as it may not have to.
-                app.shell.slept(since_start().saturating_sub(slept_from));
+                app.shell.slept(slept);
                 app.shell.host.device.wake();
                 (asleep, touched) = (false, now);
                 app.shell.host.device.refresh();
+                println!("waking up after {} minutes with the battery at {}%", slept.as_secs() / 60, app.shell.host.status().battery);
                 app.wake()?;
             }
             _ => {}
