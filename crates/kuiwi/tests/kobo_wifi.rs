@@ -7,7 +7,7 @@ use std::{fs, process::Command};
 fn radio(module: &str, iface: &str, action: &str, loaded: &str, modern: bool, fail: bool) -> String {
     let root = std::env::temp_dir().join(format!("kuiwi-radio-{}-{module}-{action}", std::process::id()));
     fs::create_dir(&root).unwrap();
-    for dir in ["drivers/board/wifi", "drivers/board/mt66xx", "proc/driver", "dev", "mnt/onboard/.kobo/Kobo"] {
+    for dir in ["drivers/board/wifi", "drivers/board/mt66xx", "proc/driver", "dev", "sys/class/net", "mnt/onboard/.kobo/Kobo"] {
         fs::create_dir_all(root.join(dir)).unwrap();
     }
     fs::write(root.join("proc/modules"), loaded).unwrap();
@@ -22,20 +22,22 @@ fn radio(module: &str, iface: &str, action: &str, loaded: &str, modern: bool, fa
         fs::write(root.join("drivers/board/mt66xx").join(format!("{name}.ko")), "").unwrap();
     }
     let mut script = include_str!("../src/kobo/wifi.sh").replace("-c /dev/wmtWifi", "-f /dev/wmtWifi");
-    for prefix in ["/drivers/", "/dev/wmtWifi", "/proc/", "/mnt/", "/usr/local/"] {
+    for prefix in ["/drivers/", "/dev/wmtWifi", "/proc/", "/sys/", "/mnt/", "/usr/local/"] {
         script = script.replace(prefix, &format!(".{prefix}"));
     }
     let mocks = r#"
+        waits=0
         grep() { /usr/bin/grep "$@"; }
         sed() { /usr/bin/sed "$@"; }
         pidof() { return 1; }
         sleep() { :; }
-        usleep() { :; }
+        # The interface is there some time after its driver, and refuses at first.
+        usleep() { waits=$((waits + 1)); [ "$waits" -lt 3 ] || echo >"./sys/class/net/$iface"; }
         insmod() { echo "load $*"; [ "$FAIL" = no ]; }
         rmmod() { echo "remove $*"; }
-        ifconfig() { echo "net $*"; }
+        ifconfig() { [ "$2" = down ] || [ "$waits" -ge 5 ] || { waits=$((waits + 1)); return 1; }; echo "net $*"; }
         wlarm_le() { echo "wl $*"; }
-        wpa_cli() { echo "cli $*"; }
+        wpa_cli() { echo "cli $*"; [ "$3" != ping ] || echo PONG; }
         wpa_supplicant() { echo "wpa $*"; }
         dhcpcd() { echo "dhcp $*"; }
     "#;
@@ -69,7 +71,7 @@ fn mediatek_keeps_resident_modules_and_switches_the_radio() {
 #[test]
 fn older_radios_keep_their_interface_and_stop_on_driver_failure() {
     let on = radio("8192es", "eth0", "on", "", false, false);
-    assert!(on.contains("wifi/sdio_wifi_pwr.ko") && on.contains("8192es.ko\n") && on.contains("wpa -D wext -s -i eth0") && on.contains("dhcp -b eth0"));
+    assert!(on.contains("wifi/sdio_wifi_pwr.ko") && on.contains("8192es.ko\n") && on.contains("wpa -D wext -s -i eth0") && on.contains("cli -i eth0 enable_network all") && on.contains("dhcp -b eth0"));
     let realtek = radio("8821cs", "wlan0", "on", "", false, false);
     assert!(realtek.contains("8821cs.ko rtw_country_code=CA\n"));
     let failed = radio("8723ds", "wlan0", "on", "sdio_wifi_pwr 1\n", false, true);

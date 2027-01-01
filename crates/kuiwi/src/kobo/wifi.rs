@@ -50,6 +50,8 @@ struct Clerk {
     jobs: Receiver<Job>,
     joining: Option<Joining>,
     on: bool,
+    /// When it was turned on, until there is a connection.
+    waiting: Option<Instant>,
 }
 
 fn marvell_power(on: bool) -> std::io::Result<()> {
@@ -61,7 +63,7 @@ fn marvell_power(on: bool) -> std::io::Result<()> {
     Ok(())
 }
 
-fn radio(on: bool) -> anyhow::Result<()> {
+fn radio(on: bool, careful: bool) -> anyhow::Result<()> {
     let marvell = std::env::var("WIFI_MODULE").as_deref() == Ok("moal");
     if marvell && on {
         marvell_power(true)?;
@@ -69,7 +71,7 @@ fn radio(on: bool) -> anyhow::Result<()> {
     let action = if on { "on" } else { "off" };
     // Long-lived daemons must not keep a pipe to the worker open.
     let script = format!("({RADIO}\n) </dev/null >/dev/null 2>&1");
-    anyhow::ensure!(run("/bin/sh", &["-c", &script, "wifi", interface(), action], None).is_some(), "radio script failed");
+    anyhow::ensure!(run("/bin/sh", &["-c", &script, "wifi", interface(), action, if careful { "careful" } else { "" }], None).is_some(), "radio script failed");
     if marvell && !on {
         marvell_power(false)?;
     }
@@ -101,12 +103,18 @@ impl Clerk {
     fn work(mut self) {
         loop {
             // Otherwise there is nothing to do until someone asks.
-            let every = Duration::from_secs(if self.joining.is_some() { 1 } else { 60 * 60 });
+            let every = Duration::from_secs(if self.joining.is_some() || self.waiting.is_some() { 1 } else { 60 * 60 });
             match self.jobs.recv_timeout(every) {
                 Ok(Job::On(on, done)) => {
                     let began = Instant::now();
-                    let result = radio(on);
+                    let mut result = radio(on, false);
+                    if on && let Err(e) = &result {
+                        println!("Wi-Fi did not start on {}, trying again slowly: {e:#}", interface());
+                        let _ = radio(false, false);
+                        result = radio(true, true);
+                    }
                     self.on = on && result.is_ok();
+                    self.waiting = self.on.then_some(began);
                     self.joining = None;
                     let action = if on { "on" } else { "off" };
                     if let Some(done) = done {
@@ -114,7 +122,7 @@ impl Clerk {
                     }
                     if let Err(e) = result {
                         eprintln!("Wi-Fi {action} failed on {}: {e:#}", interface());
-                        if on && let Err(e) = radio(false) {
+                        if on && let Err(e) = radio(false, false) {
                             eprintln!("Wi-Fi cleanup failed: {e:#}");
                         }
                         let mut notes = lock(&self.notes);
@@ -146,7 +154,7 @@ impl Clerk {
                     self.look();
                 }
                 Ok(Job::Look) => self.look(),
-                Err(RecvTimeoutError::Timeout) if self.joining.is_some() => self.look(),
+                Err(RecvTimeoutError::Timeout) if self.joining.is_some() || self.waiting.is_some() => self.look(),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -184,6 +192,9 @@ impl Clerk {
         let part = |name: &str| status.lines().find_map(|line| line.strip_prefix(name)?.strip_prefix('='));
         let name = part("ssid").filter(|_| part("wpa_state") == Some("COMPLETED")).map(plain_name);
         let link = name.zip(address()).map(|(name, address)| Link::Connected { name, address });
+        if let Some(since) = self.waiting.take_if(|since| link.is_some() || since.elapsed() > Duration::from_secs(30)) {
+            println!("Wi-Fi: {} after {} ms", if link.is_some() { "connected" } else { "no connection" }, since.elapsed().as_millis());
+        }
         let was_joining = self.joining.is_some();
         let before = lock(&self.notes).link.clone();
         let (link, wrong) = settle(&mut self.joining, link, &before, !self.on);
@@ -207,7 +218,7 @@ impl Wifi {
         let airplane = off_file.exists();
         let notes = Arc::new(Mutex::new(Wireless { airplane, ..Wireless::default() }));
         let (jobs, receiver) = channel();
-        let clerk = Clerk { notes: notes.clone(), jobs: receiver, joining: None, on: false };
+        let clerk = Clerk { notes: notes.clone(), jobs: receiver, joining: None, on: false, waiting: None };
         std::thread::spawn(move || clerk.work());
         let wifi = Self { notes, jobs, off_file, looked: Instant::now() };
         wifi.turn(!airplane);

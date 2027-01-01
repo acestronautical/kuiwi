@@ -270,13 +270,15 @@ pub fn start() -> Result<()> {
     host.sort(std::path::Path::new(ours::DRIVE), &places.data);
     let settings = host.shelf.store.settings();
     host.device.follow(&settings);
+    let flipped = settings.rotation_lock.unwrap_or_else(|| hands.flipped());
+    host.flipped = hands.feels_turns().then_some(flipped);
     let mut app = App {
         shell: Shell::new(host, settings),
         canvas,
         cursor: screen.about.five_way().then_some((w as f32 / 2.0, h as f32 / 2.0)),
         screen,
         panel: Vec::new(),
-        flipped: hands.flipped(),
+        flipped,
         turn: Turn::Up,
         turned_over: false,
         foot: Area { x: 0, y: h - 1, w, h: 1 },
@@ -316,7 +318,7 @@ pub fn start() -> Result<()> {
     // When the battery and the network were last looked at, and when the cable last changed.
     let (mut refreshed, mut plugged) = (Instant::now(), Instant::now());
     // Which way it is now held, since then.
-    let mut turning: Option<(bool, Instant)> = None;
+    let mut turning = (hands.flipped() != flipped).then(|| (!flipped, Instant::now()));
     let mut stuck = false;
     let mut pause = Some(Duration::ZERO);
     // Since when the power button is down, whether that has brought up the menu, and when it was let go after that.
@@ -364,8 +366,15 @@ pub fn start() -> Result<()> {
         let mut held = false;
         for hand in hands.read()? {
             if let Hand::Held { sideways, flipped } = hand {
+                // Whatever the model is said to have.
+                app.shell.host.flipped.get_or_insert(app.flipped);
+                if app.shell.host.device.is_flat() {
+                    continue;
+                }
                 let (w, h) = app.canvas.size();
-                turning = (sideways == (w > h) && flipped != app.flipped).then_some((flipped, now));
+                // Some say the same again and again in an unsteady hand.
+                let since = turning.filter(|(way, _)| *way == flipped).map_or(now, |(_, since)| since);
+                turning = (sideways == (w > h) && flipped != app.flipped).then_some((flipped, since));
                 continue;
             }
             if let Hand::Cover { closed } = hand {
@@ -457,10 +466,11 @@ pub fn start() -> Result<()> {
             moving = matches!(progress, Input::Move { .. } | Input::Drag { .. });
             inputs.push(progress);
         }
-        if turning.take_if(|(_, since)| now.duration_since(*since) >= DWELL).is_some_and(|(flipped, _)| {
+        let locked = app.shell.settings().rotation_lock.is_some();
+        if !locked && let Some((flipped, _)) = turning.take_if(|(_, since)| now.duration_since(*since) >= DWELL) {
+            println!("turned {}", if flipped { "upside down" } else { "upright" });
             app.flipped = flipped;
-            true
-        }) {
+            app.shell.host.flipped = Some(flipped);
             // All of the last picture is in the wrong place.
             app.due = true;
             app.draw(false)?;
@@ -594,7 +604,7 @@ pub fn start() -> Result<()> {
                 app.draw(false)?;
             }
             let calm = if app.shell.settled() && app.rough.is_none() { TICK } else { Duration::from_millis(50) };
-            let turn = turning.map_or(calm, |(_, since)| DWELL.saturating_sub(since.elapsed()));
+            let turn = turning.filter(|_| app.shell.settings().rotation_lock.is_none()).map_or(calm, |(_, since)| DWELL.saturating_sub(since.elapsed()));
             calm.min(turn).min(gestures.due(Instant::now()).unwrap_or(calm))
         });
     }

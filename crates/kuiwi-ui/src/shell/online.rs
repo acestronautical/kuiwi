@@ -29,7 +29,9 @@ impl<H: Host> Shell<H> {
     /// Does something that needs a network, or offers to turn airplane mode off for it.
     pub(super) fn online(&mut self, then: Later) {
         let status = self.host.status();
-        if status.online {
+        if matches!(then, Later::Settings(settings::Wish::GetUpdate)) && !status.can_update() {
+            self.say("Charge your battery to above 50%", format!("It is at {}% now. After that, Kuiwi can update.", status.battery));
+        } else if status.online {
             self.go_on(then);
         } else if !status.airplane {
             if !matches!(then, Later::Web(_) | Later::Details(_) | Later::Catalog(_)) {

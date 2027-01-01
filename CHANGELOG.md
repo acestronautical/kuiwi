@@ -9,7 +9,11 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - Browse Calibre-Web, Kavita, Komga and other book servers that have OPDS, under Settings, Add books, Book server
 - Turn on More font sizes in Reading options for smaller letters and steps that are closer together
 - Leave a book after its end, without paging through the previews and notes behind it, and Kuiwi asks once whether you have finished it
+- A Kobo is back on Wi-Fi in about half the time after sleep or airplane mode
+- The picture turns along on a Kobo Forma held upside down, also when the rotation is locked in Kobo's software
+- Rotation lock, in Settings under Screen and brightness, keeps the picture the way it is on readers that turn it
 - The battery shows that it is charging as soon as it is, also while another message is up
+- Kuiwi only updates itself with the battery above 50%
 - Covers in the library are made ahead of time in the background, so fewer are missing when you scroll
 - Settings has a page for everything that adds books: your phone, Calibre, Project Gutenberg, your cloud drive and your book server
 - Everything about Kiwi is in one place in Settings: visiting, backing up, moving him to another reader and hiding him

@@ -170,6 +170,8 @@ pub struct Settings {
     pub clock: bool,
     pub themes: Vec<Theme>,
     pub landscape: bool,
+    /// Whether the picture stays upside down or upright, however the device is held. Nothing where it turns along.
+    pub rotation_lock: Option<bool>,
     /// Offer more sizes of letters, closer together.
     pub fine_sizes: bool,
     /// White on black.
@@ -593,6 +595,7 @@ impl Default for Settings {
                 Theme::built_in("Low Vision", 11, Spacing::Normal, false),
             ],
             landscape: false,
+            rotation_lock: None,
             fine_sizes: false,
             dark: false,
             about: false,

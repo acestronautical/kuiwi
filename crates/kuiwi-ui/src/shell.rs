@@ -571,7 +571,7 @@ impl<H: Host> Shell<H> {
                     self.host.look_for_update();
                 }
             }
-            Some(Update::Newer { version, size, .. }) if version != plan.skip && is_past(plan.quiet_until, 7 * DAY) && self.is_calm() => {
+            Some(Update::Newer { version, size, .. }) if version != plan.skip && is_past(plan.quiet_until, 7 * DAY) && self.is_calm() && self.host.status().can_update() => {
                 // Closing it in any way is enough for today.
                 self.updates_mut().quiet_until = now + DAY;
                 self.offer_newer(&version, size);

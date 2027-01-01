@@ -2,6 +2,7 @@
 
 mod checks;
 mod hardware;
+mod turning;
 mod wifi;
 
 use std::{
@@ -16,6 +17,7 @@ use kuiwi_ui::PowerChoice;
 use crate::before::{self, Before};
 
 pub use hardware::Kobo as Device;
+pub use turning::has_sensor;
 
 pub const DRIVE: &str = "/mnt/onboard";
 pub const BOOKS: &str = DRIVE;

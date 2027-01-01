@@ -92,6 +92,8 @@ pub struct Places {
 
 pub struct Machine<D> {
     pub device: D,
+    /// Whether it is upside down, where it can tell.
+    pub flipped: Option<bool>,
     pub shelf: Shelf,
     pub extras: Extras,
     style: PageStyle,
@@ -171,7 +173,7 @@ impl<D: Hardware> Machine<D> {
         shelf.leave_out = folders.fonts.iter().chain([&folders.dictionaries]).cloned().collect();
         let fetcher = Fetcher::new(folders.fonts, folders.dictionaries, extras.indexes().into());
         let catalog = Catalog::new(shelf.folder().join("Downloads"));
-        Ok(Self { catalog, uploads: Uploads::default(), sync, history, history_pending: false, shown: false, drive: places.extras.clone(), fetcher, sorted: None, device, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
+        Ok(Self { catalog, uploads: Uploads::default(), sync, history, history_pending: false, shown: false, drive: places.extras.clone(), fetcher, sorted: None, device, flipped: None, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
     }
 
     fn save_history(&mut self) -> Result<()> {
@@ -208,7 +210,7 @@ fn looks(settings: &Settings, place: &str) -> String {
 
 impl<D: Hardware> Host for Machine<D> {
     fn status(&self) -> Status {
-        Status { storage: self.shelf.storage(), has_web: self.web.is_some(), ..self.device.status() }
+        Status { storage: self.shelf.storage(), has_web: self.web.is_some(), flipped: self.flipped, ..self.device.status() }
     }
 
     fn set_lights(&mut self, lights: Lights) {
@@ -679,11 +681,12 @@ mod tests {
     #[derive(Default)]
     struct Alone {
         airplane: Rc<Cell<bool>>,
+        battery: u8,
     }
 
     impl Hardware for Alone {
         fn status(&self) -> Status {
-            Status::default()
+            Status { battery: self.battery, ..Status::default() }
         }
         fn set_lights(&mut self, _: Lights) {}
         fn set_airplane(&mut self, on: bool) {
@@ -908,7 +911,7 @@ mod tests {
         let places = Places { books: vec![folder.join("documents")], data: folder.join("data"), extras: folder.clone(), home: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
         let turns_on = |after: Option<u32>, receiving: bool, asleep: &[u64]| {
             let airplane = Rc::new(Cell::new(false));
-            let mut machine = Machine::new(Alone { airplane: airplane.clone() }, &places, PageStyle::new(600, 800, 150), None).unwrap();
+            let mut machine = Machine::new(Alone { airplane: airplane.clone(), ..Alone::default() }, &places, PageStyle::new(600, 800, 150), None).unwrap();
             machine.receive(receiving);
             let mut shell = Shell::new(machine, Settings { airplane_after: after, ..Settings::default() });
             asleep.iter().for_each(|minutes| shell.slept(Duration::from_secs(60 * minutes)));
@@ -956,16 +959,18 @@ mod tests {
         let none = folder.join("none");
         let places = Places { books: vec![folder.join("documents")], data: folder.join("data"), extras: folder.clone(), home: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
         // Returns the settings after a quiet moment with version 9 around.
-        let after = |updates: Updates| {
-            let machine = Machine::new(Alone::default(), &places, PageStyle::new(600, 800, 150), None).unwrap();
+        let charged = |battery: u8, updates: Updates| {
+            let machine = Machine::new(Alone { battery, ..Alone::default() }, &places, PageStyle::new(600, 800, 150), None).unwrap();
             machine.updater.as_ref().unwrap().pretend(Update::Newer { version: "9".into(), size: 1, notes: vec![] });
             let mut shell = Shell::new(machine, Settings { updates, ..Settings::default() });
             shell.idle().unwrap();
             shell.settings().updates.clone()
         };
+        let after = |updates: Updates| charged(51, updates);
         let on = || Updates { check: true, ..Updates::default() };
         let told = after(on());
         assert!(told.quiet_until > 0, "it said so");
+        assert_eq!(charged(50, on()), on(), "it waits for more charge");
         assert_eq!(after(told.clone()), told, "that is enough for today");
         for quiet in [Updates { skip: "9".into(), ..on() }, Updates::default()] {
             assert_eq!(after(quiet.clone()), quiet);

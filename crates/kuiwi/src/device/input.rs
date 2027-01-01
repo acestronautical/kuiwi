@@ -444,6 +444,14 @@ impl Hands {
         self.buttons.is_some() || self.about.five_way()
     }
 
+    /// Whether it says when someone turns it over.
+    pub fn feels_turns(&self) -> bool {
+        #[cfg(feature = "kobo")]
+        return crate::kobo::has_sensor();
+        #[cfg(not(feature = "kobo"))]
+        self.motion.is_some()
+    }
+
     pub fn files(&self) -> Vec<RawFd> {
         let devices = [self.screen.as_ref(), self.buttons.as_ref(), self.motion.as_ref()].into_iter().flatten();
         let news = self.news.iter().map(|news| news.file.as_raw_fd());

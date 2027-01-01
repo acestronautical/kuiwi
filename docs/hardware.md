@@ -220,7 +220,9 @@ try zero in a dark room, wake the reader and raise the brightness again.
 
 The [Kindle sensor mappings](https://github.com/koreader/koreader/blob/f2b9777d223179e4c208c2c845d1c6bf3d11d4f3/frontend/device/kindle/device.lua#L1429-L1573)
 and [Kobo control events](https://github.com/koreader/koreader/blob/f2b9777d223179e4c208c2c845d1c6bf3d11d4f3/frontend/device/kobo/device.lua#L1205-L1237)
-follow KOReader. The new paths have only been tested with simulated events.
+follow KOReader. The Forma's MMA8652 only reports turns once `pl_cfg` is set, which Kobo's
+software skips while its rotation is locked, so Kuiwi sets it. This works on a Forma 380.
+The KX122 reports them from the start. Other paths have only been tested with simulated events.
 On an original Oasis, Scribe or either Elipsa, turn the reader upside down and
 hold it still for a second. Repeat in landscape with a book open. Kuiwi flips
 within the selected orientation; it doesn't switch between portrait and landscape

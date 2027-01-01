@@ -45,7 +45,7 @@ and read the [setup guide](https://acestronautical.github.io/unkindle/guide.html
 - **Kobo:** no jailbreak needed.
 - **Both:** use Chrome or Edge on a computer. The reader must appear as a USB drive.
 
-Tested on **Kindle Oasis 3 (2019), Kindle Voyage and Kobo Libra 2**. Other models may work.
+Tested on **Kindle Oasis 3 (2019), Kindle Voyage, Kobo Libra 2 and Kobo Forma**. Other models may work.
 Check the [hardware notes](docs/hardware.md) for yours.
 
 ## From the workbench

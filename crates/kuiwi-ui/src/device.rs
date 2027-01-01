@@ -176,6 +176,11 @@ impl Clock {
 }
 
 impl Status {
+    /// One that runs out halfway through an update may leave nothing that starts.
+    pub(crate) fn can_update(&self) -> bool {
+        self.battery > 50
+    }
+
     pub(crate) fn can_share_drive(&self) -> bool {
         self.unkindle && self.mass_storage && !self.mtp && !self.ssh_cable
     }
@@ -212,6 +217,8 @@ pub struct Status {
     pub lights: Lights,
     /// Whether there are page buttons.
     pub buttons: bool,
+    /// Whether the picture is upside down, where there is a motion sensor to turn it.
+    pub flipped: Option<bool>,
     /// Bytes free for books, and in all.
     pub storage: Option<(u64, u64)>,
     /// Whether there is a web browser.

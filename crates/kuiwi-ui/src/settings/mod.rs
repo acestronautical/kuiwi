@@ -167,6 +167,7 @@ enum Action {
     Kiwi,
     Marks,
     WholeDay,
+    RotationLock(Option<bool>),
     AutoTime,
     /// One of `ZONES`, or the device's own.
     Zone(Option<usize>),
@@ -619,6 +620,7 @@ impl SettingsScreen {
             Action::Marks => settings.marks = Some(!settings.marks()),
             Action::Flashes(pages) => settings.flash_every = pages,
             Action::CheckUpdates => settings.updates.check = !settings.updates.check,
+            Action::RotationLock(way) => settings.rotation_lock = way,
             Action::WholeDay => settings.whole_day_clock = !settings.whole_day_clock,
             Action::AutoTime => settings.auto_time = !settings.auto_time,
             Action::Zone(index) => settings.zone = index.map(|index| ZONES[index].1.into()),
@@ -1121,6 +1123,22 @@ mod tests {
         status.mtp = true;
         assert_eq!(choose(1, &status), UsbTransfer::ChargeOnly);
         assert_eq!(choose(0, &status), UsbTransfer::Automatic);
+    }
+
+    #[test]
+    fn rotation_lock_keeps_the_way_it_is_held_and_needs_a_sensor() {
+        let mut canvas = Canvas::new(600, 800, 200);
+        let (mut screen, mut settings) = (SettingsScreen::new(), Settings::default());
+        screen.open(Page::Screen);
+        let mut tap = |flipped: Option<bool>| {
+            screen.draw(&mut canvas, &settings, &Status { flipped, ..Status::default() });
+            let (area, _) = *screen.touch.iter().find(|(_, a)| matches!(a, super::Action::RotationLock(_)))?;
+            screen.input(&canvas, &mut settings, Input::Tap { x: 200.0, y: (area.y + area.h / 2.0) * canvas.scale() });
+            Some(settings.rotation_lock)
+        };
+        assert_eq!(tap(None), None);
+        assert_eq!(tap(Some(true)), Some(Some(true)));
+        assert_eq!(tap(Some(true)), Some(None));
     }
 
     #[test]

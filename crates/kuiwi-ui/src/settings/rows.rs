@@ -258,6 +258,10 @@ impl SettingsScreen {
                         Action::Open(Page::Appearance),
                     ),
                 ];
+                if let Some(flipped) = status.flipped {
+                    let locked = settings.rotation_lock.is_some();
+                    rows.push(Row::switch("Rotation lock", "", locked, Action::RotationLock((!locked).then_some(flipped))));
+                }
                 if status.lights.brightness.is_some() {
                     let warm = status.lights.warmth.is_some();
                     rows.push(Row::more(

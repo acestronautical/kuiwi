@@ -11,7 +11,7 @@ use std::{
 use anyhow::{Context, Result};
 use kuiwi_ui::{BRIGHTEST, Blocked, Brand, Clock, Lights, Status, Wireless, state::Settings};
 
-use super::{checks, shares_drive, wifi::Wifi};
+use super::{checks, shares_drive, turning::Turning, wifi::Wifi};
 use crate::{
     backoff::Backoff,
     device::{Lately, Heat, Time, accessories, address, kobo_light::{self, Channels, mixer}, ssh, supply},
@@ -170,6 +170,7 @@ pub struct Kobo {
     lights_file: PathBuf,
     lights_kept: Lights,
     buttons: bool,
+    turning: Turning,
     battery: Option<PathBuf>,
     heat: Heat,
     cable: Option<PathBuf>,
@@ -208,12 +209,16 @@ impl Kobo {
         println!("lights: {lights:?}, {:?}, {:?}, {:?}", lamps.white, lamps.warmth, lamps.channels);
         let (battery, cable) = (supply(&["Battery"], "capacity"), supply(&["Mains", "USB", "USB_DCP", "USB_CDP"], "online"));
         println!("battery: {battery:?}, cable: {cable:?}");
+        let turning = Turning::find(Path::new("/sys"));
+        // It only tells when that changes, and may be on already.
+        turning.listen(false);
+        turning.listen(true);
         let wifi = Wifi::new(data);
         let mass_storage = std::env::var("UNKINDLE_USB_PRODUCT").as_deref() != Ok("unknown")
             && std::env::var_os("PLATFORM").is_some_and(|platform| crate::usb::kobo_storage(&Path::new("/drivers").join(platform)));
         let ssh_home = data.parent().filter(|home| ssh::program(home).is_file()).map(Path::to_path_buf);
         Self { model: model.into(), ambient_reference: None, cover_battery: accessories::cover_level(Path::new("/sys"), model),
-            rest: Rest::Awake, restless: Backoff::new(Duration::from_secs(2), Duration::from_secs(5 * 60)), wifi, lamps, lights, lights_file, lights_kept: lights, buttons, battery, cable, mass_storage, plugged: Lately::new(), mtp: Lately::new(), ssh: Lately::new(), signal: Signal::find(), level: (100, false), heat: Heat::default(), online: false, time: Time::default(), ssh_home, say, started: Instant::now() }
+            rest: Rest::Awake, restless: Backoff::new(Duration::from_secs(2), Duration::from_secs(5 * 60)), turning, wifi, lamps, lights, lights_file, lights_kept: lights, buttons, battery, cable, mass_storage, plugged: Lately::new(), mtp: Lately::new(), ssh: Lately::new(), signal: Signal::find(), level: (100, false), heat: Heat::default(), online: false, time: Time::default(), ssh_home, say, started: Instant::now() }
     }
 
     /// Reads what changes by itself.
@@ -294,6 +299,7 @@ impl Kobo {
                     return Some(delay);
                 }
                 self.lamps.set(Lights { brightness: Some(0), auto: None, warmth: None });
+                self.turning.listen(false);
                 self.rest = Rest::Quieting(now, self.wifi.sleep());
             }
             Rest::Quieting(since, ref done) => {
@@ -344,7 +350,12 @@ impl Kobo {
             println!("wake: infrared touch: {e}");
         }
         self.lamps.set(self.lights);
+        self.turning.listen(true);
         self.wifi.wake();
+    }
+
+    pub fn is_flat(&self) -> bool {
+        self.turning.is_flat()
     }
 
     pub fn stay_awake(&self) {}

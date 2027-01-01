@@ -308,6 +308,10 @@ impl Kindle {
         kindle
     }
 
+    pub fn is_flat(&self) -> bool {
+        false
+    }
+
     fn ask(&self, job: Job) {
         // The thread only ends with Kuiwi.
         let _ = self.jobs.send(job);
