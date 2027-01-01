@@ -19,7 +19,7 @@ rm -rf target/page
 out=target/page/demo
 mkdir -p "$out/documents" "$out/assets/fonts" "$out/assets/dictionary"
 cp -R demo/site/. target/page/
-cp assets/icon.svg assets/kiwi-coffee.png docs/oasis-library.jpg docs/oasis-page.jpg docs/workbench.jpg target/page/
+cp assets/icon.svg assets/kiwi-coffee.png docs/oasis-library.jpg docs/libra-2-page.jpg docs/workbench.jpg target/page/
 cp -R demo/index.html demo/page.css demo/page.js demo/worker.js demo/wasi assets/icon.svg LICENSE "$out/"
 cp demo/books/*.epub "$out/documents/"
 cp assets/dictionary/english.dict assets/dictionary/LICENSE.md "$out/assets/dictionary/"

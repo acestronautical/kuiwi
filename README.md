@@ -8,8 +8,9 @@ You can read EPUBs, send books from Calibre and read offline without an account.
 [Home](https://acestronautical.github.io/kuiwi/) · [Interactive demo](https://acestronautical.github.io/kuiwi/demo/) · [Reader guide](https://acestronautical.github.io/kuiwi/guide/) · [Install](https://acestronautical.github.io/unkindle/)
 
 <p>
-  <img src="docs/oasis-library.jpg" width="39%" alt="Kuiwi’s library on a Kindle Oasis">
-  <img src="docs/oasis-page.jpg" width="39%" alt="Reading with the menu open on the same Oasis">
+  <img src="docs/oasis-library.jpg" width="32%" alt="Kuiwi’s library on a Kindle Oasis">
+  <img src="docs/libra-2-page.jpg" width="32%" alt="Reading with Kuiwi’s menu open on a Kobo Libra 2">
+  <img src="docs/oasis-page.jpg" width="32%" alt="Reading with the menu open on a Kindle Oasis">
 </p>
 
 ## Reading with Kuiwi
