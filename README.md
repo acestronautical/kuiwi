@@ -60,6 +60,10 @@ If you use two readers, see [what sync shares](https://acestronautical.github.io
 
 I started Kuiwi because I liked the screen and buttons on my 2019 Kindle Oasis, but I didn't want a storefront on it.
 
+A good screen can outlast the store behind it. In May 2026, [Amazon ended downloads and registration](https://www.amazon.com/gp/help/customer/display.html?nodeId=TRXsYxKJr4WTdsVs2P)
+for Kindles released in 2012 or earlier. Kuiwi can't run on those models. On supported readers,
+you can keep adding and reading your own books without depending on a store.
+
 <img src="docs/workbench.jpg" width="78%" alt="Readers and cables on the desk where Kuiwi is tested">
 
 [What is planned](ROADMAP.md) · [Working on it](CONTRIBUTING.md)
