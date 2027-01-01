@@ -2,8 +2,8 @@
 
 # Kuiwi
 
-**Open your library, not a shop.** Kuiwi is a free, open-source reading interface for Kindle and Kobo.
-Read your own EPUBs, send books from Calibre and use the page buttons on your reader. No account required.
+Kuiwi is a free, open-source reading app for Kindle and Kobo. It opens straight to your library.
+You can read EPUBs, send books from Calibre and read offline without an account.
 
 [Home](https://acestronautical.github.io/kuiwi/) · [Interactive demo](https://acestronautical.github.io/kuiwi/demo/) · [Reader guide](https://acestronautical.github.io/kuiwi/guide/) · [Install](https://acestronautical.github.io/unkindle/)
 
@@ -14,42 +14,46 @@ Read your own EPUBs, send books from Calibre and use the page buttons on your re
 
 ## Reading with Kuiwi
 
-- Set your font, spacing and margins, look up a word, highlight passages and export notes.
-- Read DRM-free EPUB, MOBI, AZW3, PDF, FB2, HTML, text and comics (CBZ, CBR, CBT). KFX is not supported.
-- Keep reading offline or opt into progress sync. Kiwi, an optional little bird, has a library of his own.
+Choose a font, adjust the margins and line spacing, and save your settings as a theme.
+Hold a word to look it up. You can also highlight passages and export your notes as a text file.
 
-## Moving Kiwi between readers (1.9.9 and later)
+Kuiwi opens DRM-free EPUB, MOBI, AZW3, PDF, FB2, HTML, plain text and comics (CBZ, CBR, CBT).
+It can't open KFX or remove DRM.
 
-In **Settings → Extras → Sync your place**, sign in to the same KOReader sync account on both readers.
-Choose **Send Kiwi** on the first reader. Wait for verification, then choose **Receive Kiwi** on the other
-and check the date and book count before replacing its burrow. Its reading list is combined with the incoming
-list. Book files, bookmarks, notes, reading positions and per-book page credit are not part of the transfer.
+<p>
+  <img src="docs/library.png" width="32%" alt="Library grid with book covers and reading progress">
+  <img src="docs/reading.png" width="32%" alt="A page of Pride and Prejudice in Kuiwi">
+  <img src="docs/fonts.png" width="32%" alt="Font picker with each typeface shown in its own lettering">
+</p>
 
-This is a manual snapshot, not a merge of purchases or coins. Each send replaces the account's previous copy.
-Send from one reader at a time. The server can read the burrow and visible reading history (titles, authors,
-ISBNs and dates). Signing out does not delete the server copy. Normal progress sync never sends this snapshot.
-Some servers may limit the size of progress notes.
+## Can I install it?
 
-## Installing it
+[Unkindle](https://acestronautical.github.io/unkindle/guide.html) installs Kuiwi and starts it when you turn on
+your reader. Installation is experimental. Your computer must see the reader as a writable USB drive.
+If it only appears as an MTP device, the installer can't use it. Kindles need a jailbreak. Kobos don't.
 
-Read the [Unkindle setup guide](https://acestronautical.github.io/unkindle/guide.html) before installing.
-Unkindle manages startup and recovery. Installation is experimental and needs a writable USB drive,
-not MTP. A Kindle has to be jailbroken first. A Kobo does not.
-
-For temporary recovery, try seven quick power presses. On a Kobo with page buttons, hold one at startup.
-
-| | |
+| Reader | What we've tested |
 |---|---|
 | Kindle Oasis 3, Kindle Voyage, Kobo Libra 2 | Tested |
-| Kindle Oasis 2, Paperwhite 3 and 4 | Not tested, but should work |
-| Kobo Forma 32GB | 1.9.8 candidate: touch, buttons, sleep/wake and Wi-Fi tested |
+| Kindle Oasis 2, Paperwhite 3 and 4 | Not yet tested |
+| Kobo Forma 32GB | Touch, buttons, sleep/wake and Wi-Fi tested |
 | Kobo Mini | Experimental: boots, but stability and Wi-Fi are not verified |
 | Other models | See the [hardware inventory](docs/hardware.md) for limitations. |
 
+Read the [recovery instructions](https://acestronautical.github.io/unkindle/guide.html#recovery) before installing.
+Already using Kuiwi? Check for updates in **Settings → About Kuiwi**. This updates the app, not Unkindle.
+
+## Kiwi's burrow
+
+When you finish a book, a little bird named Kiwi takes a copy home. Visit **Settings → Extras → Kiwi**
+and you might find him reading it over breakfast. There's nothing you need to do for him.
+
+If you use two readers, you can [move Kiwi between them](https://acestronautical.github.io/kuiwi/guide/#kiwi).
+This sends your visible reading history to your sync server. Syncing your place alone doesn't send the burrow.
+
 ## From the workbench
 
-This started with a 2019 Oasis and a wish to keep the hardware without the storefront.
-Turn on airplane mode before restarting if you want to stay offline: the original software can run before Kuiwi starts.
+I started Kuiwi because I liked the screen and buttons on my 2019 Kindle Oasis, but I didn't want a storefront on it.
 
 <img src="docs/workbench.jpg" width="78%" alt="Readers and cables on the desk where Kuiwi is tested">
 
@@ -61,6 +65,6 @@ Kuiwi is [AGPL-3.0-or-later](LICENSE), and its [web browser](web) is a separate 
 [cre-rust](https://github.com/frankyifei/cre-rust) ([changes](vendor/CHANGES.md)), [FBInk](https://github.com/NiLuJe/FBInk) (GPL-3.0-or-later),
 [Primitive Browser](https://github.com/PrimitiveOS/kindle-primitive-browser) and [Blitz](https://github.com/DioxusLabs/blitz)
 ([changes](web/vendor/CHANGES.md)). The [fonts](assets/fonts), [dictionary](assets/dictionary/LICENSE.md) and
-[Lucide icons](assets/icons/LUCIDE-LICENSE) have their own licences. Some AI image assets are used for the kiwi pet.
+[Lucide icons](assets/icons/LUCIDE-LICENSE) have their own licences. Some of Kiwi's illustrations were made with AI.
 
 Not affiliated with Amazon or Kobo.

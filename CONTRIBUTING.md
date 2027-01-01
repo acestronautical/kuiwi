@@ -8,8 +8,7 @@ You need [Rust](https://rustup.rs) 1.99 or later.
 cargo run --release -- ~/Books
 ```
 
-Give it a folder for a library, or one book to open it straight away. **Delete** in the library deletes the real file, so
-try it on copies.
+Pass a folder to open a library or a file to open one book. **Delete removes the actual file.** Use copies for testing.
 
 Then open http://127.0.0.1:8780/. Click to tap, drag to swipe, hold down on a word to select it, and use the arrow keys as
 page buttons. Add `--screen 758x1024@212` to see it on an older Kindle's screen.
@@ -22,15 +21,15 @@ To save a picture instead, give it steps:
 cargo run --release -- book.epub --do page:12 --do shot:page.pgm
 ```
 
-To see what Kuiwi takes over from a Kindle's own software, give it the Kindle's drive, or a copy, and its library `/var/local/cc.db`:
-`--take-over DRIVE cc.db`.
+Use a copy of the reader's drive for these import tests:
 
-To see it put away what is in the folder `Add to Kuiwi`, give it a folder that stands in for the drive: `--sort DRIVE`. It moves files there.
+- `--take-over DRIVE cc.db` tests the Kindle import with a copy of its library database (`/var/local/cc.db`).
+- `--sort DRIVE` moves files out of `Add to Kuiwi` into their destination folders.
 
 The web browser is a program of its own, and only shows up in the menus once it is built, with
 `cd web && cargo build --release`.
 
-## Working on it
+## Building and testing
 
 The release workflow runs the whole workspace test suite without debug symbols or incremental build files.
 To use the same settings locally, run `CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 cargo test --locked --workspace`.

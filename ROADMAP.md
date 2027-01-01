@@ -1,34 +1,25 @@
 # Roadmap
 
-What is left to do for Kuiwi and [Unkindle](https://github.com/acestronautical/unkindle). Finished things are in the [list of changes](CHANGELOG.md).
-
-The aim: turn on an e-reader and see your books. Pick one, and it opens where you left off, with sharp text and pages that turn at once.
-Nothing needs an account or talks to Amazon or Kobo. New things stay out of the way until someone wants them.
+Plans for Kuiwi and [Unkindle](https://github.com/acestronautical/unkindle). See the [changelog](CHANGELOG.md) for what’s already available.
 
 ## Next
 
-The kiwi without rough edges, books that open at once, and making sure that what is new in 1.8 works.
-
-### The kiwi's life
-
-It never gets sick, sad or hungry when you do not read, and says next to nothing.
-
-- [ ] Seeing how it feels over weeks of real reading: how often it comes by, what things cost, and whether anything repeats too soon
-
-- [ ] Going out now and then, to the forest or the library, and bringing something home
-
 ### Opening books
 
-- [ ] The first page of a new book without a wait: only what it needs is laid out before it shows, and the rest while it is read
-- [ ] The same for going back into the middle of a long chapter
-- [ ] Every page exactly as before. That is compared on many books.
+- [ ] Reduce the wait for the first page of a new book and for reopening a long chapter halfway through.
+- [ ] Compare page breaks across a range of books before and after layout changes.
 
-### What 1.8 brought, on real devices
+### Testing on readers
 
-- [ ] Syncing a place between two e-readers, through KOReader's server and one of your own
-- [ ] The reading list in StoryGraph and the others
-- [ ] A cloud drive on an e-reader, and not only on a computer
-- [ ] Finding Calibre in more homes, also where its port was changed
+- [ ] Sync a reading position between two readers using both KOReader’s server and a self-hosted server.
+- [ ] Check that StoryGraph and other reading trackers import the exported reading list correctly.
+- [ ] Test WebDAV transfers on readers as well as on a computer.
+- [ ] Test Calibre discovery on more home networks, including installations that use a different port.
+
+### Kiwi
+
+- [ ] Check how often Kiwi visits, how long he saves for each purchase and how often scenes repeat over several weeks of reading.
+- [ ] Let Kiwi explore the forest and occasionally bring something home.
 
 ## After that
 
@@ -47,7 +38,7 @@ It never gets sick, sad or hungry when you do not read, and says next to nothing
 ## Getting and looking after books
 
 - [ ] Highlights, notes and bookmarks from the original software, as is done for how far each book was read
-- [ ] Making sure that Calibre notices over a cable what was deleted in Kuiwi. It should already.
+- [ ] Check that Calibre notices books deleted in Kuiwi the next time the reader connects over USB.
 - [ ] Saving a changed cover and details into the EPUB itself, for those who want that
 - [ ] More than one cloud drive, and drives without WebDAV, if there is a way that needs no account of ours with their makers
 - [ ] Other book servers, such as Calibre-Web and Kavita, if people ask for them
@@ -82,7 +73,7 @@ It stays on your e-reader, and services only ever get a copy.
 
 ## Less Amazon
 
-- [ ] Keeping its software off the internet from the first moment of every start. Restarting from Kuiwi's power menu already does.
+- [ ] Keep Amazon's software offline from the start of every boot, before Unkindle takes over.
 - [ ] Our own Wi-Fi and power management
 - [ ] Last of all: only the kernel and hardware setup, and then Kuiwi. [Inkwell](https://github.com/pragyaangaur/inkwell) does this on the
       Paperwhite 3 and 4. It has to go back to Amazon's software by itself when a start fails.
@@ -91,17 +82,16 @@ It stays on your e-reader, and services only ever get a copy.
 
 - [ ] Offering [our changes](vendor/CHANGES.md) to the projects they are for. First [parley](https://github.com/linebender/parley), where a small
       one makes laying out text about a fifth faster, then [cre-rust](https://github.com/frankyifei/cre-rust).
-- [ ] Replacing packages that nobody looks after any more. None has a known hole.
+- [ ] Replace unmaintained dependencies.
 
 ## Telling people
 
-First it has to work for people we do not know, on models we do not have. Then, one place at a time, so that there is time to answer.
+Start with a few testers per model so we can follow up on problems before recommending installation more widely.
 
 - [ ] A short video: from the original software to reading in Kuiwi, on a real e-reader
 - [ ] Pictures of both side by side, and what is different, on the setup page
 - [ ] Answers to what everyone asks first: can I go back, what happens to my books and my place in them, is it allowed, what if something
       goes wrong, does it run on mine
-- [ ] A few testers for each model, found where people already talk about these devices, before anything larger
 - [ ] A thread on [MobileRead](https://www.mobileread.com/forums/), where most of those who know these devices are
 - [ ] The lists and wikis that people find by themselves, such as the one for Kindle modding and the awesome lists on GitHub
 - [ ] Reddit, for Kindles, for Kobos and for e-readers in general, each by its own rules on showing your own work
@@ -112,7 +102,7 @@ First it has to work for people we do not know, on models we do not have. Then, 
 ## Not planned
 
 - Collections and tags
-- Reading statistics as charts, goals and streaks. The kiwi is for that.
+- Reading goals, streaks and statistics dashboards
 - To-do lists, habit trackers, calculators, chatbots and an app store
 - Converting books or combining several into one, as Calibre does it better
 - Goodreads, LibraryThing, of which Amazon owns a part, or any account with Amazon

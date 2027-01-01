@@ -1,9 +1,10 @@
 # Hardware inventory
 
-These are hardware profiles, not a list of supported devices. The setup page may
-identify a reader even when Kuiwi cannot run on it. A release still needs a
-working startup and recovery path, a compatible CPU and kernel, display, input,
-power management and USB. Kuiwi renders in grayscale, including on colour panels.
+**Recognised does not mean tested.** The installer can identify some readers that
+cannot run Kuiwi. Check the notes for your exact model before installing.
+Kuiwi displays books in grayscale, even on colour screens.
+
+[Kobo](#kobo) · [Kindle](#kindle) · [USB transfers](#usb-transfers)
 
 The reader binaries and Unkindle's native helpers target 32-bit ARMv7-A with
 VFPv3 and NEON. The Kindle preflight and Kobo startup check the kernel's CPU
@@ -83,6 +84,18 @@ Identifying a USB device or drawing at its resolution does not establish support
 
 ## USB transfers
 
+We tested USB mass storage on the Kindle Oasis 3, Kobo Libra 2 and Kobo Forma 32 GB.
+On each reader, we sent an EPUB using Calibre's device driver, checked the file
+byte for byte, ejected the drive and opened the book in Kuiwi. This tests file
+transfer, not Calibre's format conversion or metadata updates.
+
+The browser installer requires a writable USB drive. If the computer sees only
+an MTP device, Calibre may recognise it, but the installer cannot use it.
+If Kuiwi is already installed, use **Settings > Extras > Calibre > Connect as device**
+to transfer books over the local Wi-Fi network.
+
+### Driver and firmware notes
+
 On the Mini running 3.4.1 (kernel `2.6.35.3-850-gbc67621+`), the running
 kernel configuration explicitly disables GadgetFS, FunctionFS and configfs.
 Neither backend of the experimental responder can run there. The stock USB
@@ -107,10 +120,7 @@ On Kobo, Kuiwi checks for a nonempty `g_mass_storage.ko` or legacy
 Unkindle checks again before unmounting. This does not prove the module
 can load or that a computer will mount the exported drive.
 
-The browser installer requires a writable USB drive. Stock Calibre discovery
-over MTP does not provide that drive. For an existing installation, **Settings > Extras > Calibre >
-Connect as device** uses Calibre's wireless connection on a local network.
-It is not turned on by connecting a cable.
+### Experimental MTP tests
 
 Calibre 9.21.0's Linux MTP driver sent, listed, retrieved and deleted a test
 EPUB through Unkindle's experimental responder on a virtual Linux USB
@@ -121,14 +131,6 @@ An experimental RAM-only FunctionFS responder on the Forma 32GB (4.38.23429)
 appeared in macOS but did not open in Calibre. Rebinding the suspended USB
 controller with the cable attached triggered a kernel fault. Do not use that
 experimental path. This was separate from Kobo's normal USB mass storage.
-
-Kuiwi and Unkindle check for the Kindle configfs gadget
-`/sys/kernel/config/usb_gadget/mtpgadget` and for `ffs.mtp` or `mtp.*` functions
-under other gadget names. If present, keep storage mounted
-and skip the disk handoff. This is a positive signal, not proof that every
-other firmware uses mass storage: an unrecognized function or a gadget created
-only on demand can escape detection. USB networking and charging alone do not
-provide file access. Kobo's USB storage driver is a separate backend.
 
 The [stock responder integration](https://github.com/danihrndzld/kindlemtp.koplugin/tree/2ac8cd1c30bb76113942ff48dbe76e31a9173f08)
 depends on Amazon's services and reports a control interface change in 5.19.
