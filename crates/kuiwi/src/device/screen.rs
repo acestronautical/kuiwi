@@ -232,14 +232,6 @@ impl Screen {
         file
     }
 
-    /// Flashes to white and waits for it, so that nothing of the last picture shows through the next.
-    pub fn blank(&mut self) -> Result<()> {
-        let white = vec![255; self.shown.len()];
-        self.show(&white, Area { x: 0, y: 0, w: 0, h: 0 }, |_| How::Flash)?;
-        self.wait();
-        Ok(())
-    }
-
     /// Redraws what is there.
     pub fn redraw(&mut self, area: Area, how: How) -> Result<()> {
         // Updates that come during a flash can get lost.

@@ -2,6 +2,10 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.9.99
+
+- Opening Kiwi's burrow flashes the screen once again, not twice
+
 ## 1.9.98
 
 - Kiwi grows a fern, saves for a cactus and coaxes a vine up the bookcase and across the burrow wall

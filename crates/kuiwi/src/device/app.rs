@@ -110,14 +110,9 @@ impl App {
         let was_reading = std::mem::replace(&mut self.reading, reading);
         let place = self.shell.place();
         // Covers leave traces that only a flash takes away.
-        let from = std::mem::replace(&mut self.place, place);
-        let elsewhere = from != place;
+        let elsewhere = std::mem::replace(&mut self.place, place) != place;
         let tried = self.shell.refresh();
-        // One flash is not enough under the dark earth, where the edges of a menu would still show.
-        if matches!(place, Place::Burrow(_)) && !matches!(from, Place::Burrow(_)) {
-            self.screen.blank()?;
-        }
-        let (pages, due, rough) = (&mut self.pages, &mut self.due, &mut self.rough);
+        let (pages, due) = (&mut self.pages, &mut self.due);
         let shown = Instant::now();
         let area = self.screen.show(&self.panel, self.foot, |area| {
             if let Some(tried) = tried {
@@ -125,8 +120,6 @@ impl App {
             }
             if elsewhere {
                 (*pages, *due) = (0, false);
-                // Tidying what moved before would bring its outline back.
-                *rough = None;
                 return How::Flash;
             }
             if moving {
