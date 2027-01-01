@@ -5,6 +5,10 @@ use std::{
     fs::{self, File},
     io::BufReader,
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -109,6 +113,18 @@ pub struct Shelf {
     listed: HashMap<PathBuf, (String, Number)>,
     /// Those lists as they were when they were read.
     lists: Vec<(PathBuf, (u64, u64))>,
+    /// Stops the covers that are being made.
+    making: Option<Arc<AtomicBool>>,
+}
+
+impl Drop for Shelf {
+    fn drop(&mut self) {
+        self.stop_covers();
+    }
+}
+
+fn cover_name(id: &str, width: u32, height: u32) -> String {
+    format!("{id}-{width}x{height}-full")
 }
 
 pub fn now() -> u64 {
@@ -148,7 +164,7 @@ fn find(folder: &Path, leave_out: &[PathBuf], books: &mut Vec<PathBuf>) {
 
 impl Shelf {
     pub fn new(roots: Vec<PathBuf>, store: Store) -> Self {
-        Self { roots, leave_out: Vec::new(), index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new(), arrived: HashMap::new(), saved: None, before: None, listed: HashMap::new(), lists: Vec::new() }
+        Self { roots, leave_out: Vec::new(), index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new(), arrived: HashMap::new(), saved: None, before: None, listed: HashMap::new(), lists: Vec::new(), making: None }
     }
 
     fn info(&mut self, path: &Path, added: u64, entry: Option<&Entry>) -> BookInfo {
@@ -341,9 +357,47 @@ impl Shelf {
         }
     }
 
+    /// Makes the covers that are not there yet, one after the other. Each takes an e-reader a second or so.
+    pub fn prepare_covers<'a>(&mut self, paths: impl Iterator<Item = &'a Path>, width: u32, height: u32) {
+        let wanted: Vec<(PathBuf, String)> = paths.filter_map(|path| Some((path.into(), self.index.get(path)?.id.clone()))).filter(|(_, id)| !id.is_empty()).collect();
+        let (store, stop) = (self.store.clone(), Arc::<AtomicBool>::default());
+        if let Some(before) = self.making.replace(stop.clone()) {
+            before.store(true, Ordering::Relaxed);
+        }
+        let make = move || {
+            #[cfg(target_os = "linux")]
+            // SAFETY: only asks for less time for this thread, which Linux takes for a process of its own here.
+            unsafe {
+                libc::setpriority(libc::PRIO_PROCESS, 0, 19);
+            }
+            for (path, id) in wanted {
+                if stop.load(Ordering::Relaxed) {
+                    return;
+                }
+                let name = cover_name(&id, width, height);
+                if store.has_cover(&name) {
+                    continue;
+                }
+                let picked = store.picked_cover(&id).and_then(|file| fit_cover(&file, width, height));
+                let made = picked.or_else(|| cover(&path, width, height));
+                // Someone may have chosen another one meanwhile.
+                if !stop.load(Ordering::Relaxed)
+                    && !store.has_cover(&name)
+                    && let Err(e) = store.save_cover_ahead(&name, made.as_ref())
+                {
+                    eprintln!("covers: {e:#}");
+                    return;
+                }
+            }
+        };
+        if let Err(e) = std::thread::Builder::new().name("covers".into()).spawn(make) {
+            eprintln!("covers: {e}");
+        }
+    }
+
     pub fn cover(&mut self, path: &Path, width: u32, height: u32) -> Option<Page> {
         let id = self.id(path).ok()?;
-        let name = format!("{id}-{width}x{height}-full");
+        let name = cover_name(&id, width, height);
         if let Some(cover) = self.store.cover(&name) {
             return cover;
         }
@@ -355,7 +409,15 @@ impl Shelf {
         made
     }
 
+    fn stop_covers(&mut self) {
+        if let Some(making) = self.making.take() {
+            making.store(true, Ordering::Relaxed);
+        }
+    }
+
     pub fn change_details(&mut self, path: &Path, new: Option<&Offer>) -> Result<()> {
+        // So that none of an older choice comes after this.
+        self.stop_covers();
         let id = self.id(path)?;
         let mut chosen = Chosen::default();
         if let Some(new) = new {
@@ -524,6 +586,28 @@ mod tests {
         let mut shelf = open();
         shelf.take_over(look());
         assert_eq!((percent(&mut shelf, "old.md"), percent(&mut shelf, "new.md")), (0, 40));
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn covers_are_made_before_anyone_asks() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-ahead-{}", std::process::id()));
+        let books = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/books");
+        let mut shelf = Shelf::new(vec![books], Store::open(&folder).unwrap());
+        let found = shelf.books();
+        let known: Vec<_> = found.iter().map(|book| shelf.look_into(&book.path)).collect();
+        shelf.prepare_covers(known.iter().map(|book| book.path.as_path()), 60, 90);
+        let names: Vec<_> = known.iter().map(|book| cover_name(&shelf.id(&book.path).unwrap(), 60, 90)).collect();
+        for _ in 0..600 {
+            if names.iter().all(|name| shelf.store.has_cover(name)) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        for (book, name) in known.iter().zip(&names) {
+            let kept = shelf.store.cover(name).flatten().unwrap();
+            assert_eq!((kept.width, kept.height), (60, 90), "{}", book.title);
+        }
         fs::remove_dir_all(&folder).unwrap();
     }
 }

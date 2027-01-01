@@ -267,6 +267,25 @@ impl<H: Host> Shell<H> {
         self.look_again();
     }
 
+    /// Marks a book as read or unread, with its copies.
+    fn finish(&mut self, index: usize, finished: bool) -> Result<()> {
+        self.ready = None;
+        for index in self.library.with_copies(index) {
+            self.host.set_finished(&self.library.books[index], finished)?;
+        }
+        self.look_again();
+        Ok(())
+    }
+
+    fn leave_book(&mut self) -> Result<()> {
+        self.close_book()?;
+        // The kiwi carries the finished book home.
+        if self.settings.kiwi && self.host.tally().finished > self.settings.burrow.seen {
+            self.settings_screen = Some(SettingsScreen::burrow());
+        }
+        Ok(())
+    }
+
     fn close_book(&mut self) -> Result<()> {
         // The page is kept in a quiet moment.
         if let Some((_, reader)) = &mut self.reader {
@@ -776,7 +795,7 @@ impl<H: Host> Shell<H> {
                     let wanted = self.host.offered().swap_remove(index);
                     self.host.fetch(wanted.kind, &wanted.name);
                 }
-                settings::Wish::Calibre(_) | settings::Wish::Receive | settings::Wish::Fetch(_) | settings::Wish::LookForUpdate | settings::Wish::GetUpdate | settings::Wish::SyncSignIn { .. } | settings::Wish::Cloud | settings::Wish::CloudAddress | settings::Wish::Gutenberg | settings::Wish::Library => {
+                settings::Wish::Calibre(_) | settings::Wish::Receive | settings::Wish::Fetch(_) | settings::Wish::LookForUpdate | settings::Wish::GetUpdate | settings::Wish::SyncSignIn { .. } | settings::Wish::Cloud | settings::Wish::CloudAddress | settings::Wish::Server | settings::Wish::ServerAddress | settings::Wish::Gutenberg | settings::Wish::Library => {
                     self.online(Later::Settings(wish));
                 }
                 settings::Wish::Power(choice) => self.choose_in_settings(choice),
@@ -786,11 +805,11 @@ impl<H: Host> Shell<H> {
                 settings::Wish::SyncServer(address) => self.host.set_sync_server(&address),
                 settings::Wish::ForgetPast(n) => self.host.forget_past(n),
                 settings::Wish::ExportPast => match self.host.export_history() {
-                    Ok(name) => self.say("Your reading list is ready", format!("It is on the drive as {name}. To save it on a phone or a computer without a cable, open Extras, Send from phone.")),
+                    Ok(name) => self.say("Your reading list is ready", format!("It is on the drive as {name}. To save it on a phone or a computer without a cable, open Settings, Add books, Send from phone.")),
                     Err(e) => self.say("The list could not be saved", format!("{e:#}.")),
                 },
                 settings::Wish::KeepKiwi => match self.host.keep_kiwi() {
-                    Ok(name) => self.say("The kiwi is saved", format!("It is on the drive as {name}. To save it on a phone or a computer without a cable, open Extras, Send from phone.")),
+                    Ok(name) => self.say("The kiwi is saved", format!("It is on the drive as {name}. To save it on a phone or a computer without a cable, open Settings, Add books, Send from phone.")),
                     Err(e) => self.say("The kiwi could not be saved", format!("{e:#}.")),
                 },
                 settings::Wish::BringKiwi => match self.host.bring_kiwi() {
@@ -837,10 +856,12 @@ impl<H: Host> Shell<H> {
                 Outcome::Nothing => return Ok(false),
                 Outcome::Redraw => {}
                 Outcome::Library => {
-                    self.close_book()?;
-                    // It carries the finished book home.
-                    if self.settings.kiwi && self.host.tally().finished > self.settings.burrow.seen {
-                        self.settings_screen = Some(SettingsScreen::burrow());
+                    if !book.document && reader.may_be_finished() {
+                        // While the book is still there. The answer leaves it.
+                        let text = "It looks like you finished this book. This will only be asked once. Turning the last page of a book always marks it as read.";
+                        self.ask("Mark as Read?", text.into(), Question::Finished);
+                    } else {
+                        self.leave_book()?;
                     }
                 }
                 Outcome::Quick => self.quick = Some(Vec::new()),
@@ -889,11 +910,7 @@ impl<H: Host> Shell<H> {
                 self.look_again();
             }
             library::Wish::Finish(index, finished) => {
-                self.ready = None;
-                for index in self.library.with_copies(index) {
-                    self.host.set_finished(&self.library.books[index], finished)?;
-                }
-                self.look_again();
+                self.finish(index, finished)?;
             }
             library::Wish::Delete(index) => {
                 self.ready = None;
@@ -1014,7 +1031,7 @@ impl<H: Host> Shell<H> {
             if screen.is_past() {
                 screen.past = self.host.history();
             }
-            if screen.is_burrow() || screen.is_backup() {
+            if screen.is_burrow() || screen.is_backup() || screen.is_help() {
                 screen.tally = self.host.tally();
             }
             if screen.is_burrow() {

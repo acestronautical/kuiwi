@@ -231,7 +231,7 @@ impl Kf8Book {
                     .map(|style| format!(" style=\"{}\"", cre_book::html::escape_attr(&style)))
                     .unwrap_or_default()
             ));
-            body.push_str(trimmed);
+            body.push_str(&cre_book::html::close_empty_elements(trimmed));
             body.push_str("</section>\n");
         }
         if section_count == 0 {

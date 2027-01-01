@@ -86,7 +86,8 @@ impl Clerk {
     fn work(mut self) {
         let mut pushed_back = None;
         loop {
-            let every = if self.joining.is_some() { Duration::from_secs(1) } else { Duration::from_secs(30) };
+            // Otherwise there is nothing to do until someone asks.
+            let every = Duration::from_secs(if self.joining.is_some() { 1 } else { 60 * 60 });
             let job = match pushed_back.take() {
                 Some(job) => Ok(job),
                 None => self.jobs.recv_timeout(every),

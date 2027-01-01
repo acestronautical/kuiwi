@@ -6,15 +6,18 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use chrono::{DateTime, FixedOffset, Offset, TimeDelta, TimeZone, Utc};
+use chrono::{DateTime, FixedOffset, Offset, TimeZone, Utc};
 use chrono_tz::Tz;
 use kuiwi_ui::{Clock, state::Settings};
 
 use super::run;
-use crate::time;
+use crate::{backoff::Backoff, time};
 
-/// When a time server last answered, or was last asked in vain.
-type Asked = Option<(DateTime<Utc>, bool)>;
+/// When a time server was last asked, and when to ask again.
+struct Asked {
+    last: Option<(DateTime<Utc>, Duration)>,
+    again: Backoff,
+}
 
 pub struct Time {
     /// How far the device's own time is from UTC, and when that was asked. It changes twice a year in many places.
@@ -63,7 +66,7 @@ fn at(zone: &impl TimeZone, clock: Clock) -> Option<DateTime<Utc>> {
 
 impl Default for Time {
     fn default() -> Self {
-        Self { zone: zone(), zone_asked: Instant::now(), chosen: None, auto: false, asked: Arc::default() }
+        Self { zone: zone(), zone_asked: Instant::now(), chosen: None, auto: false, asked: Arc::new(Mutex::new(Asked { last: None, again: Backoff::new(Duration::from_secs(15 * 60), Duration::from_secs(4 * 60 * 60)) })) }
     }
 }
 
@@ -96,14 +99,11 @@ impl Time {
         let now = Utc::now();
         let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
         // By the clock itself, as others stand still while it sleeps.
-        let due = asked.is_none_or(|(when, good)| {
-            let since = now - when;
-            since < TimeDelta::zero() || since > if good { TimeDelta::days(1) } else { TimeDelta::minutes(15) }
-        });
+        let due = asked.last.is_none_or(|(when, wait)| (now - when).to_std().map_or(true, |since| since > wait));
         if !due {
             return;
         }
-        *asked = Some((now, false));
+        asked.last = Some((now, asked.again.again()));
         let asked = self.asked.clone();
         std::thread::spawn(move || match time::ask() {
             Ok(behind) => {
@@ -113,7 +113,9 @@ impl Time {
                         eprintln!("time: {e:#}");
                     }
                 }
-                *asked.lock().unwrap_or_else(PoisonError::into_inner) = Some((Utc::now(), true));
+                let mut asked = asked.lock().unwrap_or_else(PoisonError::into_inner);
+                asked.again.reset();
+                asked.last = Some((Utc::now(), Duration::from_secs(24 * 60 * 60)));
             }
             Err(e) => eprintln!("time: {e:#}"),
         });

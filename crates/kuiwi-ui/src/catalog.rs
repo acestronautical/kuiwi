@@ -1,4 +1,4 @@
-//! Books to download, from Project Gutenberg or someone's own Calibre or drive. It looks and works like the library.
+//! Books to download, from Project Gutenberg or someone's own Calibre, server or drive. It looks and works like the library.
 
 mod draw;
 
@@ -76,6 +76,8 @@ pub enum Origin {
     Gutenberg,
     Calibre,
     Cloud,
+    /// Whatever has a catalogue in OPDS. Its lists lead to further lists.
+    Server,
 }
 
 /// A file of a book.
@@ -98,6 +100,8 @@ pub struct Entry {
     pub cover: Option<String>,
     /// Where its files and what it is about can be found, if they are not here yet.
     pub more: Option<String>,
+    /// This is not a book but a further list, which is there.
+    pub folder: Option<String>,
     /// The best first.
     pub files: Vec<Source>,
     /// The name of its file, where there is nothing else to know it by.
@@ -122,6 +126,8 @@ pub enum Search {
     Calibre { text: String, sort: CalibreSort, descending: bool, library: Option<String>, address: Option<String>, login: Option<(String, String)> },
     /// What is there is only looked at once, unless this says to do it `again`.
     Cloud { text: String, sort: CloudSort, descending: bool, drive: CloudDrive, again: bool },
+    /// One of its lists, or else the first one or a search.
+    Server { text: String, server: CloudDrive, folder: Option<String> },
 }
 
 /// Why a list did not come.
@@ -230,6 +236,15 @@ struct Open {
     removing: Removing,
 }
 
+/// A list that led to the one on show.
+struct Level {
+    title: String,
+    folder: Option<String>,
+    entries: Vec<Entry>,
+    next: Option<String>,
+    list: List,
+}
+
 pub struct Catalog {
     /// Where the ways to the filters and the order are, if they are on the screen.
     tools: Option<(Rect, Rect)>,
@@ -238,6 +253,11 @@ pub struct Catalog {
     title: String,
     /// It closes once the address is typed.
     only_address: bool,
+    /// The list on show is this one of a server, and not its first.
+    folder: Option<String>,
+    /// What that is called.
+    heading: String,
+    above: Vec<Level>,
     entries: Vec<Entry>,
     /// The same books in the library, where they are there.
     owned: Vec<Option<PathBuf>>,
@@ -277,7 +297,7 @@ pub struct Catalog {
 fn address(typed: &str, from: Origin) -> Option<String> {
     let typed = typed.trim();
     // Folders on a drive may have spaces in their names.
-    let whole = if from == Origin::Cloud { typed.split('/').next().unwrap_or(typed) } else { typed };
+    let whole = if from != Origin::Calibre { typed.split('/').next().unwrap_or(typed) } else { typed };
     if typed.is_empty() || whole.contains(char::is_whitespace) {
         return None;
     }
@@ -287,13 +307,13 @@ fn address(typed: &str, from: Origin) -> Option<String> {
     let host = typed.split(['/', '?']).next().unwrap_or(typed);
     let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
     let (name, port) = host.split_once(':').map_or((host, None), |(name, port)| (name, Some(port)));
-    // Passwords for a drive only go without `https` where it says so, or at home.
-    let is_near = from != Origin::Cloud && port.is_some() || name.ends_with(".local") || !name.contains('.') || name.split('.').all(|part| part.parse::<u8>().is_ok());
+    // Passwords for a drive or a server only go without `https` where it says so, or at home.
+    let is_near = from == Origin::Calibre && port.is_some() || name.ends_with(".local") || !name.contains('.') || name.split('.').all(|part| part.parse::<u8>().is_ok());
     if !is_near {
         return Some(format!("https://{typed}"));
     }
     let end = typed.find(['/', '?']).unwrap_or(typed.len());
-    let port = if port.is_some() || from == Origin::Cloud { "" } else { ":8080" };
+    let port = if port.is_some() || from != Origin::Calibre { "" } else { ":8080" };
     Some(format!("http://{}{port}{}", &typed[..end], &typed[end..]))
 }
 
@@ -348,12 +368,20 @@ impl Catalog {
         Self { panel: Panel::Address, typed: settings.cloud.drive.address.clone(), ..Self::empty(Origin::Cloud) }
     }
 
+    /// The same for a server.
+    pub fn server(settings: &Settings) -> Self {
+        Self { panel: Panel::Address, typed: settings.server.at.address.clone(), ..Self::empty(Origin::Server) }
+    }
+
     fn empty(from: Origin) -> Self {
         Self {
             tools: None,
             from,
             title: String::new(),
             only_address: false,
+            folder: None,
+            heading: String::new(),
+            above: Vec::new(),
             entries: Vec::new(),
             owned: Vec::new(),
             compared: (0, 0, 0),
@@ -393,6 +421,7 @@ impl Catalog {
                 let cloud = &settings.cloud;
                 Search::Cloud { text, sort: cloud.sort, descending: cloud.descending, drive: cloud.drive.clone(), again }
             }
+            Origin::Server => Search::Server { text, server: settings.server.at.clone(), folder: self.folder.clone() },
             Origin::Calibre => {
                 let own = &settings.own_calibre;
                 let login = Some((own.name.clone(), own.password.clone())).filter(|(name, _)| !name.is_empty());
@@ -409,7 +438,7 @@ impl Catalog {
     fn start(&mut self, settings: &Settings) {
         // The first time, and after something went wrong.
         let again = self.number == 0 || self.failed.is_some();
-        self.title = settings.cloud.drive.title();
+        self.title = if self.from == Origin::Server { settings.server.title() } else { settings.cloud.drive.title() };
         self.number += 1;
         self.entries.clear();
         (self.loaded, self.failed, self.next) = (false, None, None);
@@ -417,6 +446,34 @@ impl Catalog {
         self.list = List::default();
         let search = self.wanted(settings, again);
         self.asks.push(Ask::List { number: self.number, search, next: None });
+    }
+
+    /// The same from the first list, or from a search.
+    fn start_over(&mut self, settings: &Settings) {
+        (self.folder, self.heading) = (None, String::new());
+        self.above.clear();
+        self.start(settings);
+    }
+
+    /// Goes to a further list. What led there stays, so that going back takes no time.
+    fn enter(&mut self, title: String, folder: String, settings: &Settings) {
+        self.above.push(Level {
+            title: std::mem::replace(&mut self.heading, title),
+            folder: self.folder.replace(folder),
+            entries: std::mem::take(&mut self.entries),
+            next: self.next.take(),
+            list: self.list,
+        });
+        self.start(settings);
+    }
+
+    fn leave(&mut self) -> bool {
+        let Some(level) = self.above.pop() else { return false };
+        self.number += 1;
+        (self.heading, self.folder, self.entries, self.next, self.list) = (level.title, level.folder, level.entries, level.next, level.list);
+        (self.loaded, self.failed, self.more, self.stuck) = (true, None, false, false);
+        self.owned.clear();
+        true
     }
 
     /// Takes in what the host has found. Returns whether the screen should be drawn again, or more.
@@ -500,6 +557,7 @@ impl Catalog {
                 return vec![("Language", of(&LANGUAGES, &free.language)), ("Subject", of(&SUBJECTS, &free.subject))];
             }
             Origin::Cloud => return vec![missing(settings.cloud.missing)],
+            Origin::Server => return vec![missing(settings.server.missing)],
             Origin::Calibre => {}
         }
         let own = &settings.own_calibre;
@@ -515,8 +573,12 @@ impl Catalog {
             (Origin::Gutenberg, 0) => toggle(&mut settings.gutenberg.language, LANGUAGES[n].0),
             (Origin::Gutenberg, _) => toggle(&mut settings.gutenberg.subject, SUBJECTS[n].0),
             // Those are only left out here, so there is nothing to ask.
-            (Origin::Cloud, _) | (Origin::Calibre, 0) => {
-                let missing = if self.from == Origin::Cloud { &mut settings.cloud.missing } else { &mut settings.own_calibre.missing };
+            (Origin::Cloud | Origin::Server, _) | (Origin::Calibre, 0) => {
+                let missing = match self.from {
+                    Origin::Cloud => &mut settings.cloud.missing,
+                    Origin::Server => &mut settings.server.missing,
+                    _ => &mut settings.own_calibre.missing,
+                };
                 *missing = !*missing;
                 self.list = List::default();
                 return;
@@ -565,17 +627,21 @@ impl Catalog {
         };
         match action {
             Action::Nothing => return Wish::Nothing,
-            Action::Close => return Wish::Close,
+            Action::Close => return if self.leave() { Wish::Redraw } else { Wish::Close },
             Action::Quick => return Wish::Quick,
             // Nothing has been asked for yet.
             Action::Show(Panel::None) if self.number == 0 => return Wish::Close,
             Action::Show(panel) => {
-                let is_cloud = self.from == Origin::Cloud;
-                self.typed = match panel {
-                    Panel::Address if is_cloud => settings.cloud.drive.address.clone(),
-                    Panel::Name if is_cloud => settings.cloud.drive.name.clone(),
-                    Panel::Address => settings.own_calibre.address.clone(),
-                    Panel::Name => settings.own_calibre.name.clone(),
+                let drive = match self.from {
+                    Origin::Cloud => Some(&settings.cloud.drive),
+                    Origin::Server => Some(&settings.server.at),
+                    _ => None,
+                };
+                self.typed = match (panel, drive) {
+                    (Panel::Address, Some(drive)) => drive.address.clone(),
+                    (Panel::Name, Some(drive)) => drive.name.clone(),
+                    (Panel::Address, None) => settings.own_calibre.address.clone(),
+                    (Panel::Name, None) => settings.own_calibre.name.clone(),
                     _ => self.query.clone(),
                 };
                 self.keyboard = Keyboard::default();
@@ -601,6 +667,13 @@ impl Catalog {
                             self.panel = Panel::Name;
                             return Wish::Redraw;
                         }
+                        Panel::Address if self.from == Origin::Server => {
+                            let Some(address) = address(&typed, self.from) else { return Wish::Redraw };
+                            let server = &mut settings.server.at;
+                            if server.address != address {
+                                *server = CloudDrive { address, ..CloudDrive::default() };
+                            }
+                        }
                         Panel::Address => {
                             let own = &mut settings.own_calibre;
                             if own.address != typed.trim() {
@@ -623,16 +696,17 @@ impl Catalog {
                             // What is there has to be looked at anew.
                             self.number = 0;
                         }
+                        Panel::Password if self.from == Origin::Server => (settings.server.at.name, settings.server.at.password) = (std::mem::take(&mut self.name), typed),
                         Panel::Password => (settings.own_calibre.name, settings.own_calibre.password) = (std::mem::take(&mut self.name), typed),
                         _ => self.query = typed.trim().into(),
                     }
                     self.panel = Panel::None;
-                    self.start(settings);
+                    self.start_over(settings);
                 }
             }
             Action::LeaveSearch => {
                 self.query.clear();
-                self.start(settings);
+                self.start_over(settings);
             }
             Action::Again => self.start(settings),
             Action::Remove => {
@@ -656,6 +730,8 @@ impl Catalog {
                         settings.cloud.sort = sort;
                     }
                     Origin::Gutenberg => settings.gutenberg.sort = FREE_SORTS[n].0,
+                    // Its lists come as they are.
+                    Origin::Server => return Wish::Nothing,
                 }
                 self.changed = true;
             }
@@ -673,11 +749,19 @@ impl Catalog {
                     Origin::Gutenberg => (settings.gutenberg.language, settings.gutenberg.subject) = (None, None),
                     Origin::Calibre => (settings.own_calibre.missing, settings.own_calibre.library) = (false, None),
                     Origin::Cloud => settings.cloud.missing = false,
+                    Origin::Server => {
+                        settings.server.missing = false;
+                        return Wish::Redraw;
+                    }
                 }
                 self.changed = true;
             }
             Action::Entry(index) => {
                 let Some(entry) = self.entries.get(index).cloned() else { return Wish::Nothing };
+                if let Some(folder) = entry.folder {
+                    self.enter(entry.title, folder, settings);
+                    return Wish::Redraw;
+                }
                 let waiting = entry.files.is_empty() && entry.more.is_some();
                 if waiting && let Some(url) = &entry.more {
                     self.asks.push(Ask::Book { url: url.clone() });
@@ -694,7 +778,7 @@ impl Catalog {
             Action::By => {
                 let Some(open) = self.open.take() else { return Wish::Nothing };
                 self.query = first_author(&open.entry.author).into();
-                self.start(settings);
+                self.start_over(settings);
             }
             Action::Get => {
                 let Some(open) = &mut self.open else { return Wish::Nothing };
@@ -797,6 +881,30 @@ mod tests {
         catalog.input(&c, &mut settings, &[], Input::Tap { x: 600.0, y: 20.0 });
         catalog.input(&c, &mut settings, &[], Input::Tap { x: 600.0, y: 240.0 });
         assert!(matches!(&catalog.asks()[..], [Ask::List { number: 2, search: Search::Gutenberg { language: Some(fr), .. }, .. }] if fr == "fr"));
+    }
+
+    #[test]
+    fn lists_of_a_server_lead_to_others_and_back() {
+        let mut settings = Settings::default();
+        settings.server.at.address = "http://nas".into();
+        let mut catalog = Catalog::new(Origin::Server, &settings);
+        catalog.asks();
+        let folder = |title: &str| Entry { folder: Some(format!("http://nas/{title}")), ..entry(title, "") };
+        catalog.hear(News::List { number: 1, found: Ok(Feed { entries: vec![folder("Authors"), folder("New")], next: Some("more".into()), ..Feed::default() }) });
+        let c = Canvas::new(1264, 1680, 300);
+        let mut tap = |catalog: &mut Catalog, wanted: Action| {
+            draw(catalog, &settings.clone(), &[]);
+            let (place, _) = *catalog.touch.iter().rev().find(|(_, action)| *action == wanted).unwrap();
+            let wish = catalog.input(&c, &mut settings, &[], Input::Tap { x: place.x + 5.0, y: place.y + 5.0 });
+            (wish, catalog.asks())
+        };
+        let (_, asks) = tap(&mut catalog, Action::Entry(1));
+        assert!(matches!(&asks[..], [Ask::List { number: 2, search: Search::Server { folder: Some(folder), .. }, next: None }] if folder == "http://nas/New"), "{asks:?}");
+        assert_eq!(catalog.hear(News::List { number: 1, found: Ok(Feed::default()) }), Wish::Nothing, "the rest of the list before");
+        catalog.hear(News::List { number: 2, found: Ok(feed(&["Emma"], None)) });
+        assert_eq!(tap(&mut catalog, Action::Close), (Wish::Redraw, vec![]));
+        assert_eq!((catalog.entries.len(), catalog.next.as_deref()), (2, Some("more")), "as it was");
+        assert_eq!(tap(&mut catalog, Action::Close).0, Wish::Close);
     }
 
     #[test]

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kuiwi — A new home screen and book reader for Kindle and Kobo</title>
-  <meta name="description" content="Replace the stock home screen and reading software on your Kindle or Kobo with Kuiwi. Free and open source, with no ads, storefront or subscription.">
+  <title>Kuiwi — Open-source EPUB reader and home screen for Kindle and Kobo</title>
+  <meta name="description" content="Read EPUB on a jailbroken Kindle or a Kobo without converting it. Kuiwi replaces the stock home screen and reader. Free, open source, no ads or account.">
   <link rel="canonical" href="https://acestronautical.github.io/kuiwi/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://acestronautical.github.io/kuiwi/">
@@ -13,6 +13,7 @@
   <meta property="og:image" content="https://acestronautical.github.io/kuiwi/oasis-library.jpg">
   <meta property="og:image:alt" content="Kuiwi's library on a Kindle Oasis held in one hand">
   <link rel="icon" href="icon.svg">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Kuiwi", "description": "Open-source home screen and book reader for Kindle and Kobo. Reads EPUB, MOBI, AZW3, PDF and comics.", "url": "https://acestronautical.github.io/kuiwi/", "image": "https://acestronautical.github.io/kuiwi/oasis-library.jpg", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Kindle, Kobo", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "license": "https://www.gnu.org/licenses/agpl-3.0.html", "sameAs": "https://github.com/acestronautical/kuiwi"}</script>
   <link rel="stylesheet" href="paper.css">
 </head>
 <body>
@@ -26,7 +27,7 @@
         <p class="label">Free and open source</p>
         <h1>Open your library,<br><em>not a shop.</em></h1>
         <p class="lead">Kuiwi is free as in freedom, and free as in “I don’t want your money.”</p>
-        <p><a href="guide/#privacy">No data harvesting.</a> No subscriptions. No advertising. No shopping.</p>
+        <p><a href="guide/#privacy">No data harvesting.</a> No subscriptions. No advertising. No shopping. Update checks, sync and the automatic clock stay off until you turn them on.</p>
         <div class="links"><a class="button" href="demo/">Preview Kuiwi in your browser</a><a href="guide/#devices">Check your reader →</a></div>
       </div>
       <figure class="print">
@@ -36,30 +37,30 @@
     </section>
     <section class="spread reading">
       <figure class="print">
-        <img src="libra-2-page.jpg" width="768" height="912" loading="lazy" alt="A Kobo Libra 2 showing a book with Kuiwi’s reading menu open">
+        <img src="libra-2-page.jpg" width="900" height="1125" loading="lazy" alt="A Kobo Libra 2 showing a book with Kuiwi’s reading menu open">
         <figcaption>The reading menu on a Kobo Libra 2</figcaption>
       </figure>
       <div>
         <h2>Read your EPUBs as they are</h2>
         <p>Copy a DRM-free EPUB over USB or send it from Calibre. Even on a Kindle, there’s no need to convert it first.</p>
-        <p>Browse your Calibre library right on your reader and pick a book to download. Got an EPUB on your phone? Scan a QR code to send it over Wi-Fi. Or find a free classic on Project Gutenberg without leaving Kuiwi.</p>
+        <p>Browse your Calibre library or book server on the reader itself. Scan a QR code to send a book from your phone, or download a free classic from Project Gutenberg.</p>
         <a href="guide/#books">Book formats and transfers →</a>
       </div>
     </section>
     <section class="bench">
-      <h2>Why I made Kuiwi <img src="kiwi-coffee.png" alt="" loading="lazy"></h2>
+      <h2>Why I made Kuiwi</h2>
       <div>
         <p>I like the screen and the page buttons on my 2019 Kindle Oasis. I just wanted to see my books instead of Amazon’s store when I turned it on.</p>
-        <p>A good screen can outlast the store behind it. In May 2026, <a href="https://www.amazon.com/gp/help/customer/display.html?nodeId=TRXsYxKJr4WTdsVs2P">Amazon ended downloads and registration</a> for Kindles released in 2012 or earlier. I don’t trust Amazon to decide how long I get to use a device I own. <a href="guide/#devices">Have an older Kindle?</a></p>
+        <p>A good screen can outlast the store behind it. In May 2026, <a href="https://www.amazon.com/gp/help/customer/display.html?nodeId=TRXsYxKJr4WTdsVs2P">Amazon ended downloads and registration</a> for Kindles released in 2012 or earlier. I don’t trust Amazon to decide how long I get to use a device I own.</p>
       </div>
       <figure><img src="workbench.jpg" width="1350" height="732" loading="lazy" alt="E-readers, cables, a split keyboard and a trackpad"><figcaption>My desk during testing</figcaption></figure>
     </section>
     <section class="end">
       <h2>Before you install</h2>
       <p>Unkindle installs Kuiwi and opens it when you start your reader. The original software stays installed, so you can switch back.</p>
-      <p>Setup is experimental. Check <a href="guide/#devices">your model</a> and back up important files first. Your computer must see the reader as a writable USB drive. Kindles need a jailbreak. Kobos don’t.</p>
-      <p>Want to see what setup will ask you to do? Practise with a <a href="https://acestronautical.github.io/unkindle/?demo">virtual Kindle</a> or <a href="https://acestronautical.github.io/unkindle/?demo&amp;kobo">virtual Kobo</a> without plugging anything in.</p>
-      <p><strong>Don’t see your model listed?</strong> I can’t test every reader myself. If yours meets the requirements, try setup and <a href="https://github.com/acestronautical/unkindle/discussions/new?category=device-reports">tell me how it went</a>. “It worked” helps just as much as a bug report.</p>
+      <p>Setup is experimental. Check <a href="guide/#devices">your model</a> and back up important files first. Kindles need a jailbreak. Kobos don’t.</p>
+      <p>To see the steps first, practise with a <a href="https://acestronautical.github.io/unkindle/?demo">virtual Kindle</a> or <a href="https://acestronautical.github.io/unkindle/?demo&amp;kobo">virtual Kobo</a>.</p>
+      <p><strong>Model not listed?</strong> I can’t test every reader myself. If you try it, <a href="https://github.com/acestronautical/unkindle/discussions/new?category=show-and-tell&amp;title=%5BDevice%5D%20&amp;body=-%20Reader%3A%0A-%20Firmware%3A%0A-%20Kuiwi%20version%3A%0A%0AWhat%20worked%2C%20what%20failed%20and%20where%20setup%20stopped%20%28if%20applicable%29%3A%0A%0A%0ALeave%20out%20your%20serial%20number%20and%20anything%20else%20private.%0A">tell me how it went</a>. “It worked” helps too.</p>
       <div class="links"><a class="button" href="https://acestronautical.github.io/unkindle/">Open Unkindle setup</a><a href="guide/#switch-back">How to switch back temporarily →</a></div>
     </section>
   </main>

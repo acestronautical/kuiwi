@@ -49,6 +49,8 @@ pub(super) enum Question {
     Elsewhere(Elsewhere),
     SendKiwi,
     ReceiveKiwi,
+    /// Whether someone who leaves a book has finished it.
+    Finished,
     Restart,
     /// Whether to leave Kuiwi for the maker's own interface.
     Stock,
@@ -70,6 +72,7 @@ impl Question {
             Self::Read(_) => ["LATER", "READ NOW"],
             Self::Elsewhere(_) => ["STAY HERE", "GO THERE"],
             Self::SendKiwi => ["CANCEL", "SEND"],
+            Self::Finished => ["NO", "MARK AS READ"],
             Self::ReceiveKiwi => ["CANCEL", "REPLACE"],
             Self::Restart => ["CANCEL", "RESTART"],
             Self::Stock => ["CANCEL", "GO BACK"],
@@ -309,6 +312,7 @@ impl<H: Host> Shell<H> {
         match (answer, message.map(|message| message.kind)) {
             (Answer::Agree, Some(Kind::Question(question))) => self.agree(question)?,
             (_, Some(Kind::Question(Question::ReceiveKiwi))) => self.host.discard_kiwi(),
+            (_, Some(Kind::Question(Question::Finished))) => self.leave_book()?,
             (Answer::Choose(choice), _) => self.choose(choice),
             (Answer::Newer(answer), Some(Kind::Menu(Menu::Newer(version, _)))) => self.answer_newer(answer, version),
             (_, Some(Kind::Question(Question::Online(then) | Question::Lock(Some(then))) | Kind::Waiting(then, _))) => self.stay_offline(then),
@@ -345,6 +349,12 @@ impl<H: Host> Shell<H> {
                 Err(e) => self.say("Kiwi could not move in", format!("{e:#}.")),
             },
             Question::Read(path) => self.read_from_web(&path)?,
+            Question::Finished => {
+                if let Some((_, reader)) = &mut self.reader {
+                    reader.finish();
+                }
+                self.leave_book()?;
+            }
             Question::Elsewhere(there) => {
                 if let Some((_, reader)) = &mut self.reader {
                     reader.go_elsewhere(&there)?;
@@ -407,11 +417,11 @@ impl<H: Host> Shell<H> {
             }
             PowerChoice::Connect if status.mtp || self.settings().usb_transfer == UsbTransfer::Mtp => self.say(
                 "USB file transfer",
-                "Kuiwi cannot transfer over MTP yet. For Wi-Fi transfers, choose Settings > Extras > Calibre > Connect as device.".into(),
+                "Kuiwi cannot transfer over MTP yet. For Wi-Fi transfers, choose Settings > Add books > Calibre > Connect as device.".into(),
             ),
             PowerChoice::Connect if !status.can_share_drive() => self.say(
                 "USB file transfer",
-                "No USB drive is available. For Wi-Fi transfers, choose Settings > Extras > Calibre > Connect as device.".into(),
+                "No USB drive is available. For Wi-Fi transfers, choose Settings > Add books > Calibre > Connect as device.".into(),
             ),
             PowerChoice::Connect => self.leaving = true,
             PowerChoice::Advanced => self.show_menu("Advanced", Menu::Advanced),

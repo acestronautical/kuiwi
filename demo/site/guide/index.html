@@ -3,9 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Reader guide — Kuiwi</title>
-  <meta name="description" content="Check Kindle and Kobo compatibility, add books with Calibre, use Kuiwi offline and return to the original software.">
+  <title>Add EPUBs to a Kindle or Kobo, Calibre and sync — Kuiwi guide</title>
+  <meta name="description" content="Install Kuiwi on a Kindle or Kobo. Add EPUBs by USB, phone, Calibre, Calibre-Web, Kavita or Nextcloud, read offline, and switch back any time.">
   <link rel="canonical" href="https://acestronautical.github.io/kuiwi/guide/">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://acestronautical.github.io/kuiwi/guide/">
+  <meta property="og:title" content="Getting started with Kuiwi">
+  <meta property="og:description" content="Add books to a Kindle or Kobo by USB, phone, Calibre or a book server, and read offline.">
+  <meta property="og:image" content="https://acestronautical.github.io/kuiwi/oasis-page.jpg">
   <link rel="icon" href="../icon.svg">
   <link rel="stylesheet" href="../paper.css">
 </head>
@@ -17,90 +22,85 @@
   <main class="guide">
     <p class="label">Reader guide</p>
     <h1>Getting started with Kuiwi</h1>
-    <p>Kuiwi runs on your Kindle or Kobo. <a href="../demo/">Preview it in your browser</a> with a sample book or one of your own, without connecting your reader.</p>
-    <nav aria-label="Contents"><a href="#devices">Compatibility</a><a href="#books">Add books</a><a href="#reading">Reading</a><a href="#privacy">Privacy</a><a href="#switch-back">Switch back</a><a href="#recovery">Recovery</a></nav>
-    <h2 id="devices">Check your reader</h2>
-    <p>Have a Tolino Vision Color, Shine 5 or Shine Color? <a href="https://acestronautical.github.io/unkindle/?tolino&amp;kobo">Check its model and firmware</a> without installing anything. Some older Tolino drives can be recognized as a family only. Tolino installation isn’t available yet.</p>
-    <p>Tested with the published installer: <strong>Kindle Oasis 3 (2019), Kindle Voyage and Kobo Libra 2</strong>. For other readers, check the <a href="https://github.com/acestronautical/kuiwi/blob/main/docs/hardware.md">model notes</a>.</p>
-    <ul>
-      <li><strong>Kindle:</strong> already jailbroken, touchscreen, passcode off. You can run setup’s checks even if your model isn’t listed.</li>
-      <li><strong>Kobo:</strong> no jailbreak needed. Screen support for the Sage and original Elipsa is experimental and hasn’t been verified on hardware. Setup checks whether its copy of Kuiwi includes that support. The Elipsa 2E uses a different display driver.</li>
-      <li><strong>Both:</strong> use Chrome or Edge on a computer. Your reader must appear as a writable USB drive.</li>
-    </ul>
-    <p><a href="https://acestronautical.github.io/unkindle/">Unkindle</a> installs Kuiwi and opens it when you start your reader. Setup is experimental. Back up important files and read the <a href="https://acestronautical.github.io/unkindle/guide.html">setup and recovery guide</a> first.</p>
-    <p>Untested doesn’t mean incompatible. If your touchscreen reader passes setup’s checks, try opening a book, turning a page and waking it from sleep. <a href="https://github.com/acestronautical/unkindle/discussions/new?category=device-reports">Report your result</a> even if setup stopped early. Include the model and software version, not the serial number.</p>
-    <details>
-      <summary>Can I use a Kindle affected by Amazon’s 2026 cutoff?</summary>
-      <p>The Kindle Touch and first Paperwhite are untested. If yours is already jailbroken, you can try setup. Please report what worked or failed. Button-only Kindles don’t have a compatible installer yet.</p>
-      <p><strong>Don’t deregister or factory reset one of these Kindles.</strong> Amazon says you can keep reading downloaded books while signed in, but you can’t register the device again. See <a href="https://www.amazon.com/gp/help/customer/display.html?nodeId=TRXsYxKJr4WTdsVs2P">Amazon’s notice</a>.</p>
-    </details>
-    <p>Already installed? Use <strong>Settings → About Kuiwi</strong> to update Kuiwi without running setup again.</p>
-    <h2 id="books">Add books</h2>
-    <p>Start with one DRM-free EPUB. Plug in your reader, tap <strong>Connect</strong> and copy the file into <strong>Add to Kuiwi</strong> on the USB drive. Eject before unplugging.</p>
-    <details>
-      <summary>Send books from Calibre over USB</summary>
-      <ol>
-        <li>Connect the reader and wait for Calibre’s <strong>Device</strong> button.</li>
-        <li><strong>Kindle only:</strong> click the arrow beside <strong>Device</strong> and choose <strong>Configure this device</strong>. Enable EPUB and move it to the top so Calibre sends the original file.</li>
-        <li>Select a book, choose <strong>Send to device</strong> and wait for jobs to finish. Eject before unplugging.</li>
-      </ol>
-    </details>
-    <details>
-      <summary>Browse your Calibre library on your reader</summary>
-      <p>Connect your computer and reader to the same Wi-Fi network. In Calibre, choose <strong>Connect/share → Start Content server</strong>. In Kuiwi, open <strong>Settings → Extras → Calibre → Browse your library</strong> and choose a book to download.</p>
-      <p>If Kuiwi can’t find your library, enter the address shown under <strong>Connect/share</strong> in Kuiwi’s <strong>Calibre → Address of your library</strong>.</p>
-    </details>
-    <details>
-      <summary>Send a book from your phone</summary>
-      <p>Connect your phone and reader to the same Wi-Fi network. In Kuiwi, open <strong>Settings → Extras → Send from phone</strong> and tap <strong>Start</strong>. Scan the QR code with your phone’s camera and choose the file to send. Keep the screen open on your reader until the transfer finishes.</p>
-    </details>
-    <details>
-      <summary>Download a free book from Project Gutenberg</summary>
-      <p>Connect to Wi-Fi and open <strong>Settings → Extras → Project Gutenberg</strong>. Search for a title or browse by language or subject, then choose a book to download.</p>
-    </details>
-    <details>
-      <summary>Send books from Calibre over Wi-Fi</summary>
-      <p>Join the same Wi-Fi network on both devices. Start Calibre’s wireless device connection on the computer. In Kuiwi, choose <strong>Settings → Extras → Calibre → Connect as device</strong>.</p>
-    </details>
-    <details>
-      <summary>Which formats can I read?</summary>
-      <p>DRM-free EPUB, MOBI, AZW3, PDF, FB2, HTML, plain text and comics (CBZ, CBR, CBT). Kuiwi doesn’t open KFX or remove DRM.</p>
-    </details>
-    <h2 id="reading">While you read</h2>
-    <p>On a Kobo Sage or first-generation Kindle Oasis with a battery cover, open Quick Settings to see the cover’s charge separately from the reader’s.</p>
-    <p>On a Kobo Aura One or Limited Edition with a working light sensor, set a comfortable brightness and turn on <strong>Auto</strong> in Quick Settings. Kuiwi adjusts from that level as the room gets brighter or darker. Moving the brightness slider turns Auto off.</p>
-    <div class="screens">
-      <figure><a href="library.png"><img src="library.png" width="844" height="1120" loading="lazy" alt="Library with a grid of covers and progress bars"></a><figcaption>Tap a cover to open a book.</figcaption></figure>
-      <figure><a href="reading.png"><img src="reading.png" width="844" height="1120" loading="lazy" alt="A page with reading progress at the bottom"></a><figcaption>Tap right to advance, left to go back.</figcaption></figure>
-      <figure><a href="fonts.png"><img src="fonts.png" width="844" height="1120" loading="lazy" alt="Font Family menu showing typeface samples"></a><figcaption>Tap the top, then <strong>Aa</strong> for type and spacing.</figcaption></figure>
+    <p>Not installed yet? <a href="../demo/">Try Kuiwi in your browser</a> first.</p>
+    <nav aria-label="Contents"><a href="#devices">Install</a><a href="#books">Add books</a><a href="#reading">Reading</a><a href="#privacy">What goes online</a><a href="#switch-back">Switch back</a></nav>
+    <h2 id="devices">Install</h2>
+    <p>Tested on <strong>Kindle Oasis 3 (2019), Kindle Voyage and Kobo Libra 2</strong>. Other models may work. Check the <a href="https://github.com/acestronautical/kuiwi/blob/main/docs/hardware.md">hardware notes</a> for yours.</p>
+    <div class="readers">
+      <figure><img src="../oasis-page.jpg" width="900" height="1125" loading="lazy" alt="A page of a book on a Kindle Oasis"><figcaption>Kindle Oasis</figcaption></figure>
+      <figure><img src="../voyage-settings.jpg" width="900" height="1125" loading="lazy" alt="Settings on a Kindle Voyage"><figcaption>Kindle Voyage</figcaption></figure>
+      <figure><img src="../libra-2-page.jpg" width="900" height="1125" loading="lazy" alt="A page of a book on a Kobo Libra 2"><figcaption>Kobo Libra 2</figcaption></figure>
+      <figure><img src="../forma-library.jpg" width="900" height="1125" loading="lazy" alt="The library on a Kobo Forma"><figcaption>Kobo Forma</figcaption></figure>
     </div>
-    <p>Swipe or use the page buttons to turn pages. Hold a word to look it up.</p>
+    <ul>
+      <li><strong>Kindle:</strong> already jailbroken, touchscreen, passcode off.</li>
+      <li><strong>Kobo:</strong> no jailbreak needed.</li>
+      <li><strong>Both:</strong> use Chrome or Edge on a computer.</li>
+    </ul>
+    <p>Setup is experimental. Back up your files, read the <a href="https://acestronautical.github.io/unkindle/guide.html">setup guide</a>, then open <a href="https://acestronautical.github.io/unkindle/">Unkindle</a>.</p>
+    <p><strong>Kindle from 2012 or earlier?</strong> Don’t deregister or factory reset it. <a href="https://www.amazon.com/gp/help/customer/display.html?nodeId=TRXsYxKJr4WTdsVs2P">Amazon no longer lets you register it again.</a></p>
+    <h2 id="books">Add books</h2>
+    <div class="beside">
+      <div>
+        <p>Plug in your reader, tap <strong>Connect</strong> and copy a book into <strong>Add to Kuiwi</strong> on the USB drive. Eject before unplugging.</p>
+        <p>To add books over Wi-Fi, open <strong>Settings → Add books</strong>.</p>
+        <p>Kuiwi opens DRM-free EPUB, MOBI, AZW3, PDF, FB2, HTML, plain text and comics (CBZ, CBR, CBT). It can’t open KFX or remove DRM.</p>
+      </div>
+      <figure><a href="add-books.png"><img src="add-books.png" width="844" height="1120" loading="lazy" alt="The Add books menu: Send from phone, Calibre, Project Gutenberg, Cloud drive and Book server"></a></figure>
+    </div>
     <details>
-      <summary>Highlight, bookmark and export notes</summary>
-      <p>Turn on <strong>Settings → Reading options → Highlights and bookmarks</strong>. Hold a word and drag to highlight, or tap the top right corner to bookmark. In the contents menu, choose <strong>Notes &amp; Highlights → Export</strong> for a text file.</p>
+      <summary>Send from your phone</summary>
+      <p>Tap <strong>Send from phone → Start</strong>, scan the QR code with your phone and choose a file. Both need to be on the same Wi-Fi.</p>
     </details>
     <details>
-      <summary>Reopen a finished book</summary>
-      <p>Tap the cover to look something up without changing the book’s status. To start over, hold the cover and choose <strong>Read Again</strong>. Your notes and past reading history stay intact.</p>
+      <summary>Calibre over USB</summary>
+      <p>Wait for the <strong>Device</strong> button in Calibre, select a book and choose <strong>Send to device</strong>.</p>
+      <p>On a Kindle, first click the arrow beside <strong>Device</strong>, choose <strong>Configure this device</strong> and move EPUB to the top. Calibre then sends the original file.</p>
+    </details>
+    <details>
+      <summary>Calibre over Wi-Fi</summary>
+      <p><strong>To browse your library on the reader:</strong> in Calibre, choose <strong>Connect/share → Start Content server</strong>. In Kuiwi, choose <strong>Calibre → Browse your library</strong>. If Calibre has a password, Kuiwi asks for it.</p>
+      <p><strong>To send books from the computer:</strong> in Calibre, choose <strong>Connect/share → Start wireless device connection</strong>. In Kuiwi, choose <strong>Calibre → Connect as device</strong>.</p>
+    </details>
+    <details>
+      <summary>Calibre-Web, Kavita, Komga and other book servers</summary>
+      <p>Choose <strong>Book server</strong> and type the address you open it at. Kuiwi works with servers that have an OPDS catalog. For Kavita, type the OPDS address shown in your account settings.</p>
+    </details>
+    <details>
+      <summary>Nextcloud and other cloud drives</summary>
+      <p>Choose <strong>Cloud drive</strong> and type its address. Any drive with WebDAV works.</p>
+    </details>
+    <details>
+      <summary>Free books from Project Gutenberg</summary>
+      <p>Choose <strong>Project Gutenberg</strong>, then search or browse by language or subject.</p>
+    </details>
+    <h2 id="reading">Read</h2>
+    <div class="screens">
+      <figure><a href="reading.png"><img src="reading.png" width="844" height="1120" loading="lazy" alt="A page with reading progress at the bottom"></a><figcaption>Tap right for the next page, left to go back.</figcaption></figure>
+      <figure><a href="lookup.png"><img src="lookup.png" width="844" height="1120" loading="lazy" alt="A dictionary entry for the word sledges, over a page of Frankenstein"></a><figcaption>Hold a word to look it up.</figcaption></figure>
+      <figure><a href="fonts.png"><img src="fonts.png" width="844" height="1120" loading="lazy" alt="Font Family menu showing typeface samples"></a><figcaption>Tap the top, then <strong>Aa</strong> for fonts and spacing.</figcaption></figure>
+    </div>
+    <details>
+      <summary>Highlights, notes and bookmarks</summary>
+      <p>Turn on <strong>Settings → Reading options → Highlights and bookmarks</strong>. Hold a word and drag to highlight. Tap the top right corner to bookmark.</p>
+      <p>To save them as a text file, open the contents menu and choose <strong>Notes &amp; Highlights → Export</strong>.</p>
+    </details>
+    <details>
+      <summary>Finish a book, or read it again</summary>
+      <p>Kuiwi counts a book as read when you reach its last page. If you stop after the story ends, it asks once as you leave. You can also hold the cover and choose <strong>Mark as Read</strong>.</p>
+      <p>To start over, hold the cover and choose <strong>Read Again</strong>. Your notes stay.</p>
     </details>
     <h2 id="privacy">What goes online?</h2>
-    <p>You can read offline without an account. With Wi-Fi on, Kuiwi can check the time and look for updates automatically. See the <a href="https://acestronautical.github.io/unkindle/guide.html">Unkindle guide</a> for what happens during startup.</p>
-    <p>Syncing your place sends book identifiers and reading positions to your sync server. It doesn’t send your reading history. The separate <strong>Send Kiwi</strong> option shares your visible history, including titles, authors, ISBNs and reading dates. Signing out doesn’t delete the server copy.</p>
-    <details id="kiwi">
-      <summary>What changes when I transfer Kiwi to another reader?</summary>
-      <p>On both readers, open <strong>Settings → Extras → Sync your place</strong> and sign in to the same KOReader sync account.</p>
-      <ol>
-        <li>On the reader with the burrow you want to keep, choose <strong>Send Kiwi</strong>. This overwrites the previous copy on the server. The server operator can read the burrow data and your visible reading history. Wait for Kuiwi to verify the upload.</li>
-        <li>On the other reader, choose <strong>Receive Kiwi</strong>. Check the date and book count before confirming. This replaces that reader’s burrow, coins and purchases, but combines the two reading lists.</li>
-      </ol>
-      <p>Send from one reader at a time. This transfer doesn’t include book files, bookmarks, notes, reading positions or the pages already counted towards coins. Some servers limit how much data you can send.</p>
-    </details>
-    <h2 id="switch-back">Switch back to the original software temporarily</h2>
-    <p>Press the power button <strong>seven times quickly</strong> to use Amazon’s or Kobo’s software. Allow a minute or two. On a Kobo with page buttons, you can also hold one during startup.</p>
-    <p>Restart to open Kuiwi again. If you chose to try it once on Kindle, reopen <a href="https://acestronautical.github.io/unkindle/">setup</a> and choose <strong>Change or update</strong> instead.</p>
-    <h2 id="recovery">Recovery and removal</h2>
-    <p>If the screen stays frozen, your reader won’t start normally, or you want to uninstall Unkindle, follow <a href="https://acestronautical.github.io/unkindle/guide.html#recovery">Unkindle’s recovery and removal instructions</a>.</p>
+    <p>You can read offline without an account. These are <strong>off until you turn them on</strong>:</p>
+    <ul>
+      <li><strong>Update checks:</strong> turn on <strong>Settings → Device options → Let Kuiwi check for updates</strong>. Kuiwi then looks once a day on Wi-Fi and asks before installing. To check yourself, open <strong>Settings → About Kuiwi</strong>.</li>
+      <li><strong>Sync:</strong> sign in under <strong>Settings → Extras → Sync your place</strong> to keep your place on several readers. The server gets book identifiers and your progress, not your reading list.</li>
+      <li><strong>Automatic clock:</strong> turn on <strong>Settings → Device options → Date and time → Set automatically over Wi-Fi</strong>. Kuiwi then asks a public time server once a day.</li>
+    </ul>
+    <h2 id="switch-back">Switch back</h2>
+    <p>Press the power button <strong>seven times quickly</strong> to use the original software, then wait a minute or two. Restart to open Kuiwi again.</p>
+    <p id="recovery">Screen frozen, or want to uninstall? See <a href="https://acestronautical.github.io/unkindle/guide.html#recovery">recovery and removal</a>.</p>
   </main>
-  <footer><a href="../">Kuiwi home</a><a href="https://github.com/acestronautical/kuiwi/blob/main/docs/hardware.md">Hardware inventory</a><a href="https://github.com/acestronautical/kuiwi/issues">Report an issue</a></footer>
+  <footer><a href="../">Kuiwi home</a><a href="https://github.com/acestronautical/kuiwi/blob/main/docs/hardware.md">Hardware notes</a><a href="https://github.com/acestronautical/kuiwi/issues/new/choose">Report an issue</a></footer>
 </body>
 </html>

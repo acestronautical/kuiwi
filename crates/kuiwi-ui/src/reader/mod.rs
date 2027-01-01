@@ -1,6 +1,7 @@
 //! The reading screen: the page, and the menus over it.
 
 mod card;
+mod ending;
 mod input;
 mod marks;
 mod menus;
@@ -11,7 +12,7 @@ use std::{collections::BTreeMap, rc::Rc, time::{Duration, Instant}};
 
 use anyhow::Result;
 use kuiwi_dict::Dictionaries;
-use kuiwi_book::{Area, Book, Chapter, FONT_SIZES, Family, Hit, Margins, Page, PageStyle, Search, Spacing};
+use kuiwi_book::{Area, Book, Chapter, Family, Hit, Margins, Page, PageStyle, Search, Spacing};
 
 use crate::canvas::{Canvas, Rect};
 use crate::keyboard::{Key, Keyboard};
@@ -346,7 +347,9 @@ impl Reader {
     }
 
     pub fn set_size(&mut self, size: usize) -> Result<()> {
-        self.restyle(Look { size: size.clamp(1, FONT_SIZES.len()), ..self.settings.look.clone() })
+        let mut look = self.settings.look.clone();
+        look.set_step(size, false);
+        self.restyle(look)
     }
 
     pub fn page(&self) -> usize {
@@ -403,6 +406,7 @@ impl Reader {
 
     pub fn go_to(&mut self, page: usize) -> Result<()> {
         self.note_read();
+        self.state.keep_count();
         self.show(page)?;
         self.state.place = Some(self.book.place(self.page)?);
         self.state.percent = self.percent(self.page);
@@ -670,12 +674,16 @@ impl Reader {
         if self.book.is_fixed() {
             return if self.book.zoom(self.page, by, from, to) { self.show_closer() } else { Ok(Outcome::Nothing) };
         }
-        let steps = (by.ln() / 1.25f32.ln()).round() as isize;
-        let size = self.settings.look.size.saturating_add_signed(steps).clamp(1, FONT_SIZES.len());
-        if size == self.settings.look.size {
+        let fine = self.settings.fine_sizes;
+        let steps = (by.ln() / 1.25f32.ln() * if fine { 2.0 } else { 1.0 }).round() as isize;
+        let (size, sizes) = self.settings.look.step(fine);
+        let wanted = size.saturating_add_signed(steps).clamp(1, sizes);
+        if wanted == size {
             return Ok(Outcome::Nothing);
         }
-        self.set_size(size)?;
+        let mut look = self.settings.look.clone();
+        look.set_step(wanted, fine);
+        self.restyle(look)?;
         Ok(Outcome::Redraw)
     }
 
@@ -779,6 +787,25 @@ impl Reader {
         // Not every book lists its chapters in the order they come.
         let starts = self.chapters.iter().enumerate().filter_map(|(index, chapter)| Some((chapter.page?, index)));
         starts.filter(|(start, _)| *start <= page).max().map(|(_, index)| index)
+    }
+
+    pub(crate) fn finish(&mut self) {
+        (self.state.finished, self.changed) = (true, true);
+    }
+
+    /// Whether someone who leaves now may have finished the book without seeing its very last page, as many have pages of other things
+    /// after the end. Only says so once.
+    pub(crate) fn may_be_finished(&mut self) -> bool {
+        let pages = self.book.pages();
+        if self.state.finished || self.state.asked || !self.book.is_laid_out() || !self.state.is_mostly_read() {
+            return false;
+        }
+        let end = ending::ending(&self.chapters, pages).unwrap_or((pages * 98).div_ceil(100));
+        if self.page < end {
+            return false;
+        }
+        (self.state.asked, self.changed) = (true, true);
+        true
     }
 
     /// The last page before the next chapter.
@@ -1080,6 +1107,34 @@ mod tests {
         let name = |page: usize| reader.chapter(page).map(|index| reader.chapters[index].title.as_str());
         assert_eq!([name(1), name(4), name(5)], [Some("Copyright"), Some("One"), Some("Two")]);
         assert_eq!((reader.chapter_end(1), reader.chapter_end(3)), (1, 4));
+    }
+
+    #[test]
+    fn whoever_leaves_after_the_end_is_asked_once() {
+        let mut reader = reader(BookState::default());
+        // Large, as that makes more pages.
+        reader.set_size(14).unwrap();
+        reader.book.finish_layout().unwrap();
+        let pages = reader.book.pages();
+        assert!(pages > 10, "{pages}");
+        let end = pages - 1;
+        // Going somewhere reads the chapters again.
+        let go = |reader: &mut Reader, page: usize| {
+            reader.go_to(page).unwrap();
+            reader.chapters = [("One", 1), ("About the Author", end)].map(|(title, page)| kuiwi_book::Chapter { title: title.into(), depth: 0, page: Some(page) }).into();
+        };
+        go(&mut reader, end);
+        assert!(!reader.may_be_finished(), "they only looked there");
+        reader.state.read_between(0.0, 0.9);
+        go(&mut reader, end - 1);
+        assert!(!reader.may_be_finished(), "the story goes on");
+        go(&mut reader, end);
+        assert!(reader.may_be_finished() && !reader.may_be_finished());
+        reader.state.read_again();
+        reader.state.read_between(0.0, 0.9);
+        assert!(reader.may_be_finished(), "another time through");
+        (reader.state.asked, reader.state.finished) = (false, true);
+        assert!(!reader.may_be_finished());
     }
 
     #[test]

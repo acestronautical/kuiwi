@@ -325,7 +325,7 @@ impl Arrival {
     /// Whose it is, and where it can be found now.
     pub fn about(&self) -> String {
         match self.kind {
-            _ if self.is_kiwi => "Open Settings, Extras, Back up the kiwi to let it in".into(),
+            _ if self.is_kiwi => "Open Settings, Extras, Kiwi, Back up Kiwi to let him in".into(),
             None if self.author.is_empty() => "In your library".into(),
             None => format!("{} · In your library", self.author),
             Some(ExtraKind::Font) => "Added to your fonts".into(),
@@ -656,6 +656,8 @@ pub trait Host {
     fn look_into(&mut self, book: &BookInfo) -> BookInfo;
     /// The size is in pixels.
     fn cover(&mut self, book: &BookInfo, width: u32, height: u32) -> Option<Page>;
+    /// Gets the covers of these books ready for when they are asked for, in this order and without anyone having to wait.
+    fn prepare_covers(&mut self, _books: &[&BookInfo], _width: u32, _height: u32) {}
     /// Starts looking for covers inside the book, or for covers and details online. Ends any search before it.
     fn find_details(&mut self, book: &BookInfo, online: bool);
     /// What was found, once the search is over.

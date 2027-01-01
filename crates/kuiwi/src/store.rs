@@ -19,6 +19,7 @@ const PAGES: usize = 60;
 const COUNTS: usize = 3;
 const ALL_COUNTS: u64 = 64_000_000;
 
+#[derive(Clone)]
 pub struct Store {
     folder: PathBuf,
 }
@@ -300,6 +301,17 @@ impl Store {
     pub fn save_cover(&self, name: &str, cover: Option<&Page>) -> Result<()> {
         let bytes = cover.map(|cover| cover.packed().context("a cover cannot be kept")).transpose()?.unwrap_or_default();
         write(&self.folder.join("covers").join(name), &bytes)
+    }
+
+    pub fn has_cover(&self, name: &str) -> bool {
+        self.folder.join("covers").join(name).is_file()
+    }
+
+    /// The same as `save_cover`, beside someone who may be saving that one too.
+    pub fn save_cover_ahead(&self, name: &str, cover: Option<&Page>) -> Result<()> {
+        let bytes = cover.map(|cover| cover.packed().context("a cover cannot be kept")).transpose()?.unwrap_or_default();
+        let path = self.folder.join("covers").join(name);
+        replace(&path, &path.with_extension("ahead"), &bytes)
     }
 
     /// The screen as `keep_page` got it, if `looks` is still the same.

@@ -100,7 +100,8 @@ fn forget(name: &str) {
 impl Clerk {
     fn work(mut self) {
         loop {
-            let every = if self.joining.is_some() { Duration::from_secs(1) } else { Duration::from_secs(30) };
+            // Otherwise there is nothing to do until someone asks.
+            let every = Duration::from_secs(if self.joining.is_some() { 1 } else { 60 * 60 });
             match self.jobs.recv_timeout(every) {
                 Ok(Job::On(on, done)) => {
                     let began = Instant::now();

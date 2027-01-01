@@ -1,9 +1,30 @@
 //! How a page looks. Sizes are in pixels at 300 dpi, as measured on a Kindle Oasis 3, and scale to other screens.
 
+use std::path::PathBuf;
+
 /// Font sizes for each step of the size slider. Steps 2 to 8 were measured; the rest continue the curve.
 pub const FONT_SIZES: [f32; 14] = [
     30.0, 33.0, 35.0, 39.5, 44.0, 48.0, 52.5, 58.5, 66.0, 76.0, 89.0, 105.0, 125.0, 150.0,
 ];
+
+/// Smaller ones, for those who want more to choose from.
+const SMALLER: [f32; 4] = [20.0, 22.5, 25.0, 27.5];
+
+/// How many sizes there are with the smaller ones, and with one between every two of the others.
+pub const FINE_SIZES: usize = SMALLER.len() + 2 * FONT_SIZES.len() - 1;
+
+/// Which of those a size is, and the other way around. `nudge` is how far it is from one of `FONT_SIZES`.
+pub fn fine_step(size: usize, nudge: i8) -> usize {
+    (SMALLER.len() + 2 * size.clamp(1, FONT_SIZES.len()) - 1).saturating_add_signed(nudge.into()).clamp(1, FINE_SIZES)
+}
+
+pub fn from_fine_step(step: usize) -> (usize, i8) {
+    let step = step.clamp(1, FINE_SIZES);
+    match step.checked_sub(SMALLER.len() + 1) {
+        Some(more) => (1 + more / 2, (more % 2) as i8),
+        None => (1, step as i8 - SMALLER.len() as i8 - 1),
+    }
+}
 
 /// Steps of the bold slider, besides none.
 pub const BOLD_STEPS: usize = 5;
@@ -33,6 +54,8 @@ pub struct PageStyle {
     pub dpi: u32,
     /// 1 to 14, as on the size slider.
     pub size: usize,
+    /// See `fine_step`.
+    pub nudge: i8,
     /// 0 to 5, as on the bold slider.
     pub bold: usize,
     pub margins: Margins,
@@ -44,6 +67,8 @@ pub struct PageStyle {
     pub kerning: bool,
     /// Family name, as the font file declares it.
     pub family: String,
+    /// Files for writing that the family does not have. See `fallbacks`.
+    pub fallbacks: Vec<PathBuf>,
     /// The book's own fonts that this takes the place of. It keeps the others.
     pub replaced: Vec<String>,
     /// The rest is for pages that are fixed. This cuts away the empty margins around them.
@@ -61,6 +86,7 @@ impl PageStyle {
             height,
             dpi,
             size: 3,
+            nudge: 0,
             bold: 0,
             margins: Margins::Narrow,
             spacing: Spacing::Normal,
@@ -68,6 +94,7 @@ impl PageStyle {
             hyphenate: true,
             kerning: true,
             family: "Libron".into(),
+            fallbacks: Vec::new(),
             replaced: Vec::new(),
             trim: true,
             columns: false,
@@ -80,7 +107,12 @@ impl PageStyle {
     }
 
     pub fn font_px(&self) -> f32 {
-        self.scaled(FONT_SIZES[self.size.clamp(1, FONT_SIZES.len()) - 1])
+        let (size, nudge) = from_fine_step(fine_step(self.size, self.nudge));
+        self.scaled(match usize::try_from(nudge) {
+            Ok(0) => FONT_SIZES[size - 1],
+            Ok(_) => (FONT_SIZES[size - 1] + FONT_SIZES[size]) / 2.0,
+            Err(_) => SMALLER[SMALLER.len() - usize::from(nudge.unsigned_abs())],
+        })
     }
 
     /// How much thicker each stem is, as a share of the font size. The last step is about as heavy as a bold font.
@@ -151,5 +183,25 @@ impl PageStyle {
             kerning = u8::from(self.kerning),
             ratio = self.line_px() / self.font_px()
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finer_steps_only_ever_get_larger() {
+        let at = |step: usize| {
+            let (size, nudge) = from_fine_step(step);
+            assert_eq!(fine_step(size, nudge), step);
+            PageStyle { size, nudge, ..PageStyle::new(600, 800, 300) }.font_px()
+        };
+        let all: Vec<f32> = (1..=FINE_SIZES).map(at).collect();
+        assert!(all.is_sorted_by(|a, b| a < b), "{all:?}");
+        for (n, size) in FONT_SIZES.iter().enumerate() {
+            assert_eq!(PageStyle { size: n + 1, ..PageStyle::new(600, 800, 300) }.font_px(), *size);
+            assert!(all.contains(size));
+        }
     }
 }

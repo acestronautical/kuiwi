@@ -4,7 +4,7 @@
 //! of the file. The other goes by the title and the author, so that a book is the same in every format, and says when it was read,
 //! as the server only knows when a note came.
 
-use crate::backup::Backup;
+use crate::{backoff::Backoff, backup::Backup};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::{
     fs::File,
@@ -25,8 +25,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub const SERVER: &str = "https://sync.koreader.rocks";
-/// How long to wait after something did not work.
-const AGAIN: Duration = Duration::from_secs(120);
+/// How long to wait after something did not work, at first and at most.
+const AGAIN: [Duration; 2] = [Duration::from_secs(120), Duration::from_secs(30 * 60)];
 /// Clocks of devices differ a little.
 const SLACK: u64 = 60;
 // Separate from both file fingerprints and Kuiwi's title/author notes.
@@ -104,7 +104,9 @@ pub struct Sync {
     turn: Arc<Mutex<()>>,
     tell: Sender<(PathBuf, Elsewhere)>,
     found: Receiver<(PathBuf, Elsewhere)>,
-    tried: Option<Instant>,
+    /// When something was last sent, and how long to leave it at that.
+    tried: Option<(Instant, Duration)>,
+    again: Backoff,
 }
 
 fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -260,7 +262,7 @@ impl Sync {
         let file = data.join("sync.json");
         let kept: Kept = std::fs::read(&file).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default();
         let (tell, found) = channel();
-        Self { file, device: device.into(), state: Arc::new(Mutex::new(State { kept, ..State::default() })), turn: Arc::default(), tell, found, tried: None }
+        Self { file, device: device.into(), state: Arc::new(Mutex::new(State { kept, ..State::default() })), turn: Arc::default(), tell, found, tried: None, again: Backoff::new(AGAIN[0], AGAIN[1]) }
     }
 
     pub fn state(&self) -> Syncing {
@@ -395,12 +397,13 @@ impl Sync {
             Self::save(&self.file, &state.kept);
         }
         self.tried = None;
+        self.again.reset();
         self.follow(|| online);
     }
 
     /// Sends what is waiting, now and then.
     pub fn follow(&mut self, online: impl FnOnce() -> bool) {
-        let due = self.tried.is_none_or(|tried| tried.elapsed() >= AGAIN);
+        let due = self.tried.is_none_or(|(tried, wait)| tried.elapsed() >= wait);
         let waits = || {
             let state = lock(&self.state);
             !state.kept.key.is_empty() && !state.kept.waiting.is_empty() && !state.busy
@@ -408,7 +411,8 @@ impl Sync {
         if !due || !waits() || !online() {
             return;
         }
-        self.tried = Some(Instant::now());
+        // What has been sent no longer waits, so this only comes back to what has not.
+        self.tried = Some((Instant::now(), self.again.again()));
         let file = self.file.clone();
         self.run(move |desk, state| {
             let waiting = lock(state).kept.waiting.clone();

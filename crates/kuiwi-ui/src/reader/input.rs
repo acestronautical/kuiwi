@@ -1,7 +1,7 @@
 //! Reader gestures, menu actions and text input.
 
 use anyhow::Result;
-use kuiwi_book::{BOLD_STEPS, DARK_STEPS, FONT_SIZES};
+use kuiwi_book::{BOLD_STEPS, DARK_STEPS};
 
 use super::{Action, Edit, Panel, Purpose, Reader, Tab};
 use crate::canvas::Canvas;
@@ -233,7 +233,7 @@ impl Reader {
                 self.look_at(mark.unwrap_or(page));
             }
             Action::Scroll(start, length) => self.scroll_to(((y - start) / length).clamp(0.0, 1.0)),
-            Action::Size(size) => look.size = size.clamp(1, FONT_SIZES.len()),
+            Action::Size(step) => look.set_step(step, self.settings.fine_sizes),
             Action::Bold(bold) => look.bold = bold.min(BOLD_STEPS),
             Action::Family(index) => {
                 if let Some(family) = self.families.get(index) {

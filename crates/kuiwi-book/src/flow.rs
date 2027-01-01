@@ -25,7 +25,7 @@ fn options(style: &PageStyle, fonts: &[PathBuf]) -> DocumentOptions {
         font_size: style.font_px(),
         font_path: fonts.first().cloned(),
         font_family: Some(style.family.clone()),
-        fallback_font_paths: fonts.to_vec(),
+        fallback_font_paths: [fonts, &style.fallbacks].concat(),
         stylesheet: Some(style.css()),
         ..DocumentOptions::default()
     }

@@ -49,14 +49,20 @@ enum Page {
     /// One of the lists they are in.
     OfferedIn(ExtraKind, usize),
     /// Things besides reading.
+    /// Where books come from.
+    Books,
     More,
     Calibre,
     FromCalibre,
     Cloud,
+    /// A server with a catalogue of its own.
+    Server,
     /// What was read.
     Past,
     /// The kiwi's.
     Burrow,
+    /// All there is to choose about the kiwi.
+    Kiwi,
     /// Taking the kiwi along to another device.
     Backup,
     /// Keeping places the same on all devices, and typing for that.
@@ -104,13 +110,15 @@ impl Page {
             Page::Extra(ExtraKind::Dictionary) => "Dictionaries",
             Page::Offered(ExtraKind::Font) | Page::OfferedIn(ExtraKind::Font, _) => "Download fonts",
             Page::Offered(ExtraKind::Dictionary) | Page::OfferedIn(ExtraKind::Dictionary, _) => "Download dictionaries",
+            Page::Books => "Add books",
             Page::More => "Extras",
             Page::Calibre => "Calibre",
             Page::FromCalibre => "Connect as device",
             Page::Cloud => "Cloud drive",
+            Page::Server => "Book server",
             Page::Past => "Reading list",
-            Page::Burrow => "Kiwi",
-            Page::Backup => "Back up the kiwi",
+            Page::Kiwi | Page::Burrow => "Kiwi",
+            Page::Backup => "Back up Kiwi",
             Page::Sync | Page::SyncName | Page::SyncPassword => "Sync your place",
             Page::SyncServer => "Server",
             Page::Receive => "Send from phone",
@@ -138,6 +146,9 @@ enum Action {
     Cloud,
     CloudAddress,
     LeaveCloud,
+    Server,
+    ServerAddress,
+    LeaveServer,
     LookForUpdate,
     GetUpdate,
     CheckUpdates,
@@ -152,6 +163,7 @@ enum Action {
     CoverWhenAsleep,
     Flashes(u32),
     ReadingSpeed,
+    FineSizes,
     Kiwi,
     Marks,
     WholeDay,
@@ -234,6 +246,9 @@ pub enum Wish {
     Cloud,
     /// Where that is, and who signs in.
     CloudAddress,
+    Server,
+    /// To type where that is.
+    ServerAddress,
     LookForUpdate,
     GetUpdate,
     /// Something that the power menu has too, or used to.
@@ -499,6 +514,10 @@ impl SettingsScreen {
         self.page() == Page::Past
     }
 
+    pub fn is_help(&self) -> bool {
+        self.page() == Page::Help
+    }
+
     pub fn is_backup(&self) -> bool {
         self.page() == Page::Backup
     }
@@ -513,7 +532,7 @@ impl SettingsScreen {
     }
 
     pub fn is_syncing(&self) -> bool {
-        matches!(self.page(), Page::Sync | Page::SyncName | Page::SyncPassword)
+        matches!(self.page(), Page::Sync | Page::SyncName | Page::SyncPassword | Page::Kiwi)
     }
 
     pub fn is_receiving(&self) -> bool {
@@ -580,6 +599,9 @@ impl SettingsScreen {
             Action::Cloud => return Wish::Cloud,
             Action::CloudAddress => return Wish::CloudAddress,
             Action::LeaveCloud => settings.cloud = Default::default(),
+            Action::Server => return Wish::Server,
+            Action::ServerAddress => return Wish::ServerAddress,
+            Action::LeaveServer => settings.server = Default::default(),
             Action::LookForUpdate => return Wish::LookForUpdate,
             Action::GetUpdate => return Wish::GetUpdate,
             Action::Power(choice) => return Wish::Power(choice),
@@ -591,6 +613,7 @@ impl SettingsScreen {
             Action::AirplaneAfter(minutes) => settings.airplane_after = minutes,
             Action::UpperBack(back) => settings.upper_goes_back = back,
             Action::CoverWhenAsleep => settings.cover_when_asleep = !settings.cover_when_asleep,
+            Action::FineSizes => settings.fine_sizes = !settings.fine_sizes,
             Action::ReadingSpeed => settings.set_times(!settings.times()),
             Action::Kiwi => settings.kiwi = !settings.kiwi,
             Action::Marks => settings.marks = Some(!settings.marks()),
@@ -930,8 +953,10 @@ impl SettingsScreen {
             (Part::Day, clock.day.to_string(), 170.0),
             (Part::Year, clock.year.to_string(), 270.0),
         ];
+        // Closer together where the screen is small.
+        let apart = (c.height() - y - 260.0).clamp(275.0, 400.0);
         for (n, (name, parts)) in [("Time", time), ("Date", date)].into_iter().enumerate() {
-            let y = y + n as f32 * 400.0;
+            let y = y + n as f32 * apart;
             c.text(65.0, y, name, bold(33.0), Align::Left);
             let mut x = (c.width() - parts.iter().map(|(_, _, wide)| wide).sum::<f32>()) / 2.0;
             for (part, text, wide) in parts {

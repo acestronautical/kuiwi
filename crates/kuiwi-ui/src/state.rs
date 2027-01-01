@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use kuiwi_book::{Margins, PageStyle, Spacing};
+use kuiwi_book::{FINE_SIZES, FONT_SIZES, Margins, PageStyle, Spacing, fine_step, from_fine_step};
 use serde::{Deserialize, Serialize};
 
 /// How pages look.
@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct Look {
     pub size: usize,
+    /// How far that is from what is wanted, in finer steps.
+    pub nudge: i8,
     pub bold: usize,
     pub margins: Margins,
     pub spacing: Spacing,
@@ -23,13 +25,22 @@ pub struct Look {
 
 impl Default for Look {
     fn default() -> Self {
-        Self { size: 3, bold: 0, margins: Margins::Narrow, spacing: Spacing::Normal, justify: true, hyphenate: true, family: "Libron".into(), trim: true, dark: 0 }
+        Self { size: 3, nudge: 0, bold: 0, margins: Margins::Narrow, spacing: Spacing::Normal, justify: true, hyphenate: true, family: "Libron".into(), trim: true, dark: 0 }
     }
 }
 
 impl Look {
+    /// Which size this is, and how many there are, with more to choose from or not.
+    pub fn step(&self, fine: bool) -> (usize, usize) {
+        if fine { (fine_step(self.size, self.nudge), FINE_SIZES) } else { (self.size, FONT_SIZES.len()) }
+    }
+
+    pub fn set_step(&mut self, step: usize, fine: bool) {
+        (self.size, self.nudge) = if fine { from_fine_step(step) } else { (step.clamp(1, FONT_SIZES.len()), 0) };
+    }
+
     pub fn apply(&self, style: &mut PageStyle) {
-        style.size = self.size;
+        (style.size, style.nudge) = (self.size, self.nudge);
         style.bold = self.bold;
         style.margins = self.margins;
         style.spacing = self.spacing;
@@ -44,6 +55,8 @@ impl Look {
 pub struct Theme {
     pub name: String,
     pub size: usize,
+    #[serde(default)]
+    pub nudge: i8,
     pub margins: Margins,
     pub spacing: Spacing,
     /// Built-in themes leave these as they are.
@@ -58,13 +71,14 @@ pub struct Theme {
 
 impl Theme {
     fn built_in(name: &str, size: usize, spacing: Spacing, shown: bool) -> Self {
-        Self { name: name.into(), size, margins: Margins::Narrow, spacing, bold: None, justify: None, family: None, own: false, shown }
+        Self { name: name.into(), size, nudge: 0, margins: Margins::Narrow, spacing, bold: None, justify: None, family: None, own: false, shown }
     }
 
     pub fn save(name: String, look: &Look) -> Self {
         Self {
             name,
             size: look.size,
+            nudge: look.nudge,
             margins: look.margins,
             spacing: look.spacing,
             bold: Some(look.bold),
@@ -76,7 +90,7 @@ impl Theme {
     }
 
     pub fn apply(&self, look: &mut Look) {
-        look.size = self.size;
+        (look.size, look.nudge) = (self.size, self.nudge);
         look.margins = self.margins;
         look.spacing = self.spacing;
         if let Some(bold) = self.bold {
@@ -156,6 +170,8 @@ pub struct Settings {
     pub clock: bool,
     pub themes: Vec<Theme>,
     pub landscape: bool,
+    /// Offer more sizes of letters, closer together.
+    pub fine_sizes: bool,
     /// White on black.
     pub dark: bool,
     /// Show what a book is about when it is first opened.
@@ -180,7 +196,7 @@ pub struct Settings {
     pub shelf: Shelf,
     /// Hours up to 24, instead of AM and PM.
     pub whole_day_clock: bool,
-    /// Ask a time server once a day.
+    /// Ask a time server once a day. Only for those who want that.
     pub auto_time: bool,
     /// One of `ZONES`, or else what the device itself uses.
     pub zone: Option<String>,
@@ -192,6 +208,7 @@ pub struct Settings {
     pub gutenberg: Gutenberg,
     pub own_calibre: OwnCalibre,
     pub cloud: Cloud,
+    pub server: BookServer,
     pub burrow: crate::burrow::Burrow,
     /// Show the kiwi, for those who like company.
     pub kiwi: bool,
@@ -335,6 +352,8 @@ pub struct CloudDrive {
 }
 
 impl CloudDrive {
+    const NAMELESS: &str = "your cloud drive";
+
     pub fn is_known(&self) -> bool {
         !self.address.is_empty()
     }
@@ -346,9 +365,26 @@ impl CloudDrive {
         let host = host.split(':').next().unwrap_or_default().to_lowercase();
         // Nobody thinks of it as a number.
         if host.parse::<std::net::Ipv4Addr>().is_ok() {
-            return "your cloud drive".into();
+            return Self::NAMELESS.into();
         }
         if path.contains("remote.php") || host.starts_with("nextcloud.") { "Nextcloud".into() } else { host }
+    }
+}
+
+/// Someone's own server with a catalogue in OPDS.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BookServer {
+    pub at: CloudDrive,
+    /// Leave out books that are here already.
+    pub missing: bool,
+}
+
+impl BookServer {
+    /// What people call it.
+    pub fn title(&self) -> String {
+        let title = self.at.title();
+        if title == CloudDrive::NAMELESS { "your book server".into() } else { title }
     }
 }
 
@@ -378,21 +414,16 @@ impl Default for Cloud {
 }
 
 /// Looking for a newer Kuiwi now and then. Times are in seconds since 1970.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Updates {
+    /// Only for those who want that.
     pub check: bool,
     pub looked: u64,
     /// Nothing is said before then.
     pub quiet_until: u64,
     /// A version nobody wants to hear about.
     pub skip: String,
-}
-
-impl Default for Updates {
-    fn default() -> Self {
-        Self { check: true, looked: 0, quiet_until: 0, skip: String::new() }
-    }
 }
 
 /// Something to open in the web browser.
@@ -562,6 +593,7 @@ impl Default for Settings {
                 Theme::built_in("Low Vision", 11, Spacing::Normal, false),
             ],
             landscape: false,
+            fine_sizes: false,
             dark: false,
             about: false,
             annotation_menu: true,
@@ -575,7 +607,7 @@ impl Default for Settings {
             searches: Vec::new(),
             shelf: Shelf::default(),
             whole_day_clock: false,
-            auto_time: true,
+            auto_time: false,
             zone: None,
             night: Night::default(),
             dictionaries: BTreeMap::new(),
@@ -584,6 +616,7 @@ impl Default for Settings {
             gutenberg: Gutenberg::default(),
             own_calibre: OwnCalibre::default(),
             cloud: Cloud::default(),
+            server: BookServer::default(),
             burrow: crate::burrow::Burrow::default(),
             kiwi: true,
         }
@@ -633,6 +666,8 @@ pub struct BookState {
     pub opened: u64,
     /// Read to the end, or marked as read.
     pub finished: bool,
+    /// Someone was asked whether they have finished it.
+    pub asked: bool,
     pub bookmarks: Vec<Bookmark>,
     pub highlights: Vec<Highlight>,
     /// The oldest first.
@@ -659,7 +694,7 @@ pub struct BookState {
 
 impl BookState {
     pub fn read_again(&mut self) {
-        self.finished = false;
+        (self.finished, self.asked) = (false, false);
         self.place = None;
         self.left = None;
         self.percent = 0;
@@ -676,6 +711,11 @@ impl BookState {
     /// Before anyone kept count, whoever got this far has read it.
     fn parts(&self) -> u64 {
         self.parts.unwrap_or_else(|| Self::up_to(self.percent as f32 / 100.0))
+    }
+
+    /// Counts from here on, so that going somewhere else in the book is not taken for reading up to there.
+    pub fn keep_count(&mut self) {
+        self.parts = Some(self.parts());
     }
 
     /// Someone has read what is between two shares of the book. Returns how many parts of it are new.
@@ -734,6 +774,7 @@ impl Default for BookState {
             percent: 0,
             opened: 0,
             finished: false,
+            asked: false,
             bookmarks: Vec::new(),
             highlights: Vec::new(),
             stops: Vec::new(),
@@ -805,7 +846,7 @@ mod tests {
 
     #[test]
     fn a_saved_theme_brings_everything_back() {
-        let look = Look { size: 6, bold: 2, justify: false, family: "Charis".into(), ..Look::default() };
+        let look = Look { size: 6, nudge: 1, bold: 2, justify: false, family: "Charis".into(), ..Look::default() };
         let theme = Theme::save("Mine".into(), &look);
         let mut other = Look::default();
         assert!(!theme.matches(&other));

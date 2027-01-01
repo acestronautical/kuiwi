@@ -14,9 +14,9 @@ impl SettingsScreen {
         let is_on = matches!(self.syncing, Syncing::On { .. } | Syncing::Transferring);
         let text = failed.unwrap_or_else(|| {
             if is_on {
-                "Places sync when you stop reading or reconnect. Kiwi and your reading list are only sent when you choose Send Kiwi.".into()
+                "Your place in each book syncs when you stop reading or reconnect. Your reading list stays here.".into()
             } else {
-                "Keep your place with Kuiwi or KOReader. By default KOReader’s server gets progress without titles. Send Kiwi also shares your reading list.".into()
+                "Sync is off until you sign in. It keeps your place on all your readers, in Kuiwi and KOReader. The server gets your progress, not the titles.".into()
             }
         });
         let (w, h) = (c.width(), c.height());

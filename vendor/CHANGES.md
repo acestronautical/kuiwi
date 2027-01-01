@@ -5,6 +5,9 @@ tests need those fixtures and fail here.
 
 - **Paragraph spacing in MOBI books.** `height="0pt" width="2em"` on a paragraph sets its space and indent. These were
   dropped. EPUBs converted from MOBI carry them too. (`cre-book/src/hints.rs`)
+- **Empty elements such as `<h1/>`** are closed before a chapter is read as HTML, where the slash means nothing and the heading
+  would take in the whole chapter. Places written down before that still resolve. (`cre-book/src/html.rs`, `cre-epub/src/lib.rs`,
+  `cre-kf8/src/lib.rs`, `cre-lib/src/reading/xpointer.rs`)
 - **`<font size>` steps** follow the Kindle's, not a web browser's. (`cre-book/src/preprocess.rs`)
 - **Space above the first line of a MOBI or AZW3 section** is kept. (`cre-mobi/src/lib.rs`, `cre-kf8/src/lib.rs`)
 - **The reader's page margins** win over the book's own `body` rules. (`cre-engine-blitz/src/blitz.rs`)

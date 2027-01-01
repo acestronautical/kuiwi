@@ -9,6 +9,7 @@
 //! Shows a library of everything given, or opens it if it is one book. Opens in a web browser. With --do, runs steps instead and then ends:
 //! tap:X,Y  hold:X,Y  drag:X,Y  drop  swipe:X,Y,X,Y  move:X,Y,X,Y  scroll:down  next  back  type:TEXT  key:enter  page:N  size:N  wait:MS  shot:FILE.pgm
 
+mod backoff;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod backup;
 mod before;
@@ -225,8 +226,10 @@ struct App {
 impl App {
     fn new(options: &Options) -> Result<Self> {
         let (width, height, dpi) = options.screen;
-        let canvas = Canvas::new(width, height, dpi);
+        let mut canvas = Canvas::new(width, height, dpi);
         let mut style = PageStyle::new(width, height, dpi);
+        style.fallbacks = kuiwi_book::fallbacks(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/symbols").as_ref());
+        canvas.add_fallbacks(&style.fallbacks);
         style.kerning = options.kerning;
         let lights = Lights { brightness: Some(12), auto: Some(false), warmth: Some(8) };
         // In hours, to see another time of day or year.

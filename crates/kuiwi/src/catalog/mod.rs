@@ -1,8 +1,9 @@
-//! Gets lists of books from Project Gutenberg and from someone's own Calibre or drive, and the books themselves.
+//! Gets lists of books from Project Gutenberg and from someone's own Calibre, server or drive, and the books themselves.
 
 mod calibre;
 pub mod cloud;
 mod gutenberg;
+mod opds;
 mod sign_in;
 
 use std::{
@@ -80,8 +81,20 @@ fn trouble(error: anyhow::Error, signed_in: bool) -> Trouble {
     Trouble { why, sign_in }
 }
 
-fn list(client: &Client, search: Search, next: Option<&str>, home: &mut Option<String>, cloud: &mut Option<Cloud>) -> Result<Feed, Trouble> {
+fn list(client: &Client, search: Search, next: Option<&str>, home: &mut Option<String>, cloud: &mut Option<Cloud>, server: &mut (String, Option<String>)) -> Result<Feed, Trouble> {
     match search {
+        Search::Server { text, server: to, folder } => {
+            let login = Some((to.name.clone(), to.password.clone())).filter(|(name, _)| !name.is_empty());
+            client.sign_in.set(&to.address, login.as_ref());
+            if server.0 != to.address {
+                *server = (to.address.clone(), None);
+            }
+            let found = match next.or(folder.as_deref()) {
+                Some(url) => opds::page(client, url),
+                None => opds::list(client, &to, &text, &mut server.1),
+            };
+            found.map_err(|e| trouble(e, login.is_some()))
+        }
         Search::Cloud { text, sort, descending, drive, again } => {
             if again || !cloud.as_ref().is_some_and(|cloud| cloud.is(&drive)) {
                 let signed_in = !drive.name.is_empty();
@@ -231,10 +244,11 @@ impl Catalog {
             // Where Calibre was found.
             let mut home = None;
             let mut cloud = None;
+            let mut server = Default::default();
             while let Ok(ask) = asked.recv() {
                 let news = match ask {
-                    Ask::List { number, search, next } => News::List { number, found: list(&client, search, next.as_deref(), &mut home, &mut cloud) },
-                    Ask::Book { url } => News::Book { found: gutenberg::book(&client, &url), url },
+                    Ask::List { number, search, next } => News::List { number, found: list(&client, search, next.as_deref(), &mut home, &mut cloud, &mut server) },
+                    Ask::Book { url } => News::Book { found: if gutenberg::has(&url) { gutenberg::book(&client, &url) } else { opds::book(&client, &url) }, url },
                     Ask::Remove { url } => {
                         let removed = cloud.as_mut().ok_or_else(|| anyhow!("it is not there any more")).and_then(|cloud: &mut Cloud| cloud.delete(&url));
                         News::Removed { url, done: removed.map_err(why) }

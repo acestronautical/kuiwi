@@ -501,7 +501,7 @@ impl EpubBook {
         // foreign resources so the rest of the publication remains
         // accessible.
         let (mut body, has_html_body) = if let Some(body) = html_body {
-            (body, true)
+            (cre_book::html::close_empty_elements(&body).into_owned(), true)
         } else if is_image_resource(&item.media_type, &item.href) {
             let file = item.href.rsplit('/').next().unwrap_or(&item.href);
             // A fixed-layout image page is its own viewport, so the image

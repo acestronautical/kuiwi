@@ -13,6 +13,7 @@ use super::frame::{Area, Turn, clean};
 use super::guard;
 use super::input::{Hand, Hands};
 use super::screen::{How, Screen};
+use crate::backoff::lull;
 use crate::gestures::Gestures;
 use crate::machine::{Hardware, Machine, Places};
 #[cfg(not(feature = "kobo"))]
@@ -258,7 +259,10 @@ pub fn start() -> Result<()> {
     }
     let model = String::from_utf8_lossy(&screen.about.name);
     let (device, mut power) = ours::open(hands.has_buttons(), &places.data, model.trim_end_matches('\0'))?;
-    let mut host = Machine::new(device, &places, PageStyle::new(w as u32, h as u32, dpi), None)?;
+    let style = PageStyle { fallbacks: kuiwi_book::fallbacks(&home.join("assets/symbols")), ..PageStyle::new(w as u32, h as u32, dpi) };
+    let mut canvas = Canvas::new(w as u32, h as u32, dpi);
+    canvas.add_fallbacks(&style.fallbacks);
+    let mut host = Machine::new(device, &places, style, None)?;
     host.shelf.take_over(ours::before());
     if let Some(fonts) = ours::STOCK_FONTS {
         host.extras.use_stock(std::path::Path::new(fonts));
@@ -268,7 +272,7 @@ pub fn start() -> Result<()> {
     host.device.follow(&settings);
     let mut app = App {
         shell: Shell::new(host, settings),
-        canvas: Canvas::new(w as u32, h as u32, dpi),
+        canvas,
         cursor: screen.about.five_way().then_some((w as f32 / 2.0, h as f32 / 2.0)),
         screen,
         panel: Vec::new(),
@@ -309,6 +313,8 @@ pub fn start() -> Result<()> {
     let mut cable = app.shell.host.device.has_cable();
     let mut slept_from = since_start();
     let (mut touched, mut ticked, mut kept_awake) = (Instant::now(), Instant::now(), Instant::now());
+    // When the battery and the network were last looked at, and when the cable last changed.
+    let (mut refreshed, mut plugged) = (Instant::now(), Instant::now());
     // Which way it is now held, since then.
     let mut turning: Option<(bool, Instant)> = None;
     let mut stuck = false;
@@ -511,9 +517,17 @@ pub fn start() -> Result<()> {
             {
                 updater.confirm();
             }
-            let device = &mut app.shell.host.device;
-            device.refresh();
-            let has_cable = device.has_cable();
+            let has_cable = app.shell.host.device.has_cable();
+            if has_cable != cable {
+                plugged = now;
+            }
+            let status = app.shell.host.status();
+            // Wi-Fi may be about to connect, and a Kobo's light follows the room only when it is looked at.
+            let changing = !status.airplane && !status.online || cfg!(feature = "kobo") && status.lights.auto == Some(true);
+            if changing || app.shell.host.needs_wifi() || now.duration_since(refreshed) >= lull(now.duration_since(touched.max(plugged))) {
+                refreshed = now;
+                app.shell.host.device.refresh();
+            }
             let turned = app.screen.is_turned_over() != app.turned_over;
             if has_cable != cable {
                 cable = has_cable;

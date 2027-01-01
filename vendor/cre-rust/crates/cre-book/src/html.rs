@@ -38,6 +38,58 @@ pub fn tag_name(raw: &str) -> String {
         .to_ascii_lowercase()
 }
 
+/// Gives empty elements such as `<h1/>` the closing tag that HTML wants. Chapters are XHTML, where the slash closes them, but they
+/// are read as HTML, where it means nothing: everything after an empty heading would be part of it.
+pub fn close_empty_elements(body: &str) -> std::borrow::Cow<'_, str> {
+    const VOID: [&str; 14] = [
+        "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
+    ];
+    let bytes = body.as_bytes();
+    let mut out = String::new();
+    // What is copied, and what was looked at for pictures and formulas, in which the slash does close.
+    let (mut copied, mut looked, mut foreign) = (0, 0, None);
+    for slash in memchr::memmem::find_iter(bytes, b"/>") {
+        let Some(start) = memchr::memrchr(b'<', &bytes[looked..slash]).map(|at| looked + at) else { continue };
+        for (name, close) in [("<svg", "</svg"), ("<math", "</math")] {
+            let between = &bytes[looked..start];
+            let (opened, closed) = (memchr::memmem::rfind(between, name.as_bytes()), memchr::memmem::rfind(between, close.as_bytes()));
+            if opened > closed {
+                foreign = Some(name);
+            } else if closed.is_some() && foreign == Some(name) {
+                foreign = None;
+            }
+        }
+        looked = start;
+        let raw = &body[start..slash + 2];
+        let name = tag_name(raw);
+        let is_tag = raw.as_bytes()[1].is_ascii_alphabetic() && find_tag_end(raw, 0) == Some(raw.len());
+        if foreign.is_some() || !is_tag || name == "svg" || name == "math" || VOID.contains(&name.as_str()) {
+            continue;
+        }
+        out.push_str(&body[copied..slash]);
+        out.push_str("></");
+        // As it is written, for names with capitals.
+        out.push_str(&raw[1..1 + name.len()]);
+        out.push('>');
+        copied = slash + 2;
+    }
+    if copied == 0 {
+        return body.into();
+    }
+    out.push_str(&body[copied..]);
+    out.into()
+}
+
+#[cfg(test)]
+#[test]
+fn empty_elements_are_closed() {
+    let is = |body: &str, closed: &str| assert_eq!(close_empty_elements(body), closed);
+    is("<h1 id=\"a\" title=\"One\"/><p>Two<br/><i/>three<A name='b' /></p>", "<h1 id=\"a\" title=\"One\"></h1><p>Two<br/><i></i>three<A name='b' ></A></p>");
+    is("<p><svg viewBox=\"0 0 1 1\"><g/><path d=\"M0 0\"/></svg><b/></p>", "<p><svg viewBox=\"0 0 1 1\"><g/><path d=\"M0 0\"/></svg><b></b></p>");
+    is("<p>1 /> 2<img alt=\"a/>b\" src=\"c\"/><hr/></p>", "<p>1 /> 2<img alt=\"a/>b\" src=\"c\"/><hr/></p>");
+    is("<math><mspace/></math><td/>é<p/>", "<math><mspace/></math><td></td>é<p></p>");
+}
+
 /// Finds text in something long. The standard search is several times slower on a Kindle's processor.
 pub fn find(haystack: &str, needle: &str) -> Option<usize> {
     memchr::memmem::find(haystack.as_bytes(), needle.as_bytes())

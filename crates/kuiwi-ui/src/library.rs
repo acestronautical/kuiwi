@@ -115,6 +115,8 @@ pub struct Library {
     /// The largest cover, in pixels.
     cover_size: (u32, u32),
     update: Option<Update>,
+    /// The size of the covers that are being made ahead of time, and for how many books.
+    prepared: ((u32, u32), usize),
     /// Those on the screen, for loading their covers.
     visible: Vec<usize>,
     /// Those a screen further on, and then those a screen back.
@@ -214,6 +216,7 @@ impl Library {
             books,
             covers: HashMap::new(),
             cover_size: (1, 1),
+            prepared: ((0, 0), 0),
             update: None,
             visible: Vec::new(),
             nearby: Vec::new(),
@@ -465,6 +468,14 @@ impl Library {
         }
         let next = self.visible.iter().chain(&self.nearby).find(|index| self.books.get(**index).is_some_and(|book| !self.covers.contains_key(&book.path)));
         let Some(index) = next.copied() else {
+            let now = (self.cover_size, self.books.len());
+            if self.prepared != now && !self.visible.is_empty() {
+                self.prepared = now;
+                let mut books: Vec<&BookInfo> = self.books.iter().collect();
+                // The order that most people have them in.
+                books.sort_by_key(|book| std::cmp::Reverse(book.opened.max(book.added)));
+                host.prepare_covers(&books, self.cover_size.0, self.cover_size.1);
+            }
             return false;
         };
         let book = &self.books[index];
@@ -838,7 +849,7 @@ mod tests {
     #[test]
     fn the_next_screen_has_its_covers_before_anyone_goes_there() {
         let places: Vec<_> = (6..15).map(|n| (n, Rect::new(0.0, 0.0, 1.0, 1.0))).collect();
-        assert_eq!(widgets::nearby(&places, 100).collect::<Vec<_>>(), (15..24).chain(0..6).collect::<Vec<_>>());
+        assert_eq!(widgets::nearby(&places, 100).collect::<Vec<_>>(), (15..33).chain(0..6).collect::<Vec<_>>());
         assert_eq!(widgets::nearby(&places, 17).collect::<Vec<_>>(), [15, 16, 0, 1, 2, 3, 4, 5]);
         assert_eq!(widgets::nearby(&[], 0).count(), 0);
     }

@@ -1,7 +1,7 @@
 //! The menus over the page.
 
 use anyhow::Result;
-use kuiwi_book::{BOLD_STEPS, DARK_STEPS, FONT_SIZES, Margins, Spacing};
+use kuiwi_book::{BOLD_STEPS, DARK_STEPS, Margins, Spacing};
 
 use super::{Action, Only, Panel, Purpose, Reader, TURNS_TO_LEARN, Tab};
 use crate::burrow::TRACKS;
@@ -592,7 +592,8 @@ impl Reader {
 
         self.stepper(c, top + 361.0, "Bold", style.bold, BOLD_STEPS, Action::Bold);
         c.fill(Rect::new(63.0, top + 443.0, w - 126.0, 2.0), BLACK);
-        self.stepper(c, top + 528.0, "Size", style.size, FONT_SIZES.len(), Action::Size);
+        let (size, sizes) = style.step(self.settings.fine_sizes);
+        self.stepper(c, top + 528.0, "Size", size, sizes, Action::Size);
     }
 
     /// A row of boxes filled up to `now`, between a minus and a plus.
@@ -602,16 +603,17 @@ impl Reader {
         icons::minus(c, 405.0, y);
         icons::plus(c, w - 109.0, y);
         let (start, step) = (465.0, (w - 620.0) / steps as f32);
+        let gap = (step * 0.35).min(9.0);
         for n in 1..=steps {
             let x = start + (n - 1) as f32 * step;
-            c.fill(Rect::new(x, y - 7.0, step - 9.0, 15.0), BLACK);
+            c.fill(Rect::new(x, y - 7.0, step - gap, 15.0), BLACK);
             if n > now {
-                c.fill(Rect::new(x + 2.0, y - 5.0, step - 13.0, 11.0), WHITE);
+                c.fill(Rect::new(x + 2.0, y - 5.0, step - gap - 4.0, 11.0), WHITE);
             }
             self.touch.push((Rect::new(x - 4.0, y - 60.0, step, 120.0), action(n)));
         }
         if now > 0 {
-            let middle = start + (now as f32 - 0.5) * step - 4.5;
+            let middle = start + (now as f32 - 0.5) * step - gap / 2.0;
             c.text(middle, y - 16.0, &now.to_string(), plain(30.0), Align::Center);
         }
         self.touch.push((Rect::new(340.0, y - 60.0, 120.0, 120.0), action(now.saturating_sub(1))));

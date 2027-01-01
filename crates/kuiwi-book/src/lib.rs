@@ -12,9 +12,9 @@ use std::path::Path;
 
 pub use book::Book;
 pub use details::{Details, cover, details, fit_cover, is_book, is_dictionary, is_document, grays, layer, pictures, text_length, unmarked};
-pub use fonts::{Family, families, font_files};
+pub use fonts::{Family, fallbacks, families, font_files};
 pub use marks::{Area, Hit, Link, Search, Span};
-pub use style::{BOLD_STEPS, DARK_STEPS, FONT_SIZES, Margins, PageStyle, Spacing};
+pub use style::{BOLD_STEPS, DARK_STEPS, FINE_SIZES, FONT_SIZES, Margins, PageStyle, Spacing, fine_step, from_fine_step};
 
 /// A drawn page: one byte per pixel, 0 is black.
 #[derive(Clone)]
@@ -114,6 +114,58 @@ mod tests {
         let day = text.split("day ").nth(1).unwrap().split(' ').next().unwrap();
         assert!(second.text(page).unwrap().contains(&format!("day {day} ")), "{day} on {page}");
         assert_eq!(second.page_like("Something that this book does not say anywhere at all, on any of its many pages.").unwrap(), None);
+    }
+
+    #[test]
+    fn books_in_other_writing_are_not_blank() {
+        let _turn = LANGUAGE.lock().unwrap_or_else(PoisonError::into_inner);
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        let font = families(&[assets.join("fonts")]).into_iter().find(|family| family.name == "Libron").unwrap().files;
+        let style = PageStyle { fallbacks: super::fallbacks(&assets.join("symbols")), ..PageStyle::new(600, 800, 300) };
+        let path = std::env::temp_dir().join(format!("kuiwi-writing-{}.md", std::process::id()));
+        for text in ["此开卷第一回也", "吾輩は猫である", "아내가 채식을", "كان يا ما كان", "พลอยเป็นลูกสาว", "होरीराम ने दोनों"] {
+            std::fs::write(&path, text).unwrap();
+            let ink = |style: PageStyle| {
+                let page = Book::open(&path, style, &font, None).unwrap().draw(1).unwrap();
+                page.gray.iter().filter(|gray| **gray < 128).count()
+            };
+            let (with, without) = (ink(style.clone()), ink(PageStyle::new(600, 800, 300)));
+            assert!(with > without + 500, "{text}: {with}, {without}");
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// Some books begin each chapter with a heading that is only there for the contents.
+    #[test]
+    fn an_empty_heading_does_not_take_in_the_chapter() {
+        let _turn = LANGUAGE.lock().unwrap_or_else(PoisonError::into_inner);
+        let font = families(&[Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts")]).into_iter().find(|family| family.name == "Libron").unwrap().files;
+        let open = |name: &str, heading: &str| {
+            let path = std::env::temp_dir().join(format!("kuiwi-heading-{name}-{}.epub", std::process::id()));
+            let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+            let mut add = |name: &str, text: &str| {
+                zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+                zip.write_all(text.as_bytes()).unwrap();
+            };
+            add("META-INF/container.xml", r#"<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="b.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#);
+            add("b.opf", r#"<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>S</dc:title></metadata><manifest><item id="n" href="t.ncx" media-type="application/x-dtbncx+xml"/><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/></manifest><spine toc="n"><itemref idref="a"/><itemref idref="b"/></spine></package>"#);
+            add("t.ncx", r#"<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap><navPoint id="1"><navLabel><text>One</text></navLabel><content src="a.xhtml#here"/></navPoint><navPoint id="2"><navLabel><text>Two</text></navLabel><content src="b.xhtml#here"/></navPoint></navMap></ncx>"#);
+            for (file, word) in [("a.xhtml", "whales"), ("b.xhtml", "ships")] {
+                let text: String = (1..=60).map(|n| format!("<p>On day {n} the crew saw {word} and nothing else for as long as the light lasted.</p>")).collect();
+                add(file, &format!(r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>S</title></head><body><div>{heading}{text}</div></body></html>"#));
+            }
+            zip.finish().unwrap();
+            Book::open(&path, PageStyle::new(600, 800, 150), &font, None).unwrap()
+        };
+        let mut empty = open("empty", r#"<h1 id="here" title="One"/>"#);
+        let plain = open("plain", r#"<a id="here"></a>"#);
+        assert_eq!(empty.text(1).unwrap(), plain.text(1).unwrap(), "as large as without one");
+        let chapters: Vec<_> = empty.chapters().into_iter().map(|chapter| chapter.page).collect();
+        assert_eq!(chapters, plain.chapters().into_iter().map(|chapter| chapter.page).collect::<Vec<_>>());
+        // How versions up to 1.9 wrote down where someone was.
+        let page = empty.page_of("/body/DocFragment[2]/body/div[1]/h1[1]/p[40]/text().5").unwrap();
+        let text = empty.text(page).unwrap();
+        assert!(text.contains("day 40 ") && page > 1, "{page}: {text}");
     }
 
     #[test]

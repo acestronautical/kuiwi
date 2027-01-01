@@ -6,7 +6,7 @@ Kuiwi displays books in grayscale, even on colour screens.
 
 **Have an untested touchscreen Kindle or Kobo?** Back up your files, read the
 [recovery steps](https://acestronautical.github.io/unkindle/guide.html#recovery) and
-run [setup](https://acestronautical.github.io/unkindle/). Please [share a device report](https://github.com/acestronautical/unkindle/discussions/new?category=device-reports)
+run [setup](https://acestronautical.github.io/unkindle/). Please [share a device report](https://github.com/acestronautical/unkindle/discussions/new?category=show-and-tell&title=%5BDevice%5D%20&body=-%20Reader%3A%0A-%20Firmware%3A%0A-%20Kuiwi%20version%3A%0A%0AWhat%20worked%2C%20what%20failed%20and%20where%20setup%20stopped%20%28if%20applicable%29%3A%0A%0A%0ALeave%20out%20your%20serial%20number%20and%20anything%20else%20private.%0A)
 even if everything worked or setup stopped early. Include the model, firmware,
 Kuiwi version and what you tested. Leave out serial numbers and personal files.
 
@@ -56,7 +56,7 @@ calls the two Monza boards Mark 11 rather than 13. Search both names.
 | Aura H2O Edition 2 / rev. 2 (374/378) | snow | 2237:4227 | 6/7 | 1080x1440 / 265 | Snow; mirroring and lighting differ by revision |
 | Aura Edition 2 / rev. 2 (375/379) | star | 2237:4226 | 6/7 | 758x1024 / 212 | Phoenix; different controller generations |
 | Clara HD (376) | nova | 2237:4228 | 7 | 1072x1448 / 300 | Snow |
-| Forma / Forma 32GB (377/380) | frost | 2237:4229 | 7 | 1440x1920 / 300 | Snow. **Tested** only on 380 with 4.38.23429 and 1.9.8: touch, page keys, sleep/wake, Wi-Fi, SSH and page-button recovery. |
+| Forma / Forma 32GB (377/380) | frost | 2237:4229 | 7 | 1440x1920 / 300 | Snow. **Tested** only on 380 with 4.38.23429, from 1.9.8 to 1.10.0: touch, page keys, sleep/wake, Wi-Fi, SSH and page-button recovery. |
 | Nia (382) | luna | 2237:4230 | 7 | 758x1024 / 212 | Phoenix; experimental suspend delay after touch |
 | Sage (383) | cadmus | 2237:4231 | 8 | 1440x1920 / 300 | Allwinner B300; Sunxi development build, PowerCover |
 | Libra H2O (384) | storm | 2237:4232 | 7 | 1264x1680 / 300 | Snow |

@@ -104,6 +104,11 @@ pub fn list(client: &Client, url: &str) -> Result<Feed> {
     Ok(Feed { entries, next, ..Feed::default() })
 }
 
+/// Whether this is the address of a book there.
+pub fn has(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|url| url.host_str() == Some("www.gutenberg.org"))
+}
+
 pub fn book(client: &Client, url: &str) -> Result<Entry, String> {
     let (found, base) = bytes(client, url, LARGEST_LIST).map_err(why)?;
     let (versions, _) = read(&String::from_utf8_lossy(&found), |node| Some(whole(node, &base))).map_err(why)?;

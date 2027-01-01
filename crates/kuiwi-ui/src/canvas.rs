@@ -185,6 +185,28 @@ impl Canvas {
         }
     }
 
+    /// Has these fonts stand in for letters that the others do not have.
+    pub fn add_fallbacks(&mut self, files: &[PathBuf]) {
+        let db = self.fonts.db_mut();
+        for file in files {
+            let name = file.file_stem().unwrap_or_default().to_string_lossy();
+            // Only fonts of the same style are looked through. Not every file says what it is called, so they all go by their own name here.
+            for style in [Style::Normal, Style::Italic] {
+                db.push_face_info(fontdb::FaceInfo {
+                    id: fontdb::ID::dummy(),
+                    source: fontdb::Source::File(file.clone()),
+                    index: 0,
+                    families: vec![(name.to_string(), fontdb::Language::English_UnitedStates)],
+                    post_script_name: name.to_string(),
+                    style,
+                    weight: Weight::NORMAL,
+                    stretch: fontdb::Stretch::Normal,
+                    monospaced: false,
+                });
+            }
+        }
+    }
+
     /// The same with a font that comes with a book, which goes by `name` here. Returns what to ask for it by, if it can be read. Only the last
     /// one is kept.
     pub fn add_own_font(&mut self, name: &str, file: impl FnOnce() -> Option<Vec<u8>>) -> Option<String> {
@@ -568,5 +590,17 @@ mod tests {
         let b = super::read_outline("M10 20l5 0-2-5C1 2 3 4 5 6c1-1 2-2 3-3z").unwrap().bounds();
         assert_eq!((b.right(), b.bottom()), (15.0, 20.0));
         assert!(super::read_outline("M10 20a1 1").is_none());
+    }
+
+    #[test]
+    fn titles_in_any_writing_have_letters_instead_of_boxes() {
+        let mut c = super::Canvas::new(600, 800, 300);
+        c.add_fallbacks(&kuiwi_book::fallbacks(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/symbols").as_ref()));
+        for title in ["红楼梦", "紅樓夢", "吾輩は猫である", "채식주의자", "ألف ليلة وليلة", "סיפור", "สี่แผ่นดิน", "गोदान", "গীতাঞ্জলি", "பொன்னியின்", "ვეფხისტყაოსანი", "Война и мир"] {
+            for t in [super::plain(30.0), super::bold(30.0), super::Type { italic: true, ..super::plain(30.0) }] {
+                let buffer = c.typeset(title, t);
+                assert!(buffer.layout_runs().flat_map(|run| run.glyphs).all(|glyph| glyph.glyph_id != 0), "{title}, bold {}, italic {}", t.bold, t.italic);
+            }
+        }
     }
 }

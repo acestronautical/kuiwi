@@ -192,10 +192,10 @@ pub fn grid(area: Rect, list: &mut List, count: usize) -> ((f32, f32), Vec<(usiz
     ((wide, tall), places.collect())
 }
 
-/// Those just off the screen, for getting them ready: as many as there are on it further on, and then as many before.
+/// Those just off the screen, for getting them ready: twice as many as there are on it further on, and then as many before.
 pub fn nearby(places: &[(usize, Rect)], count: usize) -> impl Iterator<Item = usize> + use<> {
     let (first, end) = (places.first().map_or(0, |(n, _)| *n), places.last().map_or(0, |(n, _)| n + 1));
-    (end..count.min(end + places.len())).chain(first.saturating_sub(places.len())..first)
+    (end..count.min(end + 2 * places.len())).chain(first.saturating_sub(places.len())..first)
 }
 
 pub const VIEWS: [(View, &str, icons::Icon); 3] = [(View::Grid, "Grid", icons::grid), (View::List, "List", icons::list), (View::Compact, "Compact", icons::rows)];

@@ -13,6 +13,7 @@ use kuiwi_ui::{BRIGHTEST, Blocked, Brand, Clock, Lights, Status, Wireless, state
 
 use super::{checks, shares_drive, wifi::Wifi};
 use crate::{
+    backoff::Backoff,
     device::{Lately, Heat, Time, accessories, address, kobo_light::{self, Channels, mixer}, ssh, supply},
     machine::Hardware,
 };
@@ -159,6 +160,8 @@ pub struct Kobo {
     model: String,
     cover_battery: Option<u8>,
     rest: Rest,
+    /// For when it cannot sleep, or is woken at once.
+    restless: Backoff,
     wifi: Wifi,
     lamps: Lamps,
     lights: Lights,
@@ -210,7 +213,7 @@ impl Kobo {
             && std::env::var_os("PLATFORM").is_some_and(|platform| crate::usb::kobo_storage(&Path::new("/drivers").join(platform)));
         let ssh_home = data.parent().filter(|home| ssh::program(home).is_file()).map(Path::to_path_buf);
         Self { model: model.into(), ambient_reference: None, cover_battery: accessories::cover_level(Path::new("/sys"), model),
-            rest: Rest::Awake, wifi, lamps, lights, lights_file, lights_kept: lights, buttons, battery, cable, mass_storage, plugged: Lately::new(), mtp: Lately::new(), ssh: Lately::new(), signal: Signal::find(), level: (100, false), heat: Heat::default(), online: false, time: Time::default(), ssh_home, say, started: Instant::now() }
+            rest: Rest::Awake, restless: Backoff::new(Duration::from_secs(2), Duration::from_secs(5 * 60)), wifi, lamps, lights, lights_file, lights_kept: lights, buttons, battery, cable, mass_storage, plugged: Lately::new(), mtp: Lately::new(), ssh: Lately::new(), signal: Signal::find(), level: (100, false), heat: Heat::default(), online: false, time: Time::default(), ssh_home, say, started: Instant::now() }
     }
 
     /// Reads what changes by itself.
@@ -305,9 +308,18 @@ impl Kobo {
                 unsafe { libc::sync() };
                 let before = std::time::SystemTime::now();
                 let slept = write("/sys/power/state", "mem");
-                println!("slept: {slept}, {} seconds", before.elapsed().unwrap_or_default().as_secs());
+                let long = before.elapsed().unwrap_or_default();
                 // After sleep, the wait is for a press to arrive, as something else may have woken it, such as the cable.
-                self.rest = Rest::Ready(Instant::now() + Duration::from_secs(if slept { 10 } else { 2 }));
+                let least = Duration::from_secs(if slept { 10 } else { 2 });
+                // Even a short sleep takes less power than waiting for a better one.
+                let wait = if slept && long >= Duration::from_secs(5) {
+                    self.restless.reset();
+                    least
+                } else {
+                    self.restless.again().max(least)
+                };
+                println!("slept: {slept}, {} seconds, and again in {}", long.as_secs(), wait.as_secs());
+                self.rest = Rest::Ready(Instant::now() + wait);
             }
             Rest::Ready(at) => return Some(at - now),
         }
@@ -324,6 +336,7 @@ impl Kobo {
         if matches!(std::mem::replace(&mut self.rest, Rest::Awake), Rest::Awake) {
             return;
         }
+        self.restless.reset();
         let _ = fs::write("/sys/power/state-extended", "0");
         // The kernel needs a moment.
         std::thread::sleep(Duration::from_millis(100));

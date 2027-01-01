@@ -533,7 +533,13 @@ pub(crate) fn resolve_text_position<D: InlineRead>(
     // the first text node anywhere below it (3.epub's drop cap: the direct
     // text of the paragraph starts after a float span, and picking the first
     // descendant text node returned the drop cap letter instead).
+    let after = || {
+        let mut siblings = current.parent()?.children().skip_while(|child| child.key() != current_id).skip(1);
+        siblings.find(|child| child.is_text_node() && text_content_ok(*child, false)).map(|child| child.key())
+    };
     first_direct_text_node(current, false)
+        // An empty element that once held what follows it.
+        .or_else(|| after().filter(|_| current.children().next().is_none()))
         .or_else(|| first_direct_text_node(current, true))
         .or_else(|| first_text_node(current, false))
         .or_else(|| first_text_node(current, true))
@@ -546,6 +552,11 @@ fn first_direct_text_node<'a, N: DomNode<'a>>(node: N, allow_whitespace: bool) -
         .find(|child| child.is_text_node() && text_content_ok(*child, allow_whitespace))
         .map(|child| child.key())
 }
+
+/// What HTML opens again in the next paragraph if it was not closed.
+const CARRIED_ON: [&str; 14] = [
+    "a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u",
+];
 
 pub(crate) fn resolve_element_position<D: InlineRead>(
     doc: &D,
@@ -565,7 +576,12 @@ pub(crate) fn resolve_element_position<D: InlineRead>(
     };
 
     for segment in &position.path {
-        current = find_element_child_id(doc.node(current), &segment.tag, segment.index)?;
+        match find_element_child_id(doc.node(current), &segment.tag, segment.index) {
+            Ok(child) => current = child,
+            // Once, an empty one of these went around the text of every paragraph after it. The paragraph itself is close enough.
+            Err(_) if CARRIED_ON.contains(&segment.tag.as_str()) => {}
+            Err(error) => return Err(error),
+        }
     }
 
     Ok(current)
@@ -629,16 +645,21 @@ fn find_element_child_id<'a, N: DomNode<'a>>(
     tag: &str,
     wanted_index: u32,
 ) -> Result<NodeKey> {
-    let mut index = 0;
-    for child in parent.children() {
-        if let Some(child_tag) = element_tag(child)
-            && child_tag == tag
-        {
-            index += 1;
-            if index == wanted_index {
-                return Ok(child.key());
-            }
-        }
+    let nth = |children: &mut dyn Iterator<Item = N>| {
+        children
+            .filter(|child| element_tag(*child).is_some_and(|name| name == tag))
+            .nth(wanted_index.checked_sub(1)? as usize)
+            .map(|child| child.key())
+    };
+    if let Some(found) = nth(&mut parent.children()) {
+        return Ok(found);
+    }
+    // Empty elements such as `<h1/>` once held all that follows them, and places from then still say so.
+    if parent.children().next().is_none()
+        && let Some(above) = parent.parent()
+        && let Some(found) = nth(&mut above.children().skip_while(|child| child.key() != parent.key()).skip(1))
+    {
+        return Ok(found);
     }
     bail!("XPointer path element {tag}[{wanted_index}] was not found in the rendered document")
 }

@@ -33,6 +33,12 @@ fn find(folder: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
+/// The fonts in this folder for signs and writing that others do not have, in the order to look through them.
+pub fn fallbacks(folder: &Path) -> Vec<PathBuf> {
+    let names = ["DejaVuSans", "NotoSansThai", "NotoSansDevanagari", "NotoSansBengali", "NotoSansTamil", "DroidSansFallbackFull", "NotoEmoji"];
+    names.iter().map(|name| folder.join(name).with_extension("ttf")).filter(|file| file.is_file()).collect()
+}
+
 /// The four files a book needs, from what may be many weights.
 fn choose(faces: &[FontFace]) -> Vec<PathBuf> {
     let nearest = |italic: bool, weight: i32, at_least: i32| {

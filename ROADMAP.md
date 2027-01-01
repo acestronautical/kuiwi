@@ -16,16 +16,9 @@ Plans for Kuiwi and [Unkindle](https://github.com/acestronautical/unkindle). See
 - [ ] Test WebDAV transfers on readers as well as on a computer.
 - [ ] Test Calibre discovery on more home networks, including installations that use a different port.
 
-### Kiwi
-
-- [ ] Check how often Kiwi visits, how long he saves for each purchase and how often scenes repeat over several weeks of reading.
-- [ ] Let Kiwi explore the forest and occasionally bring something home.
-
 ## After that
 
 - [ ] Unkindle checks that the original software really came back, and restarts the Kindle if it did not
-- [ ] Titles in Chinese, Japanese and other scripts, which show as boxes in the library and menus. Kindles have fonts for
-      these.
 
 ## Formats
 
@@ -41,7 +34,7 @@ Plans for Kuiwi and [Unkindle](https://github.com/acestronautical/unkindle). See
 - [ ] Check that Calibre notices books deleted in Kuiwi the next time the reader connects over USB.
 - [ ] Saving a changed cover and details into the EPUB itself, for those who want that
 - [ ] Support multiple cloud drives, including non-WebDAV services that don’t require a developer account.
-- [ ] Other book servers, such as Calibre-Web and Kavita, if people ask for them
+- [ ] Try book servers with OPDS on more kinds of servers: Calibre-Web, Kavita, Komga and BookLore. So far only Calibre’s own feed.
 - [ ] Sending books from a phone where there is no Wi-Fi
 
 ## Sync

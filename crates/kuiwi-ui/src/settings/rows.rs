@@ -6,6 +6,10 @@ use crate::help::TOPICS;
 use crate::state::{Settings, UsbTransfer, ZONES};
 use crate::{Clock, Past, PowerChoice, Refresh, Status, Syncing, developer, icons};
 
+fn missing(row: Row) -> Row {
+    Row { value: Value::Missing, detail: "Not in this demo".into(), ..row }
+}
+
 impl SettingsScreen {
     pub(super) fn rows(&self, settings: &Settings, status: &Status) -> Vec<Row> {
         match self.page() {
@@ -15,6 +19,7 @@ impl SettingsScreen {
                     Row::page(icons::device, Page::Device),
                     Row::page(icons::sun, Page::Screen),
                     Row::page(icons::open_book, Page::Reading),
+                    Row::page(icons::download, Page::Books),
                     Row::page(icons::grid, Page::More),
                     Row::page(icons::question, Page::Help),
                     Row::page(icons::info, Page::About),
@@ -25,25 +30,26 @@ impl SettingsScreen {
                 }
                 rows
             }
+            Page::Books => {
+                let row = |icon: icons::Icon, name, action| Row { icon: Some(icon), ..Row::more(name, "", "", action) };
+                let online = |row: Row| if status.demo { missing(row) } else { row };
+                vec![
+                    row(icons::send, "Send from phone", Action::Open(Page::Receive)),
+                    row(icons::shelf, "Calibre", Action::Open(Page::Calibre)),
+                    online(row(icons::library, "Project Gutenberg", Action::Gutenberg)),
+                    online(row(icons::cloud, "Cloud drive", Action::Open(Page::Cloud))),
+                    online(row(icons::globe, "Book server", Action::Open(Page::Server))),
+                ]
+            }
             Page::More => {
-                let row = |icon: icons::Icon, name, detail, action| Row { icon: Some(icon), ..Row::more(name, detail, "", action) };
-                let missing = |row: Row| Row { value: Value::Missing, detail: "Not in this demo".into(), ..row };
-                let cloud = row(icons::cloud, "Cloud drive", "", Action::Open(Page::Cloud));
-                let sync = row(icons::sync, "Sync your place", "", Action::Open(Page::Sync));
-                let books = row(icons::library, "Project Gutenberg", "", Action::Gutenberg);
-                let backup = row(icons::download, "Back up the kiwi", "", Action::Open(Page::Backup));
+                let row = |icon: icons::Icon, name, action| Row { icon: Some(icon), ..Row::more(name, "", "", action) };
+                let sync = row(icons::sync, "Sync your place", Action::Open(Page::Sync));
                 let mut rows = vec![
-                    if status.demo { missing(books) } else { books },
-                    row(icons::shelf, "Calibre", "", Action::Open(Page::Calibre)),
-                    if status.demo { missing(cloud) } else { cloud },
-                    row(icons::send, "Send from phone", "", Action::Open(Page::Receive)),
-                    row(icons::open_book, "Reading list", "", Action::Open(Page::Past)),
-                    row(icons::egg, "Kiwi", "", Action::Open(Page::Burrow)),
-                    if status.demo { missing(backup) } else { backup },
+                    row(icons::open_book, "Reading list", Action::Open(Page::Past)),
                     if status.demo { missing(sync) } else { sync },
+                    row(icons::egg, "Kiwi", Action::Open(Page::Kiwi)),
                 ];
-                rows.retain(|row| settings.kiwi || ![Action::Open(Page::Burrow), Action::Open(Page::Backup)].contains(&row.action));
-                let web = row(icons::globe, "Web browser", "", Action::Web);
+                let web = row(icons::globe, "Web browser", Action::Web);
                 if status.has_web {
                     rows.push(web);
                 } else if status.demo {
@@ -51,11 +57,34 @@ impl SettingsScreen {
                 }
                 rows
             }
+            Page::Kiwi => {
+                let show = Row::switch("Show Kiwi", "", settings.kiwi, Action::Kiwi);
+                if !settings.kiwi {
+                    return vec![show];
+                }
+                let mut rows = vec![Row::more("Visit Kiwi", "", "", Action::Open(Page::Burrow))];
+                let backup = Row::more(Page::Backup.name(), "", "", Action::Open(Page::Backup));
+                if status.demo {
+                    rows.push(missing(backup));
+                } else {
+                    rows.push(backup);
+                    match &self.syncing {
+                        Syncing::Transferring => rows.push(Row::more("Transferring Kiwi…", "", "", Action::Nothing)),
+                        Syncing::On { .. } => rows.extend([
+                            Row::more("Send Kiwi", "Replace the copy on your sync account", "", Action::SendKiwi),
+                            Row::more("Receive Kiwi", "Check the copy before bringing it here", "", Action::ReceiveKiwi),
+                        ]),
+                        Syncing::Off { .. } | Syncing::Busy => rows.push(Row::more("Move to another reader", "Sign in to sync first, on both", "", Action::Open(Page::Sync))),
+                    }
+                }
+                rows.push(show);
+                rows
+            }
             Page::Calibre => {
                 let device = Row::more("Connect as device", "", "", Action::Open(Page::FromCalibre));
                 let library = Row::more("Browse your library", "", "", Action::Library);
                 if status.demo {
-                    return vec![device, Row { value: Value::Missing, detail: "Not in this demo".into(), ..library }];
+                    return vec![device, missing(library)];
                 }
                 let typed = &settings.own_calibre.address;
                 let address = Row::more("Address of your library", "", if typed.is_empty() { "Automatic" } else { typed }, Action::LibraryAddress);
@@ -72,13 +101,22 @@ impl SettingsScreen {
                     Row::more("Disconnect", "Your books stay where they are", "", Action::LeaveCloud),
                 ]
             }
+            Page::Server => {
+                let server = &settings.server;
+                if !server.at.is_known() {
+                    return vec![Row::more("Connect your book server", "Calibre-Web, Kavita, Komga and others with OPDS", "", Action::ServerAddress)];
+                }
+                vec![
+                    Row::more(&format!("Browse {}", server.title()), "", "", Action::Server),
+                    Row::more("Address", "", &server.at.address, Action::ServerAddress),
+                    Row::more("Disconnect", "Your books stay where they are", "", Action::LeaveServer),
+                ]
+            }
             Page::Sync => match &self.syncing {
                 Syncing::Transferring => vec![Row::more("Transferring Kiwi…", "", "", Action::Nothing)],
                 Syncing::Busy => vec![Row { value: Value::Fact("Signing in…".into()), ..Row::more("Account", "", "", Action::Nothing) }],
                 Syncing::On { name, .. } => vec![
                     Row { value: Value::Fact(name.clone()), ..Row::more("Signed in as", "", "", Action::Nothing) },
-                    Row::more("Send Kiwi", "Replace the copy on this account", "", Action::SendKiwi),
-                    Row::more("Receive Kiwi", "Check the copy before bringing it here", "", Action::ReceiveKiwi),
                     Row::more("Sign out", "Your places stay on this device", "", Action::SyncSignOut),
                 ],
                 Syncing::Off { server, .. } => vec![
@@ -128,13 +166,13 @@ impl SettingsScreen {
                 &minutes(settings.sleep_after),
                 Action::Open(Page::Sleep),
             ),
-                Row::switch("Look for updates", "Once a day, while Wi-Fi is on", settings.updates.check, Action::CheckUpdates),
+                Row::switch("Let Kuiwi check for updates", "Once a day on Wi-Fi. It asks before installing", settings.updates.check, Action::CheckUpdates),
                 Row::more("Restart", "", "", Action::Power(PowerChoice::Restart)),
             ],
             Page::Time => {
                 let zone = ZONES.iter().find(|(_, zone)| Some(*zone) == settings.zone.as_deref()).map_or("Default", |(city, _)| city);
                 vec![
-                    Row::switch("Set automatically", "", settings.auto_time, Action::AutoTime),
+                    Row::switch("Set automatically over Wi-Fi", "", settings.auto_time, Action::AutoTime),
                     Row::more("Time zone", "", zone, Action::Open(Page::Zone)),
                     Row::switch("24-hour clock", "", settings.whole_day_clock, Action::WholeDay),
                 ]
@@ -251,8 +289,8 @@ impl SettingsScreen {
                 }
                 rows.push(Row::switch("Show time left in chapter", "", settings.times(), Action::ReadingSpeed));
                 rows.push(Row::switch("Highlights and bookmarks", "", settings.marks(), Action::Marks));
+                rows.push(Row::switch("More font sizes", "", settings.fine_sizes, Action::FineSizes));
                 rows.push(Row::more("Fonts and dictionaries", "", "", Action::Open(Page::Extras)));
-                rows.push(Row::switch("Show the kiwi", "", settings.kiwi, Action::Kiwi));
                 rows
             }
             Page::Flashes => FLASHES.iter().map(|n| Row::choice(&flashes(*n), *n == settings.flash_every, Action::Flashes(*n))).collect(),
@@ -306,7 +344,8 @@ impl SettingsScreen {
                 }
                 rows
             }
-            Page::Help => TOPICS.iter().enumerate().map(|(n, (name, _))| Row::more(name, "", "", Action::Open(Page::Topic(n)))).collect(),
+            // Kiwi is a surprise until someone has finished a book.
+            Page::Help => TOPICS.iter().enumerate().filter(|(_, (name, _))| *name != Page::Kiwi.name() || settings.kiwi && self.tally.finished > 0).map(|(n, (name, _))| Row::more(name, "", "", Action::Open(Page::Topic(n)))).collect(),
             Page::Topic(_) => Vec::new(),
             Page::Buttons => vec![
                 Row::choice("Top goes back", settings.upper_goes_back, Action::UpperBack(true)),

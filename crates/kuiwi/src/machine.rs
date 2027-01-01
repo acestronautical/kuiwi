@@ -118,6 +118,28 @@ pub struct Machine<D> {
     open: bool,
 }
 
+/// What someone chose on the setup page, which leaves it in this file for the next start.
+fn take_choices(file: &Path, settings: &mut Settings, store: &Store) {
+    #[derive(Default, serde::Deserialize)]
+    #[serde(default)]
+    struct Choices {
+        check_updates: Option<bool>,
+        auto_time: Option<bool>,
+    }
+    let Ok(text) = std::fs::read(file) else { return };
+    let choices: Choices = serde_json::from_slice(&text).unwrap_or_else(|e| {
+        eprintln!("setup: {e}");
+        Choices::default()
+    });
+    settings.updates.check = choices.check_updates.unwrap_or(settings.updates.check);
+    settings.auto_time = choices.auto_time.unwrap_or(settings.auto_time);
+    if let Err(e) = store.save_settings(settings) {
+        eprintln!("setup: {e:#}");
+    } else if let Err(e) = std::fs::remove_file(file) {
+        eprintln!("setup: {e}");
+    }
+}
+
 impl<D: Hardware> Machine<D> {
     fn backup(&self) -> Backup {
         Backup::new(today(&self.device.status().clock), self.shelf.store.settings().burrow, self.history.clone())
@@ -131,6 +153,7 @@ impl<D: Hardware> Machine<D> {
         let mut shelf = Shelf::new(places.books.clone(), Store::open(&places.data)?);
         let mut history = History::open(&shelf.store);
         let mut settings = shelf.store.settings();
+        take_choices(&places.home.join("setup.json"), &mut settings, &shelf.store);
         if settings.burrow.born < BORN {
             history.start_over();
             history.save(&shelf.store)?;
@@ -475,6 +498,10 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn cover(&mut self, book: &BookInfo, width: u32, height: u32) -> Option<Page> {
         self.shelf.cover(&book.path, width, height)
+    }
+
+    fn prepare_covers(&mut self, books: &[&BookInfo], width: u32, height: u32) {
+        self.shelf.prepare_covers(books.iter().map(|book| book.path.as_path()), width, height);
     }
 
     fn find_details(&mut self, book: &BookInfo, online: bool) {
@@ -862,14 +889,14 @@ mod tests {
         let mut c = Canvas::new(1264, 1680, 300);
         let mut shell = Shell::new(machine, Settings::default());
         let mut seen = Vec::new();
-        // The menu, settings, extras, the kiwi, and back.
-        for (x, y) in [(1205.0, 158.0), (900.0, 297.0), (600.0, 742.0), (600.0, 859.0), (58.0, 158.0)] {
+        // The menu, settings, extras, the kiwi's page, his burrow, and back.
+        for (x, y) in [(1205.0, 158.0), (900.0, 297.0), (600.0, 859.0), (600.0, 508.0), (600.0, 292.0), (58.0, 158.0)] {
             shell.draw(&mut c).unwrap();
             shell.input(&c, Input::Tap { x, y }).unwrap();
             shell.draw(&mut c).unwrap();
             seen.push(shell.place());
         }
-        assert_eq!(seen, [Place::Library, Place::Library, Place::Library, Place::Burrow(Some(Room::First)), Place::Library]);
+        assert_eq!(seen, [Place::Library, Place::Library, Place::Library, Place::Library, Place::Burrow(Some(Room::First)), Place::Library]);
         fs::remove_dir_all(&folder).unwrap();
     }
 
@@ -896,6 +923,32 @@ mod tests {
     }
 
     #[test]
+    fn nothing_goes_online_by_itself_until_someone_chooses_that() {
+        let folder = std::env::temp_dir().join(format!("kuiwi-setup-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let none = folder.join("none");
+        let places = Places { books: vec![folder.join("documents")], data: folder.join("data"), extras: folder.clone(), home: folder.clone(), fonts: vec![], dictionary: none.clone(), web: none };
+        let setup = folder.join("setup.json");
+        let chosen = || {
+            let settings = Machine::new(Alone::default(), &places, PageStyle::new(600, 800, 150), None).unwrap().shelf.store.settings();
+            (settings.updates.check, settings.auto_time)
+        };
+        assert_eq!(chosen(), (false, false));
+        for (text, expected) in [
+            (r#"{"check_updates":true}"#, (true, false)),
+            ("{}", (true, false)),
+            ("not that", (true, false)),
+            (r#"{"check_updates":false,"auto_time":true}"#, (false, true)),
+        ] {
+            fs::write(&setup, text).unwrap();
+            assert_eq!(chosen(), expected, "{text}");
+            assert!(!setup.exists(), "only once");
+            assert_eq!(chosen(), expected, "it stays that way");
+        }
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
     fn a_newer_version_is_offered_once_a_day_and_not_after_no() {
         let folder = std::env::temp_dir().join(format!("kuiwi-newer-{}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
@@ -910,14 +963,15 @@ mod tests {
             shell.idle().unwrap();
             shell.settings().updates.clone()
         };
-        let told = after(Updates::default());
+        let on = || Updates { check: true, ..Updates::default() };
+        let told = after(on());
         assert!(told.quiet_until > 0, "it said so");
         assert_eq!(after(told.clone()), told, "that is enough for today");
-        for quiet in [Updates { skip: "9".into(), ..Updates::default() }, Updates { check: false, ..Updates::default() }] {
+        for quiet in [Updates { skip: "9".into(), ..on() }, Updates::default()] {
             assert_eq!(after(quiet.clone()), quiet);
         }
-        assert!(after(Updates { skip: "8".into(), ..Updates::default() }).quiet_until > 0, "only that one was not wanted");
-        assert!(after(Updates { quiet_until: u64::MAX / 2, ..Updates::default() }).quiet_until < u64::MAX / 2, "the clock was wrong then");
+        assert!(after(Updates { skip: "8".into(), ..on() }).quiet_until > 0, "only that one was not wanted");
+        assert!(after(Updates { quiet_until: u64::MAX / 2, ..on() }).quiet_until < u64::MAX / 2, "the clock was wrong then");
         fs::remove_dir_all(&folder).unwrap();
     }
 }

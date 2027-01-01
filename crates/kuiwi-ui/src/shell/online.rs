@@ -89,6 +89,8 @@ impl<H: Host> Shell<H> {
                 }
                 settings::Wish::CloudAddress => self.open_catalog(Catalog::drive),
                 settings::Wish::Cloud => self.open_catalog(|settings| Catalog::new(Origin::Cloud, settings)),
+                settings::Wish::ServerAddress => self.open_catalog(Catalog::server),
+                settings::Wish::Server => self.open_catalog(|settings| Catalog::new(Origin::Server, settings)),
                 settings::Wish::Gutenberg => self.open_catalog(|settings| Catalog::new(Origin::Gutenberg, settings)),
                 settings::Wish::Library => self.open_catalog(|settings| Catalog::new(Origin::Calibre, settings)),
                 _ => {}

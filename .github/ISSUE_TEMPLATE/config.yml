@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Kuiwi won’t install or start
+    url: https://github.com/acestronautical/unkindle/issues/new/choose
+    about: Setup and startup are part of Unkindle.
+  - name: Tell me how it went on your reader
+    url: https://github.com/acestronautical/unkindle/discussions/new?category=show-and-tell
+    about: “It worked” helps too.
+  - name: Ask a question
+    url: https://github.com/acestronautical/unkindle/discussions/new?category=q-a
+    about: For Kuiwi and Unkindle

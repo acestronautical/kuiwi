@@ -2,6 +2,20 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.10.0
+
+- Books and titles in Chinese, Japanese, Korean, Arabic, Hebrew, Thai, Hindi, Bengali, Tamil, Georgian and Armenian show their letters, where there were boxes or empty pages
+- Books whose chapters begin with an empty heading no longer show all of their text large and bold, and stray italics in some others are gone. Your place stays, or is close by
+- Browse Calibre-Web, Kavita, Komga and other book servers that have OPDS, under Settings, Add books, Book server
+- Turn on More font sizes in Reading options for smaller letters and steps that are closer together
+- Leave a book after its end, without paging through the previews and notes behind it, and Kuiwi asks once whether you have finished it
+- Covers in the library are made ahead of time in the background, so fewer are missing when you scroll
+- Settings has a page for everything that adds books: your phone, Calibre, Project Gutenberg, your cloud drive and your book server
+- Everything about Kiwi is in one place in Settings: visiting, backing up, moving him to another reader and hiding him
+- New installations only look for updates and set the clock over Wi-Fi once someone turns that on. If yours already does, it goes on, and both switches are under Device options
+- Kuiwi looks at the battery and the network less often while you read, waits longer between tries when a server does not answer, and a Kobo that cannot fall asleep tries less often
+- The guides are shorter, with new pictures, and say what is off until you turn it on
+
 ## 1.9.99
 
 - Opening Kiwi's burrow flashes the screen once again, not twice

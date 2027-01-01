@@ -1,0 +1,54 @@
+name: Something doesn’t work
+description: A problem while reading, adding books, syncing or updating
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Problems with installing or starting Kuiwi belong in [Unkindle](https://github.com/acestronautical/unkindle/issues/new/choose).
+        Leave out serial numbers, passwords and anything else private.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, and what did you expect instead? A photo of the screen helps.
+    validations:
+      required: true
+  - type: input
+    id: reader
+    attributes:
+      label: Reader
+      placeholder: Kindle Oasis 3 (2019)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kuiwi version
+      description: Under Settings, About Kuiwi
+      placeholder: 1.10.0
+    validations:
+      required: true
+  - type: dropdown
+    id: again
+    attributes:
+      label: Does it happen again?
+      options:
+        - Every time
+        - Sometimes
+        - It happened once
+        - I haven’t tried
+  - type: input
+    id: book
+    attributes:
+      label: Kind of book
+      description: If it is about one book. Please don’t attach books that are under copyright.
+      placeholder: EPUB
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        The last lines of `kuiwi.log`, if you can get to it. It is in the `kuiwi` folder on a Kindle’s drive, and in `.adds/kuiwi` on a Kobo’s.
+        Check it for anything private first.
+      render: text

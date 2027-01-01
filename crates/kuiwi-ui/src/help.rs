@@ -23,6 +23,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 10] = [
         "Your library",
         &[
             ("Finding books", "Tap the sliders to filter, or the lines on the right to sort. The book you are reading is at the bottom."),
+            ("Finished", "Turning the last page marks a book as read. If you leave near the end, Kuiwi asks once. You can also hold its cover."),
             ("Read Again", "Hold a finished book and choose Read Again to start at page one. Your notes and previous finish stay in place."),
             ("A book’s cover and details", "Tap the dots on its cover, then Update Covers and Metadata. The book file is not changed."),
         ],
@@ -47,9 +48,9 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 10] = [
         "Adding books",
         &[
             ("Which books work", "EPUB, MOBI, AZW3, PDF, FB2, HTML, plain text, and comics as CBZ, CBR or CBT. Books in Amazon’s KFX format or locked with DRM do not open."),
-            ("From a phone", "Open Settings, Extras, Send from phone. This also works from a computer, and for fonts and dictionaries."),
-            ("From Calibre over Wi-Fi", "Open Settings, Extras, Calibre. Connect as device to send books from the computer, or browse your library from here."),
-            ("Online", "In Settings, Extras: free classics from Project Gutenberg, and your own cloud drive. Hold a book in the library to send it there."),
+            ("From a phone", "Open Settings, Add books, Send from phone. This also works from a computer, and for fonts and dictionaries."),
+            ("From Calibre over Wi-Fi", "Open Settings, Add books, Calibre. Connect as device to send books from the computer, or browse your library from here."),
+            ("Online", "In Settings, Add books: free classics from Project Gutenberg, and your own cloud drive. Hold a book in the library to send it there."),
             ("With a cable", "On readers that appear as a USB drive, plug in and tap Connect. The folder Add to Kuiwi takes books, fonts and dictionaries. For EPUBs from Calibre to a Kindle, choose the arrow beside Device there, Configure this device, and move EPUB to the top. MTP transfers are not supported."),
         ],
     ),
@@ -73,7 +74,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 10] = [
     (
         "Kiwi",
         &[
-            ("The burrow", "Look in under Settings, Extras, Kiwi. Tap the scene to see what he's up to. Tap three times quickly for pages tracked, daily average and books finished this week and month."),
+            ("The burrow", "Look in under Settings, Extras, Kiwi, Visit Kiwi. Tap the scene to see what he's up to. Tap three times quickly for pages tracked, daily average and books finished this week and month."),
             ("Books", "When you finish a book, he takes a copy home. He chooses what to read and sometimes goes back to an old favourite."),
             ("Footprints", "Once you have finished a book, he comes by after every 25 new pages, even across books, in the reading menu. You can visit then or keep reading."),
             ("The jar", "He saves a coin for every 25 new pages. Rereading a page does not count twice. His wish stays on the wall until he buys it. Tap the jar or note to check savings."),
@@ -84,7 +85,7 @@ pub const TOPICS: [(&str, &[(&str, &str)]); 10] = [
         &[
             ("Using the original software", "Press the power button seven times quickly to switch to Amazon’s or Kobo’s software. This works even if Kuiwi is stuck. Restart to open Kuiwi again unless you chose to try it just once."),
             ("Restarting", "Hold the power button and tap Restart, or open Settings, Device options. If nothing responds, hold the button for about 40 seconds."),
-            ("Updating Kuiwi", "Open Settings, About Kuiwi, and tap Check for Updates."),
+            ("Updating Kuiwi", "Open Settings, About Kuiwi, and tap Check for Updates. To be told about new ones, turn on Let Kuiwi check for updates in Device options."),
             ("A book will not open", "It may be damaged or locked with DRM."),
             ("Reporting a problem", "Open Settings, Developer, then Save a problem report. Send it to github.com/acestronautical/kuiwi/issues."),
         ],

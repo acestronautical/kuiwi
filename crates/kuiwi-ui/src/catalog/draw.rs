@@ -30,6 +30,7 @@ impl Catalog {
             Origin::Gutenberg => false,
             Origin::Calibre => settings.own_calibre.missing,
             Origin::Cloud => settings.cloud.missing,
+            Origin::Server => settings.server.missing,
         };
         let shown: Vec<usize> = (0..self.entries.len()).filter(|index| !missing || self.owned[*index].is_none()).collect();
         if let Some(trouble) = self.failed.clone() {
@@ -96,7 +97,7 @@ impl Catalog {
             let hint = match self.from {
                 Origin::Gutenberg => "Search Project Gutenberg".into(),
                 Origin::Calibre => "Search Calibre".into(),
-                Origin::Cloud => c.fit(&format!("Search {}", self.title), bold(36.0), field.w - 160.0),
+                Origin::Cloud | Origin::Server => c.fit(&format!("Search {}", self.title), bold(36.0), field.w - 160.0),
             };
             c.text(left, 171.0, &hint, bold(36.0), Align::Left);
         } else {
@@ -106,6 +107,9 @@ impl Catalog {
             self.touch.push((Rect::new(w - 155.0, 97.0, 155.0, 115.0), Action::LeaveSearch));
         }
         let on: Vec<String> = self.filters(settings).into_iter().flat_map(|(_, filters)| filters).filter(|(_, on)| *on).map(|(name, _)| name).collect();
+        if self.from == Origin::Server {
+            return self.draw_heading(c, &on.join(", "));
+        }
         let (sorts, descending) = self.sorts(settings);
         let by = sorts.iter().find(|(_, on)| *on).map_or("", |(name, _)| *name);
         // Project Gutenberg has only one way for each.
@@ -120,20 +124,36 @@ impl Catalog {
         }
     }
 
+    /// Lists of a server have no order of their own, so there is room for what they are called.
+    fn draw_heading(&mut self, c: &mut Canvas, on: &str) {
+        let w = c.width();
+        icons::filters(c, 58.0, 266.0);
+        let heading = if self.heading.is_empty() { on.to_string() } else if on.is_empty() { self.heading.clone() } else { format!("{}  |  {on}", self.heading) };
+        let heading = c.fit(&heading, bold(29.0), w - 300.0);
+        c.text(100.0, 277.0, &heading, bold(29.0), Align::Left);
+        icons::grid(c, w - 58.0, 266.0, BLACK);
+        c.fill(Rect::new(0.0, 317.0, w, 3.0), crate::canvas::LIGHT);
+        let (filters, view) = (Rect::new(0.0, 213.0, w - 130.0, 105.0), Rect::new(w - 130.0, 213.0, 130.0, 105.0));
+        self.tools = Some((filters, view));
+        self.touch.push((filters, Action::Show(Panel::Filters)));
+        self.touch.push((view, Action::Show(Panel::Sort)));
+    }
+
     fn draw_failed(&mut self, c: &mut Canvas, trouble: &Trouble) {
         let (lines, _) = c.paragraph(65.0, 430.0, c.width() - 130.0, 50.0, 5, &trouble.why, plain(36.0), None);
         let (name, action) = if trouble.sign_in { ("Sign In", Action::Show(Panel::Name)) } else { ("Try Again", Action::Again) };
         let again = widgets::pill(c, 65.0, 430.0 + lines as f32 * 50.0, 44.0, name, None, true, true);
         self.touch.push((again, action));
         if self.from != Origin::Gutenberg {
-            let name = if self.from == Origin::Cloud { "Change Its Address" } else { "Type Its Address" };
+            let name = if matches!(self.from, Origin::Cloud | Origin::Server) { "Change Its Address" } else { "Type Its Address" };
             let change = widgets::pill(c, again.x + again.w + 30.0, again.y, 44.0, name, None, false, true);
             self.touch.push((change, Action::Show(Panel::Address)));
         }
     }
 
     fn draw_books(&mut self, c: &mut Canvas, settings: &Settings, shown: &[usize], area: Rect) {
-        let view = settings.shelf.view;
+        // Further lists have no covers.
+        let view = if shown.iter().all(|index| self.entries[*index].folder.is_some()) { View::Compact } else { settings.shelf.view };
         let (cover, places) = match view {
             View::Grid => widgets::grid(area, &mut self.list, shown.len()),
             View::List => ((143.0, 215.0), widgets::rows(area, &mut self.list, shown.len(), widgets::ROW)),
@@ -177,7 +197,11 @@ impl Catalog {
                 }
                 View::Compact => {
                     let between = if series.is_empty() || info.author.is_empty() { "" } else { "  |  " };
-                    widgets::slim_row(c, &info.title, &format!("{}{between}{series}", info.author), Sign::None, if is_here { "Downloaded" } else { "" }, place.w - 20.0, *place);
+                    let below = if entry.folder.is_some() { c.fit(&entry.about, plain(25.0), place.w - 250.0) } else { format!("{}{between}{series}", info.author) };
+                    if entry.folder.is_some() {
+                        icons::chevron(c, place.x + place.w - 60.0, place.y + place.h / 2.0, 18.0);
+                    }
+                    widgets::slim_row(c, &info.title, &below, Sign::None, if is_here { "Downloaded" } else { "" }, place.w - 20.0, *place);
                 }
             }
             self.touch.push((*place, Action::Entry(index)));
@@ -216,6 +240,7 @@ impl Catalog {
         match self.from {
             Origin::Gutenberg => (FREE_SORTS.iter().map(|(sort, name)| (*name, *sort == settings.gutenberg.sort)).collect(), None),
             Origin::Calibre => (CALIBRE_SORTS.iter().map(|(sort, name)| (*name, *sort == settings.own_calibre.sort)).collect(), Some(settings.own_calibre.descending)),
+            Origin::Server => (Vec::new(), None),
             Origin::Cloud => (CLOUD_SORTS.iter().map(|(sort, name)| (*name, *sort == settings.cloud.sort)).collect(), Some(settings.cloud.descending)),
         }
     }
@@ -223,12 +248,14 @@ impl Catalog {
     fn draw_sort(&mut self, c: &mut Canvas, settings: &Settings) {
         let w = c.width();
         let (sorts, descending) = self.sorts(settings);
-        let below = if descending.is_some() { 547.0 } else { 416.0 };
+        let below = if sorts.is_empty() { 146.0 } else if descending.is_some() { 547.0 } else { 416.0 };
         let top = widgets::sheet(c, below + 215.0);
         self.cover_all(c, Rect::new(0.0, top, w, below + 215.0));
         self.keep_tool(top, Panel::Filters);
         self.touch.push((Rect::new(0.0, top, w, 100.0), Action::Show(Panel::None)));
-        widgets::heading(c, top + 146.0, "Sort by");
+        if !sorts.is_empty() {
+            widgets::heading(c, top + 146.0, "Sort by");
+        }
         let mut row = |c: &mut Canvas, y: f32, pills: &[(&str, Option<icons::Icon>, bool)], action: &dyn Fn(usize) -> Action| {
             self.touch.extend(widgets::pill_row(c, y, pills).into_iter().enumerate().map(|(n, place)| (place, action(n))));
         };
@@ -306,6 +333,10 @@ impl Catalog {
             ],
             (Origin::Cloud, Panel::Name) => &["The name or the email address you sign in to the drive with."],
             (Origin::Cloud, Panel::Password) => &["Better than your own password is one just for Kuiwi, which you can take back at any time. Nextcloud makes one under Security."],
+            (Origin::Server, Panel::Address) => &[
+                "Works with servers that have OPDS, such as Calibre-Web, Kavita, Komga and BookLore. For most, type the address you open them at.",
+                "Kavita has a longer OPDS address for each person, under your account settings there.",
+            ],
             (_, Panel::Address) => &[
                 "At home: in Calibre, choose Connect/share, then Start Content server. That menu then shows an address, such as 192.168.0.5. Leave this empty to find it automatically.",
                 "Away from home: set a username and password in Calibre first, under Sharing over the net. Then use a tunnel, such as Tailscale Funnel, on the computer and type the https address it gives you.",
