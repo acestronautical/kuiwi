@@ -1,6 +1,7 @@
 //! The settings screens.
 
 mod rows;
+mod seek;
 mod transfers;
 mod twin;
 mod visit;
@@ -49,10 +50,13 @@ enum Page {
     Offered(ExtraKind),
     /// One of the lists they are in.
     OfferedIn(ExtraKind, usize),
-    /// Things besides reading.
     /// Where books come from.
     Books,
-    More,
+    /// What keeps several readers the same.
+    Syncs,
+    /// Looking for a setting, and what was found.
+    Find,
+    Found,
     Calibre,
     FromCalibre,
     Cloud,
@@ -99,15 +103,15 @@ impl Page {
             Page::NetworkName => "Other network",
             Page::Bluetooth => "Bluetooth",
             Page::OneDevice => "Device",
-            Page::Device => "Device options",
+            Page::Device => "Device",
             Page::Time => "Date and time",
             Page::Zone => "Time zone",
             Page::Storage => "Storage",
             Page::Night => "Warmth schedule",
             Page::Sleep => "Sleep timer",
-            Page::Screen => "Screen and brightness",
+            Page::Screen => "Screen and light",
             Page::Appearance => "Appearance",
-            Page::Reading => "Reading options",
+            Page::Reading => "Reading",
             Page::Flashes => "Page refresh",
             Page::Buttons => "Page-turn buttons",
             Page::Extras => "Fonts and dictionaries",
@@ -116,7 +120,9 @@ impl Page {
             Page::Offered(ExtraKind::Font) | Page::OfferedIn(ExtraKind::Font, _) => "Download fonts",
             Page::Offered(ExtraKind::Dictionary) | Page::OfferedIn(ExtraKind::Dictionary, _) => "Download dictionaries",
             Page::Books => "Add books",
-            Page::More => "Extras",
+            Page::Syncs => "Sync",
+            Page::Find => "Find a setting",
+            Page::Found => "Settings with these words",
             Page::Calibre => "Calibre",
             Page::FromCalibre => "Connect as device",
             Page::Cloud => "Cloud drive",
@@ -436,6 +442,8 @@ pub struct SettingsScreen {
     device: String,
     typed: String,
     keyboard: Keyboard,
+    /// The setting someone looks for.
+    sought: String,
 }
 
 impl SettingsScreen {
@@ -469,6 +477,7 @@ impl SettingsScreen {
             device: String::new(),
             typed: String::new(),
             keyboard: Keyboard::default(),
+            sought: String::new(),
         }
     }
 
@@ -599,6 +608,7 @@ impl SettingsScreen {
         }
         match action {
             Action::Nothing => return Wish::Nothing,
+            Action::Open(Page::Find) => self.start_typing(Page::Find),
             Action::Open(page) => {
                 self.open(page);
                 if page == Page::Wifi {
@@ -752,7 +762,11 @@ impl SettingsScreen {
             Page::OfferedIn(kind, n) => self.groups(kind).get(n).map_or(page.name(), |group| *group).to_string(),
             _ => self.wireless_title(page).unwrap_or_else(|| page.name().into()),
         };
-        let title = c.fit(&title, bold(36.0), w - left - 150.0);
+        let title = c.fit(&title, bold(36.0), w - left - if page == Page::Main { 250.0 } else { 150.0 });
+        if page == Page::Main {
+            icons::search(c, w - 157.0, 158.0, 44.0);
+            self.touch.push((Rect::new(w - 220.0, 97.0, 90.0, 115.0), Action::Open(Page::Find)));
+        }
         // The burrow speaks for itself.
         if page != Page::Burrow {
             c.text(left, 169.0, &title, bold(36.0), Align::Left);
@@ -773,6 +787,7 @@ impl SettingsScreen {
         }
 
         let rows = self.rows(settings, status);
+        let nothing = rows.is_empty();
         let tall = if rows.iter().any(|row| !row.detail.is_empty()) { 153.0 } else { 117.0 };
         // Room for a few words at the bottom.
         let below = match page {
@@ -872,6 +887,10 @@ impl SettingsScreen {
                 let text = "For a new e-reader: save a backup here, and copy Kiwi.json to the new one, over a cable or with Send from phone. Then open this page there.";
                 icons::info(c, 86.0, h - 143.0, BLACK);
                 c.paragraph(137.0, h - 155.0, w - 200.0, 40.0, 4, text, plain(29.0), None);
+            }
+            Page::Found if nothing => {
+                let text = format!("Nothing here is called “{}”. Try another word, or look under Help.", self.sought);
+                c.paragraph(65.0, 320.0, w - 130.0, 50.0, 4, &text, plain(33.0), None);
             }
             Page::Past if self.past.is_empty() => {
                 let text = "Books come here once you have read a little of them, with when you began and finished them. The list stays on this device.";
@@ -1183,7 +1202,7 @@ mod tests {
             let wish = screen.input(&c, &mut settings, Input::Tap { x, y });
             (wish, screen.page())
         };
-        assert_eq!(tap(400.0, 617.0), (Wish::Redraw, Page::Reading));
+        assert_eq!(tap(400.0, 391.0), (Wish::Redraw, Page::Reading));
         assert_eq!(tap(400.0, 440.0), (Wish::Redraw, Page::Buttons));
         assert_eq!(tap(400.0, 400.0), (Wish::Redraw, Page::Buttons));
         assert_eq!(tap(58.0, 158.0), (Wish::Redraw, Page::Reading));

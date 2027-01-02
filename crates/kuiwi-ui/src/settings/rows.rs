@@ -16,18 +16,22 @@ impl SettingsScreen {
             Page::Main => {
                 let mut rows = vec![
                     Row { name: self.wireless_title(Page::Wireless).unwrap_or_else(|| Page::Wireless.name().into()), ..Row::page(icons::wireless, Page::Wireless) },
-                    Row::page(icons::device, Page::Device),
-                    Row::page(icons::sun, Page::Screen),
                     Row::page(icons::open_book, Page::Reading),
+                    Row::page(icons::sun, Page::Screen),
                     Row::page(icons::download, Page::Books),
-                    Row::page(icons::grid, Page::More),
-                    Row::page(icons::question, Page::Help),
-                    Row::page(icons::info, Page::About),
+                    Row::page(icons::sync, Page::Syncs),
+                    Row::page(icons::device, Page::Device),
                 ];
-                if !developer(status).is_empty() {
-                    // Before what is last.
-                    rows.insert(rows.len() - 1, Row::page(icons::terminal, Page::Developer));
+                if settings.kiwi {
+                    rows.push(Row::page(icons::egg, Page::Kiwi));
                 }
+                let web = Row { icon: Some(icons::globe), ..Row::more("Web browser", "", "", Action::Web) };
+                if status.has_web {
+                    rows.push(web);
+                } else if status.demo {
+                    rows.push(missing(web));
+                }
+                rows.extend([Row::page(icons::question, Page::Help), Row::page(icons::info, Page::About)]);
                 rows
             }
             Page::Books => {
@@ -36,30 +40,22 @@ impl SettingsScreen {
                 vec![
                     row(icons::send, "Send from phone", Action::Open(Page::Receive)),
                     row(icons::shelf, "Calibre", Action::Open(Page::Calibre)),
-                    online(row(icons::library, "Project Gutenberg", Action::Gutenberg)),
+                    online(row(icons::open_book, "Project Gutenberg", Action::Gutenberg)),
                     online(row(icons::cloud, "Cloud drive", Action::Open(Page::Cloud))),
                     online(row(icons::globe, "Book server", Action::Open(Page::Server))),
+                    online(row(icons::library, "Browse another Kuiwi", Action::StartTwin(false))),
                 ]
             }
-            Page::More => {
-                let row = |icon: icons::Icon, name, action| Row { icon: Some(icon), ..Row::more(name, "", "", action) };
-                let sync = row(icons::sync, "Sync your place", Action::Open(Page::Sync));
-                let online = |row: Row| if status.demo { missing(row) } else { row };
-                let mut rows = vec![
-                    row(icons::open_book, "Reading list", Action::Open(Page::Past)),
-                    online(sync),
-                    online(row(icons::send, "Sync two readers", Action::Open(Page::Shares))),
-                    online(row(icons::library, "Browse another Kuiwi", Action::StartTwin(false))),
-                    row(icons::egg, "Kiwi", Action::Open(Page::Kiwi)),
+            Page::Syncs => {
+                let row = |icon: icons::Icon, name, about, action| Row { icon: Some(icon), ..Row::more(name, about, "", action) };
+                let rows = [
+                    row(icons::send, "Sync two readers", "Copies books between your own, and more if you like", Action::Open(Page::Shares)),
+                    row(icons::sync, "Sync your place", "With an account, wherever you are", Action::Open(Page::Sync)),
                 ];
-                let web = row(icons::globe, "Web browser", Action::Web);
-                if status.has_web {
-                    rows.push(web);
-                } else if status.demo {
-                    rows.push(missing(web));
-                }
-                rows
+                rows.into_iter().map(|row| if status.demo { missing(row) } else { row }).collect()
             }
+            Page::Find => Vec::new(),
+            Page::Found => self.found_rows(settings, status),
             Page::Kiwi => {
                 let show = Row::switch("Show Kiwi", "", settings.kiwi, Action::Kiwi);
                 if !settings.kiwi {
@@ -162,18 +158,23 @@ impl SettingsScreen {
                 std::iter::once(export).chain(self.past.iter().enumerate().map(past)).collect()
             }
             Page::FromCalibre | Page::Receive => Vec::new(),
-            Page::Device => vec![
-                Row::more("Date and time", "", &status.time, Action::Open(Page::Time)),
-                Row::more("Storage", "", "", Action::Open(Page::Storage)),
-                Row::more(
-                "Sleep timer",
-                "",
-                &minutes(settings.sleep_after),
-                Action::Open(Page::Sleep),
-            ),
-                Row::switch("Let Kuiwi check for updates", "Once a day on Wi-Fi. It asks before installing", settings.updates.check, Action::CheckUpdates),
-                Row::more("Restart", "", "", Action::Power(PowerChoice::Restart)),
-            ],
+            Page::Device => {
+                let mut rows = vec![
+                    Row::more("Date and time", "", &status.time, Action::Open(Page::Time)),
+                    Row::more("Storage", "", "", Action::Open(Page::Storage)),
+                    Row::more("Sleep timer", "", &minutes(settings.sleep_after), Action::Open(Page::Sleep)),
+                    Row::switch("Let Kuiwi check for updates", "Once a day on Wi-Fi. It asks before installing", settings.updates.check, Action::CheckUpdates),
+                ];
+                if !settings.kiwi {
+                    // Out of the way, but not out of reach.
+                    rows.push(Row::more(Page::Kiwi.name(), "", "", Action::Open(Page::Kiwi)));
+                }
+                if !developer(status).is_empty() {
+                    rows.push(Row::more(Page::Developer.name(), "", "", Action::Open(Page::Developer)));
+                }
+                rows.push(Row::more("Restart", "", "", Action::Power(PowerChoice::Restart)));
+                rows
+            }
             Page::Time => {
                 let zone = ZONES.iter().find(|(_, zone)| Some(*zone) == settings.zone.as_deref()).map_or("Default", |(city, _)| city);
                 vec![
@@ -300,6 +301,7 @@ impl SettingsScreen {
                 rows.push(Row::switch("Highlights and bookmarks", "", settings.marks(), Action::Marks));
                 rows.push(Row::switch("More font sizes", "", settings.fine_sizes, Action::FineSizes));
                 rows.push(Row::more("Fonts and dictionaries", "", "", Action::Open(Page::Extras)));
+                rows.push(Row::more(Page::Past.name(), "", "", Action::Open(Page::Past)));
                 rows
             }
             Page::Flashes => FLASHES.iter().map(|n| Row::choice(&flashes(*n), *n == settings.flash_every, Action::Flashes(*n))).collect(),

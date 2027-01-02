@@ -338,7 +338,7 @@ mod tests {
         assert!(ask(port, "GET /wrong1/reading-list.csv", b"").starts_with("HTTP/1.1 404"));
         assert!(ask(port, "GET /k7q2mm/kiwi.json", b"").ends_with("\r\n\r\n{}"));
         for text in [&b"old"[..], b"new"] {
-            assert!(ask(port, "POST /k7q2mm?name=Kiwi%20(1).json", text).ends_with("The kiwi\nOpen Settings, Extras, Kiwi, Back up Kiwi to let him in"));
+            assert!(ask(port, "POST /k7q2mm?name=Kiwi%20(1).json", text).ends_with("The kiwi\nOpen Settings, Kiwi, Back up Kiwi to let him in"));
             assert_eq!(fs::read(folder.join("Kiwi.json")).unwrap(), text);
         }
         let book = vec![b'x'; 200_000];

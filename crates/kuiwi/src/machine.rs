@@ -962,14 +962,18 @@ mod tests {
         let mut c = Canvas::new(1264, 1680, 300);
         let mut shell = Shell::new(machine, Settings::default());
         let mut seen = Vec::new();
-        // The menu, settings, extras, the kiwi's page, his burrow, and back.
-        for (x, y) in [(1205.0, 158.0), (900.0, 297.0), (600.0, 859.0), (600.0, 742.0), (600.0, 292.0), (58.0, 158.0)] {
+        for what in ["", "Settings", "Kiwi", "Visit Kiwi", "back"] {
             shell.draw(&mut c).unwrap();
+            let (x, y) = match what {
+                "" => (1205.0, 158.0),
+                "back" => (58.0, 158.0),
+                _ => c.find_said(what).unwrap(),
+            };
             shell.input(&c, Input::Tap { x, y }).unwrap();
             shell.draw(&mut c).unwrap();
             seen.push(shell.place());
         }
-        assert_eq!(seen, [Place::Library, Place::Library, Place::Library, Place::Library, Place::Burrow(Some(Room::First)), Place::Library]);
+        assert_eq!(seen, [Place::Library, Place::Library, Place::Library, Place::Burrow(Some(Room::First)), Place::Library]);
         fs::remove_dir_all(&folder).unwrap();
     }
 

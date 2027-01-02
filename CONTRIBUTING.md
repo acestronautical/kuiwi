@@ -46,7 +46,7 @@ builds both readers and warms the ARM caches without creating a release draft.
 
 ## Test on a Kindle
 
-Enable **Settings → Developer → SSH over Wi-Fi**. Substitute the address shown there.
+Enable **Settings → Device → Developer → SSH over Wi-Fi**. Substitute the address shown there.
 For key login, copy your public key to `kuiwi/ssh/authorized_keys` on the Kindle drive.
 
 `tools/drive.py HOST STEP...` uses the reader as if it were in your hands: `press:Extras` taps what says that, `read` lists

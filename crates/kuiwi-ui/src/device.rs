@@ -332,7 +332,7 @@ impl Arrival {
     /// Whose it is, and where it can be found now.
     pub fn about(&self) -> String {
         match self.kind {
-            _ if self.is_kiwi => "Open Settings, Extras, Kiwi, Back up Kiwi to let him in".into(),
+            _ if self.is_kiwi => "Open Settings, Kiwi, Back up Kiwi to let him in".into(),
             None if self.author.is_empty() => "In your library".into(),
             None => format!("{} · In your library", self.author),
             Some(ExtraKind::Font) => "Added to your fonts".into(),

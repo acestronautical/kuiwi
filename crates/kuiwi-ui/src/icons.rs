@@ -39,10 +39,6 @@ pub fn forward(c: &mut Canvas, x: f32, y: f32) {
 }
 
 /// For those who work on Kuiwi.
-pub fn terminal(c: &mut Canvas, x: f32, y: f32, ink: u8) {
-    line_icon(c, lucide::SQUARE_TERMINAL, x, y, 46.0, ink);
-}
-
 /// Closes a whole screen, where `close` closes a window.
 pub fn cross(c: &mut Canvas, x: f32, y: f32) {
     line_icon(c, lucide::X, x, y, 62.0, BLACK);

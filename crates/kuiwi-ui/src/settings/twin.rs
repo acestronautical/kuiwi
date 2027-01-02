@@ -200,9 +200,9 @@ impl SettingsScreen {
             }
             Twin::Looking => {
                 let text = if self.visit.mine {
-                    "On the other reader, open Settings, Extras, Sync two readers, and tap Start. Both have to be on the same Wi-Fi. A phone’s hotspot does too."
+                    "On the other reader, open Settings, Sync, Sync two readers, and tap Start. Both have to be on the same Wi-Fi. A phone’s hotspot does too."
                 } else {
-                    "On the other reader, open Settings, Extras, Browse another Kuiwi. Each of you then sees the books that only the other one has. Both have to be on the same Wi-Fi. A phone’s hotspot does too."
+                    "On the other reader, open Settings, Add books, Browse another Kuiwi. Each of you then sees the books that only the other one has. Both have to be on the same Wi-Fi. A phone’s hotspot does too."
                 };
                 say(c, "Looking for the other reader…", text);
             }

@@ -68,7 +68,7 @@ impl<H: Host> Shell<H> {
             self.go_on(then);
         } else {
             self.stay_offline(then);
-            self.say("There is no network", "Choose one in Settings, Wi-Fi & Bluetooth.".into());
+            self.say("There is no network", "Choose one in Settings, Wi-Fi and Bluetooth.".into());
         }
         true
     }

@@ -4,10 +4,12 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 ## 1.11.0
 
-- Sync two readers of your own over Wi-Fi, without an account or a server: books, places, highlights, fonts, dictionaries, settings and sign-ins. Only books, until you turn on more under Settings, Extras, Sync two readers
-- Browse another Kuiwi, under Extras in Settings, shows the books on a friend's reader, and you pick the ones you want
+- Sync two readers of your own over Wi-Fi, without an account or a server: books, places, highlights, fonts, dictionaries, settings and sign-ins. Only books, until you turn on more under Settings, Sync, Sync two readers
+- Browse another Kuiwi, under Settings, Add books, shows the books on a friend's reader, and you pick the ones you want
 - A Kindle is back on Wi-Fi sooner after it has slept. It used to wait ten seconds for a part of Amazon's software, and a Voyage more than a minute
 - A Kobo stays awake while someone copies files over SSH
+- Settings is in a new order: Sync, Kiwi and the web browser have a place of their own, the reading list is under Reading, and Developer is under Device
+- Find a setting by any word for it, such as dark or ghosting, with the magnifier at the top of Settings
 - Large libraries show how much there is to copy and how much room there is, and go on where they stopped the last time
 
 ## 1.10.0

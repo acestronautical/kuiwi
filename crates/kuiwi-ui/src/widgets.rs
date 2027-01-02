@@ -99,11 +99,11 @@ impl List {
         let (start, length) = (y + 61.0, height - 122.0);
         let shade = |on: bool| if on { BLACK } else { LIGHT };
         let (up, down) = (self.top > 0, self.top + self.rows < self.total);
-        c.shape(&[(x - 18.0, y + 21.0), (x, y), (x + 18.0, y + 21.0)], shade(up));
-        c.shape(&[(x - 18.0, y + height - 21.0), (x, y + height), (x + 18.0, y + height - 21.0)], shade(down));
+        c.shape(&[(x - 15.0, y + 18.0), (x, y), (x + 15.0, y + 18.0)], shade(up));
+        c.shape(&[(x - 15.0, y + height - 18.0), (x, y + height), (x + 15.0, y + height - 18.0)], shade(down));
         let share = |n: usize| n as f32 / self.total as f32 * length;
-        c.panel(Rect::new(x - 5.0, start, 10.0, length), 5.0, 5.0, LIGHT, LIGHT);
-        c.panel(Rect::new(x - 5.0, start + share(self.top), 10.0, share(self.rows).max(40.0)), 5.0, 5.0, BLACK, BLACK);
+        c.panel(Rect::new(x - 3.0, start, 6.0, length), 3.0, 3.0, LIGHT, LIGHT);
+        c.panel(Rect::new(x - 3.0, start + share(self.top), 6.0, share(self.rows).max(40.0)), 3.0, 3.0, BLACK, BLACK);
         let around = |y: f32, h: f32| Rect::new(x - 45.0, y, 90.0, h);
         vec![
             (around(start, length), Scroll::To(start, length)),

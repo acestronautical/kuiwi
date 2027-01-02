@@ -364,7 +364,7 @@ impl<H: Host> Shell<H> {
             known.unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy().into_owned())
         });
         let when = title.map_or(String::new(), |title| format!(" while “{title}” was open"));
-        let text = format!("Something went wrong{when}. Your place is kept. If this happens again, open Settings, Developer and save a problem report.");
+        let text = format!("Something went wrong{when}. Your place is kept. If this happens again, open Settings, Device, Developer and save a problem report.");
         self.say_dizzy("Kuiwi had to start again", text);
     }
 
