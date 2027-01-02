@@ -689,7 +689,10 @@ pub fn start() -> Result<()> {
                 && let Some(rough) = app.rough.take()
             {
                 app.quick.0 = 0;
-                app.screen.redraw(rough, if mixed { How::Flash } else { How::Quiet })?;
+                let how = if mixed { How::Flash } else { How::Quiet };
+                if app.screen.show(&app.panel, app.foot, |_| how)?.is_none() {
+                    app.screen.redraw(rough, how)?;
+                }
             }
             if app.shell.autosave() {
                 app.draw(false)?;

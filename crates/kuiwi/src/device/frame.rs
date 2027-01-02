@@ -177,6 +177,18 @@ impl Area {
     }
 }
 
+
+/// Draws the grays in `area` as black and white dots, close enough together to look gray.
+pub fn dots(picture: &[u8], to: &mut [u8], w: usize, area: Area) {
+    const ORDER: [[u8; 4]; 4] = [[8, 136, 40, 168], [200, 72, 232, 104], [56, 184, 24, 152], [248, 120, 216, 88]];
+    for y in area.y..area.y + area.h {
+        let row = y * w + area.x..y * w + area.x + area.w;
+        for (x, (to, gray)) in to[row.clone()].iter_mut().zip(&picture[row]).enumerate() {
+            *to = if *gray >= ORDER[y % 4][(area.x + x) % 4] { 255 } else { 0 };
+        }
+    }
+}
+
 /// The smallest box around everything that differs inside another. Rows are `w` long.
 pub fn changed(old: &[u8], new: &[u8], w: usize, within: Area) -> Option<Area> {
     let mut found: Option<Area> = None;
@@ -196,7 +208,17 @@ pub fn changed(old: &[u8], new: &[u8], w: usize, within: Area) -> Option<Area> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Area, Turn, Viewport, changed, fits_grayscale_layer};
+    use super::{Area, Turn, Viewport, changed, dots, fits_grayscale_layer};
+
+    #[test]
+    fn dots_are_as_dense_as_the_gray_is_dark() {
+        for (gray, white) in [(0, 0), (64, 4), (128, 8), (200, 13), (255, 16)] {
+            let mut drawn = [7; 24];
+            dots(&[gray; 24], &mut drawn, 6, Area { x: 1, y: 0, w: 4, h: 4 });
+            assert_eq!(drawn.iter().filter(|dot| **dot == 255).count(), white, "{gray}");
+            assert_eq!(drawn.iter().filter(|dot| **dot == 7).count(), 8);
+        }
+    }
 
     #[test]
     fn visible_corners_match_touch_after_rotation() {

@@ -8,7 +8,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 
-use super::frame::{Area, Viewport, changed, fits_grayscale_layer};
+use super::frame::{Area, Viewport, changed, dots, fits_grayscale_layer};
 
 /// How to redraw. `fbink.c` has the same order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +89,8 @@ pub struct Screen {
     flashing: bool,
     /// What is on the screen.
     shown: Vec<u8>,
+    /// The same, but without the dots that stand in for gray while something moves.
+    meant: Vec<u8>,
 }
 
 fn sysfs(name: &str) -> Result<String> {
@@ -130,7 +132,7 @@ impl Screen {
                 bail!("invalid Sunxi layer: {w}x{h}, stride {stride}, {length} bytes");
             }
             println!("screen: Sunxi {w}x{h}, 8 bits, {stride} bytes a row");
-            return Ok(Self { file, memory, length, depth: 1, stride, start: 0, inverted: false, view: Viewport::new("", (w, h)), about: known, flashing: false, shown: vec![128; w * h] });
+            return Ok(Self { file, memory, length, depth: 1, stride, start: 0, inverted: false, view: Viewport::new("", (w, h)), about: known, flashing: false, shown: vec![128; w * h], meant: vec![128; w * h] });
         }
         let about = ask(&file)?;
         let [w, h, _, all_rows, _, first_row, bits, gray, ..] = about.map(|n| n as usize);
@@ -159,7 +161,7 @@ impl Screen {
         let view = Viewport::new(model, (w, h));
         let start = stride * (first_row + view.top);
         println!("screen: {model}, {w}x{h}, visible {:?} from row {}, {bits} bits, {stride} bytes a row, gray {gray}, turned {}", view.size, view.top, about[34]);
-        Ok(Self { file, memory: memory.cast(), length, depth, stride, start, inverted: depth == 1 && (gray == 2 || known.five_way()), view, about: known, flashing: false, shown: vec![128; view.size.0 * view.size.1] })
+        Ok(Self { file, memory: memory.cast(), length, depth, stride, start, inverted: depth == 1 && (gray == 2 || known.five_way()), view, about: known, flashing: false, shown: vec![128; view.size.0 * view.size.1], meant: vec![128; view.size.0 * view.size.1] })
     }
 
     /// Shows a picture the size of the panel. Returns the part that was redrawn. `foot` is where the page number is.
@@ -170,6 +172,15 @@ impl Screen {
             return Ok(None);
         };
         let how = choose(area);
+        if how == How::Quick {
+            // The screen leaves grays out of such an update, and would never get them later if this had passed them on.
+            let Some(area) = changed(&self.meant, picture, w, all) else { return Ok(None) };
+            dots(picture, &mut self.shown, w, area);
+            self.meant.copy_from_slice(picture);
+            self.write(area);
+            self.redraw(area, how)?;
+            return Ok(Some(area));
+        }
         let area = if how == How::Flash { all } else { area };
         // Turning a page redraws everything in its box, even what stays the same. At the foot of the page that would show.
         let parts = if how == How::Page && !self.about.align_refresh {
@@ -177,6 +188,21 @@ impl Screen {
         } else {
             [(Some(area), how), (None, how)]
         };
+        self.shown.copy_from_slice(picture);
+        self.meant.copy_from_slice(picture);
+        self.write(area);
+        for (part, how) in parts {
+            if let Some(part) = part {
+                self.redraw(part, how)?;
+            }
+        }
+        Ok(Some(area))
+    }
+
+    /// Puts what should be on the screen into its memory.
+    fn write(&mut self, area: Area) {
+        let w = self.view.size.0;
+        let picture = &self.shown;
         for y in area.y..area.y + area.h {
             if self.depth == 0 {
                 let at = self.start + y * self.stride;
@@ -201,13 +227,6 @@ impl Screen {
                 to.iter_mut().for_each(|gray| *gray = !*gray);
             }
         }
-        self.shown.copy_from_slice(picture);
-        for (part, how) in parts {
-            if let Some(part) = part {
-                self.redraw(part, how)?;
-            }
-        }
-        Ok(Some(area))
     }
 
     /// A picture for Unkindle to show once Kuiwi has closed, with all that it takes. Its `show-picture.c` says how.
@@ -262,6 +281,7 @@ impl Screen {
     /// Something else has drawn on the screen.
     pub fn forget(&mut self) {
         self.shown.fill(128);
+        self.meant.fill(128);
     }
 }
 

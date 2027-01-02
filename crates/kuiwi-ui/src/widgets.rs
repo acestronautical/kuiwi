@@ -106,19 +106,10 @@ impl List {
             return Vec::new();
         }
         let (start, length) = (y + 61.0, height - 122.0);
-        // Nothing in gray, as what moves is first drawn in black and white only, and would stay black where it has been.
         let (up, down) = (self.top > 0, self.top + self.rows < self.total);
-        // Hollow where there is nothing further on.
-        let mut arrow = |tip: f32, base: f32, on: bool| {
-            let corners = [(x - 16.0, base), (x, tip), (x + 16.0, base)];
-            if on {
-                c.shape(&corners, BLACK);
-            } else {
-                c.lines(&[corners[0], corners[1], corners[2], corners[0], corners[1]], 2.0, BLACK);
-            }
-        };
-        arrow(y, y + 19.0, up);
-        arrow(y + height, y + height - 19.0, down);
+        let shade = |on: bool| if on { BLACK } else { LIGHT };
+        c.shape(&[(x - 16.0, y + 19.0), (x, y), (x + 16.0, y + 19.0)], shade(up));
+        c.shape(&[(x - 16.0, y + height - 19.0), (x, y + height), (x + 16.0, y + height - 19.0)], shade(down));
         let share = |n: usize| n as f32 / self.total as f32 * length;
         c.fill(Rect::new(x - 1.0, start, 2.0, length), BLACK);
         c.panel(Rect::new(x - 5.0, start + share(self.top), 10.0, share(self.rows).max(40.0)), 5.0, 5.0, BLACK, BLACK);
