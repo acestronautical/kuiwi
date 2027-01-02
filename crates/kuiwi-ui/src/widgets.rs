@@ -176,10 +176,19 @@ pub fn tools(c: &mut Canvas, only: &str, sort: &str, descending: bool) -> (Rect,
 }
 
 /// Lays books out as covers, three across. Returns the size of a cover, and the place of each one on the screen.
+/// Left of books, in line with the search above them, and right of them for the bar.
+const MARGIN: f32 = 40.0;
+const STRIP: f32 = 70.0;
+
+/// The bar beside a list of books, close to the edge. A finger has all of the strip for it.
+pub fn book_bar(c: &mut Canvas, list: &List, area: Rect) -> Vec<(Rect, Scroll)> {
+    list.bar(c, c.width() - STRIP / 2.0, area.y + 40.0, area.h - 80.0)
+}
+
 pub fn grid(area: Rect, list: &mut List, count: usize) -> ((f32, f32), Vec<(usize, Rect)>) {
     const ACROSS: usize = 3;
     const GAP: f32 = 29.0;
-    let wide = ((area.w - 235.0) / ACROSS as f32).floor();
+    let wide = ((area.w - MARGIN - STRIP - GAP * (ACROSS - 1) as f32) / ACROSS as f32).floor();
     let tall = (wide * 1.542).round();
     let rows = ((area.h - 28.0 + GAP) / (tall + GAP)).max(1.0) as usize;
     list.begin(rows, count.div_ceil(ACROSS));
@@ -187,7 +196,7 @@ pub fn grid(area: Rect, list: &mut List, count: usize) -> ((f32, f32), Vec<(usiz
     // One more row peeks out below.
     let places = (first..count.min(first + (rows + 1) * ACROSS)).map(|n| {
         let (row, column) = ((n - first) / ACROSS, n % ACROSS);
-        (n, Rect::new(57.0 + column as f32 * (wide + GAP), area.y + 28.0 + row as f32 * (tall + GAP), wide, tall))
+        (n, Rect::new(MARGIN + column as f32 * (wide + GAP), area.y + 28.0 + row as f32 * (tall + GAP), wide, tall))
     });
     ((wide, tall), places.collect())
 }
@@ -208,7 +217,7 @@ pub fn rows(area: Rect, list: &mut List, count: usize, high: f32) -> Vec<(usize,
     let rows = ((area.h - 8.0) / high).max(1.0) as usize;
     list.begin(rows, count);
     let top = list.top;
-    (top..count.min(top + rows + 1)).map(|n| (n, Rect::new(0.0, area.y + 8.0 + (n - top) as f32 * high, area.w - 113.0, high))).collect()
+    (top..count.min(top + rows + 1)).map(|n| (n, Rect::new(0.0, area.y + 8.0 + (n - top) as f32 * high, area.w - STRIP, high))).collect()
 }
 
 /// The cover, title and author of a book in such a row. Returns where the cover is.

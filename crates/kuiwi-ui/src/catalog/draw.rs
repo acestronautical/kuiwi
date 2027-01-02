@@ -231,7 +231,7 @@ impl Catalog {
             self.asks.push(Ask::List { number: self.number, search: self.wanted(settings, false), next: Some(next.clone()) });
             self.more = true;
         }
-        let bar = self.list.bar(c, c.width() - 58.0, area.y + 40.0, area.h - 80.0);
+        let bar = widgets::book_bar(c, &self.list, area);
         self.touch.extend(bar.into_iter().map(|(place, scroll)| (place, Action::Scroll(scroll))));
     }
 
