@@ -19,7 +19,7 @@ const CALL: &str = "kuiwi-twin 1";
 pub enum Role {
     /// For someone's own other reader.
     Pair,
-    /// To see the books of another, which sees those here.
+    /// To see the books of another.
     Visit,
     /// To be looked at while someone reads on.
     Open,
@@ -34,7 +34,7 @@ impl Role {
 
     /// Whether the two have anything to do with each other.
     fn suits(self, other: Self) -> bool {
-        self == other && self != Self::Open || matches!((self, other), (Self::Visit, Self::Open) | (Self::Open, Self::Visit))
+        matches!((self, other), (Self::Pair, Self::Pair) | (Self::Visit, Self::Open) | (Self::Open, Self::Visit))
     }
 
     /// How long to look for another, and how often to call. Someone reads meanwhile on one that is open, and the battery has to last.
@@ -59,7 +59,7 @@ pub struct Found {
     /// Its name, if this one has called it.
     pub called: Option<String>,
     /// What it says gets in for as long as this is here.
-    pub _doors: [Door; 2],
+    pub doors: [Door; 2],
 }
 
 pub fn other(id: &str, role: Role, stopped: &dyn Fn() -> bool) -> Result<Found> {
@@ -78,7 +78,7 @@ pub fn other(id: &str, role: Role, stopped: &dyn Fn() -> bool) -> Result<Found> 
     let (began, mut called) = (Instant::now(), None::<Instant>);
     loop {
         ensure!(!stopped(), "stopped");
-        ensure!(began.elapsed() < looking, "no other reader was found. Open this page on both, and check that they are on the same Wi-Fi");
+        ensure!(began.elapsed() < looking, "no other reader was found. Both have to be on the same Wi-Fi");
         if called.is_none_or(|called| called.elapsed() >= every) {
             called = Some(Instant::now());
             for port in PORTS {
@@ -89,7 +89,7 @@ pub fn other(id: &str, role: Role, stopped: &dyn Fn() -> bool) -> Result<Found> 
             }
         }
         match listener.accept() {
-            Ok((stream, _)) => return Ok(Found { stream, called: None, _doors: doors }),
+            Ok((stream, _)) => return Ok(Found { stream, called: None, doors }),
             Err(e) if e.kind() != std::io::ErrorKind::WouldBlock => thread::sleep(Duration::from_millis(100)),
             Err(_) => {}
         }
@@ -99,7 +99,7 @@ pub fn other(id: &str, role: Role, stopped: &dyn Fn() -> bool) -> Result<Found> 
         if other > id {
             let at = SocketAddr::new(from.ip(), port);
             match TcpStream::connect_timeout(&at, Duration::from_secs(5)) {
-                Ok(stream) => return Ok(Found { stream, called: Some(other.into()), _doors: doors }),
+                Ok(stream) => return Ok(Found { stream, called: Some(other.into()), doors }),
                 Err(e) => println!("twin: {at} does not answer: {e}"),
             }
         } else {
@@ -121,7 +121,7 @@ mod tests {
 
     #[test]
     fn someones_own_readers_and_visitors_do_not_mix() {
-        let pairs = [(Role::Pair, Role::Pair), (Role::Visit, Role::Visit), (Role::Visit, Role::Open), (Role::Open, Role::Visit)];
+        let pairs = [(Role::Pair, Role::Pair), (Role::Visit, Role::Open), (Role::Open, Role::Visit)];
         for (a, _) in Role::ALL {
             for (b, _) in Role::ALL {
                 assert_eq!(a.suits(b), pairs.contains(&(a, b)), "{a:?} {b:?}");

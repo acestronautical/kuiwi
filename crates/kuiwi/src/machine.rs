@@ -108,6 +108,8 @@ pub struct Machine<D> {
     /// What came of the folder to drop anything into, once that is done.
     sorted: Option<std::sync::mpsc::Receiver<String>>,
     catalog: Catalog,
+    /// What other readers call this one.
+    name: String,
     pub uploads: Uploads,
     history: History,
     history_pending: bool,
@@ -175,16 +177,24 @@ impl<D: Hardware> Machine<D> {
         // What comes with them, such as licenses, is not for reading.
         shelf.leave_out = folders.fonts.iter().chain([&folders.dictionaries]).cloned().collect();
         let fetcher = Fetcher::new(folders.fonts, folders.dictionaries, extras.indexes().into());
-        let catalog = Catalog::new(shelf.folder().join("Downloads"));
-        Ok(Self { catalog, uploads: Uploads::default(), sync, twins: Twins::open(&places.data), visitors: Twins::open(&places.data), history, history_pending: false, shown: false, drive: places.extras.clone(), fetcher, sorted: None, device, flipped: None, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
+        let catalog = Catalog::new(shelf.folder().join("Downloads"), places.data.clone());
+        let name = device.status().brand.name().to_string();
+        Ok(Self { catalog, name, uploads: Uploads::default(), sync, twins: Twins::open(&places.data), visitors: Twins::open(&places.data), history, history_pending: false, shown: false, drive: places.extras.clone(), fetcher, sorted: None, device, flipped: None, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
+    }
+
+    /// Other readers hear which model this is.
+    #[allow(dead_code)]
+    pub fn set_model(&mut self, model: &str) {
+        let brand = self.device.status().brand.name();
+        self.name = format!("{brand} {}", model.replace("PaperWhite", "Paperwhite"));
     }
 
     /// What another reader may see and have.
-    fn here(&mut self, settings: &Settings, role: twin::Role, shares: Option<&[Share]>) -> twin::Here {
+    fn here(&mut self, settings: &Settings, role: twin::Role, shares: &[Share]) -> twin::Here {
         twin::Here {
-            name: self.device.status().brand.name().into(),
+            name: self.name.clone(),
             role,
-            shares: shares.map_or_else(|| vec![Share::Books], <[Share]>::to_vec),
+            shares: shares.into(),
             books: self.shelf.copies().into_iter().filter(|(_, book)| !book.dictionary).map(|(id, book)| twin::Own::new(id, book)).collect(),
             root: self.shelf.folder().into(),
             folders: self.extras.folders(self.shelf.folder()),
@@ -287,7 +297,7 @@ impl<D: Hardware> Host for Machine<D> {
 
     fn let_browse(&mut self, settings: &Settings, on: bool) {
         if on {
-            let here = self.here(settings, twin::Role::Open, None);
+            let here = self.here(settings, twin::Role::Open, &[]);
             self.visitors.start(here);
         } else {
             self.visitors.stop();
@@ -298,8 +308,8 @@ impl<D: Hardware> Host for Machine<D> {
         self.visitors.agree(yes);
     }
 
-    fn start_twin(&mut self, settings: &Settings, shares: Option<&[Share]>) {
-        let here = self.here(settings, if shares.is_some() { twin::Role::Pair } else { twin::Role::Visit }, shares);
+    fn start_twin(&mut self, settings: &Settings, shares: &[Share]) {
+        let here = self.here(settings, twin::Role::Pair, shares);
         self.twins.start(here);
     }
 
@@ -451,7 +461,7 @@ impl<D: Hardware> Host for Machine<D> {
     }
 
     fn ask_catalog(&mut self, ask: kuiwi_ui::catalog::Ask) {
-        self.catalog.ask(ask);
+        self.catalog.ask(ask, &self.name);
     }
 
     fn catalog_news(&mut self) -> Option<kuiwi_ui::catalog::News> {

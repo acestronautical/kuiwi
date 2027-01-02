@@ -831,7 +831,7 @@ impl<H: Host> Shell<H> {
                     self.online(Later::Settings(wish));
                 }
                 settings::Wish::LetBrowse if self.host.guest().is_some() => self.stop_guests(),
-                settings::Wish::LetBrowse => self.online(Later::Settings(wish)),
+                settings::Wish::LetBrowse | settings::Wish::Visit => self.online(Later::Settings(wish)),
                 settings::Wish::AgreeTwin => self.host.agree_twin(),
                 settings::Wish::ChooseKiwi(stays) => self.host.choose_kiwi(stays),
                 settings::Wish::PickTwin(books) => self.host.pick_twin(books),

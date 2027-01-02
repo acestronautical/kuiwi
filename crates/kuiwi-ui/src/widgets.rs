@@ -56,6 +56,14 @@ pub fn status_bar(c: &mut Canvas, status: &Status) -> Rect {
     Rect::new(0.0, 0.0, w, 95.0)
 }
 
+/// Four words that people compare, in two lines.
+pub fn sentence(c: &mut Canvas, y: f32, sentence: &str) {
+    let middle = sentence.match_indices(' ').nth(1).map_or(sentence.len(), |(at, _)| at);
+    for (line, y) in [(&sentence[..middle], y), (sentence[middle..].trim_start(), y + 95.0)] {
+        c.text(c.width() / 2.0, y, line, bold(80.0), Align::Center);
+    }
+}
+
 /// Where a list has been scrolled to.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct List {
@@ -98,13 +106,17 @@ impl List {
             return Vec::new();
         }
         let (start, length) = (y + 61.0, height - 122.0);
-        let shade = |on: bool| if on { BLACK } else { LIGHT };
+        // Nothing in gray, as what moves is first drawn in black and white only, and would stay black where it has been.
         let (up, down) = (self.top > 0, self.top + self.rows < self.total);
-        c.shape(&[(x - 15.0, y + 18.0), (x, y), (x + 15.0, y + 18.0)], shade(up));
-        c.shape(&[(x - 15.0, y + height - 18.0), (x, y + height), (x + 15.0, y + height - 18.0)], shade(down));
+        if up {
+            c.shape(&[(x - 16.0, y + 19.0), (x, y), (x + 16.0, y + 19.0)], BLACK);
+        }
+        if down {
+            c.shape(&[(x - 16.0, y + height - 19.0), (x, y + height), (x + 16.0, y + height - 19.0)], BLACK);
+        }
         let share = |n: usize| n as f32 / self.total as f32 * length;
-        c.panel(Rect::new(x - 3.0, start, 6.0, length), 3.0, 3.0, LIGHT, LIGHT);
-        c.panel(Rect::new(x - 3.0, start + share(self.top), 6.0, share(self.rows).max(40.0)), 3.0, 3.0, BLACK, BLACK);
+        c.fill(Rect::new(x - 1.0, start, 2.0, length), BLACK);
+        c.panel(Rect::new(x - 5.0, start + share(self.top), 10.0, share(self.rows).max(40.0)), 5.0, 5.0, BLACK, BLACK);
         let around = |y: f32, h: f32| Rect::new(x - 45.0, y, 90.0, h);
         vec![
             (around(start, length), Scroll::To(start, length)),
@@ -176,7 +188,6 @@ pub fn tools(c: &mut Canvas, only: &str, sort: &str, descending: bool) -> (Rect,
     (Rect::new(0.0, 213.0, 130.0 + wide, 105.0), Rect::new(w - 130.0 - sorted, 213.0, 130.0 + sorted, 105.0))
 }
 
-/// Lays books out as covers, three across. Returns the size of a cover, and the place of each one on the screen.
 /// Left of books, in line with the search above them, and right of them for the bar.
 const MARGIN: f32 = 40.0;
 const STRIP: f32 = 70.0;
@@ -186,6 +197,7 @@ pub fn book_bar(c: &mut Canvas, list: &List, area: Rect) -> Vec<(Rect, Scroll)> 
     list.bar(c, c.width() - STRIP / 2.0, area.y + 40.0, area.h - 80.0)
 }
 
+/// Lays books out as covers, three across. Returns the size of a cover, and the place of each one on the screen.
 pub fn grid(area: Rect, list: &mut List, count: usize) -> ((f32, f32), Vec<(usize, Rect)>) {
     const ACROSS: usize = 3;
     const GAP: f32 = 29.0;

@@ -1,12 +1,14 @@
-//! Two readers on the same network that give each other what the other one lacks: someone's own two, or a friend's.
+//! Two readers on the same network: someone's own two, which give each other what the other one lacks, or a friend's, whose books one
+//! can look at and copy.
 //!
-//! Both have to be at it at the same time, and only what is ticked on both goes across. A friend only ever gets books that they pick.
+//! Someone's own have to be at it at the same time, and only what is ticked on both goes across.
 //!
 //! What someone has done with their books goes first, as that is quick. Books may take long, and it does no harm when they stop halfway.
 
 mod find;
 mod line;
 mod merge;
+mod visit;
 mod words;
 
 use std::{
@@ -32,6 +34,7 @@ use crate::{extras::Folders, history::History, receive::free, store::Store};
 use line::{Line, Me, Secret};
 pub use find::Role;
 pub use merge::ACCOUNT;
+pub use visit::{Guest, Volume};
 use merge::{Before, Copy, Details, Last, Manifest, Piece, READING, SIGN_INS};
 
 /// Left free, as a full device does not work well.
@@ -61,6 +64,9 @@ pub struct Own {
     pub key: String,
     pub title: String,
     pub author: String,
+    pub series: String,
+    pub number: u32,
+    pub about: String,
     pub size: u64,
     pub added: u64,
 }
@@ -69,7 +75,7 @@ impl Own {
     pub fn new(id: String, book: BookInfo) -> Self {
         // A page or a note may have any name, and the same one as another.
         let key = if book.document || book.author.is_empty() { String::new() } else { crate::sync::id(&book) };
-        Self { id, key, title: book.title, author: book.author, size: book.size, added: book.added, path: book.path }
+        Self { id, key, title: book.title, author: book.author, series: book.series, number: book.number, about: book.description, size: book.size, added: book.added, path: book.path }
     }
 }
 
@@ -227,9 +233,6 @@ fn sentence(text: &str) -> String {
 /// What both say before anything goes across.
 #[derive(Serialize, Deserialize)]
 struct Terms {
-    mine: bool,
-    /// It only shows what it has, and wants nothing.
-    open: bool,
     shares: Vec<Share>,
 }
 
@@ -446,31 +449,9 @@ impl Desk {
 
     /// Returns what there is to say about it.
     fn run(&self, here: &Here) -> Result<Vec<Said>> {
-        let mut kept = Kept::open(&self.file);
-        if kept.id.is_empty() {
-            kept.id = line::name_yourself()?;
-            kept.save(&self.file)?;
-        }
-        let found = find::other(&kept.id, here.role, &|| self.is_stopped())?;
+        let kept = Kept::with_id(&self.file)?;
+        let found = find::other(&kept.id, Role::Pair, &|| self.is_stopped())?;
         self.talk(found.stream.try_clone()?, found.called.as_deref(), &kept, here)
-    }
-
-    /// One after the other, until nobody has come for a while.
-    fn receive_visitors(&self, here: &Here) {
-        while !self.is_stopped() {
-            lock(&self.state).agreed = None;
-            self.show(Twin::Looking);
-            match self.run(here) {
-                Ok(said) => println!("twin: a visit: {said:?}"),
-                Err(e) if matches!(lock(&self.state).shown, Twin::Looking) => {
-                    println!("twin: no longer open: {e:#}");
-                    break;
-                }
-                // The next one may have more luck.
-                Err(e) => println!("twin: a visit ended: {e:#}"),
-            }
-        }
-        lock(&self.state).shown = Twin::Off;
     }
 
     /// Waits for someone here, or gives up when the other reader does.
@@ -506,30 +487,23 @@ impl Desk {
 
     fn talk(&self, stream: TcpStream, other: Option<&str>, kept: &Kept, here: &Here) -> Result<Vec<Said>> {
         let calls = other.is_some();
-        // A friend is a stranger every time.
-        let is_pair = here.role == Role::Pair;
-        let secret = |id: &str| kept.twins.get(id).filter(|_| is_pair).map(|known| known.secret);
+        let secret = |id: &str| kept.twins.get(id).map(|known| known.secret);
         let mut line = Line::open(stream, calls, &Me { id: &kept.id, name: &here.name }, other, secret)?;
         let (name, line_id, secret) = (line.name.clone(), line.id.clone(), line.secret);
         if let Some(sentence) = line.sentence.clone() {
-            self.show(Twin::Compare { name: name.clone(), sentence, agreed: false });
+            self.show(Twin::Compare { name: name.clone(), sentence });
             ensure!(self.wait_for(&line, |state| state.agreed)?, "nobody was let in");
             self.show(Twin::Waiting { name: name.clone() });
         }
-        let terms: Terms = self.swap(&mut line, calls, &Terms { mine: is_pair, open: here.role == Role::Open, shares: here.shares.clone() })?;
-        let mine = is_pair && terms.mine;
-        let shares: Vec<Share> = here.shares.iter().copied().filter(|share| terms.shares.contains(share) && (mine || share.is_for_everyone())).collect();
+        let terms: Terms = self.swap(&mut line, calls, &Terms { shares: here.shares.clone() })?;
+        let shares: Vec<Share> = here.shares.iter().copied().filter(|share| terms.shares.contains(share)).collect();
         let on = |share: Share| shares.contains(&share);
         ensure!(!shares.is_empty(), "nothing is turned on in both readers");
         self.show(Twin::Working { name: name.clone(), what: "Comparing…".into(), percent: 0, left: None });
 
-        let known = kept.twins.get(&line.id).filter(|_| mine);
+        let known = kept.twins.get(&line.id);
         let mut last = known.map(|known| known.last.clone()).unwrap_or_default();
-        let mut ours = say_what_is_here(here, &last, known.is_none(), &shares);
-        if terms.open {
-            // Nobody over there is looking.
-            ours.books.clear();
-        }
+        let ours = say_what_is_here(here, &last, known.is_none(), &shares);
         let theirs: Manifest = self.swap(&mut line, calls, &ours)?;
         // One of them has its way where nothing else decides. Both know which.
         let first = kept.id < line.id;
@@ -553,7 +527,7 @@ impl Desk {
         let read = on(Share::Progress).then(|| ours.read.in_step(&theirs.read, &[&ours.unread[..], &theirs.unread].concat()));
         let settings = merge::join_settings(&ours, &theirs, first);
         last.note(here, &ours, &settings, read.as_ref());
-        let keep = |last: &Last| mine.then(|| (line_id.clone(), Known { secret, last: last.clone() }));
+        let keep = |last: &Last| Some((line_id.clone(), Known { secret, last: last.clone() }));
         let mut lines: Vec<Said> = Vec::new();
         let books = |n: usize| count(n, "book", "books");
         if updated > 0 {
@@ -574,7 +548,7 @@ impl Desk {
 
         // What has come so far stays, whatever happens from here on.
         let (mut got, began) = (Got::default(), Instant::now());
-        let went = self.trade_files(&mut line, calls, here, &ours, &theirs, &mut last, &shares, mine, &mut got).and_then(|went| {
+        let went = self.trade_files(&mut line, calls, here, &ours, &theirs, &mut last, &shares, &mut got).and_then(|went| {
             // The last of it may still be on its way, and is lost if this side hangs up before.
             self.swap(&mut line, calls, &true)?;
             line.finish();
@@ -631,7 +605,7 @@ impl Desk {
         if let Some(why) = stopped {
             lines.insert(0, ("It ended early. Sync again for the rest".into(), sentence(&why)));
         }
-        let off: Vec<&str> = here.shares.iter().filter(|share| mine && !shares.contains(share)).map(|share| share.name()).collect();
+        let off: Vec<&str> = here.shares.iter().filter(|share| !shares.contains(share)).map(|share| share.name()).collect();
         if !off.is_empty() {
             lines.push(("Off on the other reader, so not synced".into(), off.join(", ")));
         }
@@ -640,21 +614,18 @@ impl Desk {
 
     /// Everything that is a file of its own. Returns what went there.
     #[allow(clippy::too_many_arguments)]
-    fn trade_files(&self, line: &mut Line, calls: bool, here: &Here, ours: &Manifest, theirs: &Manifest, last: &mut Last, shares: &[Share], mine: bool, got: &mut Got) -> Result<Vec<Want>> {
+    fn trade_files(&self, line: &mut Line, calls: bool, here: &Here, ours: &Manifest, theirs: &Manifest, last: &mut Last, shares: &[Share], got: &mut Got) -> Result<Vec<Want>> {
         let mut books = if shares.contains(&Share::Books) { merge::missing(&ours.books, &theirs.books, &last.had) } else { Vec::new() };
         books.sort_by_cached_key(|book| (book.author.to_lowercase(), book.title.to_lowercase()));
-        let ticked = |book: &Copy| mine && !last.left_out.contains(&book.id);
+        let ticked = |book: &Copy| !last.left_out.contains(&book.id);
         let wanted = || books.iter().filter(|book| ticked(book));
         let (size, room) = (wanted().map(|book| book.size).sum::<u64>(), free(&here.root).saturating_sub(SPARE));
-        let asks = if mine { wanted().count() > FEW || size > SMALL || size > room } else { !books.is_empty() };
-        if asks {
+        if wanted().count() > FEW || size > SMALL || size > room {
             let fits = size <= room;
             let offers = books.iter().map(|book| OnOffer { title: book.title.clone(), author: book.author.clone(), size: book.size, ticked: fits && ticked(book) }).collect();
             self.show(Twin::Pick { name: line.name.clone(), books: offers, room });
             let picked = self.wait_for(line, |state| state.picked.take())?;
-            if mine {
-                last.left_out = books.iter().enumerate().filter(|(n, _)| !picked.contains(n)).map(|(_, book)| book.id.clone()).collect();
-            }
+            last.left_out = books.iter().enumerate().filter(|(n, _)| !picked.contains(n)).map(|(_, book)| book.id.clone()).collect();
             books = picked.into_iter().filter_map(|n| books.get(n).copied()).collect();
         } else {
             books.retain(|book| ticked(book));
@@ -824,7 +795,7 @@ impl Desk {
 
 }
 
-/// Someone goes on with a new book where they were on the other reader. A friend does not say where that is.
+/// Someone goes on with a new book where they were on the other reader.
 fn welcome(here: &Here, other: &Copy, got: &Got) -> Result<()> {
     if other.state != BookState::default() {
         // It was here before, and someone knows more about it.
@@ -879,14 +850,14 @@ mod tests {
 
     use super::*;
 
-    struct Reader {
-        home: PathBuf,
-        here: Here,
+    pub struct Reader {
+        pub home: PathBuf,
+        pub here: Here,
         kept: Kept,
     }
 
     impl Reader {
-        fn new(name: &str) -> Self {
+        pub fn new(name: &str) -> Self {
             let home = std::env::temp_dir().join(format!("kuiwi-twin-{}-{name}", std::process::id()));
             let _ = fs::remove_dir_all(&home);
             for folder in ["books", "fonts", "dictionaries"] {
@@ -902,7 +873,7 @@ mod tests {
             Self { home, here, kept: Kept { id: name.into(), ..Kept::default() } }
         }
 
-        fn add(&mut self, name: &str, key: &str) -> String {
+        pub fn add(&mut self, name: &str, key: &str) -> String {
             let path = self.here.root.join(name);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, format!("The story of {name}")).unwrap();
@@ -918,7 +889,7 @@ mod tests {
             self.here.books = pieces(&self.here.root).into_iter().map(|piece| {
                 let path = self.here.root.join(&piece.name);
                 let key = old.iter().find(|book| book.path == path).map(|book| book.key.clone()).unwrap_or_default();
-                Own { id: crate::store::fingerprint(&path).unwrap(), key, title: piece.name, author: String::new(), size: piece.size, added: 5, path }
+                Own { id: crate::store::fingerprint(&path).unwrap(), key, title: piece.name, author: String::new(), series: String::new(), number: 0, about: String::new(), size: piece.size, added: 5, path }
             }).collect();
         }
 
@@ -994,38 +965,6 @@ mod tests {
         assert!(!a.names().contains(&"Nest.epub".into()) && b.names().contains(&"Nest.epub".into()));
         assert_eq!((a.here.store.book(&egg).percent, a.here.store.book(&egg).highlights.len()), (60, 0));
         assert!(b.here.books.iter().any(|book| book.id == nest));
-        fs::remove_dir_all(a.home).unwrap();
-        fs::remove_dir_all(b.home).unwrap();
-    }
-
-    #[test]
-    fn a_friend_gets_only_the_books_they_pick() {
-        let (mut a, mut b) = (Reader::new("friend-a"), Reader::new("friend-b"));
-        // One of them took the other for their own, and it makes no difference.
-        b.here.role = Role::Visit;
-        let first = a.add("A.epub", "");
-        a.add("B.epub", "");
-        a.here.store.save_book(&first, &BookState { percent: 40, opened: 9, ..BookState::default() }).unwrap();
-        a.here.settings.cloud.drive.password = "secret".into();
-        a.here.settings.burrow.owned.push("rug".into());
-        sync(&mut a, &mut b, [Stays::Own, Stays::Other]);
-        assert_eq!(b.names(), ["A.epub"]);
-        assert!(!b.here.store.has_book(&first) && b.here.settings.cloud.drive.password.is_empty() && b.here.settings.burrow.owned.is_empty());
-        assert!(a.kept.twins.is_empty() && b.kept.twins.is_empty());
-        fs::remove_dir_all(a.home).unwrap();
-        fs::remove_dir_all(b.home).unwrap();
-    }
-
-    #[test]
-    fn someone_who_reads_on_shows_books_and_sees_none() {
-        let (mut a, mut b) = (Reader::new("open-a"), Reader::new("open-b"));
-        a.add("A.epub", "");
-        b.add("B.epub", "");
-        (a.here.role, b.here.role) = (Role::Open, Role::Visit);
-        (a.here.shares, b.here.shares) = (vec![Share::Books], vec![Share::Books]);
-        let lines = sync(&mut a, &mut b, [Stays::Both; 2]);
-        assert_eq!((a.names(), b.names()), (vec!["A.epub".into()], vec!["A.epub".into(), "B.epub".into()]));
-        assert_eq!(lines[1][0], ("1 book copied here".into(), "A.epub".into()));
         fs::remove_dir_all(a.home).unwrap();
         fs::remove_dir_all(b.home).unwrap();
     }

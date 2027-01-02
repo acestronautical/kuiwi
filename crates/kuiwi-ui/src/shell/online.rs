@@ -86,7 +86,7 @@ impl<H: Host> Shell<H> {
                     let settings = self.settings().clone();
                     self.host.let_browse(&settings, true);
                 }
-                settings::Wish::StartTwin(shares) => self.host.start_twin(&self.settings, shares.as_deref()),
+                settings::Wish::StartTwin(shares) => self.host.start_twin(&self.settings, &shares),
                 settings::Wish::Fetch(index) => {
                     if let Some(wanted) = self.host.offered().get(index) {
                         self.host.fetch(wanted.kind, &wanted.name);
@@ -101,6 +101,7 @@ impl<H: Host> Shell<H> {
                         self.say("Kiwi transfer failed", format!("{e:#}."));
                     }
                 }
+                settings::Wish::Visit => self.open_catalog(|settings| Catalog::new(Origin::Reader, settings)),
                 settings::Wish::CloudAddress => self.open_catalog(Catalog::drive),
                 settings::Wish::Cloud => self.open_catalog(|settings| Catalog::new(Origin::Cloud, settings)),
                 settings::Wish::ServerAddress => self.open_catalog(Catalog::server),

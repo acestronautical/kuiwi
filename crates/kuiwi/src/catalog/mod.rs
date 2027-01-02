@@ -1,8 +1,10 @@
-//! Gets lists of books from Project Gutenberg and from someone's own Calibre, server or drive, and the books themselves.
+//! Gets lists of books from Project Gutenberg, from someone's own Calibre, server or drive, and from another reader, and the books
+//! themselves.
 
 mod calibre;
 pub mod cloud;
 mod gutenberg;
+mod near;
 mod opds;
 mod sign_in;
 
@@ -22,6 +24,7 @@ use std::{
 use anyhow::{Result, anyhow, bail, ensure};
 use cloud::Cloud;
 use kuiwi_ui::catalog::{Ask, Feed, News, Search, Source, Trouble};
+use near::Near;
 use sign_in::SignIn;
 use url::Url;
 
@@ -81,8 +84,9 @@ fn trouble(error: anyhow::Error, signed_in: bool) -> Trouble {
     Trouble { why, sign_in }
 }
 
-fn list(client: &Client, search: Search, next: Option<&str>, home: &mut Option<String>, cloud: &mut Option<Cloud>, server: &mut (String, Option<String>)) -> Result<Feed, Trouble> {
+fn list(client: &Client, search: Search, next: Option<&str>, home: &mut Option<String>, cloud: &mut Option<Cloud>, server: &mut (String, Option<String>), near: &Near) -> Result<Feed, Trouble> {
     match search {
+        Search::Reader { text, sort, descending } => near.list(&text, sort, descending).map_err(|e| trouble(e, false)),
         Search::Server { text, server: to, folder } => {
             let login = Some((to.name.clone(), to.password.clone())).filter(|(name, _)| !name.is_empty());
             client.sign_in.set(&to.address, login.as_ref());
@@ -152,31 +156,40 @@ fn file_name(title: &str, author: &str, kind: &str) -> String {
     format!("{}.{kind}", if name.is_empty() { "Book" } else { name })
 }
 
-fn download(client: &Client, source: &Source, name: &str, folder: &Path, stop: &AtomicBool, mut progress: impl FnMut(u8)) -> Result<PathBuf> {
+fn download(client: &Client, near: &Near, source: &Source, name: &str, folder: &Path, mut progress: impl FnMut(u8)) -> Result<PathBuf> {
     fs::create_dir_all(folder)?;
     let to = folder.join(name);
     if to.exists() {
         return Ok(to);
     }
-    let answer = client.sign_in.call(&client.agent, &source.url)?;
-    let promised: Option<u64> = answer.header("Content-Length").and_then(|size| size.parse().ok());
+    let answer = if near::has(&source.url) { None } else { Some(client.sign_in.call(&client.agent, &source.url)?) };
+    let promised: Option<u64> = answer.as_ref().and_then(|answer| answer.header("Content-Length")).and_then(|size| size.parse().ok());
     let size = promised.or(source.size);
     ensure!(free(folder) > size.unwrap_or(0) + SPARE, "there is not enough room");
+    let mut tell = |here: u64| progress(size.map_or(0, |size| (here * 100 / size.max(1)).min(99) as u8) / 10 * 10);
     // Not a name of a book, so that half of one never shows up in the library.
     let part = folder.join(format!("{name}.part"));
     let copied = (|| -> Result<()> {
-        let mut from = answer.into_reader();
         let mut file = File::create(&part)?;
-        let (mut buffer, mut here) = (vec![0; 64 * 1024], 0u64);
+        let mut here = 0;
+        let Some(answer) = answer else {
+            near.book(&source.url, &mut file, |more| {
+                here += more;
+                tell(here);
+            })?;
+            file.sync_all()?;
+            return Ok(fs::rename(&part, &to)?);
+        };
+        let (mut from, mut buffer) = (answer.into_reader(), vec![0; 64 * 1024]);
         loop {
-            ensure!(!stop.load(Ordering::Relaxed), "it was stopped");
+            ensure!(!near.stop.load(Ordering::Relaxed), "it was stopped");
             let count = from.read(&mut buffer)?;
             if count == 0 {
                 break;
             }
             file.write_all(&buffer[..count])?;
             here += count as u64;
-            progress(size.map_or(0, |size| (here * 100 / size.max(1)).min(99) as u8) / 10 * 10);
+            tell(here);
         }
         ensure!(here > 0 && promised.is_none_or(|promised| here >= promised), "it did not come whole");
         file.sync_all()?;
@@ -208,16 +221,17 @@ impl Drop for Running {
 
 pub struct Catalog {
     folder: PathBuf,
+    data: PathBuf,
     running: Option<Running>,
 }
 
 impl Catalog {
-    /// Books go to `folder`.
-    pub fn new(folder: PathBuf) -> Self {
-        Self { folder, running: None }
+    /// Books go to `folder`, and `data` is where Kuiwi keeps what it knows.
+    pub fn new(folder: PathBuf, data: PathBuf) -> Self {
+        Self { folder, data, running: None }
     }
 
-    fn start(&self) -> Running {
+    fn start(&self, name: &str) -> Running {
         let (asks, asked) = channel::<Ask>();
         let (covers, wanted) = channel::<Ask>();
         let (tell, news) = channel();
@@ -225,8 +239,9 @@ impl Catalog {
         // Covers come beside everything else, and only two at a time, out of courtesy.
         let wanted = Arc::new(Mutex::new(wanted));
         let client = Client { agent: agent(), sign_in: SignIn::default() };
+        let near = Near { guest: Arc::default(), data: self.data.clone(), name: name.into(), stop: stop.clone(), tell: tell.clone() };
         for _ in 0..2 {
-            let (wanted, tell, stop, client) = (wanted.clone(), tell.clone(), stop.clone(), client.clone());
+            let (wanted, tell, stop, client, near) = (wanted.clone(), tell.clone(), stop.clone(), client.clone(), near.clone());
             thread::spawn(move || {
                 loop {
                     let next = wanted.lock().unwrap_or_else(PoisonError::into_inner).recv();
@@ -234,12 +249,16 @@ impl Catalog {
                     if stop.load(Ordering::Relaxed) {
                         return;
                     }
-                    let cover = bytes(&client, &calibre::sized(&url, width, height), LARGEST_COVER).ok().and_then(|(file, _)| kuiwi_book::fit_cover(&file, width, height));
+                    let cover = if near::has(&url) {
+                        near.cover(&url, width, height)
+                    } else {
+                        bytes(&client, &calibre::sized(&url, width, height), LARGEST_COVER).ok().and_then(|(file, _)| kuiwi_book::fit_cover(&file, width, height))
+                    };
                     let _ = tell.send(News::Cover { url, cover });
                 }
             });
         }
-        let (folder, halt) = (self.folder.clone(), stop.clone());
+        let folder = self.folder.clone();
         thread::spawn(move || {
             // Where Calibre was found.
             let mut home = None;
@@ -247,7 +266,7 @@ impl Catalog {
             let mut server = Default::default();
             while let Ok(ask) = asked.recv() {
                 let news = match ask {
-                    Ask::List { number, search, next } => News::List { number, found: list(&client, search, next.as_deref(), &mut home, &mut cloud, &mut server) },
+                    Ask::List { number, search, next } => News::List { number, found: list(&client, search, next.as_deref(), &mut home, &mut cloud, &mut server, &near) },
                     Ask::Book { url } => News::Book { found: if gutenberg::has(&url) { gutenberg::book(&client, &url) } else { opds::book(&client, &url) }, url },
                     Ask::Remove { url } => {
                         let removed = cloud.as_mut().ok_or_else(|| anyhow!("it is not there any more")).and_then(|cloud: &mut Cloud| cloud.delete(&url));
@@ -259,7 +278,7 @@ impl Catalog {
                             None => file_name(&title, &author, &source.kind),
                         };
                         let mut said = None;
-                        let got = download(&client, &source, &name, &folder, &halt, |percent| {
+                        let got = download(&client, &near, &source, &name, &folder, |percent| {
                             if said.replace(percent) != Some(percent) {
                                 let _ = tell.send(News::Getting(percent));
                             }
@@ -276,9 +295,10 @@ impl Catalog {
         Running { asks, covers, news, stop }
     }
 
-    pub fn ask(&mut self, ask: Ask) {
+    /// `name` is what another reader is told that this one is.
+    pub fn ask(&mut self, ask: Ask, name: &str) {
         if self.running.is_none() {
-            self.running = Some(self.start());
+            self.running = Some(self.start(name));
         }
         if let Some(running) = &self.running {
             // The threads only end with this.

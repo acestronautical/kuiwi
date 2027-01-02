@@ -211,6 +211,7 @@ pub struct Settings {
     pub own_calibre: OwnCalibre,
     pub cloud: Cloud,
     pub server: BookServer,
+    pub nearby: Nearby,
     pub burrow: crate::burrow::Burrow,
     /// Show the kiwi, for those who like company.
     pub kiwi: bool,
@@ -398,6 +399,22 @@ pub enum CloudSort {
     Title,
     Author,
     Size,
+}
+
+/// Which books of another reader to show.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Nearby {
+    pub sort: CloudSort,
+    pub descending: bool,
+    /// Leave out books that are here already.
+    pub missing: bool,
+}
+
+impl Default for Nearby {
+    fn default() -> Self {
+        Self { sort: CloudSort::Recent, descending: true, missing: false }
+    }
 }
 
 /// Which books of that drive to show.
@@ -622,6 +639,7 @@ impl Default for Settings {
             own_calibre: OwnCalibre::default(),
             cloud: Cloud::default(),
             server: BookServer::default(),
+            nearby: Nearby::default(),
             burrow: crate::burrow::Burrow::default(),
             kiwi: true,
             shared: vec![crate::Share::Books],

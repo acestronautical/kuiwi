@@ -123,7 +123,8 @@ impl Drop for Shelf {
     }
 }
 
-fn cover_name(id: &str, width: u32, height: u32) -> String {
+/// What the cover of a book is kept as.
+pub fn cover_name(id: &str, width: u32, height: u32) -> String {
     format!("{id}-{width}x{height}-full")
 }
 

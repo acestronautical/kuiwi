@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use super::{ABOUT_GUTENBERG, Action, Ask, CALIBRE_SORTS, CLOUD_SORTS, COVERS, Catalog, FREE_SORTS, Getting, Origin, Panel, Removing, Source, Trouble, compare};
+use super::{ABOUT_GUTENBERG, ANOTHER, Action, Ask, CALIBRE_SORTS, CLOUD_SORTS, COVERS, Catalog, FREE_SORTS, Getting, Origin, Panel, Removing, Source, Trouble, compare};
 use crate::canvas::{Align, BLACK, Canvas, GRAY, Rect, WHITE, bold, plain};
 use crate::keyboard::Key;
 use crate::related::show_number;
@@ -31,14 +31,17 @@ impl Catalog {
             Origin::Calibre => settings.own_calibre.missing,
             Origin::Cloud => settings.cloud.missing,
             Origin::Server => settings.server.missing,
+            Origin::Reader => settings.nearby.missing,
         };
         let shown: Vec<usize> = (0..self.entries.len()).filter(|index| !missing || self.owned[*index].is_none()).collect();
         if let Some(trouble) = self.failed.clone() {
             self.draw_failed(c, &trouble);
+        } else if !self.sentence.is_empty() || !self.loaded && self.title == ANOTHER {
+            self.draw_door(c);
         } else if shown.is_empty() {
             let coming = !self.loaded || self.next.is_some() && !self.stuck;
             let looking = self.from == Origin::Calibre && self.libraries.is_empty();
-            let empty = self.from == Origin::Cloud && self.entries.is_empty() && self.query.is_empty();
+            let empty = matches!(self.from, Origin::Cloud | Origin::Reader) && self.entries.is_empty() && self.query.is_empty();
             let text = if !coming && empty { "No books here yet." } else if !coming { "Nothing found." } else if looking { "Looking for Calibre…" } else { "Loading…" };
             c.text(w / 2.0, area.y + area.h * 0.35, text, plain(38.0), Align::Center);
         }
@@ -97,7 +100,7 @@ impl Catalog {
             let hint = match self.from {
                 Origin::Gutenberg => "Search Project Gutenberg".into(),
                 Origin::Calibre => "Search Calibre".into(),
-                Origin::Cloud | Origin::Server => c.fit(&format!("Search {}", self.title), bold(36.0), field.w - 160.0),
+                Origin::Cloud | Origin::Server | Origin::Reader => c.fit(&format!("Search {}", self.title), bold(36.0), field.w - 160.0),
             };
             c.text(left, 171.0, &hint, bold(36.0), Align::Left);
         } else {
@@ -139,12 +142,26 @@ impl Catalog {
         self.touch.push((view, Action::Show(Panel::Sort)));
     }
 
+    /// What to do until the owner of another reader lets someone in.
+    fn draw_door(&self, c: &mut Canvas) {
+        let w = c.width();
+        let (title, text) = if self.sentence.is_empty() {
+            ("Looking for another reader…".to_string(), "On that one, open Settings, Add books, Browse another Kuiwi, and turn on Let others browse this one. Both have to be on the same Wi-Fi. A phone’s hotspot does too.")
+        } else {
+            (format!("Waiting for the {}", self.title), "It asks whether to let you in, and should say the same as here:")
+        };
+        let (lines, _) = c.paragraph(65.0, 430.0, w - 130.0, 56.0, 3, &title, bold(44.0), None);
+        let below = 430.0 + lines as f32 * 56.0 + 18.0;
+        let (lines, _) = c.paragraph(65.0, below, w - 130.0, 50.0, 6, text, plain(33.0), None);
+        widgets::sentence(c, below + lines as f32 * 50.0 + 110.0, &self.sentence);
+    }
+
     fn draw_failed(&mut self, c: &mut Canvas, trouble: &Trouble) {
         let (lines, _) = c.paragraph(65.0, 430.0, c.width() - 130.0, 50.0, 5, &trouble.why, plain(36.0), None);
         let (name, action) = if trouble.sign_in { ("Sign In", Action::Show(Panel::Name)) } else { ("Try Again", Action::Again) };
         let again = widgets::pill(c, 65.0, 430.0 + lines as f32 * 50.0, 44.0, name, None, true, true);
         self.touch.push((again, action));
-        if self.from != Origin::Gutenberg {
+        if !matches!(self.from, Origin::Gutenberg | Origin::Reader) {
             let name = if matches!(self.from, Origin::Cloud | Origin::Server) { "Change Its Address" } else { "Type Its Address" };
             let change = widgets::pill(c, again.x + again.w + 30.0, again.y, 44.0, name, None, false, true);
             self.touch.push((change, Action::Show(Panel::Address)));
@@ -241,6 +258,7 @@ impl Catalog {
             Origin::Gutenberg => (FREE_SORTS.iter().map(|(sort, name)| (*name, *sort == settings.gutenberg.sort)).collect(), None),
             Origin::Calibre => (CALIBRE_SORTS.iter().map(|(sort, name)| (*name, *sort == settings.own_calibre.sort)).collect(), Some(settings.own_calibre.descending)),
             Origin::Server => (Vec::new(), None),
+            Origin::Reader => (CLOUD_SORTS.iter().map(|(sort, name)| (*name, *sort == settings.nearby.sort)).collect(), Some(settings.nearby.descending)),
             Origin::Cloud => (CLOUD_SORTS.iter().map(|(sort, name)| (*name, *sort == settings.cloud.sort)).collect(), Some(settings.cloud.descending)),
         }
     }

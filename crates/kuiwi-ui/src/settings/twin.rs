@@ -12,8 +12,6 @@ use crate::{Share, Stays, Twin, widgets};
 pub struct Visit {
     /// As the host says.
     pub twin: Twin,
-    /// It belongs to the same person.
-    mine: bool,
     /// Books that come along, once they are on the screen.
     ticks: Option<BTreeSet<usize>>,
     /// Only those with these words.
@@ -32,10 +30,6 @@ fn books(n: usize) -> String {
 impl SettingsScreen {
     pub fn is_twin(&self) -> bool {
         matches!(self.page(), Page::Twin | Page::TwinSearch)
-    }
-
-    pub(super) fn twin_title(&self) -> &'static str {
-        if self.visit.mine { "Sync two readers" } else { "Browse another Kuiwi" }
     }
 
     /// What is on, in order.
@@ -61,7 +55,7 @@ impl SettingsScreen {
         c.paragraph(65.0, h - 226.0, w - 130.0, 42.0, 2, text, plain(30.0), None);
         if !Self::shares(settings).is_empty() {
             let place = widgets::pill(c, 65.0, h - 128.0, 60.0, "Start", None, true, true);
-            self.touch.push((place, Action::StartTwin(true)));
+            self.touch.push((place, Action::StartTwin));
         }
     }
 
@@ -103,15 +97,16 @@ impl SettingsScreen {
                     }
                 }
             }
-            Action::StartTwin(mine) => {
-                self.visit = Visit { mine, ..Visit::default() };
+            Action::StartTwin => {
+                self.visit = Visit::default();
                 if self.page() != Page::Twin {
                     self.open(Page::Twin);
                 }
-                return Wish::StartTwin(mine.then(|| Self::shares(settings)));
+                return Wish::StartTwin(Self::shares(settings));
             }
             Action::AgreeTwin => return Wish::AgreeTwin,
             Action::LetBrowse => return Wish::LetBrowse,
+            Action::Visit => return Wish::Visit,
             Action::Stays(stays) => return Wish::ChooseKiwi(stays),
             Action::Tick(n) => {
                 let ticks = self.visit.ticks.get_or_insert_default();
@@ -193,33 +188,26 @@ impl SettingsScreen {
             Twin::Pick { .. } => self.draw_picked(c),
             Twin::Off => {
                 let y = say(c, "Not connected", "Both readers need this page open, on the same Wi-Fi.");
-                button(c, y, "Start", true, Action::StartTwin(self.visit.mine));
+                button(c, y, "Start", true, Action::StartTwin);
             }
             Twin::Failed(why) => {
                 let y = say(c, "That did not work", &why);
-                button(c, y, "Try Again", true, Action::StartTwin(self.visit.mine));
+                button(c, y, "Try Again", true, Action::StartTwin);
             }
             Twin::Looking => {
-                let text = if self.visit.mine {
-                    "On the other reader, open Settings, Sync, Sync two readers, and tap Start. Both have to be on the same Wi-Fi. A phone’s hotspot does too."
-                } else {
-                    "On the other reader, open Settings, Add books, Browse another Kuiwi, and turn on Let others browse this one. Or look at each other’s, with Look at another reader on both. Both have to be on the same Wi-Fi. A phone’s hotspot does too."
-                };
+                let text = "On the other reader, open Settings, Sync, Sync two readers, and tap Start. Both have to be on the same Wi-Fi. A phone’s hotspot does too.";
                 say(c, "Looking for the other reader…", text);
             }
             Twin::Compare { name, sentence, .. } => {
-                let y = say(c, &format!("Does the other {name} say the same?"), "If it says something else, someone else may be in between. Then close this page on both.");
-                let middle = sentence.match_indices(' ').nth(1).map_or(sentence.len(), |(at, _)| at);
-                for (line, y) in [(&sentence[..middle], y + 110.0), (sentence[middle..].trim_start(), y + 205.0)] {
-                    c.text(w / 2.0, y, line, bold(80.0), Align::Center);
-                }
+                let y = say(c, &format!("Does the {name} say the same?"), "If it says something else, someone else may be in between. Then close this page on both.");
+                widgets::sentence(c, y + 110.0, &sentence);
                 button(c, y + 290.0, "It Is the Same", true, Action::AgreeTwin);
             }
             Twin::Waiting { name } => {
-                say(c, &format!("Waiting for the other {name}"), "It may be asking something.");
+                say(c, &format!("Waiting for the {name}"), "It may be asking something.");
             }
             Twin::Kiwis { name, own, other } => {
-                let text = format!("Each reader has a Kiwi with its own things. Only one can live on both, and the other one moves out. Pages you have read count for the one that stays.\nHere: {own}.\nOn the other {name}: {other}.\nChoose the same one on both readers.");
+                let text = format!("Each reader has a Kiwi with its own things. Only one can live on both, and the other one moves out. Pages you have read count for the one that stays.\nHere: {own}.\nOn the {name}: {other}.\nChoose the same one on both readers.");
                 let mut y = say(c, "Which Kiwi stays?", &text);
                 for (name, stays) in [("The One Here", Stays::Own), ("The Other One", Stays::Other), ("Keep Both as They Are", Stays::Both)] {
                     y = button(c, y, name, false, Action::Stays(stays));
@@ -269,10 +257,10 @@ mod tests {
     use crate::{OnOffer, Status};
 
     #[test]
-    fn someone_finds_and_ticks_books_of_a_friend() {
+    fn someone_finds_and_ticks_books_of_the_other_reader() {
         let mut c = Canvas::new(1264, 1680, 300);
         let (mut screen, mut settings) = (SettingsScreen::new(), Settings::default());
-        assert_eq!(screen.twin_act(&mut settings, Action::StartTwin(false)), Wish::StartTwin(None));
+        assert_eq!(screen.twin_act(&mut settings, Action::StartTwin), Wish::StartTwin(vec![Share::Books]));
         let book = |title: &str, size| OnOffer { title: title.into(), author: "Ann".into(), size, ticked: false };
         screen.visit.twin = Twin::Pick { name: "Kobo".into(), books: vec![book("Egg", 10), book("Nest", 20), book("The egg again", 500)], room: 100 };
         screen.draw(&mut c, &settings, &Status::default());

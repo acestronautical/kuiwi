@@ -324,6 +324,7 @@ pub fn start() -> Result<()> {
     let mut canvas = Canvas::new(w as u32, h as u32, dpi);
     canvas.add_fallbacks(&style.fallbacks);
     let mut host = Machine::new(device, &places, style, None)?;
+    host.set_model(model.trim_end_matches('\0'));
     host.shelf.take_over(ours::before());
     if let Some(fonts) = ours::STOCK_FONTS {
         host.extras.use_stock(std::path::Path::new(fonts));

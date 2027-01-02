@@ -1,4 +1,4 @@
-//! Books to download, from Project Gutenberg or someone's own Calibre, server or drive. It looks and works like the library.
+//! Books to download, from Project Gutenberg, someone's own Calibre, server or drive, or another reader. It looks and works like the library.
 
 mod draw;
 
@@ -67,6 +67,9 @@ const SUBJECTS: [(&str, &str); 16] = [
     ("travel", "Travel"),
 ];
 
+/// What a reader is called before it is there.
+const ANOTHER: &str = "another reader";
+
 /// Covers kept in memory. A Kindle has little to spare.
 const COVERS: usize = 40;
 
@@ -78,6 +81,8 @@ pub enum Origin {
     Cloud,
     /// Whatever has a catalogue in OPDS. Its lists lead to further lists.
     Server,
+    /// Another reader with Kuiwi, close by.
+    Reader,
 }
 
 /// A file of a book.
@@ -128,6 +133,7 @@ pub enum Search {
     Cloud { text: String, sort: CloudSort, descending: bool, drive: CloudDrive, again: bool },
     /// One of its lists, or else the first one or a search.
     Server { text: String, server: CloudDrive, folder: Option<String> },
+    Reader { text: String, sort: CloudSort, descending: bool },
 }
 
 /// Why a list did not come.
@@ -150,6 +156,8 @@ pub enum Ask {
 }
 
 pub enum News {
+    /// Another reader is there. Its owner is asked, and sees the same sentence.
+    Nearby { name: String, sentence: String },
     List { number: u32, found: Result<Feed, Trouble> },
     Book { url: String, found: Result<Entry, String> },
     Cover { url: String, cover: Option<Page> },
@@ -249,8 +257,10 @@ pub struct Catalog {
     /// Where the ways to the filters and the order are, if they are on the screen.
     tools: Option<(Rect, Rect)>,
     from: Origin,
-    /// What the drive is called.
+    /// What the drive or the other reader is called.
     title: String,
+    /// What the owner of another reader compares before anyone is let in.
+    sentence: String,
     /// It closes once the address is typed.
     only_address: bool,
     /// The list on show is this one of a server, and not its first.
@@ -378,6 +388,7 @@ impl Catalog {
             tools: None,
             from,
             title: String::new(),
+            sentence: String::new(),
             only_address: false,
             folder: None,
             heading: String::new(),
@@ -421,6 +432,7 @@ impl Catalog {
                 let cloud = &settings.cloud;
                 Search::Cloud { text, sort: cloud.sort, descending: cloud.descending, drive: cloud.drive.clone(), again }
             }
+            Origin::Reader => Search::Reader { text, sort: settings.nearby.sort, descending: settings.nearby.descending },
             Origin::Server => Search::Server { text, server: settings.server.at.clone(), folder: self.folder.clone() },
             Origin::Calibre => {
                 let own = &settings.own_calibre;
@@ -438,7 +450,15 @@ impl Catalog {
     fn start(&mut self, settings: &Settings) {
         // The first time, and after something went wrong.
         let again = self.number == 0 || self.failed.is_some();
-        self.title = if self.from == Origin::Server { settings.server.title() } else { settings.cloud.drive.title() };
+        match self.from {
+            Origin::Server => self.title = settings.server.title(),
+            Origin::Reader if again => self.title = ANOTHER.into(),
+            Origin::Reader => {}
+            _ => self.title = settings.cloud.drive.title(),
+        }
+        if again {
+            self.covers.retain(|_, cover| cover.is_some());
+        }
         self.number += 1;
         self.entries.clear();
         (self.loaded, self.failed, self.next) = (false, None, None);
@@ -479,11 +499,13 @@ impl Catalog {
     /// Takes in what the host has found. Returns whether the screen should be drawn again, or more.
     pub fn hear(&mut self, news: News) -> Wish {
         match news {
+            News::Nearby { name, sentence } => (self.title, self.sentence) = (name, sentence),
             News::List { number, found } => {
                 if number != self.number {
                     return Wish::Nothing;
                 }
                 self.more = false;
+                self.sentence.clear();
                 match found {
                     Ok(feed) => {
                         self.entries.extend(feed.entries);
@@ -558,6 +580,7 @@ impl Catalog {
             }
             Origin::Cloud => return vec![missing(settings.cloud.missing)],
             Origin::Server => return vec![missing(settings.server.missing)],
+            Origin::Reader => return vec![missing(settings.nearby.missing)],
             Origin::Calibre => {}
         }
         let own = &settings.own_calibre;
@@ -573,10 +596,11 @@ impl Catalog {
             (Origin::Gutenberg, 0) => toggle(&mut settings.gutenberg.language, LANGUAGES[n].0),
             (Origin::Gutenberg, _) => toggle(&mut settings.gutenberg.subject, SUBJECTS[n].0),
             // Those are only left out here, so there is nothing to ask.
-            (Origin::Cloud | Origin::Server, _) | (Origin::Calibre, 0) => {
+            (Origin::Cloud | Origin::Server | Origin::Reader, _) | (Origin::Calibre, 0) => {
                 let missing = match self.from {
                     Origin::Cloud => &mut settings.cloud.missing,
                     Origin::Server => &mut settings.server.missing,
+                    Origin::Reader => &mut settings.nearby.missing,
                     _ => &mut settings.own_calibre.missing,
                 };
                 *missing = !*missing;
@@ -729,6 +753,11 @@ impl Catalog {
                         settings.cloud.descending = matches!(sort, CloudSort::Recent | CloudSort::Size);
                         settings.cloud.sort = sort;
                     }
+                    Origin::Reader => {
+                        let sort = CLOUD_SORTS[n].0;
+                        settings.nearby.descending = matches!(sort, CloudSort::Recent | CloudSort::Size);
+                        settings.nearby.sort = sort;
+                    }
                     Origin::Gutenberg => settings.gutenberg.sort = FREE_SORTS[n].0,
                     // Its lists come as they are.
                     Origin::Server => return Wish::Nothing,
@@ -736,7 +765,11 @@ impl Catalog {
                 self.changed = true;
             }
             Action::Descending(descending) => {
-                *(if self.from == Origin::Cloud { &mut settings.cloud.descending } else { &mut settings.own_calibre.descending }) = descending;
+                *match self.from {
+                    Origin::Cloud => &mut settings.cloud.descending,
+                    Origin::Reader => &mut settings.nearby.descending,
+                    _ => &mut settings.own_calibre.descending,
+                } = descending;
                 self.changed = true;
             }
             Action::View(view) => {
@@ -749,6 +782,7 @@ impl Catalog {
                     Origin::Gutenberg => (settings.gutenberg.language, settings.gutenberg.subject) = (None, None),
                     Origin::Calibre => (settings.own_calibre.missing, settings.own_calibre.library) = (false, None),
                     Origin::Cloud => settings.cloud.missing = false,
+                    Origin::Reader => settings.nearby.missing = false,
                     Origin::Server => {
                         settings.server.missing = false;
                         return Wish::Redraw;

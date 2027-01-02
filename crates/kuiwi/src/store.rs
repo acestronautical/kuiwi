@@ -307,6 +307,16 @@ impl Store {
         write(&self.folder.join("covers").join(name), &bytes)
     }
 
+    /// The file of a cover for a book that was made for another size, if it is not much smaller than `width`.
+    pub fn similar_cover(&self, id: &str, width: u32) -> Option<Vec<u8>> {
+        let start = format!("{id}-");
+        let size = |name: &str| name.strip_prefix(&start)?.split_once('x')?.0.parse::<u32>().ok().filter(|own| own * 5 >= width * 4);
+        let all = fs::read_dir(self.folder.join("covers")).ok()?.flatten().filter_map(|file| Some((size(file.file_name().to_str()?)?, file.path())));
+        // Smaller ones are quicker.
+        let (_, path) = all.min()?;
+        fs::read(path).ok().filter(|file| file.starts_with(&[0xff, 0xd8]))
+    }
+
     pub fn has_cover(&self, name: &str) -> bool {
         self.folder.join("covers").join(name).is_file()
     }

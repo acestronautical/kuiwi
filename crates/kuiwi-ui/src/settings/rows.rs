@@ -127,7 +127,7 @@ impl SettingsScreen {
             Page::SyncName | Page::SyncPassword | Page::SyncServer | Page::TwinSearch => Vec::new(),
             Page::Shares => Self::share_rows(settings),
             Page::Browse => vec![
-                Row::more("Look at another reader", "It has to be open to others, or looking too", "", Action::StartTwin(false)),
+                Row::more("Look at another reader", "One that lets others browse it", "", Action::Visit),
                 Row::switch("Let others browse this one", "While you read on", status.shared, Action::LetBrowse),
             ],
             Page::Twin => self.twin_rows(),

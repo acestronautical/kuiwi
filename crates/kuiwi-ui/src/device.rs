@@ -538,11 +538,6 @@ impl Share {
             Self::Kiwi => "Kiwi",
         }
     }
-
-    /// The rest is nobody else's business.
-    pub fn is_for_everyone(self) -> bool {
-        self == Self::Books
-    }
 }
 
 /// A book on another reader.
@@ -571,7 +566,7 @@ pub enum Twin {
     Off,
     Looking,
     /// Both show a sentence, and someone says whether it is the same.
-    Compare { name: String, sentence: String, agreed: bool },
+    Compare { name: String, sentence: String },
     /// For someone at the other one.
     Waiting { name: String },
     /// Each has a kiwi of its own, in short.
@@ -656,7 +651,7 @@ pub trait Host {
         Twin::Off
     }
     /// Looks for another reader of the same person, to have these in common, or without any for someone else's.
-    fn start_twin(&mut self, _settings: &Settings, _shares: Option<&[Share]>) {}
+    fn start_twin(&mut self, _settings: &Settings, _shares: &[Share]) {}
     fn stop_twin(&mut self) {}
     /// Lets others look at the books here for a while, or no longer.
     fn let_browse(&mut self, _settings: &Settings, _on: bool) {}

@@ -229,7 +229,8 @@ enum Action {
     TypeServer,
     Share(Share),
     /// Looks for another reader, of the same person or not.
-    StartTwin(bool),
+    StartTwin,
+    Visit,
     AgreeTwin,
     LetBrowse,
     Stays(Stays),
@@ -299,7 +300,9 @@ pub enum Wish {
     SyncSignOut,
     SyncServer(String),
     /// Looks for another reader. Without anything to have in common, it is someone else's.
-    StartTwin(Option<Vec<Share>>),
+    StartTwin(Vec<Share>),
+    /// Looks for another reader, for its books.
+    Visit,
     AgreeTwin,
     LetBrowse,
     ChooseKiwi(Stays),
@@ -714,7 +717,7 @@ impl SettingsScreen {
                     self.typed.clone_from(server);
                 }
             }
-            Action::Share(_) | Action::StartTwin(_) | Action::AgreeTwin | Action::LetBrowse | Action::Stays(_) | Action::Tick(_) | Action::TickAll(_) | Action::TwinSearch | Action::TakeTicked => {
+            Action::Share(_) | Action::StartTwin | Action::Visit | Action::AgreeTwin | Action::LetBrowse | Action::Stays(_) | Action::Tick(_) | Action::TickAll(_) | Action::TwinSearch | Action::TakeTicked => {
                 return self.twin_act(settings, action);
             }
             Action::Keep => self.asking = None,
@@ -763,7 +766,7 @@ impl SettingsScreen {
             left = 137.0;
         }
         let title = match page {
-            Page::Twin => self.twin_title().into(),
+            Page::Twin => "Sync two readers".into(),
             Page::OfferedIn(kind, n) => self.groups(kind).get(n).map_or(page.name(), |group| *group).to_string(),
             _ => self.wireless_title(page).unwrap_or_else(|| page.name().into()),
         };

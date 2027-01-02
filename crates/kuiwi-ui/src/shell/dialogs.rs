@@ -78,7 +78,7 @@ impl Question {
             Self::SendKiwi => ["CANCEL", "SEND"],
             Self::Finished => ["NO", "MARK AS READ"],
             Self::ReceiveKiwi => ["CANCEL", "REPLACE"],
-            Self::Guest => ["NO", "LET THEM IN"],
+            Self::Guest => ["NO", "SHOW THEM"],
             Self::LowBattery(taps) => ["CANCEL", ["1 MORE TAP", "2 MORE TAPS", "UPDATE ANYWAY"][usize::from(taps.saturating_sub(1)).min(2)]],
             Self::Restart => ["CANCEL", "RESTART"],
             Self::Stock => ["CANCEL", "GO BACK"],
@@ -323,7 +323,7 @@ impl<H: Host> Shell<H> {
             }
             Some((name, sentence)) if !is_asked && self.message.is_none() && !self.guest_answered => {
                 self.guest_answered = true;
-                self.ask("Show someone your books?", format!("A {name} wants to look at them, and copy some. It should say: “{sentence}”."), Question::Guest);
+                self.ask(&format!("Show your books to a {name}?"), format!("Whoever has it can look at them, and copy them. It should say: “{sentence}”."), Question::Guest);
                 true
             }
             None => {
