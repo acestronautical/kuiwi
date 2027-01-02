@@ -169,16 +169,22 @@ impl App {
     }
 
     fn sleep(&mut self) -> Result<()> {
+        let began = Instant::now();
+        self.shell.draw_asleep(&mut self.canvas);
+        self.turn_picture(false);
+        let drawn = began.elapsed();
+        let shown = self.screen.show(&self.panel, self.foot, |_| How::Flash);
+        self.rough = None;
+        // While the screen is busy with that, so that nobody waits for it.
         self.shell.save_all()?;
+        shown?;
         self.shell.host.receive(false);
         self.shell.host.stop_twin();
         self.shell.stop_guests();
-        self.shell.draw_asleep(&mut self.canvas);
-        self.turn_picture(false);
-        self.screen.show(&self.panel, self.foot, |_| How::Flash)?;
-        self.rough = None;
+        let saved = began.elapsed();
         // It stops soon after, which would leave half a picture.
         self.screen.wait();
+        println!("the sleep picture was there after {} ms, drawn in {}, with the rest done at {}", began.elapsed().as_millis(), drawn.as_millis(), saved.as_millis());
         Ok(())
     }
 

@@ -115,12 +115,40 @@ pub struct Shelf {
     lists: Vec<(PathBuf, (u64, u64))>,
     /// Stops the covers that are being made.
     making: Option<Arc<AtomicBool>>,
+    /// The same for the one of the book that is open.
+    making_sleep: Option<Arc<AtomicBool>>,
 }
 
 impl Drop for Shelf {
     fn drop(&mut self) {
         self.stop_covers();
     }
+}
+
+/// Does something that nobody waits for, in the time that is left over.
+fn beside(work: impl FnOnce() + Send + 'static) {
+    let calmly = move || {
+        #[cfg(target_os = "linux")]
+        // SAFETY: only asks for less time for this thread, which Linux takes for a process of its own here.
+        unsafe {
+            libc::setpriority(libc::PRIO_PROCESS, 0, 19);
+        }
+        work();
+    };
+    if let Err(e) = std::thread::Builder::new().name("covers".into()).spawn(calmly) {
+        eprintln!("covers: {e}");
+    }
+}
+
+fn make_ahead(store: &Store, path: &Path, id: &str, (width, height): (u32, u32), stop: &AtomicBool) -> Result<()> {
+    let name = cover_name(id, width, height);
+    if stop.load(Ordering::Relaxed) || store.has_cover(&name) {
+        return Ok(());
+    }
+    let picked = store.picked_cover(id).and_then(|file| fit_cover(&file, width, height));
+    let made = picked.or_else(|| cover(path, width, height));
+    // Someone may have chosen another one meanwhile.
+    if stop.load(Ordering::Relaxed) || store.has_cover(&name) { Ok(()) } else { store.save_cover_ahead(&name, made.as_ref()) }
 }
 
 /// What the cover of a book is kept as.
@@ -165,7 +193,7 @@ fn find(folder: &Path, leave_out: &[PathBuf], books: &mut Vec<PathBuf>) {
 
 impl Shelf {
     pub fn new(roots: Vec<PathBuf>, store: Store) -> Self {
-        Self { roots, leave_out: Vec::new(), index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new(), arrived: HashMap::new(), saved: None, before: None, listed: HashMap::new(), lists: Vec::new(), making: None }
+        Self { roots, leave_out: Vec::new(), index: store.index(), store, progress: HashMap::new(), chosen: HashMap::new(), seen: Vec::new(), arrived: HashMap::new(), saved: None, before: None, listed: HashMap::new(), lists: Vec::new(), making: None, making_sleep: None }
     }
 
     fn info(&mut self, path: &Path, added: u64, entry: Option<&Entry>) -> BookInfo {
@@ -365,35 +393,36 @@ impl Shelf {
         if let Some(before) = self.making.replace(stop.clone()) {
             before.store(true, Ordering::Relaxed);
         }
-        let make = move || {
-            #[cfg(target_os = "linux")]
-            // SAFETY: only asks for less time for this thread, which Linux takes for a process of its own here.
-            unsafe {
-                libc::setpriority(libc::PRIO_PROCESS, 0, 19);
-            }
+        beside(move || {
             for (path, id) in wanted {
                 if stop.load(Ordering::Relaxed) {
                     return;
                 }
-                let name = cover_name(&id, width, height);
-                if store.has_cover(&name) {
-                    continue;
-                }
-                let picked = store.picked_cover(&id).and_then(|file| fit_cover(&file, width, height));
-                let made = picked.or_else(|| cover(&path, width, height));
-                // Someone may have chosen another one meanwhile.
-                if !stop.load(Ordering::Relaxed)
-                    && !store.has_cover(&name)
-                    && let Err(e) = store.save_cover_ahead(&name, made.as_ref())
-                {
+                if let Err(e) = make_ahead(&store, &path, &id, (width, height), &stop) {
                     eprintln!("covers: {e:#}");
                     return;
                 }
             }
-        };
-        if let Err(e) = std::thread::Builder::new().name("covers".into()).spawn(make) {
-            eprintln!("covers: {e}");
+        });
+    }
+
+    /// Makes the cover that the screen shows while it sleeps, so that nobody waits for it then.
+    pub fn prepare_sleep(&mut self, path: &Path, width: u32, height: u32) {
+        let Ok(id) = self.id(path) else { return };
+        let (store, path, stop) = (self.store.clone(), path.to_path_buf(), Arc::<AtomicBool>::default());
+        if store.has_cover(&cover_name(&id, width, height)) {
+            return;
         }
+        if let Some(before) = self.making_sleep.replace(stop.clone()) {
+            before.store(true, Ordering::Relaxed);
+        }
+        beside(move || {
+            // The first pages of a book have enough to do.
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            if let Err(e) = make_ahead(&store, &path, &id, (width, height), &stop) {
+                eprintln!("covers: {e:#}");
+            }
+        });
     }
 
     pub fn cover(&mut self, path: &Path, width: u32, height: u32) -> Option<Page> {
@@ -411,7 +440,7 @@ impl Shelf {
     }
 
     fn stop_covers(&mut self) {
-        if let Some(making) = self.making.take() {
+        for making in self.making.take().into_iter().chain(self.making_sleep.take()) {
             making.store(true, Ordering::Relaxed);
         }
     }
