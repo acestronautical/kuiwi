@@ -510,6 +510,78 @@ impl Default for Syncing {
     }
 }
 
+/// What two readers of one person can have in common.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Share {
+    Books,
+    Progress,
+    Fonts,
+    Dictionaries,
+    Reading,
+    SignIns,
+    Kiwi,
+}
+
+impl Share {
+    pub const ALL: [Self; 7] = [Self::Books, Self::Progress, Self::Fonts, Self::Dictionaries, Self::Reading, Self::SignIns, Self::Kiwi];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Books => "Books",
+            Self::Progress => "Places and highlights",
+            Self::Fonts => "Fonts",
+            Self::Dictionaries => "Dictionaries",
+            Self::Reading => "Reading settings",
+            Self::SignIns => "Sign-ins",
+            Self::Kiwi => "Kiwi",
+        }
+    }
+
+    /// The rest is nobody else's business.
+    pub fn is_for_everyone(self) -> bool {
+        self == Self::Books
+    }
+}
+
+/// A book on another reader.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OnOffer {
+    pub title: String,
+    pub author: String,
+    /// In bytes.
+    pub size: u64,
+    /// Whether it comes along unless someone says otherwise.
+    pub ticked: bool,
+}
+
+/// Whose kiwi stays when two meet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Stays {
+    Own,
+    Other,
+    Both,
+}
+
+/// Another reader with Kuiwi, and what the two are up to.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Twin {
+    #[default]
+    Off,
+    Looking,
+    /// Both show a number, and someone says whether it is the same.
+    Compare { name: String, number: String, agreed: bool },
+    /// For someone at the other one.
+    Waiting { name: String },
+    /// Each has a kiwi of its own, in short.
+    Kiwis { name: String, own: String, other: String },
+    /// Books that only the other one has, and how many bytes there is room for.
+    Pick { name: String, books: Vec<OnOffer>, room: u64 },
+    /// `left` is in minutes, once that is known.
+    Working { name: String, what: String, percent: u8, left: Option<u32> },
+    Done { lines: Vec<String> },
+    Failed(String),
+}
+
 /// A backup of the kiwi that is on the drive.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KeptKiwi {
@@ -575,6 +647,23 @@ pub trait Host {
 
     fn receiving(&self) -> Receiving;
     fn receive(&mut self, on: bool);
+
+    /// How it goes with another reader.
+    fn twin(&self) -> Twin {
+        Twin::Off
+    }
+    /// Looks for another reader of the same person, to have these in common, or without any for someone else's.
+    fn start_twin(&mut self, _settings: &Settings, _shares: Option<&[Share]>) {}
+    fn stop_twin(&mut self) {}
+    /// Both show the same number.
+    fn agree_twin(&mut self) {}
+    fn choose_kiwi(&mut self, _stays: Stays) {}
+    /// Takes these of the books on offer.
+    fn pick_twin(&mut self, _books: Vec<usize>) {}
+    /// What the settings are from now on, when the other reader has changed something here.
+    fn follow_twin(&mut self, _settings: &Settings) -> Option<Result<Settings>> {
+        None
+    }
 
     /// Nothing where Kuiwi cannot update itself.
     fn update(&self) -> Option<Update>;

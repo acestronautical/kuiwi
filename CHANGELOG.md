@@ -2,6 +2,12 @@
 
 Each change is one line, as Kuiwi shows them before it updates itself.
 
+## 1.11.0
+
+- Sync two readers of your own over Wi-Fi, without an account or a server: books, places, highlights, fonts, dictionaries, settings and sign-ins. Choose which under Settings, Extras, Sync two readers
+- Browse another Kuiwi, under Extras in Settings, shows the books on a friend's reader, and you pick the ones you want
+- Large libraries show how much there is to copy and how much room there is, and go on where they stopped the last time
+
 ## 1.10.0
 
 - Books and titles in Chinese, Japanese, Korean, Arabic, Hebrew, Thai, Hindi, Bengali, Tamil, Georgian and Armenian show their letters, where there were boxes or empty pages

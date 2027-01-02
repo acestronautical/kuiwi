@@ -145,6 +145,10 @@ impl Store {
         Ok(Self { folder: folder.into() })
     }
 
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     fn book_file(&self, id: &str) -> PathBuf {
         self.folder.join("books").join(id).with_extension("json")
     }

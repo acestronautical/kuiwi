@@ -163,6 +163,7 @@ impl App {
     fn sleep(&mut self) -> Result<()> {
         self.shell.save_all()?;
         self.shell.host.receive(false);
+        self.shell.host.stop_twin();
         self.shell.draw_asleep(&mut self.canvas);
         self.turn_picture(false);
         self.screen.show(&self.panel, self.foot, |_| How::Flash)?;
@@ -554,6 +555,7 @@ pub fn start() -> Result<()> {
                 || app.shell.host.uploads.is_busy()
                 || matches!(app.shell.host.calibre(), Calibre::Connected { now: Some(_), .. })
                 || matches!(app.shell.host.receiving(), Receiving::On { now: Some(_), .. })
+                || app.shell.host.twins.is_busy()
             {
                 touched = now;
             }

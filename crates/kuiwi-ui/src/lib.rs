@@ -24,7 +24,7 @@ pub mod web;
 mod widgets;
 
 pub use canvas::Canvas;
-pub use device::{Arrival, BRIGHTEST, Blocked, Bluetooth, BookInfo, Brand, Calibre, Clock, Device, Elsewhere, Extra, ExtraKind, Fetch, Host, KeptKiwi, Lights, Link, Network, Offer, Offered, Past, Radio, Receiving, Refresh, Six, Status, Syncing, Update, Upload, Wireless};
+pub use device::{Arrival, BRIGHTEST, Blocked, Bluetooth, BookInfo, Brand, Calibre, Clock, Device, Elsewhere, Extra, ExtraKind, Fetch, Host, KeptKiwi, Lights, Link, Network, Offer, Offered, OnOffer, Past, Radio, Receiving, Refresh, Share, Six, Stays, Status, Syncing, Twin, Update, Upload, Wireless};
 pub use keyboard::Key;
 pub use reader::Reader;
 pub use shell::{Place, OWN_PASSWORD, PowerChoice, Shell, developer};

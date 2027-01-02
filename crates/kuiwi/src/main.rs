@@ -41,6 +41,7 @@ mod store;
 mod sync;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod time;
+mod twin;
 mod update;
 mod usb;
 mod view;

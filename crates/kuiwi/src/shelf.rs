@@ -444,6 +444,34 @@ impl Shelf {
         seen.iter().map(|(path, entry)| self.info(path, 0, Some(entry))).collect()
     }
 
+    /// Every book with what is known about it, each with its name in the store.
+    #[allow(dead_code)]
+    pub fn copies(&mut self) -> Vec<(String, BookInfo)> {
+        let mut all = Vec::new();
+        for path in self.look() {
+            let mut book = match self.index.get(&path).cloned() {
+                Some(entry) => self.info(&path, entry.added(), Some(&entry)),
+                None => self.look_into(&path),
+            };
+            book.size = stamp(&path).map_or(book.size, |(size, _)| size);
+            if let Ok(id) = self.id(&path) {
+                all.push((id, book));
+            }
+        }
+        all
+    }
+
+    /// Takes in what another reader has changed in the store, and when its books had come to it.
+    #[allow(dead_code)]
+    pub fn follow(&mut self, touched: &std::collections::BTreeSet<String>, arrived: Vec<(PathBuf, u64)>) {
+        self.stop_covers();
+        for id in touched {
+            self.progress.remove(id);
+            self.chosen.remove(id);
+        }
+        self.arrived.extend(arrived.into_iter().filter(|(_, when)| *when > 0));
+    }
+
     pub fn state(&mut self, path: &Path) -> Result<BookState> {
         let id = self.id(path)?;
         Ok(self.store.book(&id))

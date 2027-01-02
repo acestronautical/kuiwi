@@ -114,7 +114,7 @@ fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// A book by its words, so that it is the same in every format. Nobody can read the title from this.
-fn id(book: &BookInfo) -> String {
+pub fn id(book: &BookInfo) -> String {
     let words = |text: &str| {
         let mut words: Vec<String> = text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_string).collect();
         words.sort();
@@ -339,6 +339,26 @@ impl Sync {
             lock(state).kept = kept;
             Ok(())
         });
+    }
+
+    /// Who is signed in and where, for someone's other reader. Nothing if nobody is.
+    pub fn account(&self) -> Value {
+        let state = lock(&self.state);
+        if state.kept.key.is_empty() { Value::Null } else { json!({ "server": state.kept.server, "name": state.kept.name, "key": state.kept.key }) }
+    }
+
+    pub fn set_account(&mut self, account: &Value) {
+        let part = |name: &str| account[name].as_str().unwrap_or_default().to_string();
+        if part("key").is_empty() {
+            return self.sign_out();
+        }
+        let mut state = lock(&self.state);
+        if state.kept.id.is_empty() {
+            state.kept.id = crate::twin::new_name();
+        }
+        state.kept = Kept { server: part("server"), name: part("name"), key: part("key"), id: std::mem::take(&mut state.kept.id), waiting: Vec::new() };
+        state.failed = None;
+        Self::save(&self.file, &state.kept);
     }
 
     pub fn sign_out(&mut self) {

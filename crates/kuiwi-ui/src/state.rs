@@ -214,6 +214,8 @@ pub struct Settings {
     pub burrow: crate::burrow::Burrow,
     /// Show the kiwi, for those who like company.
     pub kiwi: bool,
+    /// What someone's own other reader does not get.
+    pub unshared: Vec<crate::Share>,
 }
 
 impl Settings {
@@ -622,6 +624,7 @@ impl Default for Settings {
             server: BookServer::default(),
             burrow: crate::burrow::Burrow::default(),
             kiwi: true,
+            unshared: Vec::new(),
         }
     }
 }
@@ -749,6 +752,19 @@ impl BookState {
         all.sort_by(|a, b| a.0.total_cmp(&b.0));
         self.paged = all;
         known < (to - from) / 2.0
+    }
+
+    /// Adds the pages that someone has read on another device.
+    pub fn join_paged(&mut self, other: &[(f32, f32)]) {
+        let mut all = [&self.paged, other].concat();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        self.paged.clear();
+        for (from, to) in all {
+            match self.paged.last_mut() {
+                Some(last) if from <= last.1 => last.1 = last.1.max(to),
+                _ => self.paged.push((from, to)),
+            }
+        }
     }
 
     /// Whether someone has paged through at least half of it, wherever they are now.

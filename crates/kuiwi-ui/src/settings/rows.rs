@@ -11,7 +11,7 @@ fn missing(row: Row) -> Row {
 }
 
 impl SettingsScreen {
-    pub(super) fn rows(&self, settings: &Settings, status: &Status) -> Vec<Row> {
+    pub(super) fn rows(&mut self, settings: &Settings, status: &Status) -> Vec<Row> {
         match self.page() {
             Page::Main => {
                 let mut rows = vec![
@@ -44,9 +44,12 @@ impl SettingsScreen {
             Page::More => {
                 let row = |icon: icons::Icon, name, action| Row { icon: Some(icon), ..Row::more(name, "", "", action) };
                 let sync = row(icons::sync, "Sync your place", Action::Open(Page::Sync));
+                let online = |row: Row| if status.demo { missing(row) } else { row };
                 let mut rows = vec![
                     row(icons::open_book, "Reading list", Action::Open(Page::Past)),
-                    if status.demo { missing(sync) } else { sync },
+                    online(sync),
+                    online(row(icons::send, "Sync two readers", Action::Open(Page::Shares))),
+                    online(row(icons::library, "Browse another Kuiwi", Action::StartTwin(false))),
                     row(icons::egg, "Kiwi", Action::Open(Page::Kiwi)),
                 ];
                 let web = row(icons::globe, "Web browser", Action::Web);
@@ -125,7 +128,9 @@ impl SettingsScreen {
                     Row::more("Server", "", server.split("://").last().unwrap_or_default(), Action::TypeServer),
                 ],
             },
-            Page::SyncName | Page::SyncPassword | Page::SyncServer => Vec::new(),
+            Page::SyncName | Page::SyncPassword | Page::SyncServer | Page::TwinSearch => Vec::new(),
+            Page::Shares => Self::share_rows(settings),
+            Page::Twin => self.twin_rows(),
             Page::Past if self.past.is_empty() => Vec::new(),
             Page::Burrow => Vec::new(),
             Page::Backup => {

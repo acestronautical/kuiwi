@@ -17,7 +17,7 @@ use crate::quick;
 use crate::settings::{self, SettingsScreen};
 use crate::state::Settings;
 use crate::web::Browser;
-use crate::{BookInfo, Host, Input, Lights, Outcome, Reader, Receiving, Status, Syncing, Update, Upload, Way, widgets};
+use crate::{BookInfo, Host, Input, Lights, Outcome, Reader, Receiving, Status, Syncing, Twin, Update, Upload, Way, widgets};
 use dialogs::{Message, Question};
 use online::Later;
 
@@ -658,6 +658,19 @@ impl<H: Host> Shell<H> {
             return Ok(true);
         }
         self.restarting = self.host.update() == Some(Update::Restart);
+        if let Some(joined) = self.host.follow_twin(&self.settings) {
+            match joined {
+                Ok(settings) => self.settings = settings,
+                Err(e) => self.say("Not everything could be saved", format!("{e:#}. Check the free space, and sync again.")),
+            }
+            self.ready = None;
+            self.library.forget_covers();
+            self.look_again();
+            return Ok(true);
+        }
+        if !self.settings_screen.as_ref().is_some_and(SettingsScreen::is_twin) && self.host.twin() != Twin::Off {
+            self.host.stop_twin();
+        }
         // Nobody can see the code any more.
         if !self.settings_screen.as_ref().is_some_and(SettingsScreen::is_receiving) && self.host.receiving() != Receiving::Off {
             self.host.receive(false);
@@ -703,6 +716,7 @@ impl<H: Host> Shell<H> {
             _ if self.catalog.is_some() => false,
             Some(screen) if wireless && screen.is_wireless() => screen.wireless != self.host.wireless(),
             Some(screen) if wireless && screen.is_receiving() => screen.receiving != self.host.receiving(),
+            Some(screen) if wireless && screen.is_twin() => screen.visit.twin != self.host.twin(),
             Some(screen) if wireless && screen.is_syncing() => screen.syncing != self.host.syncing(),
             Some(screen) if wireless && screen.is_offering() => screen.offered != self.host.offered(),
             Some(screen) if wireless && screen.is_calibre() => screen.calibre != self.host.calibre(),
@@ -801,6 +815,18 @@ impl<H: Host> Shell<H> {
                 }
                 settings::Wish::Power(choice) => self.choose_in_settings(choice),
                 settings::Wish::SyncSignOut => self.host.sync_sign_out(),
+                settings::Wish::StartTwin(_) => {
+                    // What it is about must not change meanwhile.
+                    if self.reader.is_some() {
+                        self.close_book()?;
+                    }
+                    self.ready = None;
+                    self.save()?;
+                    self.online(Later::Settings(wish));
+                }
+                settings::Wish::AgreeTwin => self.host.agree_twin(),
+                settings::Wish::ChooseKiwi(stays) => self.host.choose_kiwi(stays),
+                settings::Wish::PickTwin(books) => self.host.pick_twin(books),
                 settings::Wish::SendKiwi => self.ask("Send Kiwi?", "Replace the copy on your sync account? The server can read your burrow and reading list, including titles, authors and dates.".into(), Question::SendKiwi),
                 settings::Wish::ReceiveKiwi => self.online(Later::Settings(wish)),
                 settings::Wish::SyncServer(address) => self.host.set_sync_server(&address),
@@ -988,6 +1014,7 @@ impl<H: Host> Shell<H> {
             }
             // It also goes to bed while nobody reads.
             if burrow.remember(&tally, clock, southern) || is_new {
+                burrow.visited = seconds();
                 self.change(|_, settings| settings.burrow = burrow);
             }
         }
@@ -1029,6 +1056,7 @@ impl<H: Host> Shell<H> {
             screen.calibre = self.host.calibre();
             screen.receiving = self.host.receiving();
             screen.syncing = self.host.syncing();
+            screen.visit.twin = self.host.twin();
             if screen.is_past() {
                 screen.past = self.host.history();
             }

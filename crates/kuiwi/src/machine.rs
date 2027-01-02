@@ -11,9 +11,9 @@ use kuiwi_dict::Dictionaries;
 use kuiwi_ui::state::{BookState, CloudDrive, Settings};
 use kuiwi_ui::burrow::{BORN, Burrow};
 use kuiwi_ui::web::{Ask, News};
-use kuiwi_ui::{Blocked, BookInfo, Calibre, Clock, Elsewhere, Extra, Fetch, Host, ExtraKind, KeptKiwi, Lights, Offer, Offered, Past, Reader, Receiving, Status, Syncing, Update, Upload, Wireless};
+use kuiwi_ui::{Blocked, BookInfo, Calibre, Clock, Elsewhere, Extra, Fetch, Host, ExtraKind, KeptKiwi, Lights, Offer, Offered, Past, Reader, Receiving, Share, Status, Stays, Syncing, Twin, Update, Upload, Wireless};
 
-use crate::{backup::{self, Backup}, calibre::Link, catalog::{Catalog, cloud::Uploads}, extras::Extras, fetch::Fetcher, history::History, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, sync::Sync, update::Updater, web::Web};
+use crate::{backup::{self, Backup}, calibre::Link, catalog::{Catalog, cloud::Uploads}, extras::Extras, fetch::Fetcher, history::History, lookup, receive::Receiver, shelf, shelf::Shelf, store::Store, sync::Sync, twin::{self, Twins}, update::Updater, web::Web};
 
 pub trait Hardware {
     /// Without the storage.
@@ -112,6 +112,7 @@ pub struct Machine<D> {
     history: History,
     history_pending: bool,
     sync: Sync,
+    pub twins: Twins,
     /// A font that was hidden is back.
     shown: bool,
     /// The top of the drive, for files that people take from there.
@@ -173,7 +174,7 @@ impl<D: Hardware> Machine<D> {
         shelf.leave_out = folders.fonts.iter().chain([&folders.dictionaries]).cloned().collect();
         let fetcher = Fetcher::new(folders.fonts, folders.dictionaries, extras.indexes().into());
         let catalog = Catalog::new(shelf.folder().join("Downloads"));
-        Ok(Self { catalog, uploads: Uploads::default(), sync, history, history_pending: false, shown: false, drive: places.extras.clone(), fetcher, sorted: None, device, flipped: None, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
+        Ok(Self { catalog, uploads: Uploads::default(), sync, twins: Twins::open(&places.data), history, history_pending: false, shown: false, drive: places.extras.clone(), fetcher, sorted: None, device, flipped: None, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
     }
 
     fn save_history(&mut self) -> Result<()> {
@@ -224,7 +225,7 @@ impl<D: Hardware> Host for Machine<D> {
     fn needs_wifi(&self) -> bool {
         let updates = matches!(self.update(), Some(Update::Looking | Update::Getting(_) | Update::Unpacking(_)));
         let open = matches!(self.calibre.state(), Calibre::Looking | Calibre::Connected { .. }) || self.receiver.state() != Receiving::Off;
-        updates || open || self.lookup.is_some() || self.fetcher.is_busy() || self.uploads.is_busy() || self.sync.is_busy() || self.device.needs_wifi()
+        updates || open || self.lookup.is_some() || self.fetcher.is_busy() || self.uploads.is_busy() || self.sync.is_busy() || self.twins.is_busy() || self.device.needs_wifi()
     }
 
     fn set_clock(&mut self, clock: Clock) -> Result<()> {
@@ -256,6 +257,71 @@ impl<D: Hardware> Host for Machine<D> {
         } else {
             self.receiver.stop();
         }
+    }
+
+    fn twin(&self) -> Twin {
+        self.twins.state()
+    }
+
+    fn start_twin(&mut self, settings: &Settings, shares: Option<&[Share]>) {
+        let here = twin::Here {
+            name: self.device.status().brand.name().into(),
+            mine: shares.is_some(),
+            shares: shares.map_or_else(|| vec![Share::Books], <[Share]>::to_vec),
+            books: self.shelf.copies().into_iter().filter(|(_, book)| !book.dictionary).map(|(id, book)| twin::Own::new(id, book)).collect(),
+            root: self.shelf.folder().into(),
+            folders: self.extras.folders(self.shelf.folder()),
+            store: self.shelf.store.clone(),
+            read: self.history.clone(),
+            settings: settings.clone(),
+            account: self.sync.account(),
+        };
+        self.twins.start(here);
+    }
+
+    fn stop_twin(&mut self) {
+        self.twins.stop();
+    }
+
+    fn agree_twin(&mut self) {
+        self.twins.agree();
+    }
+
+    fn choose_kiwi(&mut self, stays: Stays) {
+        self.twins.choose_kiwi(stays);
+    }
+
+    fn pick_twin(&mut self, books: Vec<usize>) {
+        self.twins.pick(books);
+    }
+
+    fn follow_twin(&mut self, settings: &Settings) -> Option<Result<Settings>> {
+        let mut outcome = self.twins.outcome()?;
+        let follow = || -> Result<Settings> {
+            self.shelf.follow(&std::mem::take(&mut outcome.touched), std::mem::take(&mut outcome.arrived));
+            if let Some(account) = outcome.settings.remove(twin::ACCOUNT) {
+                self.sync.set_account(&account);
+            }
+            let mut all = serde_json::to_value(settings)?;
+            for (name, value) in std::mem::take(&mut outcome.settings) {
+                all[name] = value;
+            }
+            let mut settings: Settings = serde_json::from_value(all)?;
+            if let Some(kiwi) = outcome.kiwi.take() {
+                if settings.burrow.owned.iter().any(|id| !kiwi.has(id)) {
+                    self.backup().save(self.shelf.store.folder())?;
+                }
+                settings.burrow = kiwi;
+            }
+            if let Some(read) = outcome.read.take() {
+                self.history = read;
+                self.save_history()?;
+            }
+            self.save_settings(&settings)?;
+            self.twins.done(outcome)?;
+            Ok(settings)
+        };
+        Some(follow())
     }
 
     fn update(&self) -> Option<Update> {
@@ -476,6 +542,10 @@ impl<D: Hardware> Host for Machine<D> {
     }
 
     fn has_news(&mut self) -> bool {
+        if self.twins.is_busy() {
+            // It says so when something has come.
+            return false;
+        }
         let open = self.calibre.state() != Calibre::Off || self.receiver.state() != Receiving::Off;
         // Once more after it has ended, for what came last.
         let look = std::mem::replace(&mut self.open, open) || open || self.device.shares_files();
@@ -893,7 +963,7 @@ mod tests {
         let mut shell = Shell::new(machine, Settings::default());
         let mut seen = Vec::new();
         // The menu, settings, extras, the kiwi's page, his burrow, and back.
-        for (x, y) in [(1205.0, 158.0), (900.0, 297.0), (600.0, 859.0), (600.0, 508.0), (600.0, 292.0), (58.0, 158.0)] {
+        for (x, y) in [(1205.0, 158.0), (900.0, 297.0), (600.0, 859.0), (600.0, 742.0), (600.0, 292.0), (58.0, 158.0)] {
             shell.draw(&mut c).unwrap();
             shell.input(&c, Input::Tap { x, y }).unwrap();
             shell.draw(&mut c).unwrap();

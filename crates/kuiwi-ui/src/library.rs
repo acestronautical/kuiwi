@@ -447,6 +447,11 @@ impl Library {
     }
 
     /// After a book is closed. What was looked for and how far down that was stays, as finding it again takes long among many books.
+    /// Those may be others now.
+    pub fn forget_covers(&mut self) {
+        self.covers.clear();
+    }
+
     pub fn come_back(&mut self) {
         self.panel = Panel::None;
         if !self.found {

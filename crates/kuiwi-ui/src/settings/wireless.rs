@@ -163,7 +163,7 @@ impl SettingsScreen {
     }
 
     pub(super) fn is_typing(&self) -> bool {
-        matches!(self.page(), Page::Password | Page::NetworkName | Page::SyncName | Page::SyncPassword | Page::SyncServer)
+        matches!(self.page(), Page::Password | Page::NetworkName | Page::SyncName | Page::SyncPassword | Page::SyncServer | Page::TwinSearch)
     }
 
     pub(super) fn start_typing(&mut self, page: Page) {
@@ -174,6 +174,7 @@ impl SettingsScreen {
 
     fn can_go(&self) -> bool {
         match self.page() {
+            Page::TwinSearch => true,
             Page::NetworkName | Page::SyncServer => !self.typed.trim().is_empty(),
             // The server uses it for something else.
             Page::SyncName => !self.typed.trim().is_empty() && !self.typed.contains(':'),
@@ -191,6 +192,10 @@ impl SettingsScreen {
             return Wish::Nothing;
         }
         match self.page() {
+            Page::TwinSearch => {
+                self.search_twin();
+                return Wish::Redraw;
+            }
             Page::SyncName => {
                 self.signing_in.0 = self.typed.trim().into();
                 self.pages.pop();
@@ -224,6 +229,7 @@ impl SettingsScreen {
         let w = c.width();
         let is_new = self.signing_in.1;
         let (name, hint, go) = match page {
+            Page::TwinSearch => ("A title or an author", "", "Find"),
             Page::NetworkName => ("Name of the network", "Capital letters matter.", "Next"),
             Page::SyncName if is_new => ("Name", "Any name that nobody has yet. Capital letters matter.", "Next"),
             Page::SyncName => ("Name", "Capital letters matter.", "Next"),

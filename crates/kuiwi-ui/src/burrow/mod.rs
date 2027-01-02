@@ -165,6 +165,11 @@ pub struct Burrow {
     /// What the last scenes were made of, and what makes this one differ from them.
     pub scenes: Vec<u64>,
     pub dice: i64,
+    /// When someone last saw something new here, in seconds since 1970.
+    pub visited: u64,
+    /// Pages read on each reader that shares this kiwi, and those on this one since they were last in step.
+    pub walks: BTreeMap<String, u64>,
+    pub unshared: u64,
 }
 
 /// The kiwi of 1.9 starts over, as so much is new for it.
@@ -256,10 +261,65 @@ impl Burrow {
 
     pub(crate) fn read_pages(&mut self, pages: u32) {
         self.pages_read = self.pages_read.saturating_add(u64::from(pages));
+        self.unshared = self.unshared.saturating_add(u64::from(pages));
         self.walked = self.walked.saturating_add(pages);
         let total = self.coin_pages.saturating_add(pages);
         self.coins = Some(self.balance().saturating_add((total / WALK) as usize));
         self.coin_pages = total % WALK;
+    }
+
+    /// Someone moved one over by hand, before they shared it.
+    fn is_copy(&self, other: &Self) -> bool {
+        self.walks.is_empty() && other.walks.is_empty() && self.met.is_some() && self.met == other.met
+    }
+
+    fn has_met(&self, other: &Self) -> bool {
+        self.is_copy(other) || self.walks.keys().any(|reader| other.walks.contains_key(reader))
+    }
+
+    /// Whether something would be lost if only one of the two stayed: each is a kiwi of its own, or has things the other one lacks.
+    pub fn has_diverged(&self, other: &Self) -> bool {
+        let has_more = |a: &Self, b: &Self| a.owned.iter().any(|id| !b.has(id));
+        if self.has_met(other) { has_more(self, other) && has_more(other, self) } else { self.earned > 0 && other.earned > 0 }
+    }
+
+    /// What someone wants to know to choose one: when they first met, how many things it has, and the pages it has seen.
+    pub fn in_short(&self) -> String {
+        let since = self.met.map(|(year, month, day)| format!(", here since {} {day}, {year}", Clock { month, ..Clock::default() }.month_name())).unwrap_or_default();
+        let things = if self.owned.len() == 1 { "1 thing".into() } else { format!("{} things", self.owned.len()) };
+        format!("{things}, {} coins{since}", self.balance())
+    }
+
+    /// Counts what was read here as read on this reader. Before it shared its kiwi, that is everything.
+    fn note_walks(&mut self, reader: &str) {
+        if self.walks.is_empty() {
+            self.unshared = self.pages_read;
+        }
+        *self.walks.entry(reader.into()).or_default() += std::mem::take(&mut self.unshared);
+    }
+
+    /// One kiwi for two readers, which both come to the same. The burrow that someone saw last stays, with the pages from the other
+    /// reader that it does not know of yet. Where two kiwis meet for the first time, the one with more things stays. Someone may also
+    /// have chosen the reader whose kiwi stays.
+    pub fn join(mine: (&str, &Self), theirs: (&str, &Self), chosen: Option<&str>) -> Self {
+        let copied = mine.1.is_copy(theirs.1);
+        let met = mine.1.has_met(theirs.1);
+        let order = |(reader, burrow): (&str, &Self)| (if met { (burrow.visited, 0) } else { (burrow.owned.len() as u64, burrow.pages_read) }, std::cmp::Reverse(reader.to_string()));
+        let (stays, goes) = if chosen.map_or_else(|| order(mine) > order(theirs), |chosen| chosen == mine.0) { (mine, theirs) } else { (theirs, mine) };
+        let (mut stays, mut goes) = ((stays.0, stays.1.clone()), (goes.0, goes.1.clone()));
+        stays.1.note_walks(stays.0);
+        goes.1.note_walks(goes.0);
+        let mut pages = 0;
+        for (reader, walked) in goes.1.walks {
+            let known = stays.1.walks.entry(reader).or_default();
+            pages += walked.saturating_sub(*known);
+            *known = walked.max(*known);
+        }
+        if !copied {
+            stays.1.read_pages(pages.try_into().unwrap_or(u32::MAX));
+            stays.1.unshared = 0;
+        }
+        stays.1
     }
 
     /// Looks at how fast someone has read in the last two months, which the next price depends on.
@@ -602,6 +662,36 @@ impl Burrow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn readers_share_a_kiwi_and_every_page_counts_once() {
+        let kiwi = |owned: &[&str], pages: u32| {
+            let mut burrow = Burrow { born: BORN, coins: Some(0), owned: owned.iter().map(|id| (*id).into()).collect(), ..Burrow::default() };
+            burrow.read_pages(pages);
+            burrow
+        };
+        let share = |a: &Burrow, b: &Burrow| {
+            let both = Burrow::join(("a", a), ("b", b), None);
+            assert_eq!(both, Burrow::join(("b", b), ("a", a), None), "both come to the same");
+            both
+        };
+        let both = share(&kiwi(&["rug", "lamp"], 50), &kiwi(&["rug"], 75));
+        assert_eq!((both.owned.len(), both.balance(), both.pages_read), (2, 5, 125));
+        assert_eq!(share(&both, &both), both);
+        // Each is read on, and one is visited, where something is bought.
+        let (mut a, mut b) = (both.clone(), both.clone());
+        a.read_pages(25);
+        b.read_pages(50);
+        (b.coins, b.visited) = (Some(1), 9);
+        b.owned.push("paints".into());
+        let next = share(&a, &b);
+        assert_eq!((next.owned.len(), next.balance(), next.pages_read), (3, 2, 200));
+        // The line was cut before the other one had it.
+        assert_eq!(share(&next, &b), next);
+        // One that was moved over by hand has nothing to add.
+        let moved = Burrow { met: Some((2026, 12, 31)), ..kiwi(&["rug"], 100) };
+        assert_eq!(share(&moved, &moved).pages_read, 100);
+    }
     use crate::state::BookState;
 
     /// It has come by, and someone goes with it.

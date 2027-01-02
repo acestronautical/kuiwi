@@ -133,6 +133,35 @@ impl History {
         }
     }
 
+    /// Something short for each of these, to tell later which are gone or have changed.
+    pub fn marks(&self) -> Vec<String> {
+        self.list.iter().map(crate::twin::mark).collect()
+    }
+
+    /// The list for two devices that are kept in step. `gone` are the marks of what either of them has taken off or changed since the
+    /// last time. Both come to the same, whichever is which.
+    pub fn in_step(&self, other: &Self, gone: &[String]) -> Self {
+        let mut all: Vec<Entry> = [&self.list[..], &other.list].concat();
+        all.retain(|entry| !gone.contains(&crate::twin::mark(entry)));
+        // Those that say most about a book come first, and the others have nothing to add.
+        all.sort_by_cached_key(|entry| (!entry.hidden, entry.finished.as_deref().is_none_or(str::is_empty), entry.said, entry.started.is_empty(), crate::twin::mark(entry)));
+        let mut list: Vec<Entry> = Vec::new();
+        for entry in all {
+            let day = entry.finished.as_deref();
+            let adds_nothing = |known: &Entry| known.is_same(&entry) && match day {
+                Some("") => known.finished.is_some(),
+                Some(day) => known.finished.as_deref() == Some(day) || entry.said && known.finished.is_some(),
+                // It may be read again since.
+                None => known.finished.as_deref().is_none_or(|finished| entry.started.as_str() <= finished || entry.started.is_empty()),
+            };
+            if !list.iter().any(adds_nothing) {
+                list.push(entry);
+            }
+        }
+        list.sort_by_cached_key(|entry| (entry.finished.is_none(), entry.finished.clone(), entry.started.clone(), entry.title.clone()));
+        Self { list }
+    }
+
     /// Takes in how far someone is in a book, which was at `book` when it was opened, and whether they have read most of it. Returns
     /// whether anything is new.
     pub fn follow(&mut self, book: &BookInfo, percent: usize, finished: bool, mostly: bool, today: impl Fn() -> String) -> bool {
@@ -340,6 +369,25 @@ mod tests {
         let all: Vec<_> = here.list.iter().map(|entry| (entry.title.as_str(), entry.finished.as_deref())).collect();
         assert_eq!(all, [("Emma", Some("2026-12-01")), ("Persuasion", None), ("New", Some("2027-01-03")), ("Sanditon", None), ("Old", Some("2026-11-01"))]);
         assert_eq!(here.tally("2027-01-05").finished, 3);
+    }
+
+    #[test]
+    fn two_devices_in_step_have_one_list_and_forget_together() {
+        let entry = |title: &str, started: &str, finished: Option<&str>| Entry { title: title.into(), started: started.into(), finished: finished.map(Into::into), ..Entry::default() };
+        let list = |list: &[Entry]| History { list: list.to_vec() };
+        let a = list(&[entry("One", "2026-01-01", Some("2026-01-05")), entry("Two", "2026-02-01", None)]);
+        let b = list(&[entry("Two", "2026-02-01", None), entry("One", "2026-03-01", None), entry("One", "", Some(""))]);
+        let both = a.in_step(&b, &[]);
+        assert_eq!(both.list, b.in_step(&a, &[]).list);
+        assert_eq!(both.list, [entry("One", "2026-01-01", Some("2026-01-05")), entry("Two", "2026-02-01", None), entry("One", "2026-03-01", None)]);
+        // One is finished there, and another was taken back here.
+        let (mut here, mut there) = (both.clone(), both.clone());
+        here.list.remove(2);
+        there.list[1].finished = Some("2026-04-01".into());
+        let gone = |now: &History| both.marks().into_iter().filter(|mark| !now.marks().contains(mark)).collect::<Vec<_>>();
+        let gone = [gone(&here), gone(&there)].concat();
+        let both = here.in_step(&there, &gone);
+        assert_eq!(both.list, [entry("One", "2026-01-01", Some("2026-01-05")), entry("Two", "2026-02-01", Some("2026-04-01"))]);
     }
 
     #[test]

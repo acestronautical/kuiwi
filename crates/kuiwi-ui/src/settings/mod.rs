@@ -2,6 +2,7 @@
 
 mod rows;
 mod transfers;
+mod twin;
 mod visit;
 mod wireless;
 
@@ -13,7 +14,7 @@ use crate::widgets::{self, List, Scroll};
 use crate::device::{Extra, ExtraKind, Offered, Part};
 use crate::help::{self, TOPICS};
 use crate::keyboard::{Key, Keyboard};
-use crate::{burrow::{self, Room, Tally}, Calibre, Clock, Input, KeptKiwi, Past, PowerChoice, Receiving, Refresh, Status, Syncing, Update, Way, Wireless, icons};
+use crate::{burrow::{self, Room, Tally}, Calibre, Clock, Input, KeptKiwi, Past, PowerChoice, Receiving, Refresh, Share, Status, Stays, Syncing, Update, Way, Wireless, icons};
 
 const SLEEP: [u32; 6] = [2, 5, 10, 20, 30, 60];
 const AIRPLANE: [Option<u32>; 7] = [Some(0), Some(5), Some(10), Some(20), Some(30), Some(60), None];
@@ -72,6 +73,10 @@ enum Page {
     SyncServer,
     /// Sending files from a phone.
     Receive,
+    /// What to have in common with another reader, how that goes, and looking for a book there.
+    Shares,
+    Twin,
+    TwinSearch,
     Help,
     Topic(usize),
     /// For those who work on Kuiwi.
@@ -122,6 +127,8 @@ impl Page {
             Page::Sync | Page::SyncName | Page::SyncPassword => "Sync your place",
             Page::SyncServer => "Server",
             Page::Receive => "Send from phone",
+            Page::Shares | Page::Twin => "Sync two readers",
+            Page::TwinSearch => "Find a book",
             Page::Help => "Help",
             Page::Topic(topic) => TOPICS[topic].0,
             Page::Developer => "Developer",
@@ -211,6 +218,16 @@ enum Action {
     ReceiveKiwi,
     SyncSignOut,
     TypeServer,
+    Share(Share),
+    /// Looks for another reader, of the same person or not.
+    StartTwin(bool),
+    AgreeTwin,
+    Stays(Stays),
+    /// One of the books there, or all that are found.
+    Tick(usize),
+    TickAll(bool),
+    TwinSearch,
+    TakeTicked,
     /// Asks before forgetting the network or device on show.
     AskForget,
     Yes,
@@ -271,6 +288,11 @@ pub enum Wish {
     ReceiveKiwi,
     SyncSignOut,
     SyncServer(String),
+    /// Looks for another reader. Without anything to have in common, it is someone else's.
+    StartTwin(Option<Vec<Share>>),
+    AgreeTwin,
+    ChooseKiwi(Stays),
+    PickTwin(Vec<usize>),
     /// One of those on offer.
     Fetch(usize),
     AutoBrightness,
@@ -406,6 +428,7 @@ pub struct SettingsScreen {
     words: Option<visit::Caption>,
     scene_taps: (u32, Instant),
     pub syncing: Syncing,
+    pub visit: twin::Visit,
     /// Who signs in, and whether that name is new.
     signing_in: (String, bool),
     /// The network or device on show.
@@ -440,6 +463,7 @@ impl SettingsScreen {
             words: None,
             scene_taps: (0, Instant::now()),
             syncing: Syncing::default(),
+            visit: twin::Visit::default(),
             signing_in: (String::new(), false),
             network: String::new(),
             device: String::new(),
@@ -493,7 +517,7 @@ impl SettingsScreen {
 
     /// Whether this page is about something that needs Wi-Fi.
     pub fn is_online(&self) -> bool {
-        self.is_wireless() || self.is_offering() || self.is_receiving() || self.is_syncing() || self.is_calibre()
+        self.is_wireless() || self.is_offering() || self.is_receiving() || self.is_syncing() || self.is_calibre() || self.is_twin()
     }
 
     pub fn is_offering(&self) -> bool {
@@ -675,6 +699,9 @@ impl SettingsScreen {
                     self.typed.clone_from(server);
                 }
             }
+            Action::Share(_) | Action::StartTwin(_) | Action::AgreeTwin | Action::Stays(_) | Action::Tick(_) | Action::TickAll(_) | Action::TwinSearch | Action::TakeTicked => {
+                return self.twin_act(settings, action);
+            }
             Action::Keep => self.asking = None,
             Action::Yes => {
                 let Some(asking) = self.asking.take() else { return Wish::Nothing };
@@ -721,6 +748,7 @@ impl SettingsScreen {
             left = 137.0;
         }
         let title = match page {
+            Page::Twin => self.twin_title().into(),
             Page::OfferedIn(kind, n) => self.groups(kind).get(n).map_or(page.name(), |group| *group).to_string(),
             _ => self.wireless_title(page).unwrap_or_else(|| page.name().into()),
         };
@@ -751,6 +779,8 @@ impl SettingsScreen {
             Page::Extra(_) | Page::OfferedIn(ExtraKind::Dictionary, _) => 200.0,
             Page::Wifi | Page::Bluetooth => 240.0,
             Page::Sync => 300.0,
+            Page::Shares => 230.0,
+            Page::Twin => 200.0,
             _ => 0.0,
         };
         let fits = ((h - 260.0 - below) / tall) as usize;
@@ -835,6 +865,8 @@ impl SettingsScreen {
             Page::Buttons => Self::draw_buttons(c, y + 90.0, settings.upper_goes_back),
             Page::FromCalibre => self.draw_calibre(c),
             Page::Receive => self.draw_receive(c),
+            Page::Shares => self.draw_shares(c, settings),
+            Page::Twin => self.draw_twin(c),
             Page::Lab => self.draw_lab(c, y + 30.0),
             Page::Backup => {
                 let text = "For a new e-reader: save a backup here, and copy Kiwi.json to the new one, over a cable or with Send from phone. Then open this page there.";
