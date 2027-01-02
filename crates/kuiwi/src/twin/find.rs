@@ -22,8 +22,16 @@ fn heard(call: &[u8]) -> Option<(&str, u16)> {
     Some((id, port.parse().ok()?))
 }
 
-/// The line to the other one, with its name if this one has called it.
-pub fn other(id: &str, stopped: &dyn Fn() -> bool) -> Result<(TcpStream, Option<String>)> {
+/// Another reader.
+pub struct Found {
+    pub stream: TcpStream,
+    /// Its name, if this one has called it.
+    pub called: Option<String>,
+    /// What it says gets in for as long as this is here.
+    pub _doors: [Door; 2],
+}
+
+pub fn other(id: &str, stopped: &dyn Fn() -> bool) -> Result<Found> {
     let here = own_address()?;
     let air = PORTS.into_iter().find_map(|port| UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)).ok()).context("the network is busy, try again")?;
     air.set_broadcast(true)?;
@@ -31,7 +39,7 @@ pub fn other(id: &str, stopped: &dyn Fn() -> bool) -> Result<(TcpStream, Option<
     let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0))?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
-    let _doors = (Door::open("udp", air.local_addr()?.port()), Door::open("tcp", port));
+    let doors = [Door::open("udp", air.local_addr()?.port()), Door::open("tcp", port)];
     println!("twin: looking for another reader from {here}");
     let call = format!("{CALL} {id} {port}");
     let [a, b, c, _] = here.octets();
@@ -49,7 +57,7 @@ pub fn other(id: &str, stopped: &dyn Fn() -> bool) -> Result<(TcpStream, Option<
             }
         }
         match listener.accept() {
-            Ok((stream, _)) => return Ok((stream, None)),
+            Ok((stream, _)) => return Ok(Found { stream, called: None, _doors: doors }),
             Err(e) if e.kind() != std::io::ErrorKind::WouldBlock => thread::sleep(Duration::from_millis(100)),
             Err(_) => {}
         }
@@ -59,7 +67,7 @@ pub fn other(id: &str, stopped: &dyn Fn() -> bool) -> Result<(TcpStream, Option<
         if other > id {
             let at = SocketAddr::new(from.ip(), port);
             match TcpStream::connect_timeout(&at, Duration::from_secs(5)) {
-                Ok(stream) => return Ok((stream, Some(other.into()))),
+                Ok(stream) => return Ok(Found { stream, called: Some(other.into()), _doors: doors }),
                 Err(e) => println!("twin: {at} does not answer: {e}"),
             }
         } else {

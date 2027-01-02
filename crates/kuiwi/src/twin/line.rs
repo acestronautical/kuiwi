@@ -26,6 +26,9 @@ const VERSION: u32 = 1;
 /// The most in one piece.
 const PIECE: usize = 256 * 1024;
 const TAG: usize = 16;
+/// What comes first in a piece.
+const PLAIN: u8 = 0;
+const PACKED: u8 = 1;
 /// The other one may be busy putting away what it has.
 const PATIENCE: Duration = Duration::from_secs(120);
 
@@ -108,6 +111,12 @@ fn length(stream: &TcpStream, most: usize) -> Result<usize> {
 fn read_plain<T: for<'a> Deserialize<'a>>(stream: &TcpStream) -> Result<(T, Vec<u8>)> {
     let text = read_exactly(stream, length(stream, 4096)?)?;
     Ok((serde_json::from_slice(&text).context("the other reader says something strange")?, text))
+}
+
+fn pack(piece: &[u8]) -> Result<Vec<u8>> {
+    let mut packed = flate2::write::DeflateEncoder::new(vec![PACKED], flate2::Compression::fast());
+    packed.write_all(piece)?;
+    Ok(packed.finish()?)
 }
 
 fn bound(key: &[u8], salt: &[u8]) -> String {
@@ -194,6 +203,14 @@ impl Line {
         }
     }
 
+    /// Hangs up once the other one has, too. After this side has gone, a Kindle's firewall keeps out whatever still comes, and nothing
+    /// that was lost is sent again.
+    pub fn finish(&mut self) {
+        let _ = self.stream.shutdown(std::net::Shutdown::Write);
+        let _ = self.stream.set_read_timeout(Some(Duration::from_secs(5)));
+        while matches!(self.stream.read(&mut [0; 1024]), Ok(1..)) {}
+    }
+
     fn nonce(count: &mut u64) -> Nonce {
         let mut nonce = [0; 12];
         nonce[4..].copy_from_slice(&count.to_be_bytes());
@@ -219,11 +236,19 @@ impl Line {
 
     /// Sends `length` bytes of something in pieces. `tell` hears how many more have gone.
     pub fn send(&mut self, mut from: impl Read, length: u64, mut tell: impl FnMut(u64) -> Result<()>) -> Result<()> {
-        let (mut left, mut piece) = (length, vec![0; PIECE]);
+        let (mut left, mut piece) = (length, vec![0; PIECE - 1]);
+        // Books are packed already, and lists of words are not. The first piece shows which it is.
+        let mut packs = true;
         while left > 0 {
-            let most = left.min(PIECE as u64) as usize;
+            let most = left.min(piece.len() as u64) as usize;
             from.read_exact(&mut piece[..most]).context("a file has changed meanwhile")?;
-            self.put(&piece[..most])?;
+            let packed = if packs { pack(&piece[..most])? } else { Vec::new() };
+            packs = packs && packed.len() < most / 10 * 9;
+            if packs {
+                self.put(&packed)?;
+            } else {
+                self.put(&[&[PLAIN], &piece[..most]].concat())?;
+            }
             left -= most as u64;
             tell(most as u64)?;
         }
@@ -234,10 +259,19 @@ impl Line {
         let mut left = length;
         while left > 0 {
             let piece = self.take()?;
-            ensure!(!piece.is_empty() && piece.len() as u64 <= left, "the other reader says something strange");
-            to.write_all(&piece)?;
-            left -= piece.len() as u64;
-            tell(piece.len() as u64)?;
+            let strange = "the other reader says something strange";
+            let (kind, rest) = piece.split_first().context(strange)?;
+            let mut open = Vec::new();
+            let bytes = if *kind == PLAIN {
+                rest
+            } else {
+                flate2::read::DeflateDecoder::new(rest).take(PIECE as u64).read_to_end(&mut open).context(strange)?;
+                &open
+            };
+            ensure!(!bytes.is_empty() && bytes.len() as u64 <= left, strange);
+            to.write_all(bytes)?;
+            left -= bytes.len() as u64;
+            tell(bytes.len() as u64)?;
         }
         Ok(())
     }
@@ -294,6 +328,23 @@ mod tests {
         // One that has lost the secret is a stranger again.
         let [a, b] = both([Some(kept), None]).map(Result::unwrap);
         assert!(a.number.is_some() && a.number == b.number);
+    }
+
+    #[test]
+    fn what_can_be_packed_is_and_arrives_as_it_was() {
+        let [mut a, mut b] = both([None, None]).map(Result::unwrap);
+        let words: Vec<u8> = (0..400_000_u32).flat_map(|n| format!("{n} ").into_bytes()).collect();
+        let noise = random::<4096>().unwrap().to_vec();
+        let all = [words, noise];
+        assert!(pack(&all[0][..PIECE - 1]).unwrap().len() < PIECE / 4 * 3 && pack(&all[1]).unwrap().len() > 4000);
+        let sent = all.clone();
+        let other = thread::spawn(move || sent.iter().for_each(|what| a.send(&what[..], what.len() as u64, |_| Ok(())).unwrap()));
+        for what in &all {
+            let (mut got, mut told) = (Vec::new(), 0);
+            b.receive(&mut got, what.len() as u64, |more| { told += more; Ok(()) }).unwrap();
+            assert!(got == *what && told == what.len() as u64);
+        }
+        other.join().unwrap();
     }
 
     #[test]

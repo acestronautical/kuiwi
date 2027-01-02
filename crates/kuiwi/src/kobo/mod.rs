@@ -85,7 +85,8 @@ pub fn has_cable_network() -> bool {
 /// Whether someone is connected over SSH, and would be cut off by sleep.
 pub fn is_in_use() -> bool {
     let terminals = std::fs::read_dir("/dev/pts").into_iter().flatten().flatten();
-    terminals.into_iter().any(|entry| entry.file_name().to_string_lossy().parse::<u32>().is_ok())
+    // Kobo's own server only shows by those. With Kuiwi's, copying a file counts as well.
+    terminals.into_iter().any(|entry| entry.file_name().to_string_lossy().parse::<u32>().is_ok()) || crate::device::ssh::is_used()
 }
 
 /// What restarts it. Unkindle finds the file and leaves everything to Kobo's software once, without Wi-Fi.

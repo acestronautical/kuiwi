@@ -31,6 +31,18 @@ pub fn is_only_power() -> bool {
     other_end(&String::from_utf8_lossy(&log)) == Some(3)
 }
 
+/// Lets volumd answer after a sleep. Amazon's service for Wi-Fi asks it about the drive then. While Unkindle has it paused, that takes
+/// ten seconds to give up, and on a Voyage the other one that connects has crashed by then. Not with a cable in, which volumd would
+/// act on.
+pub fn answer_after_sleep() {
+    let script = "pid=$(pidof volumd); if grep -q '^State:.*T' /proc/$pid/status; then kill -CONT $pid; sleep 1; kill -STOP $pid; fi";
+    std::thread::spawn(move || {
+        if let Err(e) = Command::new("/bin/sh").args(["-c", script]).output() {
+            println!("volumd: {e}");
+        }
+    });
+}
+
 /// Has the next cable make a network instead of a drive. This must not be done while one is in. Turning it off can crash an
 /// Oasis, so that is left to a restart.
 pub fn start_cable() {

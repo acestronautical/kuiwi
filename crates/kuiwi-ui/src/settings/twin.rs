@@ -240,11 +240,19 @@ impl SettingsScreen {
             }
             Twin::Done { lines } => {
                 c.text(65.0, 320.0, "Done", bold(44.0), Align::Left);
-                let mut y = 400.0;
-                for line in lines {
-                    c.fill(Rect::new(65.0, y - 46.0, w - 130.0, 2.0), LIGHT);
-                    let (count, _) = c.paragraph(65.0, y, w - 130.0, 46.0, 3, &format!("{line}."), plain(33.0), None);
-                    y += count as f32 * 46.0 + 30.0;
+                let mut y = 410.0;
+                for (what, more) in lines {
+                    if y > c.height() - 120.0 {
+                        break;
+                    }
+                    c.fill(Rect::new(65.0, y - 50.0, w - 130.0, 2.0), LIGHT);
+                    let (count, _) = c.paragraph(65.0, y, w - 130.0, 46.0, 2, &what, bold(33.0), None);
+                    y += count as f32 * 46.0;
+                    if !more.is_empty() {
+                        let (count, _) = c.paragraph(65.0, y, w - 130.0, 42.0, 4, &more, plain(30.0), None);
+                        y += count as f32 * 42.0;
+                    }
+                    y += 34.0;
                 }
             }
         }

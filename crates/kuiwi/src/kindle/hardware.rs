@@ -360,6 +360,9 @@ impl Kindle {
     }
 
     pub fn wake(&mut self) {
+        if self.has_unkindle && !self.has_cable() {
+            cable::answer_after_sleep();
+        }
         let lights = lock(&self.notes).lights;
         if lights.brightness == Some(0) && lights.auto != Some(true) && accessories::manual_off(&self.model).is_some() {
             self.ask(Job::Lights(lights));

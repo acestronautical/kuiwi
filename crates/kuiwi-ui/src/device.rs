@@ -578,7 +578,8 @@ pub enum Twin {
     Pick { name: String, books: Vec<OnOffer>, room: u64 },
     /// `left` is in minutes, once that is known.
     Working { name: String, what: String, percent: u8, left: Option<u32> },
-    Done { lines: Vec<String> },
+    /// What came of it: each in a few words, and more about it or nothing.
+    Done { lines: Vec<(String, String)> },
     Failed(String),
 }
 

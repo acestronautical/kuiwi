@@ -255,6 +255,8 @@ struct Got {
     covers: BTreeMap<String, Vec<u8>>,
     others: Vec<String>,
     no_room: usize,
+    /// Both ways.
+    bytes: u64,
 }
 
 /// A book that both have, after both have had their say.
@@ -304,6 +306,38 @@ fn pieces(folder: &Path) -> Vec<Piece> {
     let mut all = Vec::new();
     look(folder, folder, &mut all);
     all
+}
+
+/// Something that happened, and more about it or nothing.
+type Said = (String, String);
+
+/// The first of them by name.
+fn names<'a>(all: impl IntoIterator<Item = &'a str>) -> String {
+    const MOST: usize = 8;
+    let mut all: Vec<&str> = all.into_iter().collect();
+    all.sort_by_key(|name| name.to_lowercase());
+    all.dedup();
+    let more = all.len().saturating_sub(MOST);
+    all.truncate(MOST);
+    if more > 0 { format!("{}, and {more} more", all.join(", ")) } else { all.join(", ") }
+}
+
+/// What someone calls these settings.
+fn called(setting: &str) -> &'static str {
+    match setting {
+        "look" => "text and margins",
+        "themes" => "themes",
+        "progress" | "reading_speed" | "clock" | "whole_day_clock" => "what a page shows at the edges",
+        "fine_sizes" => "font sizes",
+        "annotation_menu" | "marks" => "highlighting",
+        "dictionaries" => "which dictionary comes first",
+        "web" => "web browser",
+        "own_calibre" => "Calibre",
+        "cloud" => "cloud drive",
+        "server" => "book server",
+        ACCOUNT => "sync account",
+        _ => "other reading settings",
+    }
 }
 
 fn count(n: usize, one: &str, more: &str) -> String {
@@ -404,14 +438,14 @@ impl Desk {
     }
 
     /// Returns what there is to say about it.
-    fn run(&self, here: &Here) -> Result<Vec<String>> {
+    fn run(&self, here: &Here) -> Result<Vec<Said>> {
         let mut kept = Kept::open(&self.file);
         if kept.id.is_empty() {
             kept.id = line::name_yourself()?;
             kept.save(&self.file)?;
         }
-        let (stream, other) = find::other(&kept.id, &|| self.is_stopped())?;
-        self.talk(stream, other.as_deref(), &kept, here)
+        let found = find::other(&kept.id, &|| self.is_stopped())?;
+        self.talk(found.stream.try_clone()?, found.called.as_deref(), &kept, here)
     }
 
     /// Waits for someone here, or gives up when the other reader does.
@@ -445,7 +479,7 @@ impl Desk {
         lock(&self.state).outcomes.push_back(outcome);
     }
 
-    fn talk(&self, stream: TcpStream, other: Option<&str>, kept: &Kept, here: &Here) -> Result<Vec<String>> {
+    fn talk(&self, stream: TcpStream, other: Option<&str>, kept: &Kept, here: &Here) -> Result<Vec<Said>> {
         let calls = other.is_some();
         // A friend is a stranger every time.
         let secret = |id: &str| kept.twins.get(id).filter(|_| here.mine).map(|known| known.secret);
@@ -490,22 +524,32 @@ impl Desk {
         let settings = merge::join_settings(&ours, &theirs, first);
         last.note(here, &ours, &settings, read.as_ref());
         let keep = |last: &Last| mine.then(|| (line_id.clone(), Known { secret, last: last.clone() }));
-        let mut lines = Vec::new();
+        let mut lines: Vec<Said> = Vec::new();
         let books = |n: usize| count(n, "book", "books");
         if updated > 0 {
-            lines.push(format!("{} changed here to match", books(updated)));
+            let titles = ours.books.iter().filter(|book| touched.contains(&book.id)).map(|book| book.title.as_str());
+            lines.push((format!("Places, highlights or covers changed here in {}", books(updated)), names(titles)));
+        } else if on(Share::Progress) {
+            lines.push(("Places and highlights here were up to date".into(), String::new()));
         }
         if !settings.is_empty() {
-            lines.push("Settings of the other reader are used here now".into());
+            lines.push(("Taken over from the other reader".into(), names(settings.keys().map(|name| called(name)))));
         }
         if kiwis_stay {
-            lines.push("Each reader keeps its own Kiwi".into());
+            lines.push(("Each reader keeps its own Kiwi".into(), String::new()));
+        } else if kiwi.as_ref().is_some_and(|kiwi| *kiwi != here.settings.burrow && kiwi.earned > 0) {
+            lines.push(("Both have the same Kiwi now".into(), String::new()));
         }
         self.give(Outcome { settings, kiwi, read, touched, keep: keep(&last), ..Outcome::default() });
 
         // What has come so far stays, whatever happens from here on.
-        let mut got = Got::default();
-        let went = self.trade_files(&mut line, calls, here, &ours, &theirs, &mut last, &shares, mine, &mut got);
+        let (mut got, began) = (Got::default(), Instant::now());
+        let went = self.trade_files(&mut line, calls, here, &ours, &theirs, &mut last, &shares, mine, &mut got).and_then(|went| {
+            // The last of it may still be on its way, and is lost if this side hangs up before.
+            self.swap(&mut line, calls, &true)?;
+            line.finish();
+            Ok(went)
+        });
         last.note_files(&ours, &theirs, &got, &shares);
         let added = |id: &String| theirs.books.iter().find(|book| book.id == *id).map_or(0, |book| book.added);
         let arrived = got.books.iter().map(|(id, path)| (path.clone(), added(id))).collect();
@@ -515,35 +559,58 @@ impl Desk {
         self.give(Outcome { arrived, touched: got.books.keys().cloned().collect(), keep: keep(&last), ..Outcome::default() });
         let (went, stopped) = match went {
             Ok(went) => (went, None),
-            Err(_) if self.is_stopped() => (0, None),
-            Err(e) => (0, Some(format!("{e:#}"))),
+            Err(_) if self.is_stopped() => (Vec::new(), None),
+            Err(e) => (Vec::new(), Some(format!("{e:#}"))),
         };
+        let titles = |list: &[Copy], has: &dyn Fn(&str) -> bool| {
+            let titles: Vec<&str> = list.iter().filter(|book| has(&book.id)).map(|book| book.title.as_str()).collect();
+            (titles.len(), names(titles))
+        };
+        let mut copied: Vec<Said> = Vec::new();
         if on(Share::Books) {
-            lines.insert(0, match (got.books.len(), went) {
-                (0, 0) => "There were no new books".into(),
-                (came, 0) => format!("{} copied here", books(came)),
-                (came, went) => format!("{} copied here, {} copied there", books(came), books(went)),
-            });
+            let (came, which) = titles(&theirs.books, &|id| got.books.contains_key(id));
+            let (left, others) = titles(&ours.books, &|id| went.iter().any(|want| matches!(want, Want::Book(book) if book == id)));
+            if came > 0 {
+                copied.push((format!("{} copied here", books(came)), which));
+            }
+            if left > 0 {
+                copied.push((format!("{} copied to the other reader", books(left)), others));
+            }
+            if came + left == 0 {
+                copied.push(("There were no new books".into(), String::new()));
+            }
         }
-        if !got.others.is_empty() {
-            lines.push(format!("{} of fonts and dictionaries copied here", count(got.others.len(), "file", "files")));
+        // A dictionary is several files in a folder, and a font one for each style.
+        let plain = |name: &str| Path::new(name).file_stem().unwrap_or_default().to_string_lossy().split(['-', '_', '.']).filter(|part| !part.is_empty()).max_by_key(|part| part.len()).unwrap_or_default().to_string();
+        let group = |name: &String| name.split_once('/').map_or_else(|| plain(name), |(folder, _)| folder.to_string());
+        let sent: Vec<String> = went.iter().filter_map(|want| match want { Want::Font(name) | Want::Dictionary(name) => Some(group(name)), _ => None }).collect();
+        for (all, to) in [(got.others.iter().map(group).collect::<Vec<_>>(), "here"), (sent, "to the other reader")] {
+            if !all.is_empty() {
+                copied.push((format!("Fonts and dictionaries copied {to}"), names(all.iter().map(String::as_str))));
+            }
         }
+        if got.bytes > 1_000_000 {
+            let (size, seconds) = (got.bytes / 1_000_000, began.elapsed().as_secs().max(1));
+            let time = if seconds < 90 { count(seconds as usize, "second", "seconds") } else { format!("{} minutes", seconds.div_ceil(60)) };
+            copied.push((format!("{size} MB in {time}"), String::new()));
+        }
+        lines.splice(0..0, copied);
         if got.no_room > 0 {
-            lines.push(format!("{} did not fit here. Make room, and sync again", count(got.no_room, "file", "files")));
+            lines.push((format!("{} did not fit here", count(got.no_room, "file", "files")), "Make room, and sync again.".into()));
         }
         if let Some(why) = stopped {
-            lines.push(format!("It ended early: {why}. Sync again for the rest"));
+            lines.insert(0, ("It ended early. Sync again for the rest".into(), sentence(&why)));
         }
         let off: Vec<&str> = here.shares.iter().filter(|share| mine && !shares.contains(share)).map(|share| share.name()).collect();
         if !off.is_empty() {
-            lines.push(format!("Off on the other reader: {}", off.join(", ")));
+            lines.push(("Off on the other reader, so not synced".into(), off.join(", ")));
         }
         Ok(lines)
     }
 
-    /// Everything that is a file of its own. Returns how many books went there.
+    /// Everything that is a file of its own. Returns what went there.
     #[allow(clippy::too_many_arguments)]
-    fn trade_files(&self, line: &mut Line, calls: bool, here: &Here, ours: &Manifest, theirs: &Manifest, last: &mut Last, shares: &[Share], mine: bool, got: &mut Got) -> Result<usize> {
+    fn trade_files(&self, line: &mut Line, calls: bool, here: &Here, ours: &Manifest, theirs: &Manifest, last: &mut Last, shares: &[Share], mine: bool, got: &mut Got) -> Result<Vec<Want>> {
         let mut books = if shares.contains(&Share::Books) { merge::missing(&ours.books, &theirs.books, &last.had) } else { Vec::new() };
         books.sort_by_cached_key(|book| (book.author.to_lowercase(), book.title.to_lowercase()));
         let ticked = |book: &Copy| mine && !last.left_out.contains(&book.id);
@@ -578,9 +645,9 @@ impl Desk {
         self.trade(line, calls, here, ours, theirs, &wants, got)
     }
 
-    /// Each says what it wants, and then gets that. Returns how many books went there.
+    /// Each says what it wants, and then gets that. Returns what went there.
     #[allow(clippy::too_many_arguments)]
-    fn trade(&self, line: &mut Line, calls: bool, here: &Here, ours: &Manifest, theirs: &Manifest, wants: &[Wanted], got: &mut Got) -> Result<usize> {
+    fn trade(&self, line: &mut Line, calls: bool, here: &Here, ours: &Manifest, theirs: &Manifest, wants: &[Wanted], got: &mut Got) -> Result<Vec<Want>> {
         let asked: Vec<Want> = self.swap(line, calls, &wants.iter().map(|(want, ..)| want.clone()).collect())?;
         let size = |want: &Want| {
             let piece = |list: &[Piece], name: &str| list.iter().find(|piece| piece.name == name).map_or(0, |piece| piece.size);
@@ -600,7 +667,11 @@ impl Desk {
                 self.receive(line, here, theirs, wants, &mut work, got)?;
             }
         }
-        Ok(asked.iter().filter(|want| matches!(want, Want::Book(_))).count())
+        if work.all > 0 {
+            println!("twin: {} KB in {} ms", work.done / 1000, work.began.elapsed().as_millis());
+        }
+        got.bytes += work.done;
+        Ok(asked)
     }
 
     /// Which kiwi there is from now on, and whether both stay because people said so, or did not agree.
@@ -842,7 +913,7 @@ mod tests {
     }
 
     /// Has both talk, where whoever is asked something gives these answers.
-    fn sync(a: &mut Reader, b: &mut Reader, kiwis: [Stays; 2]) -> [Vec<String>; 2] {
+    fn sync(a: &mut Reader, b: &mut Reader, kiwis: [Stays; 2]) -> [Vec<Said>; 2] {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let at = listener.local_addr().unwrap();
         let desk = |stays| {
@@ -874,14 +945,18 @@ mod tests {
         a.here.settings.cloud.drive.password = "secret".into();
         fs::write(a.home.join("fonts/Own.ttf"), "letters").unwrap();
         let lines = sync(&mut a, &mut b, [Stays::Both; 2]);
-        assert_eq!(lines[1][0], "1 book copied here, 1 book copied there");
+        let said = |lines: &[Said]| lines.iter().map(|(what, more)| format!("{what}: {more}")).collect::<Vec<_>>();
+        assert_eq!(said(&lines[1])[..3], ["1 book copied here: Novels/Egg.epub", "1 book copied to the other reader: Nest.epub", "Fonts and dictionaries copied here: Own"]);
+        assert!(said(&lines[1]).contains(&"Taken over from the other reader: cloud drive".into()));
         assert_eq!((a.names(), b.names()), (vec!["Nest.epub".into(), "Novels/Egg.epub".into(), "Same.epub".into()], vec!["Nest.epub".into(), "Novels/Egg.epub".into(), "Same.mobi".into()]));
         let state = b.here.store.book(&egg);
         assert_eq!((state.percent, state.highlights.len(), b.here.store.picked_cover(&egg).unwrap()), (40, 1, b"a picture".to_vec()));
         assert_eq!((b.here.settings.cloud.drive.password.as_str(), fs::read_to_string(b.home.join("fonts/Own.ttf")).unwrap().as_str()), ("secret", "letters"));
 
         // Nothing is left to do, and what is deleted on one stays away there and stays on the other.
-        assert_eq!(sync(&mut a, &mut b, [Stays::Both; 2]), [["There were no new books"], ["There were no new books"]]);
+        for lines in sync(&mut a, &mut b, [Stays::Both; 2]) {
+            assert_eq!(said(&lines), ["There were no new books: ", "Places and highlights here were up to date: "]);
+        }
         fs::remove_file(a.here.root.join("Nest.epub")).unwrap();
         a.look();
         b.here.store.save_book(&egg, &BookState { percent: 60, opened: 12, highlights: Vec::new(), ..state }).unwrap();
