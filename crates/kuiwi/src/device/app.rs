@@ -9,6 +9,7 @@ use kuiwi_book::PageStyle;
 use kuiwi_ui::{Calibre, Canvas, Host, Input, Place, PowerChoice, Receiving, Shell};
 
 use super::clock::since_start;
+use super::drive::{Asked, Driver};
 use super::frame::{Area, Turn, clean};
 use super::guard;
 use super::input::{Hand, Hands};
@@ -68,6 +69,13 @@ struct App {
     /// What was on the screen last, and whether it was only a page.
     place: Place,
     reading: bool,
+}
+
+/// What a step from SSH comes to.
+enum Driven {
+    Inputs(Vec<Input>),
+    Says(Vec<u8>),
+    Awake(Option<Instant>),
 }
 
 impl App {
@@ -171,6 +179,57 @@ impl App {
         // It stops soon after, which would leave half a picture.
         self.screen.wait();
         Ok(())
+    }
+
+    /// What someone at the other end of SSH wants.
+    fn drive(&mut self, step: &str, asleep: bool) -> Result<Driven> {
+        let (what, rest) = step.split_once(':').unwrap_or((step, ""));
+        let (w, h) = self.canvas.size();
+        let s = self.canvas.scale();
+        match what {
+            "sleep" | "wake" => {
+                if asleep == (what == "wake") {
+                    self.shell.host.device.sleep();
+                }
+                return Ok(Driven::Inputs(Vec::new()));
+            }
+            "state" => {
+                let status = self.shell.host.status();
+                let book = self.shell.open_book().map(|book| book.display().to_string());
+                let state = serde_json::json!({
+                    "version": env!("CARGO_PKG_VERSION"), "asleep": asleep, "place": format!("{:?}", self.shell.place()), "book": book,
+                    "screen": [w, h], "battery": status.battery, "charging": status.charging, "online": status.online, "airplane": status.airplane,
+                    "twin": format!("{:?}", self.shell.host.twins.state()),
+                });
+                return Ok(Driven::Says(format!("{state:#}\n").into_bytes()));
+            }
+            // For so many minutes, or no longer.
+            "awake" => {
+                let minutes: u64 = rest.parse().context("for how many minutes?")?;
+                return Ok(Driven::Awake((minutes > 0).then(|| Instant::now() + Duration::from_secs(60 * minutes))));
+            }
+            _ if asleep => anyhow::bail!("it is asleep"),
+            "shot" => {
+                let mut picture = format!("P5\n{w} {h}\n255\n").into_bytes();
+                picture.extend_from_slice(&self.canvas.gray);
+                return Ok(Driven::Says(picture));
+            }
+            // Everything on the screen that has words, and where to tap it.
+            "read" => {
+                let lines: String = self.canvas.said.iter().map(|(text, (x, y))| format!("{x:.0},{y:.0}\t{text}\n")).collect();
+                return Ok(Driven::Says(lines.into_bytes()));
+            }
+            _ => {}
+        }
+        let at = match what {
+            "press" => self.canvas.find_said(rest).with_context(|| format!("nothing here says {rest:?}"))?,
+            // The arrow and the cross at the top of most screens, and the handle that opens the quick panel.
+            "leave" => (58.0 * s, 158.0 * s),
+            "close" => (w as f32 - 57.0 * s, 158.0 * s),
+            "menu" => (w as f32 / 2.0, 28.0 * s),
+            _ => return crate::steps::inputs(step)?.map(Driven::Inputs).with_context(|| format!("there is no step {step:?}")),
+        };
+        Ok(Driven::Inputs(vec![Input::Tap { x: at.0, y: at.1 }]))
     }
 
     /// Leaves something to look at while the computer has the drive.
@@ -321,6 +380,9 @@ pub fn start() -> Result<()> {
     // Which way it is now held, since then.
     let mut turning = (hands.flipped() != flipped).then(|| (!flipped, Instant::now()));
     let mut stuck = false;
+    // Someone at the other end of SSH, and until when they want it awake.
+    let driver = Driver::listen();
+    let (mut asked, mut awake): (Option<Asked>, Option<Instant>) = (None, None);
     let mut pause = Some(Duration::ZERO);
     // Since when the power button is down, whether that has brought up the menu, and when it was let go after that.
     let (mut pressed, mut holding, mut let_go): (Option<Instant>, bool, Option<Instant>) = (None, false, None);
@@ -329,6 +391,7 @@ pub fn start() -> Result<()> {
     loop {
         let mut files = hands.files();
         files.push(power.file());
+        files.extend(driver.file());
         let hold = pressed.map(|since: Instant| HOLD.saturating_sub(since.elapsed()));
         // Not while the power button is down, as that may be to wake it.
         let rest = if asleep && pressed.is_none() { app.shell.host.device.rest() } else { None };
@@ -459,7 +522,24 @@ pub fn start() -> Result<()> {
                 app.draw(false)?;
             }
         }
+        if asked.is_none() {
+            asked = driver.next();
+            if let Some(what) = &asked {
+                match app.drive(&what.step, asleep) {
+                    // The answer comes once the screen has come to rest.
+                    Ok(Driven::Inputs(steps)) => {
+                        inputs.extend(steps);
+                        touched = now;
+                    }
+                    Ok(Driven::Awake(until)) => awake = until,
+                    Ok(Driven::Says(with)) => asked.take().into_iter().for_each(|what| what.answer(Ok(with.clone()))),
+                    Err(e) => asked.take().into_iter().for_each(|what| what.answer(Err(anyhow::anyhow!("{e:#}")))),
+                }
+            }
+        }
         if asleep {
+            // Putting it to sleep, or waking it, is done by now.
+            asked.take_if(|what| what.is_late()).into_iter().for_each(|what| what.answer(Ok(Vec::new())));
             continue;
         }
         let mut moving = false;
@@ -556,6 +636,7 @@ pub fn start() -> Result<()> {
                 || matches!(app.shell.host.calibre(), Calibre::Connected { now: Some(_), .. })
                 || matches!(app.shell.host.receiving(), Receiving::On { now: Some(_), .. })
                 || app.shell.host.twins.is_busy()
+                || awake.is_some_and(|until| now < until)
             {
                 touched = now;
             }
@@ -604,6 +685,9 @@ pub fn start() -> Result<()> {
             }
             if app.shell.autosave() {
                 app.draw(false)?;
+            }
+            if asked.as_ref().is_some_and(|what| app.shell.settled() && app.rough.is_none() || what.is_late()) {
+                asked.take().into_iter().for_each(|what| what.answer(Ok(Vec::new())));
             }
             let calm = if app.shell.settled() && app.rough.is_none() { TICK } else { Duration::from_millis(50) };
             let turn = turning.filter(|_| app.shell.settings().rotation_lock.is_none()).map_or(calm, |(_, since)| DWELL.saturating_sub(since.elapsed()));

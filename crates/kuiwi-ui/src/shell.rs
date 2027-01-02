@@ -1021,6 +1021,7 @@ impl<H: Host> Shell<H> {
     }
 
     pub fn draw(&mut self, c: &mut Canvas) -> Result<()> {
+        c.said.clear();
         let status = self.status();
         self.visit_burrow(&status.clock);
         self.time.clone_from(&status.time);

@@ -380,6 +380,10 @@ fn main() -> Result<()> {
     if std::env::args().nth(1).as_deref() == Some(if cfg!(feature = "kobo") { "--kobo" } else { "--kindle" }) {
         return device::start();
     }
+    #[cfg(target_os = "linux")]
+    if std::env::args().nth(1).as_deref() == Some("--drive") {
+        return device::drive::ask(std::env::args().skip(2));
+    }
     let options = options()?;
     let mut app = App::new(&options)?;
     if options.steps.is_empty() {

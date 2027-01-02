@@ -9,6 +9,8 @@ mod app;
 mod clock;
 mod frame;
 #[cfg(target_os = "linux")]
+pub mod drive;
+#[cfg(target_os = "linux")]
 mod guard;
 #[cfg(target_os = "linux")]
 mod hidden;

@@ -49,6 +49,9 @@ builds both readers and warms the ARM caches without creating a release draft.
 Enable **Settings → Developer → SSH over Wi-Fi**. Substitute the address shown there.
 For key login, copy your public key to `kuiwi/ssh/authorized_keys` on the Kindle drive.
 
+`tools/drive.py HOST STEP...` uses the reader as if it were in your hands: `press:Extras` taps what says that, `read` lists
+what is on the screen, `shot=FILE.png` keeps a picture and `awake:60` keeps it from sleeping for an hour.
+
 ```sh
 tools/kindle/deploy.sh root@192.168.0.128             # copy changes and reload
 tools/kindle/screen.sh root@192.168.0.128 picture.png # capture the screen

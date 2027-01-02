@@ -88,6 +88,8 @@ pub struct Canvas {
     added: HashSet<PathBuf>,
     own_font: Option<OwnFont>,
     glyphs: SwashCache,
+    /// Every line of text on the screen that is not part of a book, and its middle in pixels. For whoever cannot see it.
+    pub said: Vec<(String, (f32, f32))>,
 }
 
 fn blend(under: &mut u8, gray: u8, cover: u8) {
@@ -151,7 +153,7 @@ impl Canvas {
             fonts: FontSystem::new_with_locale_and_db("en-US".into(), db),
             added: HashSet::new(),
             own_font: None,
-            glyphs: SwashCache::new(),
+            glyphs: SwashCache::new(), said: Vec::new(),
         }
     }
 
@@ -400,6 +402,7 @@ impl Canvas {
                 Align::Center => width / 2.0,
                 Align::Right => width,
             };
+        self.said.push((text.into(), (left + width / 2.0, (y - t.size / 3.0) * self.scale)));
         let (left, top) = (left.round() as i32, (y * self.scale - line_y).round() as i32);
         let (w, h, pixels) = (self.width as i32, self.height as i32, &mut self.gray);
         buffer.draw(&mut self.fonts, &mut self.glyphs, Color::rgb(0, 0, 0), |gx, gy, gw, gh, color| {
@@ -410,6 +413,13 @@ impl Canvas {
             }
         });
         width / self.scale
+    }
+
+    /// Where to tap for something that says this, or begins with it. What is on top was drawn last.
+    pub fn find_said(&self, words: &str) -> Option<(f32, f32)> {
+        let words = words.to_lowercase();
+        let find = |is: &dyn Fn(&str) -> bool| self.said.iter().rev().find(|(text, _)| is(&text.to_lowercase())).map(|(_, at)| *at);
+        find(&|text| text == words).or_else(|| find(&|text| text.starts_with(&words))).or_else(|| find(&|text| text.contains(&words)))
     }
 
     fn wrap(&mut self, width: f32, gap: f32, most: usize, text: &str, t: Type) -> Buffer {
@@ -470,6 +480,7 @@ impl Canvas {
         let s = self.scale;
         let buffer = self.wrap(width, gap, most, text, t);
         let first = buffer.layout_runs().next().map_or(0.0, |run| run.line_y);
+        self.said.push((text.into(), (x * s + width * s / 4.0, y * s)));
         let (left, top) = ((x * s).round() as i32, (y * s - first).round() as i32);
         let (w, h, pixels) = (self.width as i32, self.height as i32, &mut self.gray);
         buffer.draw(&mut self.fonts, &mut self.glyphs, Color::rgb(0, 0, 0), |gx, gy, gw, gh, color| {
