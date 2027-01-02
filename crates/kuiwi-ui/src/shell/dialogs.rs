@@ -51,6 +51,8 @@ pub(super) enum Question {
     ReceiveKiwi,
     /// Whether someone who leaves a book has finished it.
     Finished,
+    /// Whether to update with little charge left, and how many more taps that takes.
+    LowBattery(u8),
     Restart,
     /// Whether to leave Kuiwi for the maker's own interface.
     Stock,
@@ -74,6 +76,7 @@ impl Question {
             Self::SendKiwi => ["CANCEL", "SEND"],
             Self::Finished => ["NO", "MARK AS READ"],
             Self::ReceiveKiwi => ["CANCEL", "REPLACE"],
+            Self::LowBattery(taps) => ["CANCEL", ["1 MORE TAP", "2 MORE TAPS", "UPDATE ANYWAY"][usize::from(taps.saturating_sub(1)).min(2)]],
             Self::Restart => ["CANCEL", "RESTART"],
             Self::Stock => ["CANCEL", "GO BACK"],
             Self::Ssh | Self::SshCable => ["CANCEL", "TURN ON"],
@@ -269,6 +272,12 @@ impl<H: Host> Shell<H> {
         self.show(title, text, Kind::Question(question));
     }
 
+    /// Updating with less is allowed, but not by accident.
+    pub(super) fn ask_to_charge(&mut self, taps: u8) {
+        let now = self.host.status().battery;
+        self.ask("Charge your battery to above 50%", format!("It is at {now}% now."), Question::LowBattery(taps));
+    }
+
     fn show_menu(&mut self, title: &str, menu: Menu) {
         self.show(title, String::new(), Kind::Menu(menu));
     }
@@ -368,6 +377,8 @@ impl<H: Host> Shell<H> {
                 self.show_lock();
                 then.into_iter().for_each(|then| self.stay_offline(then));
             }
+            Question::LowBattery(taps @ 2..) => self.ask_to_charge(taps - 1),
+            Question::LowBattery(_) => self.online_anyway(Later::Settings(crate::settings::Wish::GetUpdate)),
             Question::Restart => self.power = Some(PowerChoice::Restart),
             Question::Stock => self.power = Some(PowerChoice::Stock),
             Question::Ssh => match self.host.start_ssh() {

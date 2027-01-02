@@ -13,7 +13,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - The picture turns along on a Kobo Forma held upside down, also when the rotation is locked in Kobo's software
 - Rotation lock, in Settings under Screen and brightness, keeps the picture the way it is on readers that turn it
 - The battery shows that it is charging as soon as it is, also while another message is up
-- Kuiwi only updates itself with the battery above 50%
+- Kuiwi asks you to charge the battery to above 50% before it updates
 - Covers in the library are made ahead of time in the background, so fewer are missing when you scroll
 - Settings has a page for everything that adds books: your phone, Calibre, Project Gutenberg, your cloud drive and your book server
 - Everything about Kiwi is in one place in Settings: visiting, backing up, moving him to another reader and hiding him

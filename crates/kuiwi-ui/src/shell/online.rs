@@ -30,8 +30,15 @@ impl<H: Host> Shell<H> {
     pub(super) fn online(&mut self, then: Later) {
         let status = self.host.status();
         if matches!(then, Later::Settings(settings::Wish::GetUpdate)) && !status.can_update() {
-            self.say("Charge your battery to above 50%", format!("It is at {}% now. After that, Kuiwi can update.", status.battery));
-        } else if status.online {
+            self.ask_to_charge(3);
+        } else {
+            self.online_anyway(then);
+        }
+    }
+
+    pub(super) fn online_anyway(&mut self, then: Later) {
+        let status = self.host.status();
+        if status.online {
             self.go_on(then);
         } else if !status.airplane {
             if !matches!(then, Later::Web(_) | Later::Details(_) | Later::Catalog(_)) {

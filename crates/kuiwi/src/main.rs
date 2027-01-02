@@ -132,7 +132,7 @@ impl Hardware for Desktop {
     fn status(&self) -> Status {
         Status {
             clock: clock(Local::now() + self.ahead),
-            battery: 80,
+            battery: std::env::var("KUIWI_BATTERY").ok().and_then(|percent| percent.parse().ok()).unwrap_or(80),
             // For seeing what that looks like.
             warmth_of_battery: std::env::var("KUIWI_HEAT").ok().and_then(|degrees| degrees.parse().ok()),
             airplane: self.airplane,

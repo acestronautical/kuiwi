@@ -176,7 +176,7 @@ impl Clock {
 }
 
 impl Status {
-    /// One that runs out halfway through an update may leave nothing that starts.
+    /// Whether there is enough charge to update without asking about it.
     pub(crate) fn can_update(&self) -> bool {
         self.battery > 50
     }
