@@ -38,9 +38,9 @@ impl SettingsScreen {
         if self.visit.mine { "Sync two readers" } else { "Browse another Kuiwi" }
     }
 
-    /// What is ticked. The kiwi's books come from the reading list, so it needs that.
+    /// What is on, in order.
     fn shares(settings: &Settings) -> Vec<Share> {
-        Share::ALL.into_iter().filter(|share| !settings.unshared.contains(share)).collect()
+        Share::ALL.into_iter().filter(|share| settings.shared.contains(share)).collect()
     }
 
     pub(super) fn share_rows(settings: &Settings) -> Vec<Row> {
@@ -52,7 +52,7 @@ impl SettingsScreen {
             Share::SignIns => "Calibre, cloud drive, book server and sync",
             Share::Kiwi => "One for both",
         };
-        Share::ALL.into_iter().map(|share| Row::switch(share.name(), about(share), !settings.unshared.contains(&share), Action::Share(share))).collect()
+        Share::ALL.into_iter().map(|share| Row::switch(share.name(), about(share), settings.shared.contains(&share), Action::Share(share))).collect()
     }
 
     pub(super) fn draw_shares(&mut self, c: &mut Canvas, settings: &Settings) {
@@ -93,13 +93,13 @@ impl SettingsScreen {
     pub(super) fn twin_act(&mut self, settings: &mut Settings, action: Action) -> Wish {
         match action {
             Action::Share(share) => {
-                let off = &mut settings.unshared;
-                if off.contains(&share) {
-                    off.retain(|other| *other != share && (share, *other) != (Share::Kiwi, Share::Progress));
+                let on = &mut settings.shared;
+                if on.contains(&share) {
+                    on.retain(|other| *other != share && (share, *other) != (Share::Progress, Share::Kiwi));
                 } else {
-                    off.push(share);
-                    if share == Share::Progress && !off.contains(&Share::Kiwi) {
-                        off.push(Share::Kiwi);
+                    on.push(share);
+                    if share == Share::Kiwi && !on.contains(&Share::Progress) {
+                        on.push(Share::Progress);
                     }
                 }
             }
@@ -284,11 +284,12 @@ mod tests {
     }
 
     #[test]
-    fn the_kiwi_needs_what_was_read() {
+    fn only_books_are_shared_at_first_and_the_kiwi_needs_what_was_read() {
         let (mut screen, mut settings) = (SettingsScreen::new(), Settings::default());
-        screen.twin_act(&mut settings, Action::Share(Share::Progress));
-        assert!(!SettingsScreen::shares(&settings).contains(&Share::Kiwi));
+        assert_eq!(SettingsScreen::shares(&settings), [Share::Books]);
         screen.twin_act(&mut settings, Action::Share(Share::Kiwi));
-        assert_eq!(SettingsScreen::shares(&settings), Share::ALL);
+        assert_eq!(SettingsScreen::shares(&settings), [Share::Books, Share::Progress, Share::Kiwi]);
+        screen.twin_act(&mut settings, Action::Share(Share::Progress));
+        assert_eq!(SettingsScreen::shares(&settings), [Share::Books]);
     }
 }

@@ -4,7 +4,7 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 
 ## 1.11.0
 
-- Sync two readers of your own over Wi-Fi, without an account or a server: books, places, highlights, fonts, dictionaries, settings and sign-ins. Choose which under Settings, Extras, Sync two readers
+- Sync two readers of your own over Wi-Fi, without an account or a server: books, places, highlights, fonts, dictionaries, settings and sign-ins. Only books, until you turn on more under Settings, Extras, Sync two readers
 - Browse another Kuiwi, under Extras in Settings, shows the books on a friend's reader, and you pick the ones you want
 - A Kindle is back on Wi-Fi sooner after it has slept. It used to wait ten seconds for a part of Amazon's software, and a Voyage more than a minute
 - A Kobo stays awake while someone copies files over SSH

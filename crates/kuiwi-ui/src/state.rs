@@ -214,8 +214,8 @@ pub struct Settings {
     pub burrow: crate::burrow::Burrow,
     /// Show the kiwi, for those who like company.
     pub kiwi: bool,
-    /// What someone's own other reader does not get.
-    pub unshared: Vec<crate::Share>,
+    /// What someone's two readers have in common. Only books, until they choose more.
+    pub shared: Vec<crate::Share>,
 }
 
 impl Settings {
@@ -624,7 +624,7 @@ impl Default for Settings {
             server: BookServer::default(),
             burrow: crate::burrow::Burrow::default(),
             kiwi: true,
-            unshared: Vec::new(),
+            shared: vec![crate::Share::Books],
         }
     }
 }
