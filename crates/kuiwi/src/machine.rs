@@ -113,6 +113,8 @@ pub struct Machine<D> {
     history_pending: bool,
     sync: Sync,
     pub twins: Twins,
+    /// For visitors, while someone reads on.
+    visitors: Twins,
     /// A font that was hidden is back.
     shown: bool,
     /// The top of the drive, for files that people take from there.
@@ -174,7 +176,23 @@ impl<D: Hardware> Machine<D> {
         shelf.leave_out = folders.fonts.iter().chain([&folders.dictionaries]).cloned().collect();
         let fetcher = Fetcher::new(folders.fonts, folders.dictionaries, extras.indexes().into());
         let catalog = Catalog::new(shelf.folder().join("Downloads"));
-        Ok(Self { catalog, uploads: Uploads::default(), sync, twins: Twins::open(&places.data), history, history_pending: false, shown: false, drive: places.extras.clone(), fetcher, sorted: None, device, flipped: None, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
+        Ok(Self { catalog, uploads: Uploads::default(), sync, twins: Twins::open(&places.data), visitors: Twins::open(&places.data), history, history_pending: false, shown: false, drive: places.extras.clone(), fetcher, sorted: None, device, flipped: None, shelf, extras, style, font, lookup: None, web, updater: Updater::new(&places.home), calibre, receiver: Receiver::default(), open: false })
+    }
+
+    /// What another reader may see and have.
+    fn here(&mut self, settings: &Settings, role: twin::Role, shares: Option<&[Share]>) -> twin::Here {
+        twin::Here {
+            name: self.device.status().brand.name().into(),
+            role,
+            shares: shares.map_or_else(|| vec![Share::Books], <[Share]>::to_vec),
+            books: self.shelf.copies().into_iter().filter(|(_, book)| !book.dictionary).map(|(id, book)| twin::Own::new(id, book)).collect(),
+            root: self.shelf.folder().into(),
+            folders: self.extras.folders(self.shelf.folder()),
+            store: self.shelf.store.clone(),
+            read: self.history.clone(),
+            settings: settings.clone(),
+            account: self.sync.account(),
+        }
     }
 
     fn save_history(&mut self) -> Result<()> {
@@ -211,7 +229,7 @@ fn looks(settings: &Settings, place: &str) -> String {
 
 impl<D: Hardware> Host for Machine<D> {
     fn status(&self) -> Status {
-        Status { storage: self.shelf.storage(), has_web: self.web.is_some(), flipped: self.flipped, ..self.device.status() }
+        Status { storage: self.shelf.storage(), has_web: self.web.is_some(), flipped: self.flipped, shared: self.visitors.state() != Twin::Off, ..self.device.status() }
     }
 
     fn set_lights(&mut self, lights: Lights) {
@@ -225,7 +243,7 @@ impl<D: Hardware> Host for Machine<D> {
     fn needs_wifi(&self) -> bool {
         let updates = matches!(self.update(), Some(Update::Looking | Update::Getting(_) | Update::Unpacking(_)));
         let open = matches!(self.calibre.state(), Calibre::Looking | Calibre::Connected { .. }) || self.receiver.state() != Receiving::Off;
-        updates || open || self.lookup.is_some() || self.fetcher.is_busy() || self.uploads.is_busy() || self.sync.is_busy() || self.twins.is_busy() || self.device.needs_wifi()
+        updates || open || self.lookup.is_some() || self.fetcher.is_busy() || self.uploads.is_busy() || self.sync.is_busy() || self.twins.is_busy() || self.visitors.state() != Twin::Off || self.device.needs_wifi()
     }
 
     fn set_clock(&mut self, clock: Clock) -> Result<()> {
@@ -263,19 +281,25 @@ impl<D: Hardware> Host for Machine<D> {
         self.twins.state()
     }
 
+    fn guest(&self) -> Option<Twin> {
+        Some(self.visitors.state()).filter(|state| *state != Twin::Off)
+    }
+
+    fn let_browse(&mut self, settings: &Settings, on: bool) {
+        if on {
+            let here = self.here(settings, twin::Role::Open, None);
+            self.visitors.start(here);
+        } else {
+            self.visitors.stop();
+        }
+    }
+
+    fn answer_guest(&mut self, yes: bool) {
+        self.visitors.agree(yes);
+    }
+
     fn start_twin(&mut self, settings: &Settings, shares: Option<&[Share]>) {
-        let here = twin::Here {
-            name: self.device.status().brand.name().into(),
-            mine: shares.is_some(),
-            shares: shares.map_or_else(|| vec![Share::Books], <[Share]>::to_vec),
-            books: self.shelf.copies().into_iter().filter(|(_, book)| !book.dictionary).map(|(id, book)| twin::Own::new(id, book)).collect(),
-            root: self.shelf.folder().into(),
-            folders: self.extras.folders(self.shelf.folder()),
-            store: self.shelf.store.clone(),
-            read: self.history.clone(),
-            settings: settings.clone(),
-            account: self.sync.account(),
-        };
+        let here = self.here(settings, if shares.is_some() { twin::Role::Pair } else { twin::Role::Visit }, shares);
         self.twins.start(here);
     }
 
@@ -284,7 +308,7 @@ impl<D: Hardware> Host for Machine<D> {
     }
 
     fn agree_twin(&mut self) {
-        self.twins.agree();
+        self.twins.agree(true);
     }
 
     fn choose_kiwi(&mut self, stays: Stays) {

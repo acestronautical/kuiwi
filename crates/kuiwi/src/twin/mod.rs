@@ -7,6 +7,7 @@
 mod find;
 mod line;
 mod merge;
+mod words;
 
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -29,6 +30,7 @@ use serde_json::{Map, Value};
 
 use crate::{extras::Folders, history::History, receive::free, store::Store};
 use line::{Line, Me, Secret};
+pub use find::Role;
 pub use merge::ACCOUNT;
 use merge::{Before, Copy, Details, Last, Manifest, Piece, READING, SIGN_INS};
 
@@ -91,7 +93,7 @@ struct Kept {
 pub struct Here {
     /// What the other one shows for it.
     pub name: String,
-    pub mine: bool,
+    pub role: Role,
     pub shares: Vec<Share>,
     pub books: Vec<Own>,
     /// The folder that names of books begin at.
@@ -119,8 +121,8 @@ pub struct Outcome {
 #[derive(Default)]
 struct State {
     shown: Twin,
-    /// Someone has compared the numbers.
-    agreed: bool,
+    /// Someone has compared the sentences, or wants nobody in.
+    agreed: Option<bool>,
     stays: Option<Stays>,
     picked: Option<Vec<usize>>,
     outcomes: VecDeque<Outcome>,
@@ -166,6 +168,9 @@ impl Twins {
         self.state = Arc::new(Mutex::new(State { shown: Twin::Looking, ..State::default() }));
         let desk = Desk { file: self.file.clone(), state: self.state.clone(), stop: self.stop.clone() };
         thread::spawn(move || {
+            if here.role == Role::Open {
+                return desk.receive_visitors(&here);
+            }
             let done = desk.run(&here);
             let mut state = lock(&desk.state);
             if desk.is_stopped() {
@@ -187,8 +192,8 @@ impl Twins {
         lock(&self.state).shown = Twin::Off;
     }
 
-    pub fn agree(&mut self) {
-        lock(&self.state).agreed = true;
+    pub fn agree(&mut self, yes: bool) {
+        lock(&self.state).agreed = Some(yes);
     }
 
     pub fn choose_kiwi(&mut self, stays: Stays) {
@@ -223,6 +228,8 @@ fn sentence(text: &str) -> String {
 #[derive(Serialize, Deserialize)]
 struct Terms {
     mine: bool,
+    /// It only shows what it has, and wants nothing.
+    open: bool,
     shares: Vec<Share>,
 }
 
@@ -444,8 +451,26 @@ impl Desk {
             kept.id = line::name_yourself()?;
             kept.save(&self.file)?;
         }
-        let found = find::other(&kept.id, &|| self.is_stopped())?;
+        let found = find::other(&kept.id, here.role, &|| self.is_stopped())?;
         self.talk(found.stream.try_clone()?, found.called.as_deref(), &kept, here)
+    }
+
+    /// One after the other, until nobody has come for a while.
+    fn receive_visitors(&self, here: &Here) {
+        while !self.is_stopped() {
+            lock(&self.state).agreed = None;
+            self.show(Twin::Looking);
+            match self.run(here) {
+                Ok(said) => println!("twin: a visit: {said:?}"),
+                Err(e) if matches!(lock(&self.state).shown, Twin::Looking) => {
+                    println!("twin: no longer open: {e:#}");
+                    break;
+                }
+                // The next one may have more luck.
+                Err(e) => println!("twin: a visit ended: {e:#}"),
+            }
+        }
+        lock(&self.state).shown = Twin::Off;
     }
 
     /// Waits for someone here, or gives up when the other reader does.
@@ -482,16 +507,17 @@ impl Desk {
     fn talk(&self, stream: TcpStream, other: Option<&str>, kept: &Kept, here: &Here) -> Result<Vec<Said>> {
         let calls = other.is_some();
         // A friend is a stranger every time.
-        let secret = |id: &str| kept.twins.get(id).filter(|_| here.mine).map(|known| known.secret);
+        let is_pair = here.role == Role::Pair;
+        let secret = |id: &str| kept.twins.get(id).filter(|_| is_pair).map(|known| known.secret);
         let mut line = Line::open(stream, calls, &Me { id: &kept.id, name: &here.name }, other, secret)?;
         let (name, line_id, secret) = (line.name.clone(), line.id.clone(), line.secret);
-        if let Some(number) = line.number.clone() {
-            self.show(Twin::Compare { name: name.clone(), number, agreed: false });
-            self.wait_for(&line, |state| state.agreed.then_some(()))?;
+        if let Some(sentence) = line.sentence.clone() {
+            self.show(Twin::Compare { name: name.clone(), sentence, agreed: false });
+            ensure!(self.wait_for(&line, |state| state.agreed)?, "nobody was let in");
             self.show(Twin::Waiting { name: name.clone() });
         }
-        let terms: Terms = self.swap(&mut line, calls, &Terms { mine: here.mine, shares: here.shares.clone() })?;
-        let mine = here.mine && terms.mine;
+        let terms: Terms = self.swap(&mut line, calls, &Terms { mine: is_pair, open: here.role == Role::Open, shares: here.shares.clone() })?;
+        let mine = is_pair && terms.mine;
         let shares: Vec<Share> = here.shares.iter().copied().filter(|share| terms.shares.contains(share) && (mine || share.is_for_everyone())).collect();
         let on = |share: Share| shares.contains(&share);
         ensure!(!shares.is_empty(), "nothing is turned on in both readers");
@@ -499,7 +525,11 @@ impl Desk {
 
         let known = kept.twins.get(&line.id).filter(|_| mine);
         let mut last = known.map(|known| known.last.clone()).unwrap_or_default();
-        let ours = say_what_is_here(here, &last, known.is_none(), &shares);
+        let mut ours = say_what_is_here(here, &last, known.is_none(), &shares);
+        if terms.open {
+            // Nobody over there is looking.
+            ours.books.clear();
+        }
         let theirs: Manifest = self.swap(&mut line, calls, &ours)?;
         // One of them has its way where nothing else decides. Both know which.
         let first = kept.id < line.id;
@@ -866,7 +896,7 @@ mod tests {
             let mut settings = Settings { marks: Some(false), ..Settings::default() };
             (settings.burrow.born, settings.burrow.coins) = (BORN, Some(0));
             let here = Here {
-                name: name.into(), mine: true, shares: Share::ALL.into(), books: Vec::new(), root: home.join("books"), folders,
+                name: name.into(), role: Role::Pair, shares: Share::ALL.into(), books: Vec::new(), root: home.join("books"), folders,
                 store: Store::open(&home.join("data")).unwrap(), read: History::default(), settings, account: Value::Null,
             };
             Self { home, here, kept: Kept { id: name.into(), ..Kept::default() } }
@@ -917,7 +947,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let at = listener.local_addr().unwrap();
         let desk = |stays| {
-            let state = State { agreed: true, stays: Some(stays), picked: Some(vec![0]), ..State::default() };
+            let state = State { agreed: Some(true), stays: Some(stays), picked: Some(vec![0]), ..State::default() };
             Desk { file: PathBuf::new(), state: Arc::new(Mutex::new(state)), stop: Arc::default() }
         };
         let (near, far) = (desk(kiwis[0]), desk(kiwis[1]));
@@ -972,7 +1002,7 @@ mod tests {
     fn a_friend_gets_only_the_books_they_pick() {
         let (mut a, mut b) = (Reader::new("friend-a"), Reader::new("friend-b"));
         // One of them took the other for their own, and it makes no difference.
-        b.here.mine = false;
+        b.here.role = Role::Visit;
         let first = a.add("A.epub", "");
         a.add("B.epub", "");
         a.here.store.save_book(&first, &BookState { percent: 40, opened: 9, ..BookState::default() }).unwrap();
@@ -982,6 +1012,20 @@ mod tests {
         assert_eq!(b.names(), ["A.epub"]);
         assert!(!b.here.store.has_book(&first) && b.here.settings.cloud.drive.password.is_empty() && b.here.settings.burrow.owned.is_empty());
         assert!(a.kept.twins.is_empty() && b.kept.twins.is_empty());
+        fs::remove_dir_all(a.home).unwrap();
+        fs::remove_dir_all(b.home).unwrap();
+    }
+
+    #[test]
+    fn someone_who_reads_on_shows_books_and_sees_none() {
+        let (mut a, mut b) = (Reader::new("open-a"), Reader::new("open-b"));
+        a.add("A.epub", "");
+        b.add("B.epub", "");
+        (a.here.role, b.here.role) = (Role::Open, Role::Visit);
+        (a.here.shares, b.here.shares) = (vec![Share::Books], vec![Share::Books]);
+        let lines = sync(&mut a, &mut b, [Stays::Both; 2]);
+        assert_eq!((a.names(), b.names()), (vec!["A.epub".into()], vec!["A.epub".into(), "B.epub".into()]));
+        assert_eq!(lines[1][0], ("1 book copied here".into(), "A.epub".into()));
         fs::remove_dir_all(a.home).unwrap();
         fs::remove_dir_all(b.home).unwrap();
     }

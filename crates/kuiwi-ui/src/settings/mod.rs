@@ -79,6 +79,8 @@ enum Page {
     Receive,
     /// What to have in common with another reader, how that goes, and looking for a book there.
     Shares,
+    /// Looking at the books of someone else, or letting them look at those here.
+    Browse,
     Twin,
     TwinSearch,
     Help,
@@ -134,6 +136,7 @@ impl Page {
             Page::SyncServer => "Server",
             Page::Receive => "Send from phone",
             Page::Shares | Page::Twin => "Sync two readers",
+            Page::Browse => "Browse another Kuiwi",
             Page::TwinSearch => "Find a book",
             Page::Help => "Help",
             Page::Topic(topic) => TOPICS[topic].0,
@@ -228,6 +231,7 @@ enum Action {
     /// Looks for another reader, of the same person or not.
     StartTwin(bool),
     AgreeTwin,
+    LetBrowse,
     Stays(Stays),
     /// One of the books there, or all that are found.
     Tick(usize),
@@ -297,6 +301,7 @@ pub enum Wish {
     /// Looks for another reader. Without anything to have in common, it is someone else's.
     StartTwin(Option<Vec<Share>>),
     AgreeTwin,
+    LetBrowse,
     ChooseKiwi(Stays),
     PickTwin(Vec<usize>),
     /// One of those on offer.
@@ -709,7 +714,7 @@ impl SettingsScreen {
                     self.typed.clone_from(server);
                 }
             }
-            Action::Share(_) | Action::StartTwin(_) | Action::AgreeTwin | Action::Stays(_) | Action::Tick(_) | Action::TickAll(_) | Action::TwinSearch | Action::TakeTicked => {
+            Action::Share(_) | Action::StartTwin(_) | Action::AgreeTwin | Action::LetBrowse | Action::Stays(_) | Action::Tick(_) | Action::TickAll(_) | Action::TwinSearch | Action::TakeTicked => {
                 return self.twin_act(settings, action);
             }
             Action::Keep => self.asking = None,
@@ -794,7 +799,7 @@ impl SettingsScreen {
             Page::Extra(_) | Page::OfferedIn(ExtraKind::Dictionary, _) => 200.0,
             Page::Wifi | Page::Bluetooth => 240.0,
             Page::Sync => 300.0,
-            Page::Shares => 230.0,
+            Page::Shares | Page::Browse => 230.0,
             Page::Twin => 200.0,
             _ => 0.0,
         };
@@ -881,6 +886,11 @@ impl SettingsScreen {
             Page::FromCalibre => self.draw_calibre(c),
             Page::Receive => self.draw_receive(c),
             Page::Shares => self.draw_shares(c, settings),
+            Page::Browse => {
+                let text = "Others see the titles of your books, and can copy them. They see nothing else, and you are asked first. It ends after half an hour, or when this reader sleeps.";
+                icons::info(c, 86.0, h - 183.0, BLACK);
+                c.paragraph(137.0, h - 195.0, w - 200.0, 40.0, 4, text, plain(29.0), None);
+            }
             Page::Twin => self.draw_twin(c),
             Page::Lab => self.draw_lab(c, y + 30.0),
             Page::Backup => {

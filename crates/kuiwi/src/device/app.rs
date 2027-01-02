@@ -172,6 +172,7 @@ impl App {
         self.shell.save_all()?;
         self.shell.host.receive(false);
         self.shell.host.stop_twin();
+        self.shell.stop_guests();
         self.shell.draw_asleep(&mut self.canvas);
         self.turn_picture(false);
         self.screen.show(&self.panel, self.foot, |_| How::Flash)?;
@@ -199,7 +200,7 @@ impl App {
                 let state = serde_json::json!({
                     "version": env!("CARGO_PKG_VERSION"), "asleep": asleep, "place": format!("{:?}", self.shell.place()), "book": book,
                     "screen": [w, h], "battery": status.battery, "charging": status.charging, "online": status.online, "airplane": status.airplane,
-                    "twin": format!("{:?}", self.shell.host.twins.state()),
+                    "twin": format!("{:?}", self.shell.host.twins.state()), "guest": self.shell.host.guest().map(|guest| format!("{guest:?}")),
                 });
                 return Ok(Driven::Says(format!("{state:#}\n").into_bytes()));
             }

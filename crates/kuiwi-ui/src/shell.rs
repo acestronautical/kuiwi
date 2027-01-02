@@ -77,6 +77,9 @@ pub struct Shell<H: Host> {
     time: String,
     online: bool,
     charging: bool,
+    shared: bool,
+    /// Someone here has been asked about whoever is at the door.
+    guest_answered: bool,
     lights: Lights,
     /// Whether it was night when last checked, for turning warm only once.
     night: Option<bool>,
@@ -122,7 +125,7 @@ fn seconds() -> u64 {
 impl<H: Host> Shell<H> {
     pub fn new(mut host: H, settings: Settings) -> Self {
         let library = Library::new(host.books());
-        let mut shell = Self { host, settings, unsaved: false, retry_save: None, library, reader: None, ready: None, not_ready: None, web: None, catalog: None, settings_screen: None, quick: None, message: None, updates_looked: None, looks_itself: false, time: String::new(), online: false, charging: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), wifi_unused: Duration::ZERO, wifi_looked: Instant::now(), drawn: None, early: None, early_place: None, hot: None };
+        let mut shell = Self { host, settings, unsaved: false, retry_save: None, library, reader: None, ready: None, not_ready: None, web: None, catalog: None, settings_screen: None, quick: None, message: None, updates_looked: None, looks_itself: false, time: String::new(), online: false, charging: false, shared: false, guest_answered: false, lights: Lights::default(), night: None, touch_off: false, leaving: false, restarting: false, power: None, held: None, looked: Instant::now(), wifi_unused: Duration::ZERO, wifi_looked: Instant::now(), drawn: None, early: None, early_place: None, hot: None };
         shell.stay_locked();
         shell
     }
@@ -671,6 +674,9 @@ impl<H: Host> Shell<H> {
         if !self.settings_screen.as_ref().is_some_and(SettingsScreen::is_twin) && self.host.twin() != Twin::Off {
             self.host.stop_twin();
         }
+        if self.follow_guests() {
+            return Ok(true);
+        }
         // Nobody can see the code any more.
         if !self.settings_screen.as_ref().is_some_and(SettingsScreen::is_receiving) && self.host.receiving() != Receiving::Off {
             self.host.receive(false);
@@ -724,7 +730,7 @@ impl<H: Host> Shell<H> {
             None if wireless && self.place() == Place::Library => self.library.upload != self.uploaded(),
             _ => false,
         };
-        Ok(more || faded || news || !hides_time && (status.time != self.time || status.online != self.online || status.charging != self.charging))
+        Ok(more || faded || news || !hides_time && (status.time != self.time || status.online != self.online || status.charging != self.charging || status.shared != self.shared))
     }
 
     /// Whether nothing on the screen is still to come.
@@ -824,6 +830,8 @@ impl<H: Host> Shell<H> {
                     self.save()?;
                     self.online(Later::Settings(wish));
                 }
+                settings::Wish::LetBrowse if self.host.guest().is_some() => self.stop_guests(),
+                settings::Wish::LetBrowse => self.online(Later::Settings(wish)),
                 settings::Wish::AgreeTwin => self.host.agree_twin(),
                 settings::Wish::ChooseKiwi(stays) => self.host.choose_kiwi(stays),
                 settings::Wish::PickTwin(books) => self.host.pick_twin(books),
@@ -1025,7 +1033,7 @@ impl<H: Host> Shell<H> {
         let status = self.status();
         self.visit_burrow(&status.clock);
         self.time.clone_from(&status.time);
-        (self.online, self.charging, self.lights) = (status.online, status.charging, status.lights);
+        (self.online, self.charging, self.lights, self.shared) = (status.online, status.charging, status.lights, status.shared);
         let settings = self.settings().clone();
         let opening = self.library.opening;
         if let Some((_, true)) = opening {

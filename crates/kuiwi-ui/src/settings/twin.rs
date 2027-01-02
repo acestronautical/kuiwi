@@ -111,6 +111,7 @@ impl SettingsScreen {
                 return Wish::StartTwin(mine.then(|| Self::shares(settings)));
             }
             Action::AgreeTwin => return Wish::AgreeTwin,
+            Action::LetBrowse => return Wish::LetBrowse,
             Action::Stays(stays) => return Wish::ChooseKiwi(stays),
             Action::Tick(n) => {
                 let ticks = self.visit.ticks.get_or_insert_default();
@@ -202,14 +203,17 @@ impl SettingsScreen {
                 let text = if self.visit.mine {
                     "On the other reader, open Settings, Sync, Sync two readers, and tap Start. Both have to be on the same Wi-Fi. A phone’s hotspot does too."
                 } else {
-                    "On the other reader, open Settings, Add books, Browse another Kuiwi. Each of you then sees the books that only the other one has. Both have to be on the same Wi-Fi. A phone’s hotspot does too."
+                    "On the other reader, open Settings, Add books, Browse another Kuiwi, and turn on Let others browse this one. Or look at each other’s, with Look at another reader on both. Both have to be on the same Wi-Fi. A phone’s hotspot does too."
                 };
                 say(c, "Looking for the other reader…", text);
             }
-            Twin::Compare { name, number, .. } => {
-                let y = say(c, &format!("Is this the same on the other {name}?"), "If the numbers differ, someone else may be in between. Then close this page on both.");
-                c.text(w / 2.0, y + 130.0, &number, bold(110.0), Align::Center);
-                button(c, y + 210.0, "It Is the Same", true, Action::AgreeTwin);
+            Twin::Compare { name, sentence, .. } => {
+                let y = say(c, &format!("Does the other {name} say the same?"), "If it says something else, someone else may be in between. Then close this page on both.");
+                let middle = sentence.match_indices(' ').nth(1).map_or(sentence.len(), |(at, _)| at);
+                for (line, y) in [(&sentence[..middle], y + 110.0), (sentence[middle..].trim_start(), y + 205.0)] {
+                    c.text(w / 2.0, y, line, bold(80.0), Align::Center);
+                }
+                button(c, y + 290.0, "It Is the Same", true, Action::AgreeTwin);
             }
             Twin::Waiting { name } => {
                 say(c, &format!("Waiting for the other {name}"), "It may be asking something.");

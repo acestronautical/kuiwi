@@ -1,8 +1,8 @@
 //! A private line between two readers on the same network.
 //!
-//! The first time, both show a number made from the keys they have agreed on. Someone in the middle would have to agree on other keys
-//! with each of them, and the numbers would differ. The caller is bound to its key before it has seen the other one, so nobody can try
-//! keys until the numbers match by chance. From then on both also need the secret they have kept since.
+//! The first time, both show a sentence made from the keys they have agreed on. Someone in the middle would have to agree on other keys
+//! with each of them, and the sentences would differ. The caller is bound to its key before it has seen the other one, so nobody can try
+//! keys until the sentences match by chance. From then on both also need the secret they have kept since.
 
 use std::{
     io::{Read, Write},
@@ -20,6 +20,8 @@ use ring::{
     rand::{SecureRandom, SystemRandom},
 };
 use serde::{Deserialize, Serialize};
+
+use super::words;
 
 /// Both must have the same.
 const VERSION: u32 = 1;
@@ -64,8 +66,8 @@ pub struct Line {
     back: (LessSafeKey, u64),
     pub id: String,
     pub name: String,
-    /// The number to compare. Nothing if both have kept a secret.
-    pub number: Option<String>,
+    /// The sentence to compare. Nothing if both have kept a secret.
+    pub sentence: Option<String>,
     /// To keep for the next time.
     pub secret: Secret,
 }
@@ -169,14 +171,13 @@ impl Line {
         };
         let cipher = |what: &[u8]| -> Result<(LessSafeKey, u64)> { Ok((LessSafeKey::new(UnboundKey::new(&CHACHA20_POLY1305, &make(what)?).ok().context("no key could be made")?), 0)) };
         let (out, back) = if calls { (b"caller", b"called") } else { (b"called", b"caller") };
-        let digits = make(b"number")?;
-        let number = u64::from_be_bytes([digits[0], digits[1], digits[2], digits[3], digits[4], digits[5], digits[6], digits[7]]) % 1_000_000;
+        let seed = make(b"sentence")?;
         // Names end up on the screen.
         let name: String = theirs.name.chars().filter(|c| !c.is_control()).take(40).collect();
         Ok(Self {
             out: cipher(out)?,
             back: cipher(back)?,
-            number: (!knows).then(|| format!("{:03} {:03}", number / 1000, number % 1000)),
+            sentence: (!knows).then(|| words::sentence([seed[0], seed[1], seed[2], seed[3]])),
             secret: if knows { old } else { make(b"secret")? },
             id: theirs.id,
             name,
@@ -310,13 +311,13 @@ mod tests {
     }
 
     #[test]
-    fn readers_compare_a_number_once_and_then_know_each_other() {
+    fn readers_compare_a_sentence_once_and_then_know_each_other() {
         let [a, b] = both([None, None]).map(Result::unwrap);
-        assert!(a.number.is_some() && a.number == b.number && a.secret == b.secret);
+        assert!(a.sentence.is_some() && a.sentence == b.sentence && a.secret == b.secret);
         assert_eq!((a.name.as_str(), b.name.as_str(), b.id.as_str()), ("Kobo", "Kindle", "a"));
         let kept = a.secret;
         let [mut a, mut b] = both([Some(kept), Some(kept)]).map(Result::unwrap);
-        assert!(a.number.is_none() && b.number.is_none() && a.secret == kept);
+        assert!(a.sentence.is_none() && b.sentence.is_none() && a.secret == kept);
         let long = "kiwi".repeat(200_000);
         let other = thread::spawn(move || {
             let heard: String = b.hear().unwrap();
@@ -327,7 +328,7 @@ mod tests {
         other.join().unwrap();
         // One that has lost the secret is a stranger again.
         let [a, b] = both([Some(kept), None]).map(Result::unwrap);
-        assert!(a.number.is_some() && a.number == b.number);
+        assert!(a.sentence.is_some() && a.sentence == b.sentence);
     }
 
     #[test]

@@ -45,12 +45,13 @@ pub fn status_bar(c: &mut Canvas, status: &Status) -> Rect {
         left -= 40.0;
     }
     // It keeps Wi-Fi on, and lets others in.
-    if status.ssh == Some(true) {
+    for (name, _) in [("SSH", status.ssh == Some(true)), ("Shared", status.shared)].into_iter().filter(|(_, on)| *on) {
         let t = bold(20.0);
-        let wide = c.text_width("SSH", t) + 18.0;
+        let wide = c.text_width(name, t) + 18.0;
         let r = Rect::new(left + 20.0 - wide, 34.0, wide, 32.0);
         c.panel(r, 7.0, 2.0, BLACK, WHITE);
-        c.text(r.x + r.w / 2.0, 57.0, "SSH", t, Align::Center);
+        c.text(r.x + r.w / 2.0, 57.0, name, t, Align::Center);
+        left = r.x - 30.0;
     }
     Rect::new(0.0, 0.0, w, 95.0)
 }

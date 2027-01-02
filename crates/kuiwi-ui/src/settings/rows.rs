@@ -43,7 +43,7 @@ impl SettingsScreen {
                     online(row(icons::open_book, "Project Gutenberg", Action::Gutenberg)),
                     online(row(icons::cloud, "Cloud drive", Action::Open(Page::Cloud))),
                     online(row(icons::globe, "Book server", Action::Open(Page::Server))),
-                    online(row(icons::library, "Browse another Kuiwi", Action::StartTwin(false))),
+                    online(row(icons::library, "Browse another Kuiwi", Action::Open(Page::Browse))),
                 ]
             }
             Page::Syncs => {
@@ -126,6 +126,10 @@ impl SettingsScreen {
             },
             Page::SyncName | Page::SyncPassword | Page::SyncServer | Page::TwinSearch => Vec::new(),
             Page::Shares => Self::share_rows(settings),
+            Page::Browse => vec![
+                Row::more("Look at another reader", "It has to be open to others, or looking too", "", Action::StartTwin(false)),
+                Row::switch("Let others browse this one", "While you read on", status.shared, Action::LetBrowse),
+            ],
             Page::Twin => self.twin_rows(),
             Page::Past if self.past.is_empty() => Vec::new(),
             Page::Burrow => Vec::new(),

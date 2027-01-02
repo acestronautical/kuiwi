@@ -8,7 +8,7 @@ use super::{Shell, online::Later};
 use crate::canvas::{Canvas, Rect};
 use crate::kiwi::{self, Kiwi};
 use crate::state::UsbTransfer;
-use crate::{Blocked, Brand, Elsewhere, Host, Input, Key, Six, Status, widgets};
+use crate::{Blocked, Brand, Elsewhere, Host, Input, Key, Six, Status, Twin, widgets};
 
 pub(super) struct Message {
     title: String,
@@ -51,6 +51,8 @@ pub(super) enum Question {
     ReceiveKiwi,
     /// Whether someone who leaves a book has finished it.
     Finished,
+    /// Whether someone may look at the books here.
+    Guest,
     /// Whether to update with little charge left, and how many more taps that takes.
     LowBattery(u8),
     Restart,
@@ -76,6 +78,7 @@ impl Question {
             Self::SendKiwi => ["CANCEL", "SEND"],
             Self::Finished => ["NO", "MARK AS READ"],
             Self::ReceiveKiwi => ["CANCEL", "REPLACE"],
+            Self::Guest => ["NO", "LET THEM IN"],
             Self::LowBattery(taps) => ["CANCEL", ["1 MORE TAP", "2 MORE TAPS", "UPDATE ANYWAY"][usize::from(taps.saturating_sub(1)).min(2)]],
             Self::Restart => ["CANCEL", "RESTART"],
             Self::Stock => ["CANCEL", "GO BACK"],
@@ -305,6 +308,40 @@ impl<H: Host> Shell<H> {
         self.message.take_if(|message| matches!(message.kind, Kind::Question(Question::Share))).is_some()
     }
 
+    /// Asks whether to let someone in who wants to look at the books here, also over a book. Takes that back when they have gone.
+    /// Returns whether the screen should be drawn again.
+    pub(super) fn follow_guests(&mut self) -> bool {
+        let asks = match self.host.guest() {
+            Some(Twin::Compare { name, sentence, .. }) => Some((name, sentence)),
+            _ => None,
+        };
+        let is_asked = self.message.as_ref().is_some_and(|message| matches!(message.kind, Kind::Question(Question::Guest)));
+        match asks {
+            None if is_asked => {
+                self.message = None;
+                true
+            }
+            Some((name, sentence)) if !is_asked && self.message.is_none() && !self.guest_answered => {
+                self.guest_answered = true;
+                self.ask("Show someone your books?", format!("A {name} wants to look at them, and copy some. It should say: “{sentence}”."), Question::Guest);
+                true
+            }
+            None => {
+                self.guest_answered = false;
+                false
+            }
+            Some(_) => false,
+        }
+    }
+
+    /// Nobody may look at the books here any more.
+    pub fn stop_guests(&mut self) {
+        if self.host.guest().is_some() {
+            self.host.let_browse(&self.settings().clone(), false);
+            self.message.take_if(|message| matches!(message.kind, Kind::Question(Question::Guest)));
+        }
+    }
+
     /// Input while a message is up. Returns whether the screen should be drawn again.
     pub(super) fn message_input(&mut self, c: &Canvas, input: Input) -> Result<bool> {
         let s = c.scale();
@@ -321,6 +358,7 @@ impl<H: Host> Shell<H> {
         match (answer, message.map(|message| message.kind)) {
             (Answer::Agree, Some(Kind::Question(question))) => self.agree(question)?,
             (_, Some(Kind::Question(Question::ReceiveKiwi))) => self.host.discard_kiwi(),
+            (_, Some(Kind::Question(Question::Guest))) => self.host.answer_guest(false),
             (_, Some(Kind::Question(Question::Finished))) => self.leave_book()?,
             (Answer::Choose(choice), _) => self.choose(choice),
             (Answer::Newer(answer), Some(Kind::Menu(Menu::Newer(version, _)))) => self.answer_newer(answer, version),
@@ -377,6 +415,7 @@ impl<H: Host> Shell<H> {
                 self.show_lock();
                 then.into_iter().for_each(|then| self.stay_offline(then));
             }
+            Question::Guest => self.host.answer_guest(true),
             Question::LowBattery(taps @ 2..) => self.ask_to_charge(taps - 1),
             Question::LowBattery(_) => self.online_anyway(Later::Settings(crate::settings::Wish::GetUpdate)),
             Question::Restart => self.power = Some(PowerChoice::Restart),

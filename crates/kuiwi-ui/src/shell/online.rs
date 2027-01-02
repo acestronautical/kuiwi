@@ -82,6 +82,10 @@ impl<H: Host> Shell<H> {
             Later::Settings(wish) => match wish {
                 settings::Wish::Calibre(on) => self.host.connect_calibre(on),
                 settings::Wish::Receive => self.host.receive(true),
+                settings::Wish::LetBrowse => {
+                    let settings = self.settings().clone();
+                    self.host.let_browse(&settings, true);
+                }
                 settings::Wish::StartTwin(shares) => self.host.start_twin(&self.settings, shares.as_deref()),
                 settings::Wish::Fetch(index) => {
                     if let Some(wanted) = self.host.offered().get(index) {

@@ -201,6 +201,8 @@ pub struct Status {
     pub hot: bool,
     /// Whether a cable is in, which may lead to a computer. It is there even when the battery is full.
     pub plugged: bool,
+    /// Whether others may look at the books here.
+    pub shared: bool,
     /// Whether SSH is on, where there is something to turn it on with.
     pub ssh: Option<bool>,
     /// A cable makes a network for it, instead of a drive.
@@ -568,8 +570,8 @@ pub enum Twin {
     #[default]
     Off,
     Looking,
-    /// Both show a number, and someone says whether it is the same.
-    Compare { name: String, number: String, agreed: bool },
+    /// Both show a sentence, and someone says whether it is the same.
+    Compare { name: String, sentence: String, agreed: bool },
     /// For someone at the other one.
     Waiting { name: String },
     /// Each has a kiwi of its own, in short.
@@ -656,7 +658,15 @@ pub trait Host {
     /// Looks for another reader of the same person, to have these in common, or without any for someone else's.
     fn start_twin(&mut self, _settings: &Settings, _shares: Option<&[Share]>) {}
     fn stop_twin(&mut self) {}
-    /// Both show the same number.
+    /// Lets others look at the books here for a while, or no longer.
+    fn let_browse(&mut self, _settings: &Settings, _on: bool) {}
+    /// How it goes with them, while that is on.
+    fn guest(&self) -> Option<Twin> {
+        None
+    }
+    /// Lets one in, or not.
+    fn answer_guest(&mut self, _yes: bool) {}
+    /// Both show the same sentence.
     fn agree_twin(&mut self) {}
     fn choose_kiwi(&mut self, _stays: Stays) {}
     /// Takes these of the books on offer.
