@@ -223,7 +223,6 @@ impl SettingsScreen {
                 vec![
                     choice(UsbTransfer::Automatic, automatic, true),
                     choice(UsbTransfer::MassStorage, if drive { "Eject the drive to resume reading." } else { "Drive unavailable on this setup." }, drive),
-                    choice(UsbTransfer::Mtp, "Unavailable: no verified reader yet.", false),
                     choice(UsbTransfer::ChargeOnly, "Never offer USB file transfers.", true),
                 ]
             }

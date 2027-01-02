@@ -1179,7 +1179,6 @@ mod tests {
             settings.usb_transfer
         };
         assert_eq!(choose(1, &status), UsbTransfer::MassStorage);
-        assert_eq!(choose(3, &status), UsbTransfer::ChargeOnly);
         assert_eq!(choose(2, &status), UsbTransfer::ChargeOnly);
         status.mass_storage = false;
         assert_eq!(choose(1, &status), UsbTransfer::ChargeOnly);

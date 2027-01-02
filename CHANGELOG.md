@@ -10,7 +10,10 @@ Each change is one line, as Kuiwi shows them before it updates itself.
 - A Kobo stays awake while someone copies files over SSH
 - Settings is in a new order: Sync, Kiwi and the web browser have a place of their own, the reading list is under Reading, and Developer is under Device
 - Find a setting by any word for it, such as dark or ghosting, with the magnifier at the top of Settings
-- Large libraries show how much there is to copy and how much room there is, and go on where they stopped the last time
+- Syncing a large library shows how much there is to copy and how much room there is, and goes on where it stopped the last time
+- Covers in the library are a little larger, beside a narrower scrollbar, which no longer leaves a mark where it was
+- The first time a reader sleeps with a new book, the cover is there sooner
+- The MTP choice under USB Transfer is gone, as it never worked on any reader
 
 ## 1.10.0
 
